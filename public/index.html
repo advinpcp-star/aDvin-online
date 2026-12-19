@@ -16,12 +16,12 @@
       --muted:#6d5e61;
       --green:#1f9d4c;
       --red:#c92a37;
-      --navy-dark:#071020;
-      --navy-mid:#12284a;
-      --navy-line:#2a528a;
+      --navy-dark:#060e1c;
+      --navy-mid:#0d1f3d;
+      --navy-line:#1f3d6b;
     }
     *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
-    html,body{margin:0;padding:0;min-height:100vh;background:var(--bg);color:#fff}
+    html,body{margin:0;padding:0;min-height:100vh;background:var(--navy-dark);color:#fff}
     body{display:flex;flex-direction:column}
 
     .top-bar{
@@ -70,63 +70,67 @@
       background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:2px;padding:5px 8px;font-size:11px;
     }
 
+    /* RTL Grid: 1) Games (right) | 2) Regions (navy) | 3) Rooms (center) | 4) Members (left) */
     .shell{
-      flex:1;display:grid;grid-template-columns:235px 1fr 230px;
-      gap:3px;background:#0a0304;padding:3px;min-height:calc(100vh - 52px);
+      flex:1;display:grid;grid-template-columns:168px 220px 1fr 228px;
+      gap:3px;background:#050b16;padding:3px;min-height:calc(100vh - 52px);
     }
 
-    /* Left Pane: Navy Region Tree */
-    .left-pane{
-      background:linear-gradient(180deg,#102342,#071020);
+    /* 1. Games Pane */
+    .games-pane{
+      background:linear-gradient(180deg,#390b0f,#1b0507);
+      border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
+    }
+    .games-pane .pane-cap{
+      background:linear-gradient(180deg,#7e1218,#42070b);
+      color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
+      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #6e2228;
+    }
+    .games-list{padding:6px;display:flex;flex-direction:column;gap:5px}
+    .game-item{
+      display:flex;align-items:center;gap:8px;padding:7px;
+      background:#1f0608;border:1px solid #5a2226;border-radius:2px;cursor:pointer;
+    }
+    .game-item.active{background:#520e14;border-color:var(--gold)}
+    .game-thumb{
+      width:32px;height:32px;background:#2f090d;border:1px solid var(--gold);
+      display:flex;align-items:center;justify-content:center;font-size:16px;color:#ffe494;flex-shrink:0;
+    }
+    .game-item.disabled{opacity:.55;cursor:default}
+
+    /* 2. Regions Pane (Pure Navy, zero red inside) */
+    .regions-pane{
+      background:linear-gradient(180deg,#0f2242,#060d1b);
       border:1px solid var(--navy-line);display:flex;flex-direction:column;min-width:0;
     }
-    .left-pane .pane-cap{
-      background:linear-gradient(180deg,#1d3d70,#0d1f3d);
+    .regions-pane .pane-cap{
+      background:linear-gradient(180deg,#1a3869,#0b1933);
       color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
       display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--navy-line);
     }
-    .game-box{
-      display:flex;align-items:center;gap:8px;padding:7px;margin:6px;
-      background:#081429;border:1px solid #3968ad;
-    }
-    .game-thumb{
-      width:36px;height:36px;background:#12294f;border:1px solid var(--gold);
-      display:flex;align-items:center;justify-content:center;font-size:18px;color:#ffe494;flex-shrink:0;
-    }
-
-    .region-tree{flex:1;overflow:auto;padding:5px;font-size:11px;user-select:none}
+    .region-tree{flex:1;overflow:auto;padding:5px;font-size:11px;user-select:none;background:#071020}
     .tree-all{
-      padding:6px 8px;margin-bottom:4px;background:#0d1f3e;border:1px solid #2e5691;
+      padding:6px 8px;margin-bottom:4px;background:#0c1e3d;border:1px solid #26497d;
       color:#ffe494;font-weight:900;cursor:pointer;display:flex;justify-content:space-between;
     }
-    .tree-all.active{background:#1f4887;border-color:var(--gold)}
+    .tree-all.active{background:#183b73;border-color:var(--gold)}
     .tree-node{margin:2px 0}
     .tree-row{
       display:flex;align-items:center;gap:5px;padding:4px 6px;
       cursor:pointer;border-radius:2px;color:#dce8ff;
     }
-    .tree-row:hover{background:#16315e}
-    .tree-row.is-group{color:#b7d1ff;font-weight:700}
-    .tree-row.active{background:#235096;color:#fff;font-weight:900;border:1px solid var(--gold)}
+    .tree-row:hover{background:#122a52}
+    .tree-row.is-group{color:#b4cffc;font-weight:700}
+    .tree-row.active{background:#1d478a;color:#fff;font-weight:900;border:1px solid var(--gold)}
     .tree-toggle{
       width:15px;height:15px;line-height:13px;text-align:center;
-      background:#060e1c;border:1px solid #4c7ec4;color:#ffe494;font-size:10px;flex-shrink:0;
+      background:#060e1c;border:1px solid #3c67a6;color:#ffe494;font-size:10px;flex-shrink:0;
     }
-    .tree-children{margin-right:13px;border-right:1px dotted #3d6bad;padding-right:4px;display:none}
+    .tree-children{margin-right:13px;border-right:1px dotted #2f5691;padding-right:4px;display:none}
     .tree-node.open > .tree-children{display:block}
-    .tree-count{margin-right:auto;color:#9bb9eb;font-size:10px;direction:ltr}
+    .tree-count{margin-right:auto;color:#8fb0e6;font-size:10px;direction:ltr}
 
-    /* Right Pane: Profile & Room Members */
-    .right-pane{
-      background:linear-gradient(180deg,#470c10,#240608);
-      border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
-    }
-    .right-pane .pane-cap{
-      background:linear-gradient(180deg,#7e1218,#42070b);
-      color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
-      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #6e2228;
-    }
-
+    /* 3. Center Rooms Pane */
     .center-pane{background:#d8d2d2;border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;color:var(--ink)}
     .center-head{
       display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
@@ -149,7 +153,7 @@
     .st-open{color:var(--green);font-weight:900}
     .st-full{color:var(--red);font-weight:900}
 
-    /* Layer 2: Room Stage */
+    /* Room Stage */
     .room-stage{display:none;flex-direction:column;height:100%;padding:8px;gap:8px;background:#22090b;color:#fff}
     .room-stage.open{display:flex}
     .room-hdr{
@@ -191,9 +195,19 @@
     }
     .admin-txt{color:#ffd966;font-weight:900}
 
+    /* 4. Right/Members Pane */
+    .members-pane{
+      background:linear-gradient(180deg,#470c10,#240608);
+      border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
+    }
+    .members-pane .pane-cap{
+      background:linear-gradient(180deg,#7e1218,#42070b);
+      color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
+      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #6e2228;
+    }
     .prof-box{padding:8px;border-bottom:1px solid #6e2228;display:flex;gap:8px}
     .avatar-box{
-      width:54px;height:66px;background:#1b0608;border:2px solid var(--gold);
+      width:52px;height:64px;background:#1b0608;border:2px solid var(--gold);
       display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#ffe494;flex-shrink:0;
     }
     .prof-meta{font-size:11px;line-height:1.6}
@@ -205,7 +219,7 @@
     .member-row.admin-row{background:#fff4d6;border-color:#c99422}
     .right-actions{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;background:#1a0506;border-top:1px solid #6e2228}
 
-    @media (max-width:980px){
+    @media (max-width:1100px){
       .shell{grid-template-columns:1fr;min-height:auto}
     }
   </style>
@@ -231,18 +245,34 @@
   </header>
 
   <div class="shell">
-    <aside class="left-pane">
-      <div class="pane-cap"><span>انتخاب منطقه (Region)</span><span id="regionsTotalSide">0</span></div>
-      <div class="game-box">
-        <div class="game-thumb">♠</div>
-        <div>
-          <div style="font-size:12px;font-weight:900;color:#ffe494">حکم (Hokm)</div>
-          <div style="font-size:10px;color:#b7d1ff">قاره → منطقه → کشور</div>
+    <!-- 1. Games -->
+    <aside class="games-pane">
+      <div class="pane-cap"><span>بازی‌ها</span><span>1</span></div>
+      <div class="games-list">
+        <div class="game-item active">
+          <div class="game-thumb">♠</div>
+          <div>
+            <div style="font-size:12px;font-weight:900;color:#ffe494">حکم</div>
+            <div style="font-size:10px;color:#e6c9cc">Hokm Online</div>
+          </div>
+        </div>
+        <div class="game-item disabled" title="به‌زودی">
+          <div class="game-thumb">🎲</div>
+          <div>
+            <div style="font-size:11px;font-weight:800;color:#d6b9bd">تخته نرد</div>
+            <div style="font-size:9px;color:#a88d91">به‌زودی</div>
+          </div>
         </div>
       </div>
+    </aside>
+
+    <!-- 2. Regions (Navy) -->
+    <aside class="regions-pane">
+      <div class="pane-cap"><span>قاره‌ها و کشورها</span><span id="regionsTotalSide">0</span></div>
       <div class="region-tree" id="regionTree"></div>
     </aside>
 
+    <!-- 3. Rooms / Room Stage -->
     <main class="center-pane">
       <div id="lobbyView" style="display:flex;flex-direction:column;height:100%">
         <div class="center-head">
@@ -318,7 +348,8 @@
       </section>
     </main>
 
-    <aside class="right-pane">
+    <!-- 4. Profile & Members -->
+    <aside class="members-pane">
       <div class="pane-cap"><span>اعضای روم</span><span id="membersCount">0</span></div>
       <div class="prof-box">
         <div class="avatar-box" id="avatarLetter">A</div>
