@@ -3,9 +3,10 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const WebSocket = require("ws");
+const { pool, initDb } = require("./db");
 
 const PORT = process.env.PORT || 3000;
-const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
+const PUBLIC_DIR = __dirname;
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(__dirname, "data");
@@ -110,7 +111,8 @@ const DEFAULT_ROOMS = [
 const rooms = new Map();
 const sessions = new Map();
 const hostCleanupTimers = new Map();
-const onlineTracker = new Map(); // userKey -> { lastAccruedAt: number, pendingRemainderMs: number }
+const onlineTracker = new Map();
+let dbReady = false;
 
 function clampRoomCapacity(val, fallback = 12) {
   const n = Number(val);
@@ -220,7 +222,9 @@ function normalizeUsersStore(parsed) {
   for (const u of Object.values(users)) {
     if (!u) continue;
     u.onlinePoints = Math.max(0, Number(u.onlinePoints) || 0);
-    u.ladderPoints = Number.isFinite(Number(u.ladderPoints)) ? Number(u.ladderPoints) : 0;
+    u.ladderPoints = Number.isFinite(Number(u.ladderPoints)) ? Number(u.ladderPoints) : 1000;
+    u.wins = Math.max(0, Number(u.wins) || 0);
+    u.losses = Math.max(0, Number(u.losses) || 0);
   }
 
   nextUid = Math.max(nextUid, maxUid + 1, 1);
@@ -284,7 +288,7 @@ function buildUserProfile(user) {
   const nextLevelXp = getXpNeededForLevel(level);
   const xpPct = computeXpPct(level, xp);
   const onlinePoints = Math.max(0, Number(user?.onlinePoints) || 0);
-  const ladderPoints = Number.isFinite(Number(user?.ladderPoints)) ? Number(user.ladderPoints) : 0;
+  const ladderPoints = Number.isFinite(Number(user?.ladderPoints)) ? Number(user.ladderPoints) : 1000;
   return { level, xp, nextLevelXp, xpPct, onlinePoints, ladderPoints };
 }
 
@@ -346,6 +350,38 @@ function computeTricksRankPointsMap(match, winnerTeam) {
   return pointsBySeat;
 }
 
+async function upsertPlayerToPostgres(entry) {
+  if (!dbReady || !process.env.DATABASE_URL) return;
+  try {
+    await pool.query(
+      `
+      INSERT INTO players (username, uid, level, xp, ladder_points, wins, losses, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      ON CONFLICT (username) DO UPDATE SET
+        uid = COALESCE(EXCLUDED.uid, players.uid),
+        level = EXCLUDED.level,
+        xp = EXCLUDED.xp,
+        ladder_points = EXCLUDED.ladder_points,
+        wins = EXCLUDED.wins,
+        losses = EXCLUDED.losses,
+        updated_at = EXCLUDED.updated_at
+      `,
+      [
+        entry.username,
+        entry.uid != null ? String(entry.uid) : null,
+        entry.level,
+        entry.xp,
+        entry.ladderPoints,
+        entry.wins,
+        entry.losses,
+        Date.now(),
+      ]
+    );
+  } catch (err) {
+    console.error("Postgres upsert failed:", err.message);
+  }
+}
+
 function awardMatchXpToSeats(match, winnerTeam, isKot) {
   if (!match || match.xpAwardedOnce) return null;
   match.xpAwardedOnce = true;
@@ -379,9 +415,9 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
 
     if (s.isBot) {
       const botKey = `seat_${s.seat}`;
-      const prevBot = match.botProfiles[botKey] || { level: 1, xp: 0, ladderPoints: 0 };
+      const prevBot = match.botProfiles[botKey] || { level: 1, xp: 0, ladderPoints: 1000 };
       const updatedBot = applyXpGain(prevBot.level, prevBot.xp, deltaXp);
-      const nextBotLadder = (Number(prevBot.ladderPoints) || 0) + ladderDelta;
+      const nextBotLadder = (Number(prevBot.ladderPoints) || 1000) + ladderDelta;
       match.botProfiles[botKey] = {
         level: updatedBot.level,
         xp: updatedBot.xp,
@@ -416,8 +452,21 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
       const updated = applyXpGain(user.level, user.xp, deltaXp);
       user.level = updated.level;
       user.xp = updated.xp;
-      user.ladderPoints = (Number(user.ladderPoints) || 0) + ladderDelta;
+      user.ladderPoints = (Number(user.ladderPoints) || 1000) + ladderDelta;
+      user.wins = (Number(user.wins) || 0) + (isWinner ? 1 : 0);
+      user.losses = (Number(user.losses) || 0) + (isWinner ? 0 : 1);
       changed = true;
+
+      upsertPlayerToPostgres({
+        username: user.username,
+        uid: user.uid ?? null,
+        level: user.level,
+        xp: user.xp,
+        ladderPoints: user.ladderPoints,
+        wins: user.wins,
+        losses: user.losses,
+      });
+
       playersSummary.push({
         name: s.name,
         uid: user.uid ?? null,
@@ -451,7 +500,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         tricksRankPoints,
         matchDelta,
         ladderDelta,
-        ladderPoints: ladderDelta,
+        ladderPoints: 1000 + ladderDelta,
         onlinePoints: 0,
         level: updatedGuest.level,
         xp: updatedGuest.xp,
@@ -630,6 +679,38 @@ function getBearerToken(req) {
 }
 
 async function handleApiRoute(req, res, urlPath) {
+  if (req.method === "GET" && urlPath === "/api/ladder") {
+    if (dbReady && process.env.DATABASE_URL) {
+      try {
+        const result = await pool.query(`
+          SELECT username, uid, level, xp, ladder_points, wins, losses, updated_at
+          FROM players
+          ORDER BY ladder_points DESC, wins DESC, xp DESC
+          LIMIT 100
+        `);
+        return sendJson(res, 200, { players: result.rows });
+      } catch (err) {
+        console.error("GET /api/ladder Postgres error:", err.message);
+      }
+    }
+
+    const store = loadUsersStore();
+    const players = Object.values(store.users || {})
+      .map((u) => ({
+        username: u.username,
+        uid: u.uid ?? null,
+        level: clampRoomLevel(u.level, 1),
+        xp: Math.max(0, Number(u.xp) || 0),
+        ladder_points: Number.isFinite(Number(u.ladderPoints)) ? Number(u.ladderPoints) : 1000,
+        wins: Math.max(0, Number(u.wins) || 0),
+        losses: Math.max(0, Number(u.losses) || 0),
+        updated_at: parseCreatedAtMs(u.createdAt),
+      }))
+      .sort((a, b) => b.ladder_points - a.ladder_points || b.wins - a.wins || b.xp - a.xp)
+      .slice(0, 100);
+    return sendJson(res, 200, { players });
+  }
+
   if (req.method === "GET" && urlPath === "/api/me") {
     const token = getBearerToken(req);
     const sess = sessions.get(token);
@@ -704,7 +785,9 @@ async function handleApiRoute(req, res, urlPath) {
       level: 1,
       xp: 0,
       onlinePoints: 0,
-      ladderPoints: 0,
+      ladderPoints: 1000,
+      wins: 0,
+      losses: 0,
       username,
       passwordHash: hashSecret(password),
       answerHashes: normAnswers.map(hashSecret),
@@ -713,6 +796,16 @@ async function handleApiRoute(req, res, urlPath) {
       createdAt: new Date().toISOString(),
     };
     saveUsersStore(store);
+
+    upsertPlayerToPostgres({
+      username,
+      uid,
+      level: 1,
+      xp: 0,
+      ladderPoints: 1000,
+      wins: 0,
+      losses: 0,
+    });
 
     const token = issueToken(username);
     const profile = buildUserProfile(store.users[key]);
@@ -846,7 +939,7 @@ const server = http.createServer(async (req, res) => {
 
   if (urlPath === "/health") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
+    res.end(JSON.stringify({ ok: true, rooms: rooms.size, dbReady }));
     return;
   }
 
@@ -1455,7 +1548,7 @@ function serializeRoomMembers(room) {
   const list = [];
   for (const [clientWs, info] of room.members.entries()) {
     const acc = store.users?.[normalizeUserKey(info.name)] || null;
-    const profile = buildUserProfile(acc || { level: info.level, xp: 0, onlinePoints: 0, ladderPoints: 0 });
+    const profile = buildUserProfile(acc || { level: info.level, xp: 0, onlinePoints: 0, ladderPoints: 1000 });
     list.push({
       name: info.name,
       uid: acc?.uid ?? null,
@@ -1576,7 +1669,7 @@ wss.on("connection", (ws) => {
     xp: 0,
     xpPct: 0,
     onlinePoints: 0,
-    ladderPoints: 0,
+    ladderPoints: 1000,
   };
   send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
 
@@ -1602,7 +1695,7 @@ wss.on("connection", (ws) => {
         level: ws.meta.level ?? 1,
         xp: ws.meta.xp ?? 0,
         onlinePoints: ws.meta.onlinePoints ?? 0,
-        ladderPoints: ws.meta.ladderPoints ?? 0,
+        ladderPoints: ws.meta.ladderPoints ?? 1000,
       }
     );
 
@@ -2248,7 +2341,17 @@ setInterval(() => {
   flushOnlinePoints(Date.now());
 }, ONLINE_TICK_MS);
 
-server.listen(PORT, () => {
+server.listen(PORT, async () => {
   ensureUsersStore();
+  if (process.env.DATABASE_URL) {
+    try {
+      await initDb();
+      dbReady = true;
+      console.log("PostgreSQL connected & players table ready.");
+    } catch (err) {
+      dbReady = false;
+      console.error("PostgreSQL initDb failed (falling back to users.json):", err.message);
+    }
+  }
   console.log(`Server listening on port ${PORT} (DATA_DIR=${DATA_DIR})`);
 });
