@@ -1070,23 +1070,24 @@ function scheduleMatchBotIfNeeded(room, host) {
 
   if (match.phase === "playing") {
     const curSeat = match.seats[match.turn];
-    if (!curSeat) return;
+    const curHand = match.hands[match.turn] || [];
+    if (!curSeat || curHand.length === 0) return;
+
+    const autoPlayTurn = () => {
+      if (!host.match || host.match !== match || match.phase !== "playing") return;
+      if (!match.hands[match.turn] || match.hands[match.turn].length === 0) return;
+      const card = pickBotCardServer(match, match.turn);
+      if (card) applyPlayCard(room, host, match.turn, card.id);
+    };
+
     if (curSeat.isBot) {
       match.turnDeadline = 0;
-      match.botTimer = setTimeout(() => {
-        if (!host.match || host.match !== match || match.phase !== "playing") return;
-        const card = pickBotCardServer(match, match.turn);
-        if (card) applyPlayCard(room, host, match.turn, card.id);
-      }, 500);
+      match.botTimer = setTimeout(autoPlayTurn, 500);
     } else {
       const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
       match.turnDeadline = Date.now() + delayMs;
       broadcastMatchState(room, host);
-      match.botTimer = setTimeout(() => {
-        if (!host.match || host.match !== match || match.phase !== "playing") return;
-        const card = pickBotCardServer(match, match.turn);
-        if (card) applyPlayCard(room, host, match.turn, card.id);
-      }, delayMs);
+      match.botTimer = setTimeout(autoPlayTurn, delayMs);
     }
   }
 }
@@ -1172,10 +1173,16 @@ function applyPlayCard(room, host, seat, cardId) {
     match.trick = [];
     match.lead = null;
 
-    if (match.tricksA >= 7 || match.tricksB >= 7) {
+    const totalTricks = match.tricksA + match.tricksB;
+    if (match.tricksA >= 7 || match.tricksB >= 7 || totalTricks >= 13) {
       const ht = match.hakem % 2 === 0;
+      const teamAWonRound =
+        match.tricksA >= 7 ? true :
+        match.tricksB >= 7 ? false :
+        match.tricksA >= match.tricksB;
+
       let roundKot = false;
-      if (match.tricksA >= 7) {
+      if (teamAWonRound) {
         roundKot = match.tricksB === 0;
         match.teamA += !ht ? (roundKot ? 3 : 1) : (roundKot ? 2 : 1);
         if (!ht) match.hakem = (match.hakem + 1) % 4;
