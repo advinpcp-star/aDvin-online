@@ -1,10 +1,15 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const WebSocket = require("ws");
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
+const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.join(__dirname, "data");
+const USERS_FILE = path.join(DATA_DIR, "users.json");
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -23,6 +28,238 @@ const MIME_TYPES = {
 };
 
 const rooms = new Map();
+const sessions = new Map();
+
+function ensureUsersStore() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(USERS_FILE)) {
+    fs.writeFileSync(USERS_FILE, JSON.stringify({ users: {} }, null, 2), "utf8");
+  }
+}
+
+function loadUsers() {
+  ensureUsersStore();
+  try {
+    const parsed = JSON.parse(fs.readFileSync(USERS_FILE, "utf8"));
+    return parsed && typeof parsed.users === "object" ? parsed.users : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveUsers(users) {
+  ensureUsersStore();
+  const tmpFile = `${USERS_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify({ users }, null, 2), "utf8");
+  fs.renameSync(tmpFile, USERS_FILE);
+}
+
+function normalizeUserKey(username) {
+  return String(username || "").trim().toLowerCase();
+}
+
+function normalizeAnswer(ans) {
+  return String(ans || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function hashSecret(secret) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(String(secret), salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifySecret(secret, stored) {
+  if (typeof stored !== "string" || !stored.includes(":")) return false;
+  const [salt, expectedHex] = stored.split(":");
+  const actualBuf = crypto.scryptSync(String(secret), salt, 64);
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+function issueToken(username) {
+  const token = crypto.randomBytes(32).toString("hex");
+  sessions.set(token, { username, createdAt: Date.now() });
+  return token;
+}
+
+function sendJson(res, statusCode, payload) {
+  res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify(payload));
+}
+
+function readJsonBody(req, maxBytes = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    let aborted = false;
+
+    req.on("data", (chunk) => {
+      if (aborted) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        aborted = true;
+        reject(new Error("BODY_TOO_LARGE"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on("end", () => {
+      if (aborted) return;
+      try {
+        const raw = Buffer.concat(chunks).toString("utf8");
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        reject(new Error("INVALID_JSON"));
+      }
+    });
+
+    req.on("error", (err) => {
+      if (!aborted) reject(err);
+    });
+  });
+}
+
+function getBearerToken(req) {
+  const auth = String(req.headers.authorization || "");
+  if (!auth.startsWith("Bearer ")) return "";
+  return auth.slice(7).trim();
+}
+
+async function handleApiRoute(req, res, urlPath) {
+  if (req.method === "GET" && urlPath === "/api/me") {
+    const token = getBearerToken(req);
+    const sess = sessions.get(token);
+    if (!sess) {
+      return sendJson(res, 401, { error: "نشست معتبر نیست." });
+    }
+    return sendJson(res, 200, { username: sess.username });
+  }
+
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { error: "متد مجاز نیست." });
+  }
+
+  if (urlPath === "/api/logout") {
+    const token = getBearerToken(req);
+    if (token) sessions.delete(token);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    if (err.message === "BODY_TOO_LARGE") {
+      return sendJson(res, 413, { error: "حجم درخواست بیش از حد مجاز است." });
+    }
+    return sendJson(res, 400, { error: "فرمت JSON نامعتبر است." });
+  }
+
+  if (urlPath === "/api/register") {
+    const username = String(body?.username || "").trim();
+    const password = String(body?.password || "");
+    const answers = Array.isArray(body?.answers) ? body.answers : [];
+
+    if (username.length < 2 || username.length > 20) {
+      return sendJson(res, 400, { error: "نام کاربری باید بین ۲ تا ۲۰ کاراکتر باشد." });
+    }
+    if (password.length < 4) {
+      return sendJson(res, 400, { error: "رمز عبور باید حداقل ۴ کاراکتر باشد." });
+    }
+
+    const normAnswers = answers.slice(0, 3).map(normalizeAnswer);
+    if (normAnswers.length < 3 || normAnswers.some((a) => a.length < 1)) {
+      return sendJson(res, 400, { error: "هر ۳ سوال امنیتی را باید جواب بدهید." });
+    }
+
+    const users = loadUsers();
+    const key = normalizeUserKey(username);
+    if (users[key]) {
+      return sendJson(res, 409, { error: "این نام کاربری قبلاً ثبت شده است." });
+    }
+
+    users[key] = {
+      username,
+      passwordHash: hashSecret(password),
+      answerHashes: normAnswers.map(hashSecret),
+      failedRecoveries: 0,
+      lockUntil: 0,
+      createdAt: new Date().toISOString(),
+    };
+    saveUsers(users);
+
+    const token = issueToken(username);
+    return sendJson(res, 201, { username, token });
+  }
+
+  if (urlPath === "/api/login") {
+    const usernameInput = String(body?.username || "").trim();
+    const password = String(body?.password || "");
+    const key = normalizeUserKey(usernameInput);
+
+    const users = loadUsers();
+    const user = users[key];
+    if (!user || !verifySecret(password, user.passwordHash)) {
+      return sendJson(res, 401, { error: "نام کاربری یا رمز عبور اشتباه است." });
+    }
+
+    const token = issueToken(user.username);
+    return sendJson(res, 200, { username: user.username, token });
+  }
+
+  if (urlPath === "/api/recover") {
+    const usernameInput = String(body?.username || "").trim();
+    const answers = Array.isArray(body?.answers) ? body.answers : [];
+    const newPassword = String(body?.newPassword || "");
+    const key = normalizeUserKey(usernameInput);
+
+    if (newPassword.length < 4) {
+      return sendJson(res, 400, { error: "رمز عبور جدید باید حداقل ۴ کاراکتر باشد." });
+    }
+
+    const users = loadUsers();
+    const user = users[key];
+    if (!user || !Array.isArray(user.answerHashes) || user.answerHashes.length < 3) {
+      return sendJson(res, 404, { error: "اکانت یا سوال‌های امنیتی یافت نشد." });
+    }
+
+    const now = Date.now();
+    if (user.lockUntil && now < user.lockUntil) {
+      return sendJson(res, 429, { error: "تلاش‌های ناموفق زیاد بود؛ چند دقیقه دیگر امتحان کنید." });
+    }
+
+    const normAnswers = answers.slice(0, 3).map(normalizeAnswer);
+    const allMatch =
+      normAnswers.length === 3 &&
+      normAnswers.every((ans, i) => verifySecret(ans, user.answerHashes[i]));
+
+    if (!allMatch) {
+      user.failedRecoveries = (user.failedRecoveries || 0) + 1;
+      if (user.failedRecoveries >= 5) {
+        user.lockUntil = now + 10 * 60 * 1000;
+        user.failedRecoveries = 0;
+      }
+      saveUsers(users);
+      return sendJson(res, 401, { error: "جواب یک یا چند سوال امنیتی اشتباه است." });
+    }
+
+    user.passwordHash = hashSecret(newPassword);
+    user.failedRecoveries = 0;
+    user.lockUntil = 0;
+    saveUsers(users);
+
+    for (const [tok, sess] of sessions.entries()) {
+      if (normalizeUserKey(sess.username) === key) sessions.delete(tok);
+    }
+
+    return sendJson(res, 200, { ok: true });
+  }
+
+  return sendJson(res, 404, { error: "مسیر پیدا نشد." });
+}
 
 function serveStaticFile(reqPath, res) {
   let cleanPath;
@@ -57,7 +294,7 @@ function serveStaticFile(reqPath, res) {
   });
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const urlPath = (req.url || "/").split("?")[0];
 
   if (urlPath === "/health") {
@@ -69,6 +306,11 @@ const server = http.createServer((req, res) => {
   if (urlPath === "/status") {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("aDvin Online WebSocket Server is running");
+    return;
+  }
+
+  if (urlPath.startsWith("/api/")) {
+    await handleApiRoute(req, res, urlPath);
     return;
   }
 
@@ -278,11 +520,9 @@ wss.on("connection", (ws) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Server listening on port ${PORT}`);
+  ensureUsersStore();
+  console.log(`Server listening on port ${PORT} (DATA_DIR=${DATA_DIR})`);
 });
-```[cite: 12]
+```[cite: 4, 5, 6]
 
-بعد از جایگزین کردن:
-* فایل را با `Ctrl+S` ذخیره کن و در GitHub Desktop روی `main` کامیت و پوش کن.
-* در Railway صبر کن دیپلوی جدید تمام شود و روی **ACTIVE** برود.
-* با `Ctrl+F5` مسیرهای `/health`، `/` و `/hokm.html` را تست کن.
+بگو **بعدی** تا قدم ۲ (`public/login.html`) رو بدم.

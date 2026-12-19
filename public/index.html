@@ -47,9 +47,6 @@
     .chat-box{height:130px;overflow-y:auto;background:rgba(4,16,30,.75);border:1px solid var(--gold-soft);border-radius:10px;padding:8px;font-size:12px;margin-bottom:8px}
     .chat-form{display:flex;gap:8px}
     .chat-form input{flex:1}
-    .modal{position:fixed;inset:0;background:rgba(3,12,24,.82);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
-    .modal.open{display:flex}
-    .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:16px;padding:20px;max-width:360px;width:100%;text-align:center}
     @media (max-width:760px){.lobby-grid{grid-template-columns:1fr}.seats{grid-template-columns:1fr 1fr}}
   </style>
 </head>
@@ -58,8 +55,8 @@
     <div class="brand">♛ aDvin Client</div>
     <div class="top-actions">
       <span class="chip off" id="wsChip">در حال اتصال...</span>
-      <span class="chip" id="userChip">کاربر: مهمان</span>
-      <button type="button" class="ghost" id="editUserBtn">تغییر نام</button>
+      <span class="chip" id="userChip">کاربر: ...</span>
+      <button type="button" class="ghost" id="logoutBtn">خروج</button>
     </div>
   </header>
 
@@ -120,35 +117,19 @@
     </section>
   </main>
 
-  <div class="modal" id="accountModal">
-    <div class="modal-box">
-      <h3>ساخت پروفایل سریع</h3>
-      <p style="font-size:12px;color:#cde4ea">فعلاً بدون رمز عبور؛ فقط یک نام کاربری انتخاب کن.</p>
-      <input type="text" id="usernameInput" placeholder="نام کاربری (مثلاً کامیار)" maxlength="20" style="width:100%;margin:10px 0" />
-      <button type="button" id="saveUsernameBtn" style="width:100%">ورود به لابی</button>
-    </div>
-  </div>
-
   <script>
     (function(){
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
         (location.host || "advin-online-production.up.railway.app");
       var ws = null, currentRegion = "ایران", currentRoomCode = null, isReady = false;
+      var token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || "";
 
       function byId(id){ return document.getElementById(id); }
 
-      function openAccountModal(){
-        byId("usernameInput").value = username;
-        byId("accountModal").classList.add("open");
-      }
-
-      function applyUsername(name){
-        var clean = String(name || "").trim().slice(0, 20) || "بازیکن";
-        username = clean;
-        localStorage.setItem("advin_username", username);
-        byId("userChip").textContent = "کاربر: " + username;
-        byId("accountModal").classList.remove("open");
+      function redirectLogin(){
+        localStorage.removeItem("mode_token");
+        location.replace("/login.html");
       }
 
       function sendWs(obj){
@@ -252,10 +233,37 @@
         };
       }
 
-      byId("saveUsernameBtn").addEventListener("click", function(){
-        applyUsername(byId("usernameInput").value);
+      async function verifySession(){
+        if(!token) return redirectLogin();
+        try{
+          var res = await fetch("/api/me", {
+            headers: { Authorization: "Bearer " + token }
+          });
+          if(!res.ok) return redirectLogin();
+          var data = await res.json();
+          username = String(data.username || username || "بازیکن").trim();
+          localStorage.setItem("advin_username", username);
+          byId("userChip").textContent = "کاربر: " + username;
+          connect();
+        }catch(e){
+          redirectLogin();
+        }
+      }
+
+      byId("logoutBtn").addEventListener("click", async function(){
+        try{
+          if(token){
+            await fetch("/api/logout", {
+              method: "POST",
+              headers: { Authorization: "Bearer " + token }
+            });
+          }
+        }catch(e){}
+        localStorage.removeItem("mode_token");
+        localStorage.removeItem("mode_autologin_v1");
+        location.replace("/login.html");
       });
-      byId("editUserBtn").addEventListener("click", openAccountModal);
+
       byId("createRoomBtn").addEventListener("click", function(){
         sendWs({
           type: "CREATE_ROOM",
@@ -294,12 +302,7 @@
         });
       });
 
-      if(username){
-        applyUsername(username);
-      } else {
-        openAccountModal();
-      }
-      connect();
+      verifySession();
     })();
   </script>
 </body>
