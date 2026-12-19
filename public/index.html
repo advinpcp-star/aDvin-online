@@ -47,11 +47,6 @@
     .chat-box{height:130px;overflow-y:auto;background:rgba(4,16,30,.75);border:1px solid var(--gold-soft);border-radius:10px;padding:8px;font-size:12px;margin-bottom:8px}
     .chat-form{display:flex;gap:8px}
     .chat-form input{flex:1}
-    .game-frame{display:none;margin-top:14px}
-    .game-frame.open{display:block}
-    .table-board{margin:12px 0;padding:18px;border-radius:18px;background:radial-gradient(circle at 50% 50%,rgba(20,122,130,.38),rgba(7,28,50,.85));border:1.5px solid var(--gold-soft);text-align:center}
-    .hand-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
-    .card-btn{padding:10px 12px;border-radius:10px;background:#fdf8ec;color:#0b2847;border:2px solid var(--gold);min-width:68px}
     .modal{position:fixed;inset:0;background:rgba(3,12,24,.82);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
     .modal.open{display:flex}
     .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:16px;padding:20px;max-width:360px;width:100%;text-align:center}
@@ -123,20 +118,6 @@
         <button type="submit">ارسال</button>
       </form>
     </section>
-
-    <section id="gameView" class="card game-frame">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-        <h3 style="margin:0">میز حکم</h3>
-        <div style="display:flex;gap:8px">
-          <button type="button" id="dealSoloBtn">پخش دست جدید</button>
-          <button type="button" class="ghost" id="backToLobbyBtn">بازگشت به لابی</button>
-        </div>
-      </div>
-      <div class="table-board">
-        <div id="gameStatus">آمادهٔ پخش کارت</div>
-        <div class="hand-row" id="handRow"></div>
-      </div>
-    </section>
   </main>
 
   <div class="modal" id="accountModal">
@@ -150,7 +131,8 @@
 
   <script>
     (function(){
-      var WS_URL = "wss://advin-online-production.up.railway.app";
+      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
+        (location.host || "advin-online-production.up.railway.app");
       var ws = null, currentRegion = "ایران", currentRoomCode = null, isReady = false;
       var username = localStorage.getItem("advin_username") || "";
 
@@ -179,6 +161,18 @@
         var el = byId("wsChip");
         el.className = "chip " + (state === "online" ? "ok" : "off");
         el.textContent = state === "online" ? "سرور متصل" : "قطع / تلاش مجدد";
+      }
+
+      function escapeHtml(s){
+        return String(s || "").replace(/[&<>"']/g, function(m){
+          return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];
+        });
+      }
+
+      function goToHokm(){
+        var q = "?name=" + encodeURIComponent(username || "بازیکن");
+        if(currentRoomCode) q += "&room=" + encodeURIComponent(currentRoomCode);
+        location.href = "/hokm.html" + q;
       }
 
       function renderRooms(list){
@@ -228,30 +222,6 @@
         box.scrollTop = box.scrollHeight;
       }
 
-      function escapeHtml(s){
-        return String(s || "").replace(/[&<>"']/g, function(m){
-          return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];
-        });
-      }
-
-      function dealSoloHand(){
-        var suits = ["♠ پیک", "♥ دل", "♦ خشت", "♣ گشنیز"];
-        var ranks = ["2","3","4","5","6","7","8","9","10","J","Q","K","A"];
-        var deck = [];
-        suits.forEach(function(s){ ranks.forEach(function(r){ deck.push(r + " " + s); }); });
-        deck.sort(function(){ return Math.random() - 0.5; });
-        var hand = deck.slice(0, 13);
-        byId("gameStatus").textContent = "دست ۱۳ برگی پخش شد (" + username + ")";
-        byId("handRow").innerHTML = hand.map(function(c){
-          return '<button type="button" class="card-btn" onclick="window.playDemoCard(\'' + c + '\')">' + c + '</button>';
-        }).join("");
-      }
-
-      window.playDemoCard = function(cardText){
-        byId("gameStatus").textContent = "کارت بازی شد: " + cardText;
-        sendWs({ type: "PLAYER_ACTION", name: username, action: { type: "play", card: cardText } });
-      };
-
       window.joinRoomByCode = function(code){
         sendWs({ type: "JOIN_ROOM", code: code, roomCode: code, name: username });
       };
@@ -272,7 +242,6 @@
           if(msg.type === "LEFT_ROOM"){
             currentRoomCode = null;
             byId("roomView").classList.remove("open");
-            byId("gameView").classList.remove("open");
             byId("lobbyView").style.display = "grid";
           }
           if(msg.type === "ERROR") alert(msg.message);
@@ -303,18 +272,8 @@
         isReady = !isReady;
         sendWs({ type: "SET_READY", ready: isReady, name: username });
       });
-      byId("enterTableBtn").addEventListener("click", function(){
-        byId("gameView").classList.add("open");
-        dealSoloHand();
-      });
-      byId("soloHokmBtn").addEventListener("click", function(){
-        byId("gameView").classList.add("open");
-        dealSoloHand();
-      });
-      byId("backToLobbyBtn").addEventListener("click", function(){
-        byId("gameView").classList.remove("open");
-      });
-      byId("dealSoloBtn").addEventListener("click", dealSoloHand);
+      byId("enterTableBtn").addEventListener("click", goToHokm);
+      byId("soloHokmBtn").addEventListener("click", goToHokm);
       byId("leaveRoomBtn").addEventListener("click", function(){
         sendWs({ type: "LEAVE_ROOM", name: username });
       });

@@ -238,7 +238,8 @@
   <script>
     /* BUILD: بازی انلاین Mode by aDvin ورژن 1.2 + Railway WS */
     (function(){
-      var WS_URL = "wss://advin-online-production.up.railway.app";
+      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
+        (location.host || "advin-online-production.up.railway.app");
       var ws = null, wsStatus = "connecting", reconnectTimer = null;
 
       var SUITS=['diamond','heart','spade','club'],SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
@@ -270,6 +271,12 @@
           ws.onopen = function(){
             wsStatus = "online";
             updateModeHud();
+            var params = new URLSearchParams(location.search);
+            var roomCode = params.get("room");
+            var playerName = params.get("name") || localStorage.getItem("advin_username") || "بازیکن";
+            if(roomCode){
+              sendWs({type:"JOIN_ROOM", roomCode:roomCode, name:playerName});
+            }
             sendWs({type:"hello", game:"hokm", version:"1.2"});
           };
           ws.onmessage = function(ev){
@@ -371,7 +378,7 @@
           byId('closedBanner').className='closed-banner';
           setModalOpen('endModal',false);setModalOpen('startModal',false);setModalOpen('trumpModal',false);
           byId('status').textContent='در حال پخش ۵ برگ...';
-          sendWs({type:"start_match", targetScore:targetScore, specials:enabledSpecials});
+          sendWs({type:"PLAYER_ACTION", action:{type:"start_match", targetScore:targetScore, specials:enabledSpecials}});
           state={teamA:0,teamB:0,hakem:0,trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
           dealRound();
         }catch(e){reportErr(e&&e.message?e.message:String(e));}
@@ -437,7 +444,7 @@
       function finalizeRound(rule,suit){
         var seq=matchSeq;clearTurnTimers();setModalOpen('trumpModal',false);
         state.rule=rule;state.trump=rule==='normal'?suit:null;updateModeHud();
-        sendWs({type:"pick_trump", rule:rule, suit:suit});
+        sendWs({type:"PLAYER_ACTION", action:{type:"pick_trump", rule:rule, suit:suit}});
         byId('status').textContent='در حال تکمیل دست‌ها...';
         appendBatch(4,seq,function(){appendBatch(4,seq,function(){
           freshCardIds={};
@@ -490,7 +497,7 @@
         for(var i=0;i<state.hands[p].length;i++)if(state.hands[p][i].id===id){idx=i;break;}
         if(idx===-1||!allow.some(function(c){return c.id===id;}))return;
         clearTurnTimers();var card=state.hands[p].splice(idx,1)[0];if(!state.lead)state.lead=card.suit;state.trick.push({player:p,card:card});updateUi();
-        if(p===0)sendWs({type:"play_card", cardId:id});
+        if(p===0)sendWs({type:"PLAYER_ACTION", action:{type:"play_card", cardId:id}});
         if(state.trick.length===4){state.busy=true;var seq=matchSeq;botTimer=setTimeout(function(){if(seq===matchSeq)resolveTrick();},550);}
         else{state.turn=(state.turn+1)%4;nextTurn();}
       }

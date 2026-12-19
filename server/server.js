@@ -22,7 +22,7 @@ const MIME_TYPES = {
   ".wav": "audio/wav",
 };
 
-const rooms = new Map(); // roomCode -> { code, name, game, region, hostName, players: [] }
+const rooms = new Map();
 
 function serveStaticFile(reqPath, res) {
   let cleanPath;
@@ -154,6 +154,8 @@ wss.on("connection", (ws) => {
   ws.meta = { roomCode: null, seat: null, username: "بازیکن" };
   send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyList() });
 
+  ws.on("error", () => {});
+
   ws.on("message", (raw) => {
     let msg;
     try {
@@ -182,13 +184,12 @@ wss.on("connection", (ws) => {
         String(msg.roomName || `اتاق ${name}`)
           .trim()
           .slice(0, 28) || `اتاق ${name}`;
-      const game = "hokm";
       const region = String(msg.region || "ایران").trim().slice(0, 16) || "ایران";
 
       const room = {
         code,
         name: roomName,
-        game,
+        game: "hokm",
         region,
         hostName: name,
         players: [{ seat: 0, name, ready: true, ws }],
@@ -203,7 +204,7 @@ wss.on("connection", (ws) => {
     }
 
     if (msg.type === "JOIN_ROOM") {
-      const code = String(msg.roomCode || "").trim();
+      const code = String(msg.roomCode || msg.code || "").trim();
       const room = rooms.get(code);
       if (!room) {
         return send(ws, { type: "ERROR", message: "اتاق پیدا نشد" });
@@ -233,9 +234,11 @@ wss.on("connection", (ws) => {
       return;
     }
 
+    if (!ws.meta.roomCode) return;
+    const room = rooms.get(ws.meta.roomCode);
+    if (!room) return;
+
     if (msg.type === "SET_READY") {
-      const room = rooms.get(ws.meta.roomCode);
-      if (!room) return;
       const player = room.players.find((p) => p.seat === ws.meta.seat);
       if (player) {
         player.ready = Boolean(msg.ready);
@@ -245,8 +248,6 @@ wss.on("connection", (ws) => {
     }
 
     if (msg.type === "ROOM_CHAT") {
-      const room = rooms.get(ws.meta.roomCode);
-      if (!room) return;
       const text = String(msg.text || "").trim().slice(0, 160);
       if (!text) return;
       for (const p of room.players) {
@@ -261,9 +262,6 @@ wss.on("connection", (ws) => {
     }
 
     if (msg.type === "PLAYER_ACTION") {
-      const room = rooms.get(ws.meta.roomCode);
-      if (!room) return;
-
       for (const p of room.players) {
         send(p.ws, {
           type: "ACTION_BROADCAST",
@@ -282,3 +280,6 @@ wss.on("connection", (ws) => {
 server.listen(PORT, () => {
   console.log(`Server listening on port ${PORT}`);
 });
+```[cite: 8]
+
+این رو بریز تو `server/server.js` و بگو «بعدی» تا `public/index.html` رو بدم.
