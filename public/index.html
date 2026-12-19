@@ -6,312 +6,266 @@
   <title>aDvin — لابی و روم‌های حکم</title>
   <style>
     :root{
-      --bg:#140607;
-      --red-dark:#4e0a0e;
-      --red-mid:#7e1218;
+      --bg-void:#030812;
+      --navy-deep:#061124;
+      --navy-mid:#0c2246;
+      --navy-royal:#153a70;
+      --cyan:#38bdf8;
+      --cyan-bright:#7dd3fc;
       --gold:#f3c44b;
-      --row-alt:#ece6e6;
-      --line:#c8bcbc;
-      --ink:#1b1516;
-      --muted:#6d5e61;
-      --green:#1f9d4c;
-      --red:#c92a37;
-      --navy-dark:#060e1c;
-      --navy-mid:#0d1f3d;
-      --navy-line:#1f3d6b;
+      --gold-soft:#ffe699;
+      --slate-row:#e8eef7;
+      --slate-line:#b6c7de;
+      --ink:#0c192e;
+      --muted:#526887;
+      --green:#16a34a;
+      --amber:#d97706;
+      --navy-dark:#050d1c;
+      --navy-line:#1d4278;
     }
     *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
-    html,body{margin:0;padding:0;min-height:100vh;background:var(--navy-dark);color:#fff}
+    html,body{margin:0;padding:0;min-height:100vh;background:radial-gradient(circle at 80% 0%,#122f5e 0%,var(--bg-void) 60%);color:#eef6ff}
     body{display:flex;flex-direction:column}
 
     .top-bar{
-      background:linear-gradient(180deg,#5d0e13,#270709 65%,#120304);
-      border-bottom:2px solid #090203;
+      background:linear-gradient(180deg,#122d5c 0%,#091833 65%,#050d1c 100%);
+      border-bottom:2px solid #1e4985;
+      box-shadow:0 4px 18px rgba(0,0,0,.45);
       padding:6px 10px;
       position:sticky;top:0;z-index:40;
       display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
     }
     .brand-pack{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .logo{
-      background:linear-gradient(180deg,#e0252f,#7a0c12);
-      border:1px solid #ff979d;border-radius:3px;
-      padding:4px 12px;font-weight:900;font-size:15px;color:#fff;
+      background:linear-gradient(135deg,#0284c7 0%,#1d4ed8 55%,#0f295e 100%);
+      border:1px solid #7dd3fc;border-radius:4px;
+      padding:4px 13px;font-weight:900;font-size:15px;color:#fff;
+      box-shadow:0 0 14px rgba(56,189,248,.28);
     }
     .admin-badge{
-      display:none;background:#442c05;border:1px solid var(--gold);color:#ffe497;
-      font-size:10px;font-weight:900;padding:2px 7px;border-radius:2px;
+      display:none;background:linear-gradient(180deg,#3a2909,#1d1404);border:1px solid var(--gold);color:var(--gold-soft);
+      font-size:10px;font-weight:900;padding:2px 7px;border-radius:3px;
     }
     .admin-badge.show{display:inline-block}
     .nav-tabs{display:flex;gap:4px;flex-wrap:wrap}
     .nav-tab{
-      background:linear-gradient(180deg,#4c1216,#260709);
-      border:1px solid #6e282d;border-radius:3px;
-      color:#e6d5d7;padding:5px 12px;font-size:11px;font-weight:900;cursor:pointer;
+      background:linear-gradient(180deg,#132c57,#09162e);
+      border:1px solid #2b548f;border-radius:3px;
+      color:#c5daf7;padding:5px 12px;font-size:11px;font-weight:900;cursor:pointer;
     }
     .nav-tab.active{
-      background:linear-gradient(180deg,#b81c24,#6e0d12);
-      color:#ffe9a6;border-color:var(--gold);
+      background:linear-gradient(180deg,#1d4ed8,#102a66);
+      color:var(--gold-soft);border-color:var(--gold);
+      box-shadow:inset 0 0 0 1px rgba(243,196,75,.25);
     }
     .status-pack{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px}
-    .pill{background:#120506;border:1px solid #6b3b3e;padding:3px 7px;border-radius:2px;font-weight:800}
-    .pill.ok{border-color:#2c9e57;color:#7ef5a8}
-    .pill.off{border-color:#b8313d;color:#ff9ba3}
+    .pill{background:#071329;border:1px solid #294e82;color:#d6e7ff;padding:3px 8px;border-radius:3px;font-weight:800}
+    .pill.ok{border-color:#22c55e;color:#86efac;background:#072419}
+    .pill.off{border-color:#f59e0b;color:#fde68a;background:#261b07}
 
     button{
-      cursor:pointer;font-weight:900;font-size:11px;border-radius:2px;padding:5px 10px;
-      color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);
-      border:1px solid #ffe99e;
+      cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:5px 10px;
+      color:#0c1629;background:linear-gradient(180deg,#fae28c,#c99422);
+      border:1px solid #ffeaa3;
     }
-    button:hover{filter:brightness(1.07)}
+    button:hover{filter:brightness(1.08)}
     button:disabled{opacity:.45;cursor:not-allowed}
-    button.dark{color:#fff;background:linear-gradient(180deg,#4b2326,#240d0f);border:1px solid #7d454a}
-    button.red{color:#fff;background:linear-gradient(180deg,#c4212c,#640a10);border:1px solid #f2838a}
-    button.ai{color:#e6fffa;background:linear-gradient(180deg,#0f766e,#115e59);border:1px solid #5eead4}
-    button.obs{color:#f3e8ff;background:linear-gradient(180deg,#6b21a8,#3b0764);border:1px solid #d8b4fe}
+    button.dark{color:#e2efff;background:linear-gradient(180deg,#1b3b6e,#0d1f3d);border:1px solid #3969ab}
+    button.warn{color:#fff7ed;background:linear-gradient(180deg,#b45309,#6b2f06);border:1px solid #fbbf24}
+    button.ai{color:#ecfeff;background:linear-gradient(180deg,#0e7490,#155e75);border:1px solid #67e8f9}
+    button.obs{color:#eef2ff;background:linear-gradient(180deg,#3730a3,#1e1b4b);border:1px solid #a5b4fc}
     input,select{
-      background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:2px;padding:5px 8px;font-size:11px;
+      background:#f4f8ff;color:#0b172c;border:1px solid #5b82b8;border-radius:3px;padding:5px 8px;font-size:11px;
     }
 
     .shell{
-      flex:1;display:grid;grid-template-columns:168px 220px 1fr 278px;
-      gap:3px;background:#050b16;padding:3px;min-height:calc(100vh - 52px);
+      flex:1;display:grid;grid-template-columns:168px 220px 1fr 294px;
+      gap:4px;background:#030914;padding:4px;min-height:calc(100vh - 52px);
     }
 
     .games-pane{
-      background:linear-gradient(180deg,#390b0f,#1b0507);
-      border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
+      background:linear-gradient(180deg,#0d1d3d 0%,#060e21 100%);
+      border:1px solid #1e3f73;border-radius:4px;display:flex;flex-direction:column;min-width:0;overflow:hidden;
     }
     .games-pane .pane-cap{
-      background:linear-gradient(180deg,#7e1218,#42070b);
-      color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
-      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #6e2228;
+      background:linear-gradient(180deg,#17386b,#0b1c38);
+      color:var(--gold-soft);padding:6px 8px;font-size:11px;font-weight:900;
+      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #285391;
     }
     .games-list{padding:6px;display:flex;flex-direction:column;gap:5px}
     .game-item{
       display:flex;align-items:center;gap:8px;padding:7px;
-      background:#1f0608;border:1px solid #5a2226;border-radius:2px;cursor:pointer;
+      background:#09162e;border:1px solid #204275;border-radius:3px;cursor:pointer;
     }
-    .game-item.active{background:#520e14;border-color:var(--gold)}
+    .game-item.active{background:linear-gradient(180deg,#163c78,#0c2247);border-color:var(--cyan)}
     .game-thumb{
-      width:32px;height:32px;background:#2f090d;border:1px solid var(--gold);
-      display:flex;align-items:center;justify-content:center;font-size:16px;color:#ffe494;flex-shrink:0;
+      width:32px;height:32px;background:#061124;border:1px solid var(--gold);border-radius:3px;
+      display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--gold-soft);flex-shrink:0;
     }
     .game-item.disabled{opacity:.55;cursor:default}
 
     .regions-pane{
-      background:linear-gradient(180deg,#0f2242,#060d1b);
-      border:1px solid var(--navy-line);display:flex;flex-direction:column;min-width:0;
+      background:linear-gradient(180deg,#0a1e3f 0%,#050d1c 100%);
+      border:1px solid var(--navy-line);border-radius:4px;display:flex;flex-direction:column;min-width:0;overflow:hidden;
     }
     .regions-pane .pane-cap{
-      background:linear-gradient(180deg,#1a3869,#0b1933);
-      color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
-      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--navy-line);
+      background:linear-gradient(180deg,#133569,#091933);
+      color:var(--cyan-bright);padding:6px 8px;font-size:11px;font-weight:900;
+      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #25528f;
     }
-    .region-tree{flex:1;overflow:auto;padding:5px;font-size:11px;user-select:none;background:#071020}
+    .region-tree{flex:1;overflow:auto;padding:5px;font-size:11px;user-select:none;background:#061124}
     .tree-all{
-      padding:6px 8px;margin-bottom:4px;background:#0c1e3d;border:1px solid #26497d;
-      color:#ffe494;font-weight:900;cursor:pointer;display:flex;justify-content:space-between;
+      padding:6px 8px;margin-bottom:4px;background:#0d2347;border:1px solid #285391;border-radius:3px;
+      color:var(--gold-soft);font-weight:900;cursor:pointer;display:flex;justify-content:space-between;
     }
-    .tree-all.active{background:#183b73;border-color:var(--gold)}
+    .tree-all.active{background:#18407d;border-color:var(--gold)}
     .tree-node{margin:2px 0}
     .tree-row{
       display:flex;align-items:center;gap:5px;padding:4px 6px;
       cursor:pointer;border-radius:2px;color:#dce8ff;
     }
-    .tree-row:hover{background:#122a52}
-    .tree-row.is-group{color:#b4cffc;font-weight:700}
-    .tree-row.active{background:#1d478a;color:#fff;font-weight:900;border:1px solid var(--gold)}
+    .tree-row:hover{background:#122d59}
+    .tree-row.is-group{color:#9fd3ff;font-weight:700}
+    .tree-row.active{background:linear-gradient(90deg,#1d4ed8,#153a75);color:#fff;font-weight:900;border:1px solid var(--cyan)}
     .tree-toggle{
       width:15px;height:15px;line-height:13px;text-align:center;
-      background:#060e1c;border:1px solid #3c67a6;color:#ffe494;font-size:10px;flex-shrink:0;
+      background:#060f21;border:1px solid #3c6fb5;color:var(--gold-soft);font-size:10px;flex-shrink:0;border-radius:2px;
     }
-    .tree-children{margin-right:13px;border-right:1px dotted #2f5691;padding-right:4px;display:none}
+    .tree-children{margin-right:13px;border-right:1px dotted #2f5e9e;padding-right:4px;display:none}
     .tree-node.open > .tree-children{display:block}
-    .tree-count{margin-right:auto;color:#8fb0e6;font-size:10px;direction:ltr}
+    .tree-count{margin-right:auto;color:#8ab6f0;font-size:10px;direction:ltr}
 
-    .center-pane{background:#d8d2d2;border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;color:var(--ink)}
+    .center-pane{background:#dce5f2;border:1px solid #285391;border-radius:4px;display:flex;flex-direction:column;min-width:0;color:var(--ink);overflow:hidden}
     .center-head{
       display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-      padding:8px 10px;background:#ece6e6;border-bottom:1px solid var(--line);font-size:11px;
+      padding:8px 10px;background:linear-gradient(180deg,#eef3fa,#d3dfef);border-bottom:1px solid var(--slate-line);font-size:11px;
     }
-    .rooms-wrap{flex:1;overflow:auto;background:#fff}
+    .rooms-wrap{flex:1;overflow:auto;background:#f8fbff}
     table{width:100%;border-collapse:collapse;font-size:11px}
     th{
       position:sticky;top:0;z-index:2;
-      background:linear-gradient(180deg,#f0ebeb,#d7cfcf);
-      color:#24181a;border-bottom:1px solid #9e8f92;border-left:1px solid #ddd4d5;
+      background:linear-gradient(180deg,#dbe7f6,#bfd3ec);
+      color:#0f2342;border-bottom:1px solid #8faad0;border-left:1px solid #cbd9ec;
       padding:7px 8px;text-align:right;white-space:nowrap;
     }
     td{
-      padding:7px 8px;border-bottom:1px solid #e4dddd;border-left:1px solid #f0eaea;
+      padding:7px 8px;border-bottom:1px solid #e1e9f4;border-left:1px solid #edf2f9;
       white-space:nowrap;text-align:right;
     }
-    tbody tr:nth-child(even){background:var(--row-alt)}
-    tbody tr:hover{background:#fde9ea}
+    tbody tr:nth-child(even){background:var(--slate-row)}
+    tbody tr:hover{background:#dcebfa}
     .st-open{color:var(--green);font-weight:900}
-    .st-full{color:var(--red);font-weight:900}
-    .ai-pill{background:#0f766e;color:#e6fffa;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:900;margin-right:4px}
+    .st-full{color:var(--amber);font-weight:900}
+    .ai-pill{background:#0e7490;color:#ecfeff;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:900;margin-right:4px}
 
-    .room-stage{display:none;flex-direction:column;height:100%;padding:8px;gap:8px;background:#22090b;color:#fff}
+    .room-stage{display:none;flex-direction:column;height:100%;padding:8px;gap:8px;background:radial-gradient(circle at top,#132c57,#071124 72%);color:#eef6ff}
     .room-stage.open{display:flex}
     .room-hdr{
       display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
-      background:#460d12;border:1px solid var(--gold);padding:8px 10px;
+      background:linear-gradient(180deg,#153569,#0c2042);border:1px solid var(--cyan);border-radius:4px;padding:8px 10px;
     }
     .ai-room-box{
       display:none;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
-      background:#0a2c2e;border:1px solid #5eead4;padding:10px 12px;font-size:12px;
+      background:linear-gradient(180deg,#0b3247,#071d2c);border:1px solid #38bdf8;border-radius:4px;padding:10px 12px;font-size:12px;
     }
     .ai-room-box.show{display:flex}
     .cap-ctrl{
       display:inline-flex;align-items:center;gap:4px;
-      background:#180506;border:1px solid #9a6b22;padding:2px 6px;border-radius:2px;
+      background:#061226;border:1px solid #3c6fb5;padding:2px 6px;border-radius:3px;
     }
     .cap-ctrl.locked button{display:none}
-    .cap-num{min-width:26px;text-align:center;font-weight:900;color:var(--gold)}
+    .cap-num{min-width:26px;text-align:center;font-weight:900;color:var(--gold-soft)}
     .host-create-bar{
       display:flex;gap:6px;flex-wrap:wrap;align-items:center;
-      background:#300a0d;border:1px solid #6e282d;padding:7px 8px;
+      background:#0b1f3d;border:1px solid #264f8a;border-radius:4px;padding:7px 8px;
     }
     .hosts-list{
       display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;
       max-height:190px;overflow:auto;
     }
     .host-card{
-      background:#160607;border:1px solid #6e2b30;padding:8px;
+      background:#08162e;border:1px solid #254e88;border-radius:4px;padding:8px;
       display:flex;flex-direction:column;gap:5px;font-size:11px;
     }
-    .host-card.joined{border-color:var(--gold);background:#261409}
-    .host-top{display:flex;justify-content:space-between;align-items:center;font-weight:900;color:#ffe494}
+    .host-card.joined{border-color:var(--gold);background:linear-gradient(180deg,#183563,#0e2140)}
+    .host-top{display:flex;justify-content:space-between;align-items:center;font-weight:900;color:var(--gold-soft)}
     .active-host-banner{
       display:none;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
-      background:#2e1b07;border:1px solid var(--gold);padding:7px 10px;font-size:11px;
+      background:linear-gradient(180deg,#183a6e,#0f2447);border:1px solid var(--gold);border-radius:4px;padding:7px 10px;font-size:11px;
     }
     .active-host-banner.show{display:flex}
     .chat-box{
       flex:1;min-height:140px;overflow-y:auto;
-      background:#120405;border:1px solid #6e2b30;padding:8px;font-size:11px;
+      background:#050e1e;border:1px solid #234980;border-radius:4px;padding:8px;font-size:11px;
     }
     .admin-tag{
-      background:#633f06;color:#ffe699;border:1px solid var(--gold);
+      background:#382707;color:var(--gold-soft);border:1px solid var(--gold);
       padding:1px 5px;border-radius:2px;font-size:9px;margin-right:4px;font-weight:900;
     }
-    .admin-txt{color:#ffd966;font-weight:900}
+    .admin-txt{color:var(--gold-soft);font-weight:900}
 
     .members-pane{
-      background:linear-gradient(180deg,#470c10,#240608);
-      border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
+      background:linear-gradient(180deg,#0c2145 0%,#050d1c 100%);
+      border:1px solid #244f8c;border-radius:4px;display:flex;flex-direction:column;min-width:0;overflow:hidden;
     }
     .members-pane .pane-cap{
-      background:linear-gradient(180deg,#7e1218,#42070b);
-      color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
-      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #6e2228;
+      background:linear-gradient(180deg,#16386e,#0b1d3b);
+      color:var(--gold-soft);padding:6px 8px;font-size:11px;font-weight:900;
+      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2c5ba1;
     }
-    .prof-box{padding:8px;border-bottom:1px solid #6e2228;display:flex;gap:8px;align-items:flex-start}
-    .avatar-box{
-      width:52px;height:64px;background:#1b0608;border:2px solid var(--gold);
-      display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#ffe494;flex-shrink:0;
-    }
-    .prof-meta{font-size:11px;line-height:1.55;min-width:0}
-    .members-list{flex:1;overflow:auto;padding:6px;background:#240709;color:#fff5e6;font-size:11px}
+    .members-list{flex:1;overflow:auto;padding:7px;background:#061124;color:#eef6ff;font-size:11px}
 
-    /* کارت پروفایل اعضای روم - سبک کلاسیک با تم قرمز/طلایی فارسی */
     .room-member-card{
       direction:rtl;
       display:grid;
-      grid-template-columns:68px 1fr;
+      grid-template-columns:70px 1fr;
       gap:8px;
-      background:linear-gradient(180deg,#9b160d 0%,#660b05 100%);
-      border:2px solid #e0a32e;
-      border-radius:5px;
-      padding:7px;
-      margin-bottom:7px;
-      box-shadow:inset 0 0 0 1px rgba(255,221,120,.28),0 3px 8px rgba(0,0,0,.35);
-      color:#fff5e6;
+      background:linear-gradient(165deg,#183f7d 0%,#0d2247 55%,#071329 100%);
+      border:1.5px solid #4ea8de;
+      border-radius:6px;
+      padding:8px;
+      margin-bottom:8px;
+      box-shadow:inset 0 0 0 1px rgba(125,211,252,.18),0 4px 12px rgba(0,0,0,.42);
+      color:#eef6ff;
     }
     .room-member-card.admin-card{
-      border-color:#ffe07d;
-      background:linear-gradient(180deg,#a81d12 0%,#5e1607 100%);
+      border-color:var(--gold);
+      background:linear-gradient(165deg,#1e4b8f 0%,#122b59 55%,#0b1936 100%);
+      box-shadow:inset 0 0 0 1px rgba(243,196,75,.25),0 4px 14px rgba(0,0,0,.48);
     }
-    .rmc-avatar-col{
-      display:flex;
-      flex-direction:column;
-      gap:4px;
-    }
+    .rmc-avatar-col{display:flex;flex-direction:column;gap:4px}
     .rmc-avatar-box{
-      width:68px;
-      height:70px;
-      background:#260806;
-      border:2px solid #e8b440;
-      border-radius:3px;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      font-size:24px;
-      font-weight:900;
-      color:#ffd86e;
-      overflow:hidden;
+      width:70px;height:70px;
+      background:linear-gradient(180deg,#081733,#040b1a);
+      border:1.5px solid var(--gold);border-radius:4px;
+      display:flex;align-items:center;justify-content:center;
+      font-size:24px;font-weight:900;color:var(--gold-soft);overflow:hidden;
     }
     .rmc-xp-wrap{
-      width:100%;
-      height:12px;
-      background:#160403;
-      border:1px solid #d19324;
-      border-radius:2px;
-      position:relative;
-      overflow:hidden;
+      width:100%;height:13px;background:#040c1a;border:1px solid #38bdf8;
+      border-radius:3px;position:relative;overflow:hidden;
     }
-    .rmc-xp-fill{
-      height:100%;
-      background:linear-gradient(90deg,#ff7b00 0%,#ffd000 100%);
-    }
+    .rmc-xp-fill{height:100%;background:linear-gradient(90deg,#0284c7 0%,#38bdf8 60%,#f3c44b 100%)}
     .rmc-xp-text{
-      position:absolute;
-      inset:0;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      font-size:9px;
-      font-weight:900;
-      color:#fff;
-      text-shadow:0 1px 1px #000;
+      position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+      font-size:9px;font-weight:900;color:#fff;text-shadow:0 1px 2px #000;
     }
-    .rmc-body{
-      min-width:0;
-      display:flex;
-      flex-direction:column;
-      gap:1.5px;
-      font-size:10.5px;
-      line-height:1.3;
-    }
-    .rmc-top-row{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:4px;
-    }
-    .rmc-username{
-      font-weight:900;
-      font-size:12px;
-      color:#fff;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-    }
+    .rmc-body{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:10.5px;line-height:1.34}
+    .rmc-top-row{display:flex;align-items:center;justify-content:space-between;gap:4px}
+    .rmc-username{font-weight:900;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .rmc-win-btn{
-      width:16px;height:16px;padding:0;font-size:10px;line-height:1;
-      background:#45100c;color:#ffe28a;border:1px solid #e0a32e;border-radius:2px;flex-shrink:0;
+      width:17px;height:17px;padding:0;font-size:10px;line-height:1;
+      background:#0b2247;color:var(--cyan-bright);border:1px solid #4ea8de;border-radius:3px;flex-shrink:0;
     }
-    .rmc-status{color:#7dff8a;font-weight:900;font-size:10px}
-    .rmc-line{
-      display:flex;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-    }
-    .rmc-label{color:#ffc44d;font-weight:800}
-    .rmc-value{color:#fff}
+    .rmc-status{color:#6ee7b7;font-weight:900;font-size:10px}
+    .rmc-status.off{color:#fcd34d}
+    .rmc-line{display:flex;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .rmc-label{color:var(--cyan-bright);font-weight:800}
+    .rmc-value{color:#f8fbff}
     .room-member-card.is-collapsed .rmc-body .rmc-line:nth-child(n+4),
     .room-member-card.is-collapsed .rmc-xp-wrap{display:none}
 
-    .right-actions{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;background:#1a0506;border-top:1px solid #6e2228}
+    .right-actions{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;background:#071329;border-top:1px solid #22487e}
 
     @media (max-width:1100px){
       .shell{grid-template-columns:1fr;min-height:auto}
@@ -333,7 +287,7 @@
       <span class="pill" id="pingChip">پینگ: -- ms</span>
       <button type="button" class="dark" id="pingBtn">تست پینگ</button>
       <span class="pill" id="userChip">کاربر: ...</span>
-      <button type="button" class="red" id="logoutBtn">خروج</button>
+      <button type="button" class="warn" id="logoutBtn">خروج</button>
     </div>
   </header>
 
@@ -344,15 +298,15 @@
         <div class="game-item active">
           <div class="game-thumb">♠</div>
           <div>
-            <div style="font-size:12px;font-weight:900;color:#ffe494">حکم</div>
-            <div style="font-size:10px;color:#e6c9cc">Hokm Online</div>
+            <div style="font-size:12px;font-weight:900;color:var(--gold-soft)">حکم</div>
+            <div style="font-size:10px;color:#b9d4f8">Hokm Online</div>
           </div>
         </div>
         <div class="game-item disabled" title="به‌زودی">
           <div class="game-thumb">🎲</div>
           <div>
-            <div style="font-size:11px;font-weight:800;color:#d6b9bd">تخته نرد</div>
-            <div style="font-size:9px;color:#a88d91">به‌زودی</div>
+            <div style="font-size:11px;font-weight:800;color:#b9d4f8">تخته نرد</div>
+            <div style="font-size:9px;color:#7e9ec9">به‌زودی</div>
           </div>
         </div>
       </div>
@@ -368,7 +322,7 @@
         <div class="center-head">
           <div>
             <strong>بخش انتخاب‌شده:</strong>
-            <span id="selectedPathLabel" style="font-weight:900;color:#5e0b10">کشوری انتخاب نشده</span>
+            <span id="selectedPathLabel" style="font-weight:900;color:#14386e">کشوری انتخاب نشده</span>
           </div>
           <button type="button" class="dark" id="refreshLobbyBtn">به‌روزرسانی</button>
         </div>
@@ -393,8 +347,8 @@
       <section id="roomView" class="room-stage">
         <div class="room-hdr">
           <div>
-            <strong id="roomTitle" style="color:#ffe494;font-size:13px">روم</strong>
-            <div id="roomMeta" style="font-size:11px;color:#e4cbce"></div>
+            <strong id="roomTitle" style="color:var(--gold-soft);font-size:13px">روم</strong>
+            <div id="roomMeta" style="font-size:11px;color:#c5daf7"></div>
           </div>
           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
             <div class="cap-ctrl locked" id="roomCapCtrl" title="تغییر ظرفیت روم فقط برای ادمین">
@@ -403,14 +357,14 @@
               <span class="cap-num" id="roomCapVal">12</span>
               <button type="button" class="dark" id="roomCapPlus">+</button>
             </div>
-            <button type="button" class="red" id="leaveRoomBtn">خروج از روم</button>
+            <button type="button" class="warn" id="leaveRoomBtn">خروج از روم</button>
           </div>
         </div>
 
         <div class="ai-room-box" id="aiRoomBox">
           <div>
-            <strong style="color:#5eead4">روم اختصاصی بازی با هوش مصنوعی این کشور</strong>
-            <div style="font-size:11px;color:#cbf7f2">تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.</div>
+            <strong style="color:#67e8f9">روم اختصاصی بازی با هوش مصنوعی این کشور</strong>
+            <div style="font-size:11px;color:#cceeff">تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <select id="aiBotsSelect" title="تعداد بات‌ها">
@@ -433,7 +387,7 @@
 
         <div class="active-host-banner" id="activeHostBanner">
           <div>
-            <strong style="color:#ffe494">هاست فعال شما:</strong>
+            <strong style="color:var(--gold-soft)">هاست فعال شما:</strong>
             <span id="activeHostInfo"></span>
           </div>
           <div style="display:flex;gap:5px">
@@ -454,16 +408,6 @@
 
     <aside class="members-pane">
       <div class="pane-cap"><span>اعضای روم</span><span id="membersCount">0</span></div>
-      <div class="prof-box">
-        <div class="avatar-box" id="avatarLetter">A</div>
-        <div class="prof-meta">
-          <div><strong id="profName" style="color:#ffe494">...</strong></div>
-          <div>شناسه (UID): <strong id="profUid" style="color:#ffd86e">--</strong></div>
-          <div>وضعیت: <span style="color:#65f097;font-weight:900">آنلاین</span></div>
-          <div>روم فعلی: <span id="profRoom">لیست روم‌ها</span></div>
-          <div>پینگ: <span id="profPing">-- ms</span></div>
-        </div>
-      </div>
       <div class="members-list" id="membersList"></div>
       <div class="right-actions">
         <button type="button" class="dark" id="sideBackBtn">لیست روم‌ها</button>
@@ -530,7 +474,7 @@
       var currentRoomName = "لیست روم‌ها";
       var currentPingText = "-- ms";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentIsAiRoom = false;
-      var activeHost = null, lobbyRooms = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
+      var activeHost = null, lobbyRooms = [], lastMembers = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
       var selectedCountry = null, filterLabel = "کشوری انتخاب نشده";
       var urlParams = new URLSearchParams(location.search);
       var pendingReturnRoom = (urlParams.get("room") || "").trim();
@@ -666,8 +610,6 @@
       function applyAdminUI(){
         byId("adminBadge").classList.toggle("show", isAdmin);
         byId("roomCapCtrl").classList.toggle("locked", !isAdmin);
-        byId("profName").className = isAdmin ? "admin-txt" : "";
-        byId("profUid").textContent = myUid ? String(myUid) : "--";
         byId("roomCapVal").textContent = String(currentRoomCap);
         byId("roomCapMinus").disabled = !isAdmin || currentRoomCap <= 4;
         byId("roomCapPlus").disabled = !isAdmin || currentRoomCap >= 48;
@@ -699,13 +641,14 @@
         var safeName = esc(opts.name || "مهمان");
         var initial = safeName.charAt(0).toUpperCase() || "؟";
         var adm = Boolean(opts.isAdmin);
-        var uidText = opts.uid != null ? String(opts.uid) : "مهمان";
-        var statusText = esc(opts.status || (opts.connected === false ? "آفلاین" : "آنلاین"));
-        var roomText = esc(opts.roomName || currentRoomName || "-");
+        var hasUid = opts.uid != null && String(opts.uid) !== "";
+        var uidText = hasUid ? String(opts.uid) : "مهمان";
+        var isOff = opts.connected === false;
+        var statusText = esc(opts.status || (isOff ? "آفلاین" : "آنلاین"));
         var pingText = esc(opts.pingText || currentPingText || "-- ms");
-        var levelText = opts.uid != null ? "1" : "-";
-        var clanText = opts.uid != null ? "ندارد" : "-";
-        var typeText = adm ? "ادمین" : (opts.uid != null ? "عادی" : "مهمان");
+        var levelText = hasUid ? "1" : "-";
+        var clanText = hasUid ? "ندارد" : "-";
+        var typeText = adm ? "ادمین" : (hasUid ? "عادی" : "مهمان");
         var xpPct = 0;
 
         return '<div class="room-member-card ' + (adm ? "admin-card" : "") + '">' +
@@ -721,9 +664,8 @@
               '<span class="rmc-username ' + (adm ? "admin-txt" : "") + '">' + safeName + (adm ? '<span class="admin-tag">ادمین</span>' : '') + '</span>' +
               '<button type="button" class="rmc-win-btn" onclick="window.toggleMemberCard(this)" title="جمع/باز کردن">_</button>' +
             '</div>' +
-            '<div class="rmc-status">وضعیت: ' + statusText + '</div>' +
+            '<div class="rmc-status ' + (isOff ? "off" : "") + '">وضعیت: ' + statusText + '</div>' +
             '<div class="rmc-line"><span class="rmc-label">شناسه (UID):</span><span class="rmc-value">' + esc(uidText) + '</span></div>' +
-            '<div class="rmc-line"><span class="rmc-label">روم فعلی:</span><span class="rmc-value">' + roomText + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">پینگ:</span><span class="rmc-value">' + pingText + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">سطح (Level):</span><span class="rmc-value">' + levelText + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">کلن:</span><span class="rmc-value">' + clanText + '</span></div>' +
@@ -741,7 +683,6 @@
             uid: myUid || null,
             isAdmin: isAdmin,
             status: "آنلاین",
-            roomName: "لیست روم‌ها",
             pingText: currentPingText,
             connected: true
           });
@@ -757,7 +698,6 @@
             uid: m.uid,
             isAdmin: adm,
             status: st,
-            roomName: currentRoomName,
             pingText: isMe ? currentPingText : "-- ms",
             connected: m.connected
           });
@@ -767,7 +707,7 @@
       function renderHosts(hosts){
         var box = byId("hostsList");
         if(!hosts || !hosts.length){
-          box.innerHTML = '<div style="grid-column:1/-1;color:#d6b9bd;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز.</div>';
+          box.innerHTML = '<div style="grid-column:1/-1;color:#b9d4f8;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز.</div>';
           return;
         }
         box.innerHTML = hosts.map(function(h){
@@ -776,7 +716,7 @@
           var humanSlots = Number(h.humanSlots || Math.max(1, 4 - botCount));
           var full = h.count >= humanSlots;
           var botInfo = botCount > 0 ? (" | بات: " + botCount) : "";
-          var matchBadge = h.matchActive ? ' | <span style="color:#fde047">در حال بازی</span>' : '';
+          var matchBadge = h.matchActive ? ' | <span style="color:var(--gold-soft)">در حال بازی</span>' : '';
           var obsCount = Number((h.observers && h.observers.length) || 0);
           var maxObs = Number(h.maxObservers || 5);
           var obsBtn = (!isJoined && full)
@@ -785,9 +725,9 @@
             : '';
           return '<div class="host-card ' + (isJoined ? "joined" : "") + '">' +
             '<div class="host-top"><span>' + esc(h.title) + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
-            '<div style="color:#d6b9bd">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + matchBadge + '</div>' +
+            '<div style="color:#b9d4f8">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + matchBadge + '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">' +
-              '<span style="color:#7ef5a8">' + esc(h.status) + '</span>' +
+              '<span style="color:#86efac">' + esc(h.status) + '</span>' +
               '<div style="display:flex;gap:4px;flex-wrap:wrap">' +
                 obsBtn +
                 '<button type="button" ' + (full && !isJoined ? "disabled" : "") + ' onclick="window.joinHost(\'' + esc(h.code) + '\')">' + (isJoined ? "ورود به اتاق هاست" : "جوین هاست") + '</button>' +
@@ -831,7 +771,7 @@
         var adm = checkAdmin(from, senderAdmin);
         var d = document.createElement("div");
         d.style.marginBottom = "4px";
-        d.innerHTML = '<strong class="' + (adm ? "admin-txt" : "") + '" style="color:' + (adm ? "#ffd966" : "#f3c44b") + '">' +
+        d.innerHTML = '<strong class="' + (adm ? "admin-txt" : "") + '" style="color:' + (adm ? "#ffe699" : "#7dd3fc") + '">' +
           esc(from) + (adm ? '<span class="admin-tag">ادمین</span>' : '') + ':</strong> ' + esc(text);
         byId("chatBox").appendChild(d);
         byId("chatBox").scrollTop = byId("chatBox").scrollHeight;
@@ -857,14 +797,13 @@
         var txt = typeof ms === "number" ? ms + " ms" : "-- ms";
         currentPingText = txt;
         byId("pingChip").textContent = "پینگ: " + txt;
-        byId("profPing").textContent = txt;
       }
 
       function connect(){
         ws = new WebSocket(WS_URL);
         ws.onopen = function(){
           byId("wsChip").className = "pill ok"; byId("wsChip").textContent = "● متصل";
-          showLobby(); sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); renderMembers([]);
+          showLobby(); sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); renderMembers(lastMembers);
           if(pendingReturnRoom){
             var target = pendingReturnRoom;
             pendingReturnRoom = "";
@@ -874,7 +813,10 @@
         };
         ws.onmessage = function(ev){
           var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
-          if(msg.type === "PONG") setPing(pingSentAt ? Math.max(1, Math.round(performance.now() - pingSentAt)) : 40);
+          if(msg.type === "PONG"){
+            setPing(pingSentAt ? Math.max(1, Math.round(performance.now() - pingSentAt)) : 40);
+            renderMembers(lastMembers);
+          }
           if(msg.type === "LOBBY_ROOMS") renderLobbyRooms(msg.rooms);
           if(msg.type === "HOST_CREATED"){
             openHostRoom(msg.roomId || currentRoomId, msg.hostCode);
@@ -887,6 +829,7 @@
             currentIsAiRoom = Boolean(msg.isAiRoom || /\bAI\b/i.test(String(msg.roomId || "")));
             if(changed) clearChat();
             var members = msg.members || [];
+            lastMembers = members;
             currentRoomCap = Number(msg.maxPlayers) || 12;
             activeHost = msg.activeHost || null;
             currentRoomName = msg.roomName || currentRoomId;
@@ -897,7 +840,6 @@
             byId("hostsList").style.display = "grid";
             byId("roomTitle").textContent = msg.roomName + " (" + members.length + "/" + currentRoomCap + " نفر)";
             byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0));
-            byId("profRoom").textContent = msg.roomName;
             renderMembers(members); renderHosts(msg.hosts || []); renderActiveHostBanner(); showRoom();
             if(pendingJoinHost){
               var rh = pendingJoinHost;
@@ -913,17 +855,17 @@
           }
           if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId) appendChat(msg.from, msg.text, msg.isAdmin);
           if(msg.type === "LEFT_ROOM"){
-            currentRoomId = null; currentIsAiRoom = false; activeHost = null; isReady = false; pendingJoinHost = ""; clearChat();
+            currentRoomId = null; currentIsAiRoom = false; activeHost = null; lastMembers = []; isReady = false; pendingJoinHost = ""; clearChat();
             currentRoomName = "لیست روم‌ها";
             byId("aiRoomBox").classList.remove("show");
-            byId("tabRoom").disabled = true; byId("profRoom").textContent = "لیست روم‌ها";
+            byId("tabRoom").disabled = true;
             renderActiveHostBanner(); showLobby(); renderMembers([]);
           }
           if(msg.type === "ERROR"){ userRequestedRoom = false; pendingJoinHost = ""; alert(msg.message); }
         };
         ws.onclose = function(){
           byId("wsChip").className = "pill off"; byId("wsChip").textContent = "✕ قطع";
-          setPing(null); setTimeout(connect, 3000);
+          setPing(null); renderMembers(lastMembers); setTimeout(connect, 3000);
         };
       }
 
@@ -939,8 +881,6 @@
           if(myUid) localStorage.setItem("advin_uid", myUid);
           isAdmin = checkAdmin(username, data.isAdmin);
           byId("userChip").textContent = "کاربر: " + username;
-          byId("profName").textContent = username;
-          byId("avatarLetter").textContent = (username.charAt(0) || "A").toUpperCase();
           applyAdminUI(); connect();
         }catch(e){ redirectLogin(); }
       }
