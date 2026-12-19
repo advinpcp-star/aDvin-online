@@ -31,9 +31,7 @@
       box-shadow:0 8px 22px rgba(0,0,0,.42);white-space:nowrap;
       pointer-events:none;
     }
-    .brand-badge::before{
-      content:"♛";color:var(--gold);font-size:13px;line-height:1;
-    }
+    .brand-badge::before{content:"♛";color:var(--gold);font-size:13px;line-height:1}
     .mode-hud{
       position:fixed;top:10px;right:12px;z-index:400;
       display:flex;align-items:center;flex-wrap:wrap;gap:5px;
@@ -51,6 +49,9 @@
     .mode-chip.target{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
     .mode-chip.active-rule{background:linear-gradient(135deg,#6d2899,#9333ea);color:#fff9e6;border-color:#fde047;box-shadow:0 0 12px rgba(232,190,90,.45)}
     .mode-chip.active-trump{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#f0fdfa;border-color:#99f6e4;box-shadow:0 0 12px rgba(45,212,191,.45)}
+    .mode-chip.net-ok{background:rgba(16,185,129,.22);color:#a7f3d0;border-color:rgba(52,211,153,.65)}
+    .mode-chip.net-wait{background:rgba(245,158,11,.2);color:#fde68a;border-color:rgba(251,191,36,.6)}
+    .mode-chip.net-off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
     .arena{flex:1;max-width:860px;width:100%;margin:0 auto;padding:52px 12px 14px;display:grid;grid-template-columns:138px 1fr 138px;grid-template-rows:auto 250px auto auto;gap:10px;align-items:center;justify-items:center}
     .top-seat{grid-column:2;grid-row:1}
     .mid-row{grid-column:1/-1;grid-row:2;width:100%;height:100%;display:grid;grid-template-columns:138px 1fr 138px;align-items:center}
@@ -118,20 +119,8 @@
     .target-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.target-opt{position:relative;cursor:pointer}.target-opt input{position:absolute;opacity:0;pointer-events:none}.target-opt span{display:block;padding:10px 8px;border-radius:11px;font-weight:800;font-size:13px;background:rgba(255,255,255,.1);color:#f3ead2;border:1px solid var(--gold-soft)}.target-opt input:checked+span{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
     .toggles{display:flex;flex-direction:column;gap:8px;margin:12px 0 16px;text-align:right}.toggle-item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;background:rgba(4,16,30,.55);border:1px solid rgba(232,190,90,.2);padding:10px 12px;border-radius:11px;font-size:13px;font-weight:700;cursor:pointer}.toggle-text{display:flex;flex-direction:column;gap:3px}.toggle-desc{font-size:11px;font-weight:400;color:#b8d6df;line-height:1.45}.toggle-item input{margin-top:3px;width:17px;height:17px;flex-shrink:0;accent-color:var(--gold)}
     .suits{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.specials{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px}.specials button{background:#f7efe0;color:#0f2b46}
-
-    /* End-game modal & effects */
-    .end-box.win{
-      background:radial-gradient(circle at 50% 0%, rgba(250,204,21,.28), transparent 62%),linear-gradient(165deg,#115e59,#082f49);
-      border-color:#fde047;
-      box-shadow:0 0 38px rgba(250,204,21,.34),0 20px 44px rgba(0,0,0,.6);
-      animation:winPop .42s cubic-bezier(.2,1.25,.4,1);
-    }
-    .end-box.lose{
-      background:radial-gradient(circle at 50% 0%, rgba(244,63,94,.24), transparent 64%),linear-gradient(165deg,#3b1124,#120b1d);
-      border-color:#fb7185;
-      box-shadow:0 0 34px rgba(225,29,72,.28),0 20px 44px rgba(0,0,0,.68);
-      animation:sadShake .55s ease-out;
-    }
+    .end-box.win{background:radial-gradient(circle at 50% 0%, rgba(250,204,21,.28), transparent 62%),linear-gradient(165deg,#115e59,#082f49);border-color:#fde047;box-shadow:0 0 38px rgba(250,204,21,.34),0 20px 44px rgba(0,0,0,.6);animation:winPop .42s cubic-bezier(.2,1.25,.4,1)}
+    .end-box.lose{background:radial-gradient(circle at 50% 0%, rgba(244,63,94,.24), transparent 64%),linear-gradient(165deg,#3b1124,#120b1d);border-color:#fb7185;box-shadow:0 0 34px rgba(225,29,72,.28),0 20px 44px rgba(0,0,0,.68);animation:sadShake .55s ease-out}
     @keyframes winPop{0%{opacity:0;transform:scale(.82) translateY(18px)}100%{opacity:1;transform:scale(1) translateY(0)}}
     @keyframes sadShake{0%,100%{transform:translateX(0)}18%{transform:translateX(-8px)}36%{transform:translateX(7px)}54%{transform:translateX(-5px)}72%{transform:translateX(4px)}}
     .end-fx{position:relative;height:52px;display:flex;align-items:center;justify-content:center;margin-bottom:4px}
@@ -164,7 +153,6 @@
     .btn-close-game:hover{background:rgba(251,113,133,.22)}
     .closed-banner{display:none;position:fixed;inset:0;z-index:800;background:rgba(3,10,20,.94);color:#f8f3e6;align-items:center;justify-content:center;padding:20px;text-align:center}
     .closed-banner.open{display:flex}
-
     @media (max-width:640px){.brand-badge{font-size:11px;padding:5px 9px}.arena{grid-template-columns:98px 1fr 98px;grid-template-rows:auto 220px auto auto}.mid-row{grid-template-columns:98px 1fr 98px}.avatar-wrap,.avatar{width:46px;height:46px;font-size:15px}.table-board{height:215px}.table-board .p-card{width:54px;height:78px}.table-board .p-card .belly{height:44px;font-size:18px}.hand-scroll .p-card{width:54px;height:84px;margin-left:-26px}.end-actions{grid-template-columns:1fr}}
   </style>
 </head>
@@ -248,8 +236,11 @@
   </div>
 
   <script>
-    /* BUILD: بازی انلاین Mode by aDvin ورژن 1.2 */
+    /* BUILD: بازی انلاین Mode by aDvin ورژن 1.2 + Railway WS */
     (function(){
+      var WS_URL = "wss://advin-online-production.up.railway.app";
+      var ws = null, wsStatus = "connecting", reconnectTimer = null;
+
       var SUITS=['diamond','heart','spade','club'],SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
       var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'},NAMES=['شما','حریف چپ','یار مقابل','حریف راست'];
       var NARS_RANK={2:14,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1,14:2},TAK_NARS={14:14,2:13,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1};
@@ -262,15 +253,51 @@
       window.addEventListener('error',function(e){reportErr((e.message||'Error')+' @ '+(e.lineno||0));});
       window.addEventListener('unhandledrejection',function(e){reportErr(String(e.reason||'Promise rejection'));});
 
-      function clearTrumpTimer(){
-        clearInterval(trumpTick);trumpTick=null;trumpDeadline=0;
-        var pill=byId('trumpTimerPill');if(pill)pill.className='trump-timer-wrap';
+      function sendWs(payload){
+        try{
+          if(ws && ws.readyState === WebSocket.OPEN){
+            ws.send(JSON.stringify(payload));
+          }
+        }catch(e){}
       }
-      function clearTurnTimers(){
-        clearTimeout(botTimer);clearInterval(turnTick);botTimer=null;turnTick=null;
-        clearTrumpTimer();
-        var pill=byId('tm0');if(pill)pill.className='timer-pill';
+
+      function connectSocket(){
+        clearTimeout(reconnectTimer);
+        wsStatus = "connecting";
+        updateModeHud();
+        try{
+          ws = new WebSocket(WS_URL);
+          ws.onopen = function(){
+            wsStatus = "online";
+            updateModeHud();
+            sendWs({type:"hello", game:"hokm", version:"1.2"});
+          };
+          ws.onmessage = function(ev){
+            try{
+              var msg = JSON.parse(ev.data);
+              if(msg && msg.type === "status" && state && !state.ended){
+                byId('status').textContent = msg.text || byId('status').textContent;
+              }
+            }catch(e){}
+          };
+          ws.onclose = function(){
+            wsStatus = "offline";
+            updateModeHud();
+            reconnectTimer = setTimeout(connectSocket, 4000);
+          };
+          ws.onerror = function(){
+            wsStatus = "offline";
+            updateModeHud();
+          };
+        }catch(e){
+          wsStatus = "offline";
+          updateModeHud();
+          reconnectTimer = setTimeout(connectSocket, 5000);
+        }
       }
+
+      function clearTrumpTimer(){clearInterval(trumpTick);trumpTick=null;trumpDeadline=0;var pill=byId('trumpTimerPill');if(pill)pill.className='trump-timer-wrap';}
+      function clearTurnTimers(){clearTimeout(botTimer);clearInterval(turnTick);botTimer=null;turnTick=null;clearTrumpTimer();var pill=byId('tm0');if(pill)pill.className='timer-pill';}
       function readTarget(){var inputs=document.querySelectorAll('input[name="targetScore"]'),v=7;for(var i=0;i<inputs.length;i++)if(inputs[i].checked){v=Number(inputs[i].value);break;}targetScore=(v===3||v===5||v===7)?v:7;return targetScore;}
       function syncSelectionsFromUi(){
         readTarget();
@@ -284,15 +311,14 @@
       function updateModeHud(){
         var hud=byId('modeHud');if(!hud)return;
         var activeRule=(state&&state.rule&&state.rule!=='normal')?state.rule:null;
-        var chips=['<span class="mode-chip target">'+targetLabel(targetScore)+'</span>'];
+        var netLbl = wsStatus==='online'?'سرور متصل':(wsStatus==='connecting'?'اتصال به سرور...':'حالت محلی');
+        var netCls = wsStatus==='online'?'net-ok':(wsStatus==='connecting'?'net-wait':'net-off');
+        var chips=['<span class="mode-chip '+netCls+'">'+netLbl+'</span>','<span class="mode-chip target">'+targetLabel(targetScore)+'</span>'];
         var mods=[{key:'nars',label:'نرس'},{key:'saras',label:'سرس'},{key:'tak_nars',label:'تک‌نرس'}];
         var anyMod=false;
         for(var i=0;i<mods.length;i++){
           var m=mods[i];
-          if(enabledSpecials[m.key]){
-            anyMod=true;
-            chips.push('<span class="mode-chip'+(activeRule===m.key?' active-rule':'')+'">'+m.label+'</span>');
-          }
+          if(enabledSpecials[m.key]){anyMod=true;chips.push('<span class="mode-chip'+(activeRule===m.key?' active-rule':'')+'">'+m.label+'</span>');}
         }
         if(state&&state.rule==='normal'&&state.trump)chips.push('<span class="mode-chip active-trump">حکم</span>');
         else if(!anyMod)chips.push('<span class="mode-chip">حکم ساده</span>');
@@ -320,46 +346,32 @@
       }
 
       function resetToSetup(){
-        matchSeq++;
-        clearTurnTimers();
-        state=null;
-        freshCardIds={};
+        matchSeq++;clearTurnTimers();state=null;freshCardIds={};
         byId('closedBanner').className='closed-banner';
-        setModalOpen('endModal',false);
-        setModalOpen('trumpModal',false);
-        byId('status').textContent='در انتظار شروع';
-        byId('handCount').textContent='5';
-        byId('handRow').innerHTML='';
-        byId('slot0').innerHTML='';byId('slot1').innerHTML='';byId('slot2').innerHTML='';byId('slot3').innerHTML='';
+        setModalOpen('endModal',false);setModalOpen('trumpModal',false);
+        byId('status').textContent='در انتظار شروع';byId('handCount').textContent='5';
+        byId('handRow').innerHTML='';byId('slot0').innerHTML='';byId('slot1').innerHTML='';byId('slot2').innerHTML='';byId('slot3').innerHTML='';
         for(var i=0;i<4;i++){
           byId('node'+i).className='player-node'+(i===0?' bot-seat':i===2?' top-seat':'');
-          byId('tb'+i).textContent='0';
-          byId('tt'+i).textContent='';byId('tt'+i).className='trump-tag';
-          byId('sc'+i).textContent='';byId('sc'+i).className='score-chip';
-          byId('tw'+i).textContent='';byId('tw'+i).className='team-won-text';
+          byId('tb'+i).textContent='0';byId('tt'+i).textContent='';byId('tt'+i).className='trump-tag';
+          byId('sc'+i).textContent='';byId('sc'+i).className='score-chip';byId('tw'+i).textContent='';byId('tw'+i).className='team-won-text';
         }
-        syncSelectionsFromUi();
-        updateModeHud();
-        setModalOpen('startModal',true);
+        syncSelectionsFromUi();updateModeHud();setModalOpen('startModal',true);
       }
 
       function closeGame(){
-        matchSeq++;
-        clearTurnTimers();
-        setModalOpen('endModal',false);
-        setModalOpen('trumpModal',false);
-        setModalOpen('startModal',false);
+        matchSeq++;clearTurnTimers();setModalOpen('endModal',false);setModalOpen('trumpModal',false);setModalOpen('startModal',false);
         try{window.close();}catch(e){}
         byId('closedBanner').className='closed-banner open';
       }
 
       function startMatch(){
         try{
-          matchSeq++;clearTurnTimers();syncSelectionsFromUi();
-          updateModeHud();
+          matchSeq++;clearTurnTimers();syncSelectionsFromUi();updateModeHud();
           byId('closedBanner').className='closed-banner';
           setModalOpen('endModal',false);setModalOpen('startModal',false);setModalOpen('trumpModal',false);
           byId('status').textContent='در حال پخش ۵ برگ...';
+          sendWs({type:"start_match", targetScore:targetScore, specials:enabledSpecials});
           state={teamA:0,teamB:0,hakem:0,trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
           dealRound();
         }catch(e){reportErr(e&&e.message?e.message:String(e));}
@@ -369,23 +381,15 @@
         var pill=byId('trumpTimerPill');if(!pill)return;
         var secs=Math.max(0,Math.ceil(remMs/1000)),pct=Math.max(0,Math.min(100,(remMs/HUMAN_TURN_MS)*100));
         pill.className='trump-timer-wrap show'+(remMs<=2500?' warn':'');
-        byId('trumpTimerText').textContent=secs+'s';
-        byId('trumpTimerBar').style.width=pct+'%';
+        byId('trumpTimerText').textContent=secs+'s';byId('trumpTimerBar').style.width=pct+'%';
       }
 
       function startHumanTrumpTimer(seq){
-        clearTrumpTimer();
-        trumpDeadline=Date.now()+HUMAN_TURN_MS;
-        renderTrumpTimer(HUMAN_TURN_MS);
+        clearTrumpTimer();trumpDeadline=Date.now()+HUMAN_TURN_MS;renderTrumpTimer(HUMAN_TURN_MS);
         trumpTick=setInterval(function(){
           if(seq!==matchSeq||!state||state.ended||state.hakem!==0){clearTrumpTimer();return;}
-          var rem=trumpDeadline-Date.now();
-          renderTrumpTimer(rem);
-          if(rem<=0){
-            clearTrumpTimer();
-            var pick=chooseBotTrump(0);
-            finalizeRound(pick.rule,pick.suit);
-          }
+          var rem=trumpDeadline-Date.now();renderTrumpTimer(rem);
+          if(rem<=0){clearTrumpTimer();var pick=chooseBotTrump(0);finalizeRound(pick.rule,pick.suit);}
         },120);
       }
 
@@ -395,8 +399,7 @@
         if(enabledSpecials.nars)h+='<button type="button" onclick="window.pickHokmTrump(\'nars\',null)">نرس</button>';
         if(enabledSpecials.tak_nars)h+='<button type="button" onclick="window.pickHokmTrump(\'tak_nars\',null)">تک‌نرس</button>';
         byId('specialButtons').innerHTML=h;
-        setModalOpen('trumpModal',true);
-        startHumanTrumpTimer(matchSeq);
+        setModalOpen('trumpModal',true);startHumanTrumpTimer(matchSeq);
       }
 
       function chooseBotTrump(hakem){
@@ -433,7 +436,9 @@
 
       function finalizeRound(rule,suit){
         var seq=matchSeq;clearTurnTimers();setModalOpen('trumpModal',false);
-        state.rule=rule;state.trump=rule==='normal'?suit:null;updateModeHud();byId('status').textContent='در حال تکمیل دست‌ها...';
+        state.rule=rule;state.trump=rule==='normal'?suit:null;updateModeHud();
+        sendWs({type:"pick_trump", rule:rule, suit:suit});
+        byId('status').textContent='در حال تکمیل دست‌ها...';
         appendBatch(4,seq,function(){appendBatch(4,seq,function(){
           freshCardIds={};
           for(var i=0;i<4;i++)state.hands[i].sort(function(a,b){return(SUITS.indexOf(a.suit)-SUITS.indexOf(b.suit))||(powerOf(a.rank)-powerOf(b.rank));});
@@ -451,7 +456,6 @@
         }
         return win;
       }
-      function isBulletproof(win){if(!win)return false;var pwr=powerOf(win.card.rank);return pwr>=14||(state.rule==='normal'&&win.card.suit===state.trump&&pwr>=13);}
       function byPowerAsc(cards){return cards.slice().sort(function(a,b){return powerOf(a.rank)-powerOf(b.rank);});}
       function pickTrashCard(cards,trumpSuit){var nonTrump=cards.filter(function(c){return c.suit!==trumpSuit;});var asc=byPowerAsc(nonTrump.length?nonTrump:cards);var noAce=asc.filter(function(c){return powerOf(c.rank)<14;});return(noAce.length?noAce:asc)[0];}
 
@@ -473,10 +477,7 @@
           var trumps=byPowerAsc(allow.filter(function(c){return c.suit===trumpSuit;}));
           if(trumps.length){
             var currentTrumpWin=(win&&win.card.suit===trumpSuit)?win:null;
-            if(currentTrumpWin){
-              var higher=trumps.filter(function(c){return powerOf(c.rank)>powerOf(currentTrumpWin.card.rank);});
-              return higher.length?higher[0]:pickTrashCard(allow,trumpSuit);
-            }
+            if(currentTrumpWin){var higher=trumps.filter(function(c){return powerOf(c.rank)>powerOf(currentTrumpWin.card.rank);});return higher.length?higher[0]:pickTrashCard(allow,trumpSuit);}
             return trumps[0];
           }
         }
@@ -489,6 +490,7 @@
         for(var i=0;i<state.hands[p].length;i++)if(state.hands[p][i].id===id){idx=i;break;}
         if(idx===-1||!allow.some(function(c){return c.id===id;}))return;
         clearTurnTimers();var card=state.hands[p].splice(idx,1)[0];if(!state.lead)state.lead=card.suit;state.trick.push({player:p,card:card});updateUi();
+        if(p===0)sendWs({type:"play_card", cardId:id});
         if(state.trick.length===4){state.busy=true;var seq=matchSeq;botTimer=setTimeout(function(){if(seq===matchSeq)resolveTrick();},550);}
         else{state.turn=(state.turn+1)%4;nextTurn();}
       }
@@ -497,23 +499,13 @@
         var win=trickWinner();state.tricksP[win.player]++;if(win.player%2===0)state.tricksA++;else state.tricksB++;state.trick=[];state.lead=null;
         if(state.tricksA>=7||state.tricksB>=7){
           var ht=state.hakem%2===0;
-          if(state.tricksA>=7){
-            var isKotA=state.tricksB===0;
-            state.teamA+=!ht?(isKotA?3:1):(isKotA?2:1);
-            if(!ht)state.hakem=(state.hakem+1)%4;
-          }else{
-            var isKotB=state.tricksA===0;
-            state.teamB+=ht?(isKotB?3:1):(isKotB?2:1);
-            if(ht)state.hakem=(state.hakem+1)%4;
-          }
+          if(state.tricksA>=7){var isKotA=state.tricksB===0;state.teamA+=!ht?(isKotA?3:1):(isKotA?2:1);if(!ht)state.hakem=(state.hakem+1)%4;}
+          else{var isKotB=state.tricksA===0;state.teamB+=ht?(isKotB?3:1):(isKotB?2:1);if(ht)state.hakem=(state.hakem+1)%4;}
           updateUi();
           if(state.teamA>=targetScore||state.teamB>=targetScore){
-            clearTurnTimers();
-            state.ended=true;
-            var playerWon=state.teamA>=targetScore;
+            clearTurnTimers();state.ended=true;var playerWon=state.teamA>=targetScore;
             byId('status').textContent=playerWon?'شما برنده شدید':'شما این دست بازنده شدی';
-            openEndModal(playerWon);
-            return;
+            openEndModal(playerWon);return;
           }
           dealRound();return;
         }
@@ -574,6 +566,7 @@
       }
       syncSelectionsFromUi();
       updateModeHud();
+      connectSocket();
     })();
   </script>
 </body>
