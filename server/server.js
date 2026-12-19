@@ -280,9 +280,3 @@ wss.on("connection", (ws) => {
 server.listen(PORT, () => {
   console.log(`Server listening on port ${PORT}`);
 });
-```[cite: 12]
-
-بعد از جایگزین کردن:
-* فایل را با `Ctrl+S` ذخیره کن و در GitHub Desktop روی `main` کامیت و پوش کن.
-* در Railway صبر کن دیپلوی جدید تمام شود و روی **ACTIVE** برود.
-* با `Ctrl+F5` مسیرهای `/health`، `/` و `/hokm.html` را تست کن.
