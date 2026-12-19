@@ -119,6 +119,7 @@
     .modal{position:fixed;inset:0;background:rgba(3,12,24,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:500}
     .modal.open{display:flex}.modal.trump-dock{background:rgba(3,12,24,.35);align-items:flex-start;padding-top:18px}
     .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:18px;padding:20px;max-width:420px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.55)}
+    .modal-box.end-box{max-width:540px}
     .modal-box h3{margin:0;color:#fbe5a6}.modal-sub{margin:6px 0 0;font-size:12px;color:#cde4ea}
     button{border:0;border-radius:11px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
     .target-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.target-opt{position:relative;cursor:pointer}.target-opt input{position:absolute;opacity:0;pointer-events:none}.target-opt span{display:block;padding:10px 8px;border-radius:11px;font-weight:800;font-size:13px;background:rgba(255,255,255,.1);color:#f3ead2;border:1px solid var(--gold-soft)}.target-opt input:checked+span{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
@@ -127,8 +128,20 @@
     .end-box.win{background:radial-gradient(circle at 50% 0%, rgba(250,204,21,.28), transparent 62%),linear-gradient(165deg,#115e59,#082f49);border-color:#fde047}
     .end-box.lose{background:radial-gradient(circle at 50% 0%, rgba(244,63,94,.24), transparent 64%),linear-gradient(165deg,#3b1124,#120b1d);border-color:#fb7185}
     .end-title{margin:8px 0 0;font-size:21px;font-weight:900}
-    .end-scores{margin:12px 0 16px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+    .end-scores{margin:12px 0 12px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
     .end-score-pill{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;background:rgba(6,22,39,.65);border:1px solid rgba(232,190,90,.35);color:#f8f3e6}
+    .xp-summary-box{
+      margin:0 0 14px;background:rgba(6,22,39,.84);border:1px solid rgba(232,190,90,.65);
+      border-radius:12px;padding:10px;font-size:11px;overflow-x:auto;text-align:right;
+    }
+    .xp-summary-title{display:flex;justify-content:space-between;font-weight:900;color:#fbe5a6;margin-bottom:6px;gap:8px}
+    .xp-table{width:100%;border-collapse:collapse;font-size:11px}
+    .xp-table th,.xp-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap;text-align:right}
+    .xp-table th{background:rgba(16,57,92,.9);color:#fbe5a6}
+    .xp-gain{color:#7ef5a8;font-weight:900;direction:ltr;display:inline-block}
+    .xp-gain.zero{color:#fca5a5}
+    .xp-win{color:#7ef5a8;font-weight:900}
+    .xp-lose{color:#fca5a5;font-weight:800}
     .end-actions{display:grid;grid-template-columns:1fr;gap:10px}
     .end-actions .full-span{background:linear-gradient(180deg,#0f766e,#115e59);color:#e6fffa;border:1px solid #5eead4}
     .confirm-box{max-width:360px}.confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
@@ -198,6 +211,7 @@
         <span class="end-score-pill" id="endScoreUs">تیم ۱: ۰ دست</span>
         <span class="end-score-pill" id="endScoreThem">تیم ۲: ۰ دست</span>
       </div>
+      <div class="xp-summary-box" id="xpSummaryBox" style="display:none"></div>
       <div class="end-actions">
         <button type="button" class="full-span" id="endBackRoomBtn">برگشت به روم</button>
       </div>
@@ -261,6 +275,7 @@
 
       function byId(id){return document.getElementById(id);}
       function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(m){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]);});}
+      function norm(s){return String(s||'').trim().toLowerCase();}
       function isObserver(){return isSharedMatch && myRole === "observer";}
       function setModalOpen(id,open){
         if(open && isObserver() && (id==='trumpModal' || id==='startModal')) return;
@@ -275,6 +290,44 @@
       function clearTrumpTimer(){clearInterval(trumpTick);trumpTick=null;trumpDeadline=0;var pill=byId('trumpTimerPill');if(pill)pill.className='trump-timer-wrap';}
       function clearTurnTimers(){clearTimeout(botTimer);clearInterval(turnTick);botTimer=null;turnTick=null;clearTrumpTimer();var pill=byId('tm0');if(pill)pill.className='timer-pill';}
       function targetLabel(n){return n===3?'۳ دست':n===5?'۵ دست':'۷ دست';}
+
+      function renderXpSummary(summary){
+        var box=byId('xpSummaryBox');
+        if(!box)return;
+        if(!summary || !Array.isArray(summary.players) || !summary.players.length){
+          box.style.display='none';
+          box.innerHTML='';
+          return;
+        }
+        var meKey=norm(playerName || localStorage.getItem('advin_username'));
+        var kotTag=summary.isKot ? ' (کُت / 2x)' : '';
+        var rowsHtml=summary.players.map(function(p){
+          var gain=Number(p.deltaXp || 0);
+          var isMe=!p.isBot && meKey && norm(p.name)===meKey;
+          if(isMe){
+            localStorage.setItem('advin_level', String(p.level || 1));
+            localStorage.setItem('advin_xp', String(p.xp || 0));
+            localStorage.setItem('advin_next_xp', String(p.nextLevelXp || 0));
+            localStorage.setItem('advin_xp_pct', String(p.xpPct || 0));
+          }
+          var uidText=p.uid!=null && String(p.uid)!=='' ? String(p.uid) : '-';
+          var botTag=p.isBot ? ' <span style="color:#5eead4">[بات]</span>' : '';
+          return '<tr>' +
+            '<td><strong>' + escHtml(p.name) + '</strong>' + botTag + '</td>' +
+            '<td style="direction:ltr;text-align:right">' + escHtml(uidText) + '</td>' +
+            '<td>Lv.' + (p.level || 1) + '</td>' +
+            '<td class="' + (p.won ? 'xp-win' : 'xp-lose') + '">' + (p.won ? 'برد' : 'باخت') + '</td>' +
+            '<td><span class="xp-gain ' + (gain===0 ? 'zero' : '') + '">+' + gain + ' XP</span></td>' +
+          '</tr>';
+        }).join('');
+        box.innerHTML=
+          '<div class="xp-summary-title"><span>نتیجه و XP بازیکنان' + kotTag + '</span><span>تا Lv.50</span></div>' +
+          '<table class="xp-table">' +
+            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>امتیاز</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>';
+        box.style.display='block';
+      }
 
       function updateModeHud(){
         var hud=byId('modeHud');if(!hud)return;
@@ -351,7 +404,7 @@
         return d.slice(0,52);
       }
 
-      function openEndModal(team1Won){
+      function openEndModal(team1Won, xpSummary){
         var box=byId('endBox'),icon=byId('endIcon'),title=byId('endTitle'),sub=byId('endSub');
         if(box)box.className='modal-box end-box '+(team1Won?'win':'lose');
         if(icon)icon.textContent=team1Won?'🏆':'😔';
@@ -359,6 +412,7 @@
         if(sub)sub.textContent='مسابقه به پایان رسید.';
         byId('endScoreUs').textContent='تیم ۱: '+state.teamA+' دست';
         byId('endScoreThem').textContent='تیم ۲: '+state.teamB+' دست';
+        renderXpSummary(xpSummary || (serverMatch && serverMatch.xpSummary) || null);
         setModalOpen('endModal',true);
       }
 
@@ -423,6 +477,7 @@
         if(srv.phase === 'lobby'){
           setModalOpen('trumpModal', false);
           setModalOpen('endModal', false);
+          renderXpSummary(null);
           byId('status').textContent = srv.statusText || 'در انتظار شروع بازی توسط هاست...';
           if(obsMode) renderObserverPanel(srv);
           setModalOpen('startModal', !obsMode && (mySeat === 0 || isAdminSeat0));
@@ -486,8 +541,9 @@
         }
 
         if(srv.phase === 'ended'){
-          openEndModal(srv.winnerTeam === 'A');
+          openEndModal(srv.winnerTeam === 'A', srv.xpSummary || null);
         }else{
+          renderXpSummary(null);
           setModalOpen('endModal', false);
         }
       }
@@ -653,7 +709,7 @@
           if(state.tricksA>=7){state.teamA+=(state.tricksB===0?(ht?2:3):1);if(!ht)state.hakem=(state.hakem+1)%4;}
           else{state.teamB+=(state.tricksA===0?(ht?3:2):1);if(ht)state.hakem=(state.hakem+1)%4;}
           updateUi();
-          if(state.teamA>=targetScore||state.teamB>=targetScore){clearTurnTimers();state.ended=true;openEndModal(state.teamA>=targetScore);return;}
+          if(state.teamA>=targetScore||state.teamB>=targetScore){clearTurnTimers();state.ended=true;openEndModal(state.teamA>=targetScore, null);return;}
           dealRound();return;
         }
         state.turn=win.player;state.busy=false;updateUi();nextTurn();

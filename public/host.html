@@ -6,67 +6,33 @@
   <title>aDvin — اتاق هاست و انتخاب یار</title>
   <style>
     :root{
-      --bg:#120607;
-      --panel:#230a0c;
-      --panel2:#340d11;
-      --gold:#f3c44b;
-      --ink:#fff;
-      --muted:#d9bfc2;
+      --bg:#120607;--panel:#230a0c;--panel2:#340d11;--gold:#f3c44b;--ink:#fff;--muted:#d9bfc2;
     }
     *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
-    body{
-      margin:0;min-height:100vh;
-      background:radial-gradient(circle at top,#380d12,#120607 65%);
-      color:var(--ink);display:flex;flex-direction:column;
-    }
-    header{
-      display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
-      padding:10px 14px;background:rgba(20,5,7,.92);border-bottom:1px solid #6e2228;
-    }
+    body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#380d12,#120607 65%);color:var(--ink);display:flex;flex-direction:column}
+    header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;background:rgba(20,5,7,.92);border-bottom:1px solid #6e2228}
     .brand{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .logo{
-      background:linear-gradient(180deg,#e0252f,#7a0c12);
-      border:1px solid #ff979d;border-radius:3px;padding:4px 12px;font-weight:900;
-    }
+    .logo{background:linear-gradient(180deg,#e0252f,#7a0c12);border:1px solid #ff979d;border-radius:3px;padding:4px 12px;font-weight:900}
     .pill{background:#190608;border:1px solid #6e2b30;padding:4px 9px;border-radius:3px;font-size:11px;font-weight:800}
     .pill.ok{border-color:#2c9e57;color:#7ef5a8}
-    button{
-      cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;
-      color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e;
-    }
+    button{cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e}
     button:hover{filter:brightness(1.07)}
     button:disabled{opacity:.45;cursor:not-allowed}
     button.dark{color:#fff;background:linear-gradient(180deg,#4b2326,#240d0f);border:1px solid #7d454a}
     button.red{color:#fff;background:linear-gradient(180deg,#c4212c,#640a10);border:1px solid #f2838a}
     button.ai{color:#e6fffa;background:linear-gradient(180deg,#0f766e,#115e59);border:1px solid #5eead4}
     button.obs{color:#f3e8ff;background:linear-gradient(180deg,#6b21a8,#3b0764);border:1px solid #d8b4fe}
-
-    .wrap{
-      flex:1;max-width:1060px;width:100%;margin:0 auto;padding:14px;
-      display:grid;grid-template-columns:1fr 300px;gap:12px;
-    }
-    .card{
-      background:var(--panel);border:1px solid #6e282d;border-radius:4px;padding:12px;
-      display:flex;flex-direction:column;gap:10px;
-    }
-    .settings-box{
-      background:#1a0709;border:1px solid #9a6b22;border-radius:4px;padding:10px;
-      display:flex;flex-direction:column;gap:8px;font-size:11px;
-    }
+    .wrap{flex:1;max-width:1060px;width:100%;margin:0 auto;padding:14px;display:grid;grid-template-columns:1fr 300px;gap:12px}
+    .card{background:var(--panel);border:1px solid #6e282d;border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:10px}
+    .settings-box{background:#1a0709;border:1px solid #9a6b22;border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:11px}
     .settings-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
     .checks{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
     .checks label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#ffe494;font-weight:800}
     .teams-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-    .team-box{
-      background:var(--panel2);border:1px solid #7c3339;border-radius:4px;padding:10px;
-      display:flex;flex-direction:column;gap:8px;
-    }
+    .team-box{background:var(--panel2);border:1px solid #7c3339;border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:8px}
     .team-box.ally{border-color:var(--gold)}
     .team-title{font-weight:900;font-size:12px;color:#ffe494;display:flex;justify-content:space-between}
-    .seat{
-      background:#150506;border:1px solid #5d252a;border-radius:4px;padding:9px;
-      display:flex;flex-direction:column;gap:6px;
-    }
+    .seat{background:#150506;border:1px solid #5d252a;border-radius:4px;padding:9px;display:flex;flex-direction:column;gap:6px}
     .seat.mine{border-color:#7ef5a8;background:#102418}
     .seat.bot{border-color:#5eead4;background:#0a2224}
     .seat-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:900;gap:6px}
@@ -75,31 +41,14 @@
     .tag.ready{background:#123b22;color:#7ef5a8;border-color:#2c9e57}
     .tag.bot{background:#0d3b3e;color:#5eead4;border-color:#2dd4bf}
     .tag.obs{background:#2e1065;color:#e9d5ff;border-color:#a855f7}
-
-    .obs-box{
-      background:#17081c;border:1px solid #6b21a8;border-radius:4px;padding:9px;
-      display:flex;flex-direction:column;gap:7px;font-size:11px;
-    }
+    .obs-box{background:#17081c;border:1px solid #6b21a8;border-radius:4px;padding:9px;display:flex;flex-direction:column;gap:7px;font-size:11px}
     .obs-list{display:flex;flex-wrap:wrap;gap:6px}
-    .obs-chip{
-      background:#260d33;border:1px solid #8b5cf6;border-radius:3px;padding:4px 8px;
-      display:inline-flex;align-items:center;gap:6px;font-size:11px;
-    }
+    .obs-chip{background:#260d33;border:1px solid #8b5cf6;border-radius:3px;padding:4px 8px;display:inline-flex;align-items:center;gap:6px;font-size:11px}
     .obs-chip.me{border-color:#7ef5a8;color:#bbf7d0}
-
-    .invite-box{
-      background:#190709;border:1px dashed #9a6b22;border-radius:4px;padding:9px;
-      display:flex;flex-direction:column;gap:6px;font-size:11px;
-    }
+    .invite-box{background:#190709;border:1px dashed #9a6b22;border-radius:4px;padding:9px;display:flex;flex-direction:column;gap:6px;font-size:11px}
     .invite-row{display:flex;gap:6px;flex-wrap:wrap}
-    .chat-box{
-      flex:1;min-height:170px;max-height:280px;overflow-y:auto;
-      background:#120405;border:1px solid #5d252a;padding:8px;font-size:11px;
-    }
-    .xp-summary-box{
-      margin-top:6px;background:rgba(15,4,6,.85);border:1px solid #f3c44b;
-      border-radius:6px;padding:10px;font-size:11px;overflow-x:auto;
-    }
+    .chat-box{flex:1;min-height:170px;max-height:280px;overflow-y:auto;background:#120405;border:1px solid #5d252a;padding:8px;font-size:11px}
+    .xp-summary-box{margin-top:6px;background:rgba(15,4,6,.85);border:1px solid #f3c44b;border-radius:6px;padding:10px;font-size:11px;overflow-x:auto}
     .xp-summary-title{display:flex;justify-content:space-between;font-weight:900;color:#ffe494;margin-bottom:6px}
     .xp-table{width:100%;border-collapse:collapse;font-size:11px}
     .xp-table th,.xp-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap;text-align:right}
@@ -108,13 +57,8 @@
     .xp-gain.zero{color:#fca5a5}
     .xp-win{color:#7ef5a8;font-weight:900}
     .xp-lose{color:#fca5a5;font-weight:800}
-    input,select{
-      background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:3px;padding:6px 8px;font-size:11px;
-    }
-    @media (max-width:900px){
-      .wrap{grid-template-columns:1fr}
-      .teams-grid{grid-template-columns:1fr}
-    }
+    input,select{background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:3px;padding:6px 8px;font-size:11px}
+    @media (max-width:900px){.wrap{grid-template-columns:1fr}.teams-grid{grid-template-columns:1fr}}
   </style>
 </head>
 <body>
@@ -160,7 +104,6 @@
               <option value="5">۵ دست</option>
               <option value="7" selected>۷ دست</option>
             </select>
-
             <label for="turnSecSel" style="color:#ffe494;font-weight:800">تایمر نوبت انسان:</label>
             <select id="turnSecSel">
               <option value="3">۳ ثانیه</option>
@@ -233,14 +176,8 @@
       var hostCode = (params.get("host") || "").trim();
       var token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
-      var isAdmin = false;
-      var isReady = false;
-      var currentHost = null;
-      var roomMembers = [];
-      var ws = null;
-      var reconnectTimer = null;
-      var hostMissingTimer = null;
-      var leavingPage = false;
+      var isAdmin = false, isReady = false, currentHost = null, roomMembers = [];
+      var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
 
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
         (location.host || "advin-online-production.up.railway.app");
@@ -264,22 +201,13 @@
         var nars = Boolean(byId("optNars").checked);
         var tak_nars = Boolean(byId("optTakNars").checked);
         var saras = Boolean(byId("optSaras").checked);
-        if(!normal && !nars && !tak_nars && !saras){
-          normal = true;
-          byId("optNormal").checked = true;
-        }
-        return {
-          targetScore: targetScore,
-          turnSec: turnSec,
-          specials: { normal: normal, nars: nars, tak_nars: tak_nars, saras: saras }
-        };
+        if(!normal && !nars && !tak_nars && !saras){ normal = true; byId("optNormal").checked = true; }
+        return { targetScore: targetScore, turnSec: turnSec, specials: { normal: normal, nars: nars, tak_nars: tak_nars, saras: saras } };
       }
 
       function syncSettingsLock(){
         var creator = isCreator();
-        ["targetScoreSel","turnSecSel","optNormal","optNars","optTakNars","optSaras"].forEach(function(id){
-          byId(id).disabled = !creator;
-        });
+        ["targetScoreSel","turnSecSel","optNormal","optNars","optTakNars","optSaras"].forEach(function(id){ byId(id).disabled = !creator; });
         byId("settingsLockNote").textContent = creator ? "قابل تنظیم توسط شما" : "فقط هاست می‌تواند تغییر دهد";
       }
 
@@ -298,11 +226,9 @@
 
       function renderXpSummary(state, myName){
         var box = byId("xpSummaryBox");
-        if(!box) return;
         var summary = state && state.xpSummary;
-        if(!summary || !Array.isArray(summary.players) || !summary.players.length){
-          box.style.display = "none";
-          box.innerHTML = "";
+        if(!box || !summary || !Array.isArray(summary.players) || !summary.players.length){
+          if(box){ box.style.display = "none"; box.innerHTML = ""; }
           return;
         }
         var meKey = norm(myName || localStorage.getItem("advin_username"));
@@ -318,20 +244,9 @@
           }
           var uidText = p.uid != null && String(p.uid) !== "" ? String(p.uid) : "-";
           var botTag = p.isBot ? ' <span style="color:#5eead4">[بات]</span>' : "";
-          return '<tr>' +
-            '<td><strong>' + esc(p.name) + '</strong>' + botTag + '</td>' +
-            '<td style="direction:ltr;text-align:right">' + esc(uidText) + '</td>' +
-            '<td>Lv.' + (p.level || 1) + '</td>' +
-            '<td class="' + (p.won ? "xp-win" : "xp-lose") + '">' + (p.won ? "برد" : "باخت") + '</td>' +
-            '<td><span class="xp-gain ' + (gain === 0 ? "zero" : "") + '">+' + gain + ' XP</span></td>' +
-          '</tr>';
+          return '<tr><td><strong>' + esc(p.name) + '</strong>' + botTag + '</td><td style="direction:ltr;text-align:right">' + esc(uidText) + '</td><td>Lv.' + (p.level || 1) + '</td><td class="' + (p.won ? "xp-win" : "xp-lose") + '">' + (p.won ? "برد" : "باخت") + '</td><td><span class="xp-gain ' + (gain === 0 ? "zero" : "") + '">+' + gain + ' XP</span></td></tr>';
         }).join("");
-        box.innerHTML =
-          '<div class="xp-summary-title"><span>نتیجه و XP بازیکنان' + kotTag + '</span><span>تا Lv.50</span></div>' +
-          '<table class="xp-table">' +
-            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>امتیاز</th></tr></thead>' +
-            '<tbody>' + rowsHtml + '</tbody>' +
-          '</table>';
+        box.innerHTML = '<div class="xp-summary-title"><span>نتیجه و XP بازیکنان' + kotTag + '</span><span>تا Lv.50</span></div><table class="xp-table"><thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>امتیاز</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>';
         box.style.display = "block";
       }
 
@@ -344,9 +259,7 @@
         var myPlayer = players.find(function(p){ return norm(p.name) === norm(username); });
         var mySeat = myPlayer ? Number(myPlayer.seat) : -1;
         var amObserver = !myPlayer && isObserverMe();
-        var creator = isCreator();
-        var canManageBots = creator;
-        var botIdx = 0;
+        var creator = isCreator(), botIdx = 0;
 
         syncSettingsLock();
 
@@ -360,9 +273,7 @@
           byId("readyBtn").textContent = amObserver ? "ناظر (نیاز به آماده‌باش نیست)" : "آماده‌ام";
         }
 
-        byId("watchBtn").textContent = amObserver
-          ? "در حال تماشا (" + observers.length + "/" + maxObs + ")"
-          : "تماشا به‌عنوان ناظر (" + observers.length + "/" + maxObs + ")";
+        byId("watchBtn").textContent = amObserver ? "در حال تماشا (" + observers.length + "/" + maxObs + ")" : "تماشا به‌عنوان ناظر (" + observers.length + "/" + maxObs + ")";
         byId("watchBtn").disabled = amObserver || observers.length >= maxObs;
 
         for(var s = 0; s < 4; s++){
@@ -370,59 +281,32 @@
           var p = players.find(function(item){ return Number(item.seat) === s; });
           var isBot = !p && botSeats.indexOf(s) !== -1;
           var label = (s === 0 || s === 2) ? "تیم الف" : "تیم ب";
-
           el.className = "seat" + (p && norm(p.name) === norm(username) ? " mine" : "") + (isBot ? " bot" : "");
-
           if(p){
             var isHostSeat = players[0] && norm(players[0].name) === norm(p.name);
             var stateText = p.ready ? "آماده" : "در انتظار";
-            el.innerHTML =
-              '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span>' +
-                '<span class="tag ' + (p.ready ? "ready" : "") + '">' + (isHostSeat ? "هاست · " + stateText : stateText) + '</span></div>' +
-              '<div class="seat-actions">' +
-                '<span style="font-size:10px;color:#d9bfc2">اشغال‌شده</span>' +
-                (creator && !isHostSeat ? '<button type="button" class="red" onclick="window.kickMember(' + JSON.stringify(p.name) + ')">اخراج</button>' : '') +
-              '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + (isHostSeat ? "هاست · " + stateText : stateText) + '</span></div><div class="seat-actions"><span style="font-size:10px;color:#d9bfc2">اشغال‌شده</span>' + (creator && !isHostSeat ? '<button type="button" class="red" onclick="window.kickMember(' + JSON.stringify(p.name) + ')">اخراج</button>' : '') + '</div>';
           } else if(isBot){
             var bName = botNames[botIdx++] || ("بات " + (s + 1));
-            el.innerHTML =
-              '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div>' +
-              '<div class="seat-actions">' +
-                (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') +
-                (canManageBots && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') +
-              '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
           } else {
-            el.innerHTML =
-              '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">آزاد</span></div>' +
-              '<div class="seat-actions">' +
-                '<button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' +
-                (canManageBots && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') +
-              '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">آزاد</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
           }
         }
 
         byId("obsTitle").textContent = "ناظرها / تماشاچی‌ها (" + observers.length + " / " + maxObs + ")";
-        byId("obsList").innerHTML = observers.length
-          ? observers.map(function(o){
-              var isMe = norm(o.name) === norm(username);
-              return '<span class="obs-chip' + (isMe ? " me" : "") + '">' +
-                '<span>' + esc(o.name) + '</span>' +
-                '<span class="tag obs">ناظر</span>' +
-                (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(o.name) + ')">اخراج</button>' : '') +
-              '</span>';
-            }).join("")
-          : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';
+        byId("obsList").innerHTML = observers.length ? observers.map(function(o){
+          var isMe = norm(o.name) === norm(username);
+          return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' + (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(o.name) + ')">اخراج</button>' : '') + '</span>';
+        }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';
 
         var sel = byId("memberSelect");
         var candidates = roomMembers.filter(function(m){ return norm(m.name) !== norm(username); });
-        sel.innerHTML = candidates.length
-          ? candidates.map(function(m){ return '<option value="' + esc(m.name) + '">' + esc(m.name) + (m.hostCode ? ' (هاست #' + esc(m.hostCode) + ')' : '') + '</option>'; }).join("")
-          : '<option value="">عضو دیگری در روم نیست</option>';
+        sel.innerHTML = candidates.length ? candidates.map(function(m){ return '<option value="' + esc(m.name) + '">' + esc(m.name) + (m.hostCode ? ' (هاست #' + esc(m.hostCode) + ')' : '') + '</option>'; }).join("") : '<option value="">عضو دیگری در روم نیست</option>';
 
         var totalHumans = players.length;
         var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
         var allHumansReady = totalHumans >= 1 && readyHumans === totalHumans;
-
         var readyChip = byId("readyCountChip");
         readyChip.textContent = "آماده: " + readyHumans + " / " + totalHumans;
         readyChip.className = "pill" + (allHumansReady ? " ok" : "");
@@ -430,28 +314,13 @@
         var partnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
         var partnerPlayer = players.find(function(item){ return Number(item.seat) === partnerSeat; });
         var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
-        byId("statusNote").textContent =
-          (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") +
-          "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) +
-          " | ناظرها: " + observers.length + "/" + maxObs +
-          " | بازیکنان آماده: " + readyHumans + " از " + totalHumans +
-          (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
-
+        byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + "/" + maxObs + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
         byId("startBtn").disabled = !creator || !allHumansReady;
       }
 
-      window.pickSeat = function(seat){
-        sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username });
-      };
-
-      window.toggleBot = function(seat){
-        sendWs({ type: "TOGGLE_BOT_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username });
-      };
-
-      window.kickMember = function(targetName){
-        if(!targetName) return;
-        sendWs({ type: "KICK_FROM_HOST", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username });
-      };
+      window.pickSeat = function(seat){ sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
+      window.toggleBot = function(seat){ sendWs({ type: "TOGGLE_BOT_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
+      window.kickMember = function(targetName){ if(targetName) sendWs({ type: "KICK_FROM_HOST", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username }); };
 
       function connect(){
         if(leavingPage) return;
@@ -460,12 +329,8 @@
         ws.onopen = function(){
           byId("wsChip").className = "pill ok";
           byId("wsChip").textContent = "● متصل";
-          if(roomId){
-            sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username });
-          }
-          if(hostCode){
-            sendWs({ type: "JOIN_HOST", code: hostCode, name: username });
-          }
+          if(roomId) sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username });
+          if(hostCode) sendWs({ type: "JOIN_HOST", code: hostCode, name: username });
         };
         ws.onmessage = function(ev){
           var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
@@ -487,7 +352,7 @@
                   alert("این هاست بسته شده یا در این روم وجود ندارد.");
                   location.replace("/index.html?room=" + encodeURIComponent(roomId));
                 }
-              }, 3000);
+              }, 8000);
             }
             renderSeats();
           }
@@ -500,14 +365,11 @@
             alert(msg.reason || "شما از هاست اخراج شدید.");
             location.replace("/index.html?room=" + encodeURIComponent(roomId));
           }
-          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId){
-            appendChat(msg.from, msg.text);
-          }
+          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text);
           if(msg.type === "MATCH_START"){
             leavingPage = true;
             clearTimeout(hostMissingTimer);
             var bots = Number(msg.bots || 0);
-            var aiNames = Array.isArray(msg.aiNames) ? msg.aiNames.join(",") : "";
             var role = msg.role === "observer" ? "observer" : "player";
             var sp = msg.specials || {};
             var q = "?name=" + encodeURIComponent(username) +
@@ -517,7 +379,6 @@
               "&room=" + encodeURIComponent(roomId) +
               "&host=" + encodeURIComponent(hostCode) +
               "&bots=" + encodeURIComponent(bots) +
-              "&aiNames=" + encodeURIComponent(aiNames) +
               "&targetScore=" + encodeURIComponent(Number(msg.targetScore || 7)) +
               "&turnSec=" + encodeURIComponent(Number(msg.turnSec || 30)) +
               "&normal=" + (sp.normal === false ? "0" : "1") +
@@ -527,9 +388,7 @@
               "&mode=pvp";
             location.href = "/hokm.html" + q;
           }
-          if(msg.type === "ERROR"){
-            alert(msg.message);
-          }
+          if(msg.type === "ERROR") alert(msg.message);
         };
         ws.onclose = function(){
           clearTimeout(hostMissingTimer);
@@ -553,36 +412,19 @@
         connect();
       }
 
-      byId("watchBtn").addEventListener("click", function(){
-        sendWs({ type: "JOIN_OBSERVER", roomId: roomId, hostCode: hostCode, name: username });
-      });
-
+      byId("watchBtn").addEventListener("click", function(){ sendWs({ type: "JOIN_OBSERVER", roomId: roomId, hostCode: hostCode, name: username }); });
       byId("readyBtn").addEventListener("click", function(){
         isReady = !isReady;
         byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
         sendWs({ type: "SET_READY", roomId: roomId, hostCode: hostCode, ready: isReady, name: username });
       });
-
       byId("startBtn").addEventListener("click", function(){
         var players = (currentHost && currentHost.players) || [];
         var allReady = players.length >= 1 && players.every(function(p){ return Boolean(p.ready); });
-        if(!allReady){
-          alert("همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند.");
-          return;
-        }
+        if(!allReady){ alert("همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند."); return; }
         var cfg = getHostSettings();
-        sendWs({
-          type: "START_MATCH",
-          roomId: roomId,
-          hostCode: hostCode,
-          name: username,
-          forceNew: true,
-          targetScore: cfg.targetScore,
-          turnSec: cfg.turnSec,
-          specials: cfg.specials
-        });
+        sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
       });
-
       byId("invitePartnerBtn").addEventListener("click", function(){
         var targetName = byId("memberSelect").value;
         if(!targetName) return;
@@ -590,37 +432,22 @@
         var me = players.find(function(p){ return norm(p.name) === norm(username); });
         var mySeat = me ? Number(me.seat) : 0;
         var partnerSeat = (mySeat === 0 || mySeat === 2) ? (mySeat === 0 ? 2 : 0) : (mySeat === 1 ? 3 : 1);
-        sendWs({
-          type: "ROOM_CHAT",
-          roomId: roomId,
-          name: username,
-          text: "دعوت به یاری: " + targetName + " بیا روی صندلی " + partnerSeat
-        });
+        sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: "دعوت به یاری: " + targetName + " بیا روی صندلی " + partnerSeat });
         alert("دعوت در چت روم فرستاده شد؛ از " + targetName + " بخواه روی صندلی " + partnerSeat + " بنشیند.");
       });
-
       byId("copyCodeBtn").addEventListener("click", function(){
-        if(navigator.clipboard && hostCode){
-          navigator.clipboard.writeText(hostCode).catch(function(){});
-        }
+        if(navigator.clipboard && hostCode) navigator.clipboard.writeText(hostCode).catch(function(){});
         alert("کد هاست: " + hostCode);
       });
-
       byId("backLobbyBtn").addEventListener("click", function(){
-        leavingPage = true;
-        clearTimeout(reconnectTimer);
-        clearTimeout(hostMissingTimer);
+        leavingPage = true; clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer);
         location.href = "/index.html?room=" + encodeURIComponent(roomId);
       });
-
       byId("leaveHostBtn").addEventListener("click", function(){
-        leavingPage = true;
-        clearTimeout(reconnectTimer);
-        clearTimeout(hostMissingTimer);
+        leavingPage = true; clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer);
         sendWs({ type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username });
         location.href = "/index.html?room=" + encodeURIComponent(roomId);
       });
-
       byId("chatForm").addEventListener("submit", function(e){
         e.preventDefault();
         var txt = byId("chatInput").value.trim();
@@ -628,7 +455,6 @@
         sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: txt });
         byId("chatInput").value = "";
       });
-
       init();
     })();
   </script>
