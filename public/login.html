@@ -277,7 +277,6 @@
     </div>
 
     <div class="body">
-      <!-- ورود -->
       <form id="loginForm" autocomplete="on">
         <div class="field">
           <input id="loginUser" class="input" list="savedUsers" autocomplete="username" required />
@@ -293,8 +292,8 @@
         </div>
 
         <div class="checks">
-          <label><input type="checkbox" id="rememberPass" /> <span data-i18n="remember">ذخیره رمز عبور</span></label>
-          <label><input type="checkbox" id="autoLogin" /> <span data-i18n="autoLogin">ورود خودکار</span></label>
+          <label><input type="checkbox" id="rememberPass" /> <span data-i18n="remember">به خاطر سپردن نام کاربری</span></label>
+          <label><input type="checkbox" id="autoLogin" /> <span data-i18n="autoLogin">ورود خودکار (نشست فعال)</span></label>
         </div>
 
         <div class="status-row">
@@ -309,7 +308,6 @@
         <button type="button" id="toRegisterBtn" class="btn-secondary" data-i18n="createAccBtn">ساخت اکانت جدید</button>
       </form>
 
-      <!-- ثبت‌نام با ۳ سوال امنیتی -->
       <form id="registerForm" class="hidden" autocomplete="off">
         <div class="field"><input id="regUser" class="input" minlength="2" maxlength="20" required /></div>
         <div class="field"><input id="regPass" class="input" type="password" minlength="4" required /></div>
@@ -336,7 +334,6 @@
         <button type="button" id="backLoginBtn" class="btn-secondary" data-i18n="backLogin">بازگشت به ورود</button>
       </form>
 
-      <!-- یادآوری عکس گرفتن بعد از ثبت‌نام -->
       <div id="backupBox" class="hidden">
         <div class="shot-box">
           <strong data-i18n="shotTitle">از این ۳ سوال و جواب‌ها عکس بگیر!</strong>
@@ -345,7 +342,6 @@
         <button type="button" id="continueLobbyBtn" class="btn-primary" data-i18n="continueLobby">عکس گرفتم، ورود به لابی</button>
       </div>
 
-      <!-- بازیابی رمز با ۳ سوال -->
       <form id="recoverForm" class="hidden" autocomplete="off">
         <div class="sec-banner" data-i18n="recBanner">
           برای تغییر رمز عبور، نام کاربری و جواب همان ۳ سوالی که عکس گرفتید را وارد کنید.
@@ -382,8 +378,8 @@
         q1Label: "سوال ۱: اسم دوست صمیمی‌ات چیه؟",
         q2Label: "سوال ۲: شهر مورد علاقه‌ات کجاست؟",
         q3Label: "سوال ۳: یک عدد یا کلمه رمزی که یادت می‌مونه؟",
-        ansPh: "جواب سوال", forgot: "فراموشی رمز؟", remember: "ذخیره رمز عبور",
-        autoLogin: "ورود خودکار", signInAs: "ورود به عنوان", online: "آنلاین", away: "غایب",
+        ansPh: "جواب سوال", forgot: "فراموشی رمز؟", remember: "به خاطر سپردن نام کاربری",
+        autoLogin: "ورود خودکار (نشست فعال)", signInAs: "ورود به عنوان", online: "آنلاین", away: "غایب",
         loginBtn: "ورود به aDvin Game", createAccBtn: "ساخت اکانت جدید",
         registerSubmit: "ثبت‌نام و ورود", backLogin: "بازگشت به ورود",
         shotTitle: "از این ۳ سوال و جواب‌ها عکس بگیر!", continueLobby: "عکس گرفتم، ورود به لابی",
@@ -400,8 +396,8 @@
         q1Label: "Q1: What is your best friend's name?",
         q2Label: "Q2: Favorite city?",
         q3Label: "Q3: A memorable number or secret word?",
-        ansPh: "Answer", forgot: "Forgot password?", remember: "Remember password",
-        autoLogin: "Log in automatically", signInAs: "Sign in as", online: "Online", away: "Away",
+        ansPh: "Answer", forgot: "Forgot password?", remember: "Remember username",
+        autoLogin: "Auto-enter (active session)", signInAs: "Sign in as", online: "Online", away: "Away",
         loginBtn: "Login to aDvin Game", createAccBtn: "Create an Account",
         registerSubmit: "Create & Login", backLogin: "Back to Login",
         shotTitle: "Take a screenshot of these 3 Q&As!", continueLobby: "Saved, enter lobby",
@@ -418,8 +414,8 @@
         q1Label: "السؤال ١: ما اسم صديقك المقرب؟",
         q2Label: "السؤال ٢: مدينتك المفضلة؟",
         q3Label: "السؤال ٣: رقم أو كلمة سر تتذكرها؟",
-        ansPh: "الإجابة", forgot: "نسيت كلمة المرور؟", remember: "حفظ كلمة المرور",
-        autoLogin: "تسجيل الدخول تلقائياً", signInAs: "الدخول بصفتك", online: "متصل", away: "مشغول",
+        ansPh: "الإجابة", forgot: "نسيت كلمة المرور؟", remember: "تذكر اسم المستخدم",
+        autoLogin: "دخول تلقائي (جلسة نشطة)", signInAs: "الدخول بصفتك", online: "متصل", away: "مشغول",
         loginBtn: "الدخول إلى aDvin Game", createAccBtn: "إنشاء حساب جديد",
         registerSubmit: "إنشاء الحساب والدخول", backLogin: "العودة إلى تسجيل الدخول",
         shotTitle: "التقط صورة لهذه الأسئلة والأجوبة الـ ٣!", continueLobby: "تم الحفظ، دخول الردهة",
@@ -541,7 +537,7 @@
       return { ok: res.ok, data };
     }
 
-    function saveSession(data, username, password, presence) {
+    function saveSession(data, username, presence) {
       const finalUser = String(data.username || username).trim();
       localStorage.setItem("advin_username", finalUser);
       localStorage.setItem("mode_token", String(data.token || ""));
@@ -550,7 +546,7 @@
       else localStorage.removeItem("advin_uid");
       saveUserHint(finalUser);
       if ($("rememberPass").checked) {
-        localStorage.setItem(REMEMBER_KEY, JSON.stringify({ username: finalUser, password }));
+        localStorage.setItem(REMEMBER_KEY, JSON.stringify({ username: finalUser }));
       } else {
         localStorage.removeItem(REMEMBER_KEY);
       }
@@ -565,7 +561,7 @@
 
     $("continueLobbyBtn").addEventListener("click", () => {
       if (pendingAuth) {
-        saveSession(pendingAuth.data, pendingAuth.username, pendingAuth.password, pendingAuth.presence);
+        saveSession(pendingAuth.data, pendingAuth.username, pendingAuth.presence);
       }
       window.location.replace("/");
     });
@@ -584,7 +580,7 @@
       try {
         const { ok, data } = await postJson("/api/register", { username, password, answers });
         if (!ok || !data.token) return setMsg(data.error || t.errNetwork, false);
-        pendingAuth = { data, username, password, presence: $("presenceSelect").value };
+        pendingAuth = { data, username, presence: $("presenceSelect").value };
         renderBackupContent(username, answers);
         showPanel("backupBox");
         setMsg(t.createdOk, true);
@@ -624,7 +620,7 @@
       try {
         const { ok, data } = await postJson("/api/login", { username, password });
         if (!ok || !data.token) return setMsg(data.error || t.errNetwork, false);
-        saveSession(data, username, password, $("presenceSelect").value);
+        saveSession(data, username, $("presenceSelect").value);
         window.location.replace("/");
       } catch {
         setMsg(t.errNetwork, false);
@@ -645,12 +641,12 @@
       const rem = JSON.parse(localStorage.getItem(REMEMBER_KEY) || "null");
       if (rem && rem.username) {
         $("loginUser").value = rem.username;
-        $("loginPass").value = rem.password || "";
         $("rememberPass").checked = true;
       }
-      if (localStorage.getItem(AUTO_KEY) === "1" && rem && rem.username && rem.password) {
+      const existingTok = localStorage.getItem("mode_token");
+      if (localStorage.getItem(AUTO_KEY) === "1" && existingTok) {
         $("autoLogin").checked = true;
-        submitLogin(rem.username, rem.password);
+        window.location.replace("/");
       }
     } catch {}
   </script>

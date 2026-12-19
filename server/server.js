@@ -43,6 +43,20 @@ const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const NARS_RANK = { 2: 14, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1, 14: 2 };
 const TAK_NARS = { 14: 14, 2: 13, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1 };
 
+const PAGE_ROUTES = {
+  "/": ["index.html", "index_2.html"],
+  "/index": ["index.html", "index_2.html"],
+  "/index.html": ["index.html", "index_2.html"],
+  "/login": ["login.html", "login_2.html"],
+  "/login.html": ["login.html", "login_2.html"],
+  "/hokm": ["hokm.html", "hokm_2.html"],
+  "/hokm.html": ["hokm.html", "hokm_2.html"],
+  "/host": ["host.html", "host_2.html"],
+  "/host.html": ["host.html", "host_2.html"],
+  "/ladder": ["ladder.html", "ladder_2.html"],
+  "/ladder.html": ["ladder.html", "ladder_2.html"],
+};
+
 function pickRandomBotNames(count = 3, excludeName = "") {
   const safeCount = Math.max(0, Math.min(3, Number(count) || 0));
   if (safeCount === 0) return [];
@@ -473,7 +487,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         ladderPoints: user.ladderPoints,
         wins: user.wins,
         losses: user.losses,
-      });
+      }).catch(() => {});
 
       playersSummary.push({
         name: s.name,
@@ -524,7 +538,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
 
   playersSummary.sort((a, b) => {
     if (b.totalTricks !== a.totalTricks) return b.totalTricks - a.totalTricks;
-    if (b.won !== a.won) return (b.won ? 1 : 0) - (a.won ? 1 : 0);
+    if (b.won !== a.won) return (b.won ? 1 : 0) - (a.won ? 0 : 1);
     return b.ladderDelta - a.ladderDelta;
   });
 
@@ -819,7 +833,7 @@ async function handleApiRoute(req, res, urlPath) {
       ladderPoints: 1000,
       wins: 0,
       losses: 0,
-    });
+    }).catch(() => {});
 
     const token = issueToken(username);
     const profile = buildUserProfile(regResult.user);
@@ -925,6 +939,39 @@ async function handleApiRoute(req, res, urlPath) {
   return sendJson(res, 404, { error: "مسیر پیدا نشد." });
 }
 
+function resolveSafePublicFile(relName) {
+  const filePath = path.resolve(PUBLIC_DIR, relName);
+  if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== PUBLIC_DIR) {
+    return null;
+  }
+  return filePath;
+}
+
+function trySendFiles(candidates, res, index = 0) {
+  if (index >= candidates.length) {
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Not Found");
+    return;
+  }
+
+  const filePath = resolveSafePublicFile(candidates[index]);
+  if (!filePath) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Forbidden");
+    return;
+  }
+
+  fs.stat(filePath, (err, stats) => {
+    if (err || !stats.isFile()) {
+      return trySendFiles(candidates, res, index + 1);
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || "application/octet-stream";
+    res.writeHead(200, { "Content-Type": contentType });
+    fs.createReadStream(filePath).pipe(res);
+  });
+}
+
 function serveStaticFile(reqPath, res) {
   let cleanPath;
   try {
@@ -935,27 +982,17 @@ function serveStaticFile(reqPath, res) {
     return;
   }
 
-  const targetRel = cleanPath === "/" ? "index.html" : cleanPath.replace(/^\/+/, "");
-  const filePath = path.resolve(PUBLIC_DIR, targetRel);
-
-  if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== PUBLIC_DIR) {
-    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Forbidden");
-    return;
+  if (Object.prototype.hasOwnProperty.call(PAGE_ROUTES, cleanPath)) {
+    return trySendFiles(PAGE_ROUTES[cleanPath], res);
   }
 
-  fs.stat(filePath, (err, stats) => {
-    if (err || !stats.isFile()) {
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Not Found");
-      return;
-    }
-
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || "application/octet-stream";
-    res.writeHead(200, { "Content-Type": contentType });
-    fs.createReadStream(filePath).pipe(res);
-  });
+  const targetRel = cleanPath.replace(/^\/+/, "");
+  const candidates = [targetRel];
+  if (!path.extname(targetRel)) {
+    candidates.push(`${targetRel}.html`);
+    candidates.push(`${targetRel}_2.html`);
+  }
+  trySendFiles(candidates, res);
 }
 
 const server = http.createServer(async (req, res) => {
