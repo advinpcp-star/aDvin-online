@@ -657,21 +657,29 @@ function allowedCardsServer(match, seat) {
   return same.length ? same : hand;
 }
 
+function isTrickEntryBetterServer(match, cur, win) {
+  if (!win) return true;
+  if (isNoCutRule(match.rule)) {
+    return (
+      cur.card.suit === match.lead &&
+      (win.card.suit !== match.lead ||
+        powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank))
+    );
+  }
+  const curIsTrump = cur.card.suit === match.trump;
+  const winIsTrump = win.card.suit === match.trump;
+  if (curIsTrump && !winIsTrump) return true;
+  if (!curIsTrump && winIsTrump) return false;
+  if (cur.card.suit !== win.card.suit) return false;
+  return powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank);
+}
+
 function trickWinnerServer(match) {
+  if (!match.trick.length) return null;
   let win = match.trick[0];
   for (let i = 1; i < match.trick.length; i++) {
-    const cur = match.trick[i];
-    if (isNoCutRule(match.rule)) {
-      if (cur.card.suit === match.lead && (win.card.suit !== match.lead || powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank))) {
-        win = cur;
-      }
-    } else {
-      const ct = cur.card.suit === match.trump;
-      const wt = win.card.suit === match.trump;
-      if (ct && !wt) win = cur;
-      else if (ct === wt && cur.card.suit === win.card.suit && powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank)) {
-        win = cur;
-      }
+    if (isTrickEntryBetterServer(match, match.trick[i], win)) {
+      win = match.trick[i];
     }
   }
   return win;
@@ -680,14 +688,56 @@ function trickWinnerServer(match) {
 function pickBotCardServer(match, seat) {
   const allow = allowedCardsServer(match, seat);
   if (!allow.length) return null;
+
+  const byPowerAsc = (a, b) => powerOf(match.rule, a.rank) - powerOf(match.rule, b.rank);
+  const noCut = isNoCutRule(match.rule);
+  const isTrumpCard = (c) => !noCut && match.trump && c.suit === match.trump;
+
+  const sortedAllow = allow.slice().sort((a, b) => {
+    const aT = isTrumpCard(a) ? 1 : 0;
+    const bT = isTrumpCard(b) ? 1 : 0;
+    if (aT !== bT) return aT - bT;
+    return byPowerAsc(a, b);
+  });
+
   if (!match.trick.length) {
-    const nonTrump = match.trump ? allow.filter((c) => c.suit !== match.trump) : allow;
-    const pool = nonTrump.length ? nonTrump : allow;
-    return pool[Math.floor(pool.length / 2)] || pool[0];
+    const nonTrump = sortedAllow.filter((c) => !isTrumpCard(c));
+    const pool = nonTrump.length ? nonTrump : sortedAllow;
+    return pool[0];
   }
-  const same = allow.filter((c) => c.suit === match.lead);
-  const pool = same.length ? same : allow;
-  return pool[0];
+
+  const currentWin = trickWinnerServer(match);
+  const partnerIsWinning = currentWin && currentWin.player % 2 === seat % 2;
+  const partnerCutWithTrump =
+    partnerIsWinning && !noCut && match.trump && currentWin.card.suit === match.trump;
+
+  if (partnerIsWinning) {
+    if (partnerCutWithTrump) {
+      const nonTrump = allow.filter((c) => !isTrumpCard(c)).sort(byPowerAsc);
+      return (nonTrump.length ? nonTrump : allow.slice().sort(byPowerAsc))[0];
+    }
+    const sameSuit = allow.filter((c) => c.suit === match.lead).sort(byPowerAsc);
+    if (sameSuit.length) return sameSuit[0];
+    const nonTrump = allow.filter((c) => !isTrumpCard(c)).sort(byPowerAsc);
+    return (nonTrump.length ? nonTrump : allow.slice().sort(byPowerAsc))[0];
+  }
+
+  const winningCandidates = allow.filter((c) =>
+    isTrickEntryBetterServer(match, { player: seat, card: c }, currentWin)
+  );
+
+  if (winningCandidates.length) {
+    winningCandidates.sort((a, b) => {
+      const aT = isTrumpCard(a) ? 1 : 0;
+      const bT = isTrumpCard(b) ? 1 : 0;
+      if (aT !== bT) return aT - bT;
+      return byPowerAsc(a, b);
+    });
+    return winningCandidates[0];
+  }
+
+  const nonTrump = allow.filter((c) => !isTrumpCard(c)).sort(byPowerAsc);
+  return (nonTrump.length ? nonTrump : allow.slice().sort(byPowerAsc))[0];
 }
 
 function buildPublicMatchPayload(room, host, seatIndex, role = "player") {

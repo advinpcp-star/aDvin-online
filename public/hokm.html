@@ -574,19 +574,62 @@
       }
 
       function allowedCards(p){var h=state.hands[p];if(!state.lead)return h;var same=h.filter(function(c){return c.suit===state.lead;});return same.length?same:h;}
+      function isTrickEntryBetter(cur, win){
+        if(!win)return true;
+        if(isNoCutRule()){
+          return cur.card.suit===state.lead &&
+            (win.card.suit!==state.lead || powerOf(cur.card.rank)>powerOf(win.card.rank));
+        }
+        var curT=cur.card.suit===state.trump, winT=win.card.suit===state.trump;
+        if(curT&&!winT)return true;
+        if(!curT&&winT)return false;
+        if(cur.card.suit!==win.card.suit)return false;
+        return powerOf(cur.card.rank)>powerOf(win.card.rank);
+      }
       function trickWinner(){
         var win=state.trick[0];
         for(var i=1;i<state.trick.length;i++){
-          var cur=state.trick[i];
-          if(isNoCutRule()){if(cur.card.suit===state.lead&&(win.card.suit!==state.lead||powerOf(cur.card.rank)>powerOf(win.card.rank)))win=cur;}
-          else{var ct=cur.card.suit===state.trump,wt=win.card.suit===state.trump;if(ct&&!wt)win=cur;else if(ct===wt&&cur.card.suit===win.card.suit&&powerOf(cur.card.rank)>powerOf(win.card.rank))win=cur;}
+          if(isTrickEntryBetter(state.trick[i],win))win=state.trick[i];
         }
         return win;
       }
       function pickBotCard(p){
         var allow=allowedCards(p);
-        var same=state.lead?allow.filter(function(c){return c.suit===state.lead;}):allow;
-        return (same.length?same:allow)[0];
+        if(!allow.length)return null;
+        var byPow=function(a,b){return powerOf(a.rank)-powerOf(b.rank);};
+        var noCut=isNoCutRule();
+        var isTrump=function(c){return !noCut && state.trump && c.suit===state.trump;};
+        var sorted=allow.slice().sort(function(a,b){
+          var at=isTrump(a)?1:0, bt=isTrump(b)?1:0;
+          return at!==bt ? at-bt : byPow(a,b);
+        });
+        if(!state.trick.length){
+          var nonT=sorted.filter(function(c){return !isTrump(c);});
+          return (nonT.length?nonT:sorted)[0];
+        }
+        var win=trickWinner();
+        var partnerWin=win && (win.player%2 === p%2);
+        var partnerCut=partnerWin && !noCut && state.trump && win.card.suit===state.trump;
+        if(partnerWin){
+          if(partnerCut){
+            var nt=allow.filter(function(c){return !isTrump(c);}).sort(byPow);
+            return (nt.length?nt:allow.slice().sort(byPow))[0];
+          }
+          var same=allow.filter(function(c){return c.suit===state.lead;}).sort(byPow);
+          if(same.length)return same[0];
+          var nt2=allow.filter(function(c){return !isTrump(c);}).sort(byPow);
+          return (nt2.length?nt2:allow.slice().sort(byPow))[0];
+        }
+        var winners=allow.filter(function(c){return isTrickEntryBetter({player:p,card:c},win);});
+        if(winners.length){
+          winners.sort(function(a,b){
+            var at=isTrump(a)?1:0, bt=isTrump(b)?1:0;
+            return at!==bt ? at-bt : byPow(a,b);
+          });
+          return winners[0];
+        }
+        var nt3=allow.filter(function(c){return !isTrump(c);}).sort(byPow);
+        return (nt3.length?nt3:allow.slice().sort(byPow))[0];
       }
       function playCard(p,id){
         if(isObserver()) return;
