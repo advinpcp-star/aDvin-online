@@ -113,12 +113,6 @@ function clampRoomCapacity(val, fallback = 12) {
   return Math.min(48, Math.max(4, Math.round(n)));
 }
 
-function clampHostCapacity(val, fallback = 4) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(4, Math.max(2, Math.round(n)));
-}
-
 function initDefaultRooms() {
   for (const cfg of DEFAULT_ROOMS) {
     if (!rooms.has(cfg.id)) {
@@ -1203,11 +1197,58 @@ wss.on("connection", (ws) => {
       if (occupant) {
         return send(ws, { type: "ERROR", message: "این صندلی در حال حاضر اشغال است." });
       }
-      if ((host.botSeats || []).includes(targetSeat)) {
-        return send(ws, { type: "ERROR", message: "این صندلی برای بات ثابت رزرو شده است." });
+
+      host.botSeats = Array.isArray(host.botSeats) ? host.botSeats.slice() : [];
+      const botIdx = host.botSeats.indexOf(targetSeat);
+      if (botIdx !== -1) {
+        host.botSeats.splice(botIdx, 1);
+        host.botCount = host.botSeats.length;
+        host.isAiHost = host.botCount > 0;
       }
 
       me.seat = targetSeat;
+      if (host.match) {
+        host.match.seats = buildSeatsForHost(host);
+        broadcastMatchState(room, host);
+      }
+      broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "TOGGLE_BOT_SEAT") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host) {
+        return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
+      }
+      const isCreator = host.players[0] && host.players[0].ws === ws;
+      if (!isCreator && !adminFlag) {
+        return send(ws, { type: "ERROR", message: "فقط سازنده هاست می‌تواند بات صندلی را تغییر دهد." });
+      }
+      const targetSeat = Math.max(1, Math.min(3, Number(msg.seat)));
+      const occupant = host.players.find((p) => p.seat === targetSeat);
+      if (occupant) {
+        return send(ws, { type: "ERROR", message: "این صندلی دست بازیکن واقعی است." });
+      }
+
+      host.botSeats = Array.isArray(host.botSeats) ? host.botSeats.slice() : [];
+      host.botNames = Array.isArray(host.botNames) ? host.botNames.slice() : [];
+      const idx = host.botSeats.indexOf(targetSeat);
+
+      if (idx !== -1) {
+        host.botSeats.splice(idx, 1);
+      } else {
+        host.botSeats.push(targetSeat);
+        host.botSeats.sort((a, b) => a - b);
+        if (host.botNames.length < host.botSeats.length) {
+          const extra = pickRandomBotNames(host.botSeats.length - host.botNames.length, host.hostName);
+          host.botNames = host.botNames.concat(extra);
+        }
+      }
+
+      host.botCount = host.botSeats.length;
+      host.isAiHost = host.botCount > 0;
+
       if (host.match) {
         host.match.seats = buildSeatsForHost(host);
         broadcastMatchState(room, host);

@@ -105,7 +105,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div>
           <strong style="color:#ffe494;font-size:13px">انتخاب صندلی و یار حکم</strong>
-          <div style="font-size:11px;color:var(--muted)">تیم الف: صندلی ۰ و ۲ | تیم ب: صندلی ۱ و ۳. بات‌ها سر جای خودشان‌اند؛ همهٔ انسان‌ها باید «آماده‌ام» بزنند.</div>
+          <div style="font-size:11px;color:var(--muted)">تیم الف: صندلی ۰ و ۲ | تیم ب: صندلی ۱ و ۳. می‌توانید صندلی خالی را بات کنید یا جای بات بنشینید؛ همهٔ انسان‌ها باید «آماده‌ام» بزنند.</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <span class="pill" id="readyCountChip">آماده: 0 / 0</span>
@@ -190,6 +190,7 @@
         var myPlayer = players.find(function(p){ return norm(p.name) === norm(username); });
         var mySeat = myPlayer ? Number(myPlayer.seat) : -1;
         var creator = isCreator();
+        var canManageBots = creator || isAdmin;
         var botIdx = 0;
 
         if(myPlayer){
@@ -215,13 +216,17 @@
           } else if(isBot){
             var bName = botNames[botIdx++] || ("بات " + (s + 1));
             el.innerHTML =
-              '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات ثابت</span></div>' +
-              '<div class="seat-actions"><span style="font-size:10px;color:#8ce9df">تنظیم‌شده پیش از ساخت هاست</span></div>';
+              '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div>' +
+              '<div class="seat-actions">' +
+                (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') +
+                (canManageBots && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') +
+              '</div>';
           } else {
             el.innerHTML =
               '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">آزاد</span></div>' +
               '<div class="seat-actions">' +
                 '<button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' +
+                (canManageBots && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') +
               '</div>';
           }
         }
@@ -242,17 +247,22 @@
 
         var partnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
         var partnerPlayer = players.find(function(item){ return Number(item.seat) === partnerSeat; });
+        var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
         byId("statusNote").textContent =
           "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") +
-          " | یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : "خالی / بات") +
+          " | یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) +
           " | انسان‌های آماده: " + readyHumans + " از " + totalHumans +
           (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ انسان‌ها)");
 
-        byId("startBtn").disabled = !(creator || isAdmin) || !allHumansReady;
+        byId("startBtn").disabled = !canManageBots || !allHumansReady;
       }
 
       window.pickSeat = function(seat){
         sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username });
+      };
+
+      window.toggleBot = function(seat){
+        sendWs({ type: "TOGGLE_BOT_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username });
       };
 
       function connect(){
