@@ -523,6 +523,3 @@ server.listen(PORT, () => {
   ensureUsersStore();
   console.log(`Server listening on port ${PORT} (DATA_DIR=${DATA_DIR})`);
 });
-```[cite: 4, 5, 6]
-
-بگو **بعدی** تا قدم ۲ (`public/login.html`) رو بدم.
