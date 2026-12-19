@@ -267,6 +267,7 @@
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
         (location.host || "advin-online-production.up.railway.app");
       var ws = null, wsStatus = "connecting", reconnectTimer = null, leavingToRoom = false;
+      var syncedOnRoomState = false, errorRetryCount = 0;
 
       var urlParams = new URLSearchParams(location.search);
       var roomCode = urlParams.get("room") || "";
@@ -337,42 +338,47 @@
       function connectSocket(){
         if(leavingToRoom) return;
         clearTimeout(reconnectTimer);
+        syncedOnRoomState = false;
         wsStatus = "connecting";
         updateModeHud();
         try{
           ws = new WebSocket(WS_URL);
           ws.onopen = function(){
             wsStatus = "online";
+            syncedOnRoomState = false;
             updateModeHud();
             if(roomCode){
               sendWs({type:"ENTER_ROOM", roomId:roomCode, name:playerName});
             }
             if(isSharedMatch && hostCode){
               setTimeout(function(){
-                if(leavingToRoom || !ws || ws.readyState !== WebSocket.OPEN) return;
+                if(leavingToRoom || !ws || ws.readyState !== WebSocket.OPEN || syncedOnRoomState) return;
                 sendWs({type:"JOIN_HOST", code:hostCode, name:playerName});
                 sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
-              }, 180);
+              }, 220);
             }
           };
           ws.onmessage = function(ev){
             var msg;
             try{ msg = JSON.parse(ev.data); }catch(e){ return; }
-            if(msg && msg.type === "ROOM_STATE" && isSharedMatch && hostCode){
+            if(msg && msg.type === "ROOM_STATE" && isSharedMatch && hostCode && !serverMatch && !syncedOnRoomState){
+              syncedOnRoomState = true;
               sendWs({type:"JOIN_HOST", code:hostCode, name:playerName});
               sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
             }
             if(msg && msg.type === "MATCH_STATE" && isSharedMatch){
+              errorRetryCount = 0;
               if(typeof msg.mySeat === "number") mySeat = msg.mySeat;
               applyServerMatchState(msg.state);
             }
             if(msg && msg.type === "ERROR" && isSharedMatch){
               var errTxt = msg.message || 'خطای سرور';
-              if(errTxt.indexOf("این هاست در این روم وجود ندارد") !== -1 && !serverMatch){
+              if(errTxt.indexOf("این هاست در این روم وجود ندارد") !== -1 && !serverMatch && errorRetryCount < 2){
+                errorRetryCount++;
                 byId('status').textContent = 'در حال همگام‌سازی میز مشترک...';
                 setTimeout(function(){
                   if(!leavingToRoom && !serverMatch) sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
-                }, 600);
+                }, 700);
               }else if(!serverMatch){
                 byId('status').textContent = errTxt;
               }
@@ -448,7 +454,6 @@
         if(!srv) return;
         serverMatch = srv;
         clearTurnTimers();
-        setModalOpen('startModal',false);
         byId('closedBanner').className='closed-banner';
 
         targetScore = Number(srv.targetScore) || 7;
@@ -470,6 +475,21 @@
           rotTricks[vis] = (srv.tricksP && typeof srv.tricksP[realSeat] === 'number') ? srv.tricksP[realSeat] : 0;
         }
         NAMES = rotNames;
+
+        if(srv.phase === 'lobby'){
+          setModalOpen('trumpModal', false);
+          setModalOpen('endModal', false);
+          byId('status').textContent = srv.statusText || 'در انتظار شروع بازی توسط هاست...';
+          if(mySeat === 0 || isAdminSeat0){
+            setModalOpen('startModal', true);
+          }else{
+            setModalOpen('startModal', false);
+          }
+          updateModeHud();
+          return;
+        }
+
+        setModalOpen('startModal',false);
 
         var relHakem = (Number(srv.hakem || 0) - mySeat + 4) % 4;
         var relTurn = (Number(srv.turn || 0) - mySeat + 4) % 4;
