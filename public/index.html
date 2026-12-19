@@ -252,13 +252,13 @@
       font-size:24px;font-weight:900;color:var(--gold-soft);overflow:hidden;
     }
     .rmc-xp-wrap{
-      width:100%;height:13px;background:#040c1a;border:1px solid #38bdf8;
+      width:100%;height:15px;background:#040c1a;border:1px solid #38bdf8;
       border-radius:3px;position:relative;overflow:hidden;
     }
     .rmc-xp-fill{height:100%;background:linear-gradient(90deg,#0284c7 0%,#38bdf8 60%,#f3c44b 100%)}
     .rmc-xp-text{
       position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-      font-size:9px;font-weight:900;color:#fff;text-shadow:0 1px 2px #000;
+      font-size:8.5px;font-weight:900;color:#fff;text-shadow:0 1px 2px #000;
     }
     .rmc-body{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:10.5px;line-height:1.34}
     .rmc-top-row{display:flex;align-items:center;justify-content:space-between;gap:4px}
@@ -693,16 +693,16 @@
         var xpPct = hasUid
           ? (Number(levelText) >= 50 ? 100 : Math.max(0, Math.min(100, Number(opts.xpPct) || 0)))
           : 0;
-        var xpTitle = hasUid
-          ? (Number(levelText) >= 50 ? "حداکثر لول (50)" : ("XP: " + xpVal + " / " + nextXp + " (" + xpPct + "%)"))
-          : "مهمان";
+        var xpLabel = !hasUid
+          ? "مهمان"
+          : (Number(levelText) >= 50 ? "MAX (Lv.50)" : (xpPct + "% (" + xpVal + "/" + nextXp + ")"));
 
         return '<div class="room-member-card ' + (adm ? "admin-card" : "") + '">' +
           '<div class="rmc-avatar-col">' +
             '<div class="rmc-avatar-box">' + initial + '</div>' +
-            '<div class="rmc-xp-wrap" title="' + esc(xpTitle) + '">' +
+            '<div class="rmc-xp-wrap" title="' + esc(xpLabel) + '">' +
               '<div class="rmc-xp-fill" style="width:' + xpPct + '%"></div>' +
-              '<div class="rmc-xp-text">' + xpPct + '%</div>' +
+              '<div class="rmc-xp-text">' + esc(xpLabel) + '</div>' +
             '</div>' +
           '</div>' +
           '<div class="rmc-body">' +

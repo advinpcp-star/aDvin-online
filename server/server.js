@@ -278,14 +278,39 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   const winnerXp = isKot ? 200 : 100;
   const loserXp = isKot ? 0 : 25;
 
+  match.botProfiles = match.botProfiles || {};
   const store = loadUsersStore();
   let changed = false;
   const playersSummary = [];
 
   for (const s of match.seats || []) {
-    if (!s || s.isBot) continue;
-    const isWinner = (winnerTeam === "A" && s.seat % 2 === 0) || (winnerTeam === "B" && s.seat % 2 === 1);
+    if (!s) continue;
+    const team = s.seat % 2 === 0 ? "A" : "B";
+    const isWinner = winnerTeam === team;
     const deltaXp = isWinner ? winnerXp : loserXp;
+
+    if (s.isBot) {
+      const botKey = `seat_${s.seat}`;
+      const prevBot = match.botProfiles[botKey] || { level: 1, xp: 0 };
+      const updatedBot = applyXpGain(prevBot.level, prevBot.xp, deltaXp);
+      match.botProfiles[botKey] = { level: updatedBot.level, xp: updatedBot.xp };
+
+      playersSummary.push({
+        name: s.name,
+        uid: `BOT-${s.seat + 1}`,
+        seat: s.seat,
+        team,
+        isBot: true,
+        won: isWinner,
+        deltaXp,
+        level: updatedBot.level,
+        xp: updatedBot.xp,
+        nextLevelXp: updatedBot.nextLevelXp,
+        xpPct: updatedBot.xpPct,
+      });
+      continue;
+    }
+
     const key = normalizeUserKey(s.name);
     const user = store.users?.[key];
 
@@ -296,8 +321,10 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
       changed = true;
       playersSummary.push({
         name: s.name,
+        uid: user.uid ?? null,
         seat: s.seat,
-        team: s.seat % 2 === 0 ? "A" : "B",
+        team,
+        isBot: false,
         won: isWinner,
         deltaXp,
         level: updated.level,
@@ -306,16 +333,19 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         xpPct: updated.xpPct,
       });
     } else {
+      const updatedGuest = applyXpGain(1, 0, deltaXp);
       playersSummary.push({
         name: s.name,
+        uid: "مهمان",
         seat: s.seat,
-        team: s.seat % 2 === 0 ? "A" : "B",
+        team,
+        isBot: false,
         won: isWinner,
         deltaXp,
-        level: 1,
-        xp: deltaXp,
-        nextLevelXp: getXpNeededForLevel(1),
-        xpPct: computeXpPct(1, deltaXp),
+        level: updatedGuest.level,
+        xp: updatedGuest.xp,
+        nextLevelXp: updatedGuest.nextLevelXp,
+        xpPct: updatedGuest.xpPct,
       });
     }
   }
@@ -764,6 +794,7 @@ function createMatchForHost(room, host, opts = {}) {
     isKot: false,
     xpSummary: null,
     xpAwardedOnce: false,
+    botProfiles: {},
     statusText: "۵ برگ پخش شد؛ حکم بزنید",
     botTimer: null,
   };

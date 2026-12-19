@@ -96,6 +96,18 @@
       flex:1;min-height:170px;max-height:280px;overflow-y:auto;
       background:#120405;border:1px solid #5d252a;padding:8px;font-size:11px;
     }
+    .xp-summary-box{
+      margin-top:6px;background:rgba(15,4,6,.85);border:1px solid #f3c44b;
+      border-radius:6px;padding:10px;font-size:11px;overflow-x:auto;
+    }
+    .xp-summary-title{display:flex;justify-content:space-between;font-weight:900;color:#ffe494;margin-bottom:6px}
+    .xp-table{width:100%;border-collapse:collapse;font-size:11px}
+    .xp-table th,.xp-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap;text-align:right}
+    .xp-table th{background:#340d11;color:#ffe494}
+    .xp-gain{color:#7ef5a8;font-weight:900;direction:ltr;display:inline-block}
+    .xp-gain.zero{color:#fca5a5}
+    .xp-win{color:#7ef5a8;font-weight:900}
+    .xp-lose{color:#fca5a5;font-weight:800}
     input,select{
       background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:3px;padding:6px 8px;font-size:11px;
     }
@@ -200,6 +212,8 @@
         </div>
         <div id="statusNote" style="color:#cbf7f2">در انتظار همگام‌سازی وضعیت هاست...</div>
       </div>
+
+      <div id="xpSummaryBox" class="xp-summary-box" style="display:none"></div>
     </section>
 
     <aside class="card">
@@ -280,6 +294,45 @@
         d.innerHTML = '<strong style="color:#f3c44b">' + esc(from) + ':</strong> ' + esc(text);
         byId("chatBox").appendChild(d);
         byId("chatBox").scrollTop = byId("chatBox").scrollHeight;
+      }
+
+      function renderXpSummary(state, myName){
+        var box = byId("xpSummaryBox");
+        if(!box) return;
+        var summary = state && state.xpSummary;
+        if(!summary || !Array.isArray(summary.players) || !summary.players.length){
+          box.style.display = "none";
+          box.innerHTML = "";
+          return;
+        }
+        var meKey = norm(myName || localStorage.getItem("advin_username"));
+        var kotTag = summary.isKot ? " (کُت / 2x)" : "";
+        var rowsHtml = summary.players.map(function(p){
+          var gain = Number(p.deltaXp || 0);
+          var isMe = !p.isBot && meKey && norm(p.name) === meKey;
+          if(isMe){
+            localStorage.setItem("advin_level", String(p.level || 1));
+            localStorage.setItem("advin_xp", String(p.xp || 0));
+            localStorage.setItem("advin_next_xp", String(p.nextLevelXp || 0));
+            localStorage.setItem("advin_xp_pct", String(p.xpPct || 0));
+          }
+          var uidText = p.uid != null && String(p.uid) !== "" ? String(p.uid) : "-";
+          var botTag = p.isBot ? ' <span style="color:#5eead4">[بات]</span>' : "";
+          return '<tr>' +
+            '<td><strong>' + esc(p.name) + '</strong>' + botTag + '</td>' +
+            '<td style="direction:ltr;text-align:right">' + esc(uidText) + '</td>' +
+            '<td>Lv.' + (p.level || 1) + '</td>' +
+            '<td class="' + (p.won ? "xp-win" : "xp-lose") + '">' + (p.won ? "برد" : "باخت") + '</td>' +
+            '<td><span class="xp-gain ' + (gain === 0 ? "zero" : "") + '">+' + gain + ' XP</span></td>' +
+          '</tr>';
+        }).join("");
+        box.innerHTML =
+          '<div class="xp-summary-title"><span>نتیجه و XP بازیکنان' + kotTag + '</span><span>تا Lv.50</span></div>' +
+          '<table class="xp-table">' +
+            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>امتیاز</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>';
+        box.style.display = "block";
       }
 
       function renderSeats(){
@@ -437,6 +490,9 @@
               }, 3000);
             }
             renderSeats();
+          }
+          if(msg.type === "MATCH_STATE" && msg.state && msg.state.phase === "ended"){
+            renderXpSummary(msg.state, username);
           }
           if(msg.type === "KICKED_FROM_HOST"){
             leavingPage = true;
