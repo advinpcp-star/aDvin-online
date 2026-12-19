@@ -19,6 +19,7 @@ const ADMIN_USERS = new Set(
 );
 
 const MAX_OBSERVERS = 5;
+const MAX_LEVEL = 50;
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -118,7 +119,51 @@ function clampRoomCapacity(val, fallback = 12) {
 function clampRoomLevel(val, fallback = 1) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
-  return Math.min(50, Math.max(1, Math.round(n)));
+  return Math.min(MAX_LEVEL, Math.max(1, Math.round(n)));
+}
+
+function getXpNeededForLevel(level) {
+  const lvl = clampRoomLevel(level, 1);
+  if (lvl >= MAX_LEVEL) return 0;
+  if (lvl === 1) return 200;
+  if (lvl === 2) return 500;
+  return Math.max(500, Math.round((500 * Math.pow(1.16, lvl - 2)) / 25) * 25);
+}
+
+function computeXpPct(level, xp) {
+  const lvl = clampRoomLevel(level, 1);
+  if (lvl >= MAX_LEVEL) return 100;
+  const needed = getXpNeededForLevel(lvl);
+  if (!needed) return 0;
+  const safeXp = Math.max(0, Number(xp) || 0);
+  return Math.max(0, Math.min(100, Math.floor((safeXp / needed) * 100)));
+}
+
+function applyXpGain(level, xp, deltaXp) {
+  let lvl = clampRoomLevel(level, 1);
+  let curXp = Math.max(0, Number(xp) || 0) + Math.max(0, Number(deltaXp) || 0);
+
+  while (lvl < MAX_LEVEL) {
+    const needed = getXpNeededForLevel(lvl);
+    if (curXp >= needed) {
+      curXp -= needed;
+      lvl++;
+    } else {
+      break;
+    }
+  }
+
+  if (lvl >= MAX_LEVEL) {
+    lvl = MAX_LEVEL;
+    curXp = 0;
+  }
+
+  return {
+    level: lvl,
+    xp: curXp,
+    nextLevelXp: getXpNeededForLevel(lvl),
+    xpPct: computeXpPct(lvl, curXp),
+  };
 }
 
 function initDefaultRooms() {
@@ -218,6 +263,76 @@ function isAdminUser(username) {
   return ADMIN_USERS.has(normalizeUserKey(username));
 }
 
+function buildUserProfile(user) {
+  const level = clampRoomLevel(user?.level, 1);
+  const xp = Math.max(0, Number(user?.xp) || 0);
+  const nextLevelXp = getXpNeededForLevel(level);
+  const xpPct = computeXpPct(level, xp);
+  return { level, xp, nextLevelXp, xpPct };
+}
+
+function awardMatchXpToSeats(match, winnerTeam, isKot) {
+  if (!match || match.xpAwardedOnce) return null;
+  match.xpAwardedOnce = true;
+
+  const winnerXp = isKot ? 200 : 100;
+  const loserXp = isKot ? 0 : 25;
+
+  const store = loadUsersStore();
+  let changed = false;
+  const playersSummary = [];
+
+  for (const s of match.seats || []) {
+    if (!s || s.isBot) continue;
+    const isWinner = (winnerTeam === "A" && s.seat % 2 === 0) || (winnerTeam === "B" && s.seat % 2 === 1);
+    const deltaXp = isWinner ? winnerXp : loserXp;
+    const key = normalizeUserKey(s.name);
+    const user = store.users?.[key];
+
+    if (user) {
+      const updated = applyXpGain(user.level, user.xp, deltaXp);
+      user.level = updated.level;
+      user.xp = updated.xp;
+      changed = true;
+      playersSummary.push({
+        name: s.name,
+        seat: s.seat,
+        team: s.seat % 2 === 0 ? "A" : "B",
+        won: isWinner,
+        deltaXp,
+        level: updated.level,
+        xp: updated.xp,
+        nextLevelXp: updated.nextLevelXp,
+        xpPct: updated.xpPct,
+      });
+    } else {
+      playersSummary.push({
+        name: s.name,
+        seat: s.seat,
+        team: s.seat % 2 === 0 ? "A" : "B",
+        won: isWinner,
+        deltaXp,
+        level: 1,
+        xp: deltaXp,
+        nextLevelXp: getXpNeededForLevel(1),
+        xpPct: computeXpPct(1, deltaXp),
+      });
+    }
+  }
+
+  if (changed) {
+    saveUsersStore(store);
+  }
+
+  return {
+    winnerTeam,
+    isKot: Boolean(isKot),
+    winnerXp,
+    loserXp,
+    players: playersSummary,
+  };
+}
+
 function isObserverOnHost(host, ws, name) {
   if (!host || !Array.isArray(host.observers)) return false;
   const key = normalizeUserKey(name);
@@ -311,10 +426,14 @@ async function handleApiRoute(req, res, urlPath) {
     }
     const store = loadUsersStore();
     const user = store.users?.[normalizeUserKey(sess.username)];
+    const profile = buildUserProfile(user);
     return sendJson(res, 200, {
       username: sess.username,
       uid: user?.uid ?? null,
-      level: clampRoomLevel(user?.level, 1),
+      level: profile.level,
+      xp: profile.xp,
+      nextLevelXp: profile.nextLevelXp,
+      xpPct: profile.xpPct,
       isAdmin: isAdminUser(sess.username),
     });
   }
@@ -368,6 +487,7 @@ async function handleApiRoute(req, res, urlPath) {
     store.users[key] = {
       uid,
       level: 1,
+      xp: 0,
       username,
       passwordHash: hashSecret(password),
       answerHashes: normAnswers.map(hashSecret),
@@ -378,7 +498,17 @@ async function handleApiRoute(req, res, urlPath) {
     saveUsersStore(store);
 
     const token = issueToken(username);
-    return sendJson(res, 201, { username, uid, level: 1, token, isAdmin: isAdminUser(username) });
+    const profile = buildUserProfile(store.users[key]);
+    return sendJson(res, 201, {
+      username,
+      uid,
+      level: profile.level,
+      xp: profile.xp,
+      nextLevelXp: profile.nextLevelXp,
+      xpPct: profile.xpPct,
+      token,
+      isAdmin: isAdminUser(username),
+    });
   }
 
   if (urlPath === "/api/login") {
@@ -393,10 +523,14 @@ async function handleApiRoute(req, res, urlPath) {
     }
 
     const token = issueToken(user.username);
+    const profile = buildUserProfile(user);
     return sendJson(res, 200, {
       username: user.username,
       uid: user.uid ?? null,
-      level: clampRoomLevel(user.level, 1),
+      level: profile.level,
+      xp: profile.xp,
+      nextLevelXp: profile.nextLevelXp,
+      xpPct: profile.xpPct,
       token,
       isAdmin: isAdminUser(user.username),
     });
@@ -627,6 +761,9 @@ function createMatchForHost(room, host, opts = {}) {
     tricksB: 0,
     tricksP: [0, 0, 0, 0],
     winnerTeam: null,
+    isKot: false,
+    xpSummary: null,
+    xpAwardedOnce: false,
     statusText: "۵ برگ پخش شد؛ حکم بزنید",
     botTimer: null,
   };
@@ -845,6 +982,8 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
       tricksB: match.tricksB,
       tricksP: match.tricksP,
       winnerTeam: match.winnerTeam,
+      isKot: Boolean(match.isKot),
+      xpSummary: match.xpSummary || null,
       statusText: match.statusText,
       observersCount: (host.observers || []).length,
     },
@@ -1004,22 +1143,26 @@ function applyPlayCard(room, host, seat, cardId) {
 
     if (match.tricksA >= 7 || match.tricksB >= 7) {
       const ht = match.hakem % 2 === 0;
+      let roundKot = false;
       if (match.tricksA >= 7) {
-        const isKotA = match.tricksB === 0;
-        match.teamA += !ht ? (isKotA ? 3 : 1) : (isKotA ? 2 : 1);
+        roundKot = match.tricksB === 0;
+        match.teamA += !ht ? (roundKot ? 3 : 1) : (roundKot ? 2 : 1);
         if (!ht) match.hakem = (match.hakem + 1) % 4;
       } else {
-        const isKotB = match.tricksA === 0;
-        match.teamB += ht ? (isKotB ? 3 : 1) : (isKotB ? 2 : 1);
+        roundKot = match.tricksA === 0;
+        match.teamB += ht ? (roundKot ? 3 : 1) : (roundKot ? 2 : 1);
         if (ht) match.hakem = (match.hakem + 1) % 4;
       }
 
       if (match.teamA >= match.targetScore || match.teamB >= match.targetScore) {
         match.phase = "ended";
         match.winnerTeam = match.teamA >= match.targetScore ? "A" : "B";
+        match.isKot = roundKot;
         match.turnDeadline = 0;
+        match.xpSummary = awardMatchXpToSeats(match, match.winnerTeam, match.isKot);
         match.statusText = match.winnerTeam === "A" ? "تیم شما برنده شد" : "تیم حریف برنده شد";
         broadcastMatchState(room, host);
+        broadcastRoomState(room);
         return;
       }
       dealMatchRound(room, host, match);
@@ -1079,10 +1222,14 @@ function serializeRoomMembers(room) {
   const list = [];
   for (const [clientWs, info] of room.members.entries()) {
     const acc = store.users?.[normalizeUserKey(info.name)] || null;
+    const profile = buildUserProfile(acc || { level: info.level, xp: 0 });
     list.push({
       name: info.name,
       uid: acc?.uid ?? null,
-      level: clampRoomLevel(acc?.level ?? info.level, 1),
+      level: profile.level,
+      xp: profile.xp,
+      nextLevelXp: profile.nextLevelXp,
+      xpPct: profile.xpPct,
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
       hostCode: info.hostCode || null,
@@ -1186,7 +1333,7 @@ function removeFromCurrentRoom(ws) {
 }
 
 wss.on("connection", (ws) => {
-  ws.meta = { roomId: null, username: "بازیکن", isAdmin: false, level: 1 };
+  ws.meta = { roomId: null, username: "بازیکن", isAdmin: false, level: 1, xp: 0, xpPct: 0 };
   send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
 
   ws.on("error", () => {});
@@ -1206,11 +1353,13 @@ wss.on("connection", (ws) => {
     const adminFlag = isAdminUser(name);
     const store = loadUsersStore();
     const acc = store.users?.[normalizeUserKey(name)] || null;
-    const userLevel = clampRoomLevel(acc?.level ?? ws.meta.level ?? 1, 1);
+    const profile = buildUserProfile(acc || { level: ws.meta.level ?? 1, xp: ws.meta.xp ?? 0 });
 
     ws.meta.username = name;
     ws.meta.isAdmin = adminFlag;
-    ws.meta.level = userLevel;
+    ws.meta.level = profile.level;
+    ws.meta.xp = profile.xp;
+    ws.meta.xpPct = profile.xpPct;
 
     if (msg.type === "PING") {
       return send(ws, { type: "PONG", t: msg.t || Date.now() });
@@ -1259,7 +1408,7 @@ wss.on("connection", (ws) => {
       }
 
       const reqLvl = clampRoomLevel(room.minLevel, 1);
-      if (!adminFlag && userLevel < reqLvl) {
+      if (!adminFlag && profile.level < reqLvl) {
         return send(ws, { type: "ERROR", message: `ورود به این روم نیازمند لول ${reqLvl} یا بالاتر است.` });
       }
 
@@ -1267,7 +1416,9 @@ wss.on("connection", (ws) => {
         const existingMember = room.members.get(ws);
         existingMember.name = name;
         existingMember.isAdmin = adminFlag;
-        existingMember.level = userLevel;
+        existingMember.level = profile.level;
+        existingMember.xp = profile.xp;
+        existingMember.xpPct = profile.xpPct;
         ws.meta.roomId = room.id;
         if (existingMember.hostCode) {
           const h = room.hosts.get(existingMember.hostCode);
@@ -1298,7 +1449,9 @@ wss.on("connection", (ws) => {
       removeFromCurrentRoom(ws);
       room.members.set(ws, {
         name,
-        level: userLevel,
+        level: profile.level,
+        xp: profile.xp,
+        xpPct: profile.xpPct,
         ready: false,
         isAdmin: adminFlag,
         hostCode: null,
@@ -1777,6 +1930,8 @@ wss.on("connection", (ws) => {
             tricksB: 0,
             tricksP: [0, 0, 0, 0],
             winnerTeam: null,
+            isKot: false,
+            xpSummary: null,
             statusText: "در انتظار شروع دست توسط هاست...",
             observersCount: (host.observers || []).length,
           },

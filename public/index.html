@@ -489,7 +489,10 @@
       var ws = null, token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || "";
       var myUid = localStorage.getItem("advin_uid") || "";
-      var myLevel = Math.max(1, Number(localStorage.getItem("advin_level") || 1) || 1);
+      var myLevel = Math.max(1, Math.min(50, Number(localStorage.getItem("advin_level") || 1) || 1));
+      var myXp = Math.max(0, Number(localStorage.getItem("advin_xp") || 0) || 0);
+      var myNextLevelXp = Math.max(0, Number(localStorage.getItem("advin_next_xp") || 200) || 200);
+      var myXpPct = Math.max(0, Math.min(100, Number(localStorage.getItem("advin_xp_pct") || 0) || 0));
       var currentRoomName = "لیست روم‌ها";
       var currentPingText = "-- ms";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentRoomMinLevel = 1, currentIsAiRoom = false;
@@ -682,15 +685,22 @@
         var isOff = opts.connected === false;
         var statusText = esc(opts.status || (isOff ? "آفلاین" : "آنلاین"));
         var pingText = esc(opts.pingText || currentPingText || "-- ms");
-        var levelText = hasUid ? String(Math.max(1, Number(opts.level) || 1)) : "-";
+        var levelText = hasUid ? String(Math.max(1, Math.min(50, Number(opts.level) || 1))) : "-";
         var clanText = hasUid ? "ندارد" : "-";
         var typeText = adm ? "ادمین" : (hasUid ? "عادی" : "مهمان");
-        var xpPct = 0;
+        var xpVal = Math.max(0, Number(opts.xp) || 0);
+        var nextXp = Math.max(0, Number(opts.nextLevelXp) || 0);
+        var xpPct = hasUid
+          ? (Number(levelText) >= 50 ? 100 : Math.max(0, Math.min(100, Number(opts.xpPct) || 0)))
+          : 0;
+        var xpTitle = hasUid
+          ? (Number(levelText) >= 50 ? "حداکثر لول (50)" : ("XP: " + xpVal + " / " + nextXp + " (" + xpPct + "%)"))
+          : "مهمان";
 
         return '<div class="room-member-card ' + (adm ? "admin-card" : "") + '">' +
           '<div class="rmc-avatar-col">' +
             '<div class="rmc-avatar-box">' + initial + '</div>' +
-            '<div class="rmc-xp-wrap" title="درصد XP (در مرحله بعد فعال می‌شود)">' +
+            '<div class="rmc-xp-wrap" title="' + esc(xpTitle) + '">' +
               '<div class="rmc-xp-fill" style="width:' + xpPct + '%"></div>' +
               '<div class="rmc-xp-text">' + xpPct + '%</div>' +
             '</div>' +
@@ -718,6 +728,9 @@
             name: username || "شما",
             uid: myUid || null,
             level: myLevel,
+            xp: myXp,
+            nextLevelXp: myNextLevelXp,
+            xpPct: myXpPct,
             isAdmin: isAdmin,
             status: "آنلاین",
             pingText: currentPingText,
@@ -734,6 +747,9 @@
             name: m.name,
             uid: m.uid,
             level: isMe ? myLevel : (m.level || 1),
+            xp: isMe ? myXp : (m.xp || 0),
+            nextLevelXp: isMe ? myNextLevelXp : (m.nextLevelXp || 200),
+            xpPct: isMe ? myXpPct : (m.xpPct || 0),
             isAdmin: adm,
             status: st,
             pingText: isMe ? currentPingText : "-- ms",
@@ -871,6 +887,19 @@
             if(changed) clearChat();
             var members = msg.members || [];
             lastMembers = members;
+            var meMember = members.find(function(m){
+              return String(m.name || "").trim().toLowerCase() === String(username || "").trim().toLowerCase();
+            });
+            if(meMember){
+              myLevel = Math.max(1, Math.min(50, Number(meMember.level) || myLevel));
+              myXp = Math.max(0, Number(meMember.xp) || 0);
+              myNextLevelXp = Math.max(0, Number(meMember.nextLevelXp) || 0);
+              myXpPct = Math.max(0, Math.min(100, Number(meMember.xpPct) || 0));
+              localStorage.setItem("advin_level", String(myLevel));
+              localStorage.setItem("advin_xp", String(myXp));
+              localStorage.setItem("advin_next_xp", String(myNextLevelXp));
+              localStorage.setItem("advin_xp_pct", String(myXpPct));
+            }
             currentRoomCap = Number(msg.maxPlayers) || 12;
             currentRoomMinLevel = getRoomMinLevel(msg);
             activeHost = msg.activeHost || null;
@@ -919,9 +948,15 @@
           var data = await res.json();
           username = String(data.username || username || "بازیکن").trim();
           myUid = data.uid != null ? String(data.uid) : "";
-          myLevel = Math.max(1, Number(data.level || myLevel || 1) || 1);
+          myLevel = Math.max(1, Math.min(50, Number(data.level || myLevel || 1) || 1));
+          myXp = Math.max(0, Number(data.xp ?? myXp ?? 0) || 0);
+          myNextLevelXp = Math.max(0, Number(data.nextLevelXp ?? myNextLevelXp ?? 200) || 0);
+          myXpPct = Math.max(0, Math.min(100, Number(data.xpPct ?? myXpPct ?? 0) || 0));
           localStorage.setItem("advin_username", username);
           localStorage.setItem("advin_level", String(myLevel));
+          localStorage.setItem("advin_xp", String(myXp));
+          localStorage.setItem("advin_next_xp", String(myNextLevelXp));
+          localStorage.setItem("advin_xp_pct", String(myXpPct));
           if(myUid) localStorage.setItem("advin_uid", myUid);
           isAdmin = checkAdmin(username, data.isAdmin);
           byId("userChip").textContent = "کاربر: " + username;
