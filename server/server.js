@@ -3,7 +3,6 @@ const WebSocket = require("ws");
 
 const PORT = process.env.PORT || 3000;
 
-// سرور HTTP ساده برای چک کردن سلامت سرویس روی هاست (مثلاً Render)
 const server = http.createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
@@ -15,7 +14,7 @@ const server = http.createServer((req, res) => {
 });
 
 const wss = new WebSocket.Server({ server });
-const rooms = new Map(); // roomCode -> { code, hostId, players: [] }
+const rooms = new Map(); // roomCode -> { code, name, game, region, hostName, players: [] }
 
 function makeCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
@@ -24,6 +23,32 @@ function makeCode() {
 function send(ws, payload) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(payload));
+  }
+}
+
+function getLobbyList() {
+  const list = [];
+  for (const room of rooms.values()) {
+    list.push({
+      code: room.code,
+      name: room.name,
+      game: room.game,
+      region: room.region,
+      hostName: room.hostName,
+      count: room.players.length,
+      maxPlayers: 4,
+      status: room.players.length >= 4 ? "پر" : "در انتظار",
+    });
+  }
+  return list;
+}
+
+function broadcastLobby() {
+  const payload = JSON.stringify({ type: "LOBBY_ROOMS", rooms: getLobbyList() });
+  for (const client of wss.clients) {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(payload);
+    }
   }
 }
 
@@ -39,14 +64,34 @@ function broadcastRoom(room) {
     send(p.ws, {
       type: "ROOM_STATE",
       roomCode: room.code,
+      roomName: room.name,
+      game: room.game,
+      region: room.region,
       yourSeat: p.seat,
       players: publicPlayers,
     });
   }
 }
 
+function removeFromCurrentRoom(ws) {
+  const { roomCode, seat } = ws.meta || {};
+  if (!roomCode || !rooms.has(roomCode)) return;
+  const room = rooms.get(roomCode);
+  room.players = room.players.filter((p) => p.seat !== seat);
+  ws.meta.roomCode = null;
+  ws.meta.seat = null;
+
+  if (room.players.length === 0) {
+    rooms.delete(roomCode);
+  } else {
+    broadcastRoom(room);
+  }
+  broadcastLobby();
+}
+
 wss.on("connection", (ws) => {
-  ws.meta = { roomCode: null, seat: null };
+  ws.meta = { roomCode: null, seat: null, username: "بازیکن" };
+  send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyList() });
 
   ws.on("message", (raw) => {
     let msg;
@@ -56,21 +101,43 @@ wss.on("connection", (ws) => {
       return send(ws, { type: "ERROR", message: "فرمت پیام نامعتبر است" });
     }
 
-    const name = String(msg.name || "بازیکن").trim().slice(0, 20) || "بازیکن";
+    const name =
+      String(msg.name || ws.meta.username || "بازیکن")
+        .trim()
+        .slice(0, 20) || "بازیکن";
+    ws.meta.username = name;
+
+    if (msg.type === "LIST_ROOMS") {
+      return send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyList() });
+    }
 
     if (msg.type === "CREATE_ROOM") {
+      removeFromCurrentRoom(ws);
+
       let code = makeCode();
       while (rooms.has(code)) code = makeCode();
 
+      const roomName =
+        String(msg.roomName || `اتاق ${name}`)
+          .trim()
+          .slice(0, 28) || `اتاق ${name}`;
+      const game = msg.game === "hokm" ? "hokm" : "hokm";
+      const region = String(msg.region || "ایران").trim().slice(0, 16) || "ایران";
+
       const room = {
         code,
+        name: roomName,
+        game,
+        region,
+        hostName: name,
         players: [{ seat: 0, name, ready: true, ws }],
       };
       rooms.set(code, room);
-      ws.meta = { roomCode: code, seat: 0 };
+      ws.meta = { roomCode: code, seat: 0, username: name };
 
       send(ws, { type: "ROOM_CREATED", roomCode: code, seat: 0 });
       broadcastRoom(room);
+      broadcastLobby();
       return;
     }
 
@@ -80,16 +147,55 @@ wss.on("connection", (ws) => {
       if (!room) {
         return send(ws, { type: "ERROR", message: "اتاق پیدا نشد" });
       }
+      if (room.players.some((p) => p.ws === ws)) {
+        return broadcastRoom(room);
+      }
       if (room.players.length >= 4) {
         return send(ws, { type: "ERROR", message: "ظرفیت اتاق پر است" });
       }
 
+      removeFromCurrentRoom(ws);
+
       const taken = new Set(room.players.map((p) => p.seat));
       const seat = [0, 1, 2, 3].find((s) => !taken.has(s));
       room.players.push({ seat, name, ready: false, ws });
-      ws.meta = { roomCode: code, seat };
+      ws.meta = { roomCode: code, seat, username: name };
 
       broadcastRoom(room);
+      broadcastLobby();
+      return;
+    }
+
+    if (msg.type === "LEAVE_ROOM") {
+      removeFromCurrentRoom(ws);
+      send(ws, { type: "LEFT_ROOM" });
+      return;
+    }
+
+    if (msg.type === "SET_READY") {
+      const room = rooms.get(ws.meta.roomCode);
+      if (!room) return;
+      const player = room.players.find((p) => p.seat === ws.meta.seat);
+      if (player) {
+        player.ready = Boolean(msg.ready);
+        broadcastRoom(room);
+      }
+      return;
+    }
+
+    if (msg.type === "ROOM_CHAT") {
+      const room = rooms.get(ws.meta.roomCode);
+      if (!room) return;
+      const text = String(msg.text || "").trim().slice(0, 160);
+      if (!text) return;
+      for (const p of room.players) {
+        send(p.ws, {
+          type: "ROOM_CHAT",
+          from: name,
+          seat: ws.meta.seat,
+          text,
+        });
+      }
       return;
     }
 
@@ -97,7 +203,6 @@ wss.on("connection", (ws) => {
       const room = rooms.get(ws.meta.roomCode);
       if (!room) return;
 
-      // اینجا بعداً چک می‌کنیم نوبتِ همین صندلی هست یا نه و حرکت رو تایید می‌کنیم
       for (const p of room.players) {
         send(p.ws, {
           type: "ACTION_BROADCAST",
@@ -109,15 +214,7 @@ wss.on("connection", (ws) => {
   });
 
   ws.on("close", () => {
-    const { roomCode, seat } = ws.meta;
-    if (!roomCode || !rooms.has(roomCode)) return;
-    const room = rooms.get(roomCode);
-    room.players = room.players.filter((p) => p.seat !== seat);
-    if (room.players.length === 0) {
-      rooms.delete(roomCode);
-    } else {
-      broadcastRoom(room);
-    }
+    removeFromCurrentRoom(ws);
   });
 });
 

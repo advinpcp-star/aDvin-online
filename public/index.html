@@ -3,570 +3,344 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>بازی انلاین Mode by aDvin ورژن 1.2</title>
+  <title>aDvin Client — لابی و حکم آنلاین</title>
   <style>
     :root{
-      --bg:#0b2847;--bg-deep:#061729;--turquoise:#0f6f78;--gold:#e8be5a;
-      --gold-soft:rgba(232,190,90,.35);--purple:#6d2899;
-      --s-spade:#198754;--s-heart:#c92a5d;--s-diamond:#d98218;--s-club:#2563eb;
+      --bg:#0b2847;--bg-deep:#061729;--gold:#e8be5a;--gold-soft:rgba(232,190,90,.35);
+      --panel:rgba(7,25,46,.88);--border:rgba(232,190,90,.42);
     }
     *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
     body{
-      margin:0;min-height:100vh;
+      margin:0;min-height:100vh;color:#f8f3e6;
       background:
-        radial-gradient(circle at 50% 18%, rgba(25,135,145,.42), transparent 52%),
-        repeating-linear-gradient(45deg, rgba(232,190,90,.035) 0 1px, transparent 1px 18px),
-        repeating-linear-gradient(-45deg, rgba(232,190,90,.035) 0 1px, transparent 1px 18px),
-        linear-gradient(180deg, var(--bg), var(--bg-deep));
-      color:#f8f3e6;display:flex;flex-direction:column;overflow-x:hidden;
+        radial-gradient(circle at 50% 15%, rgba(25,135,145,.36), transparent 52%),
+        linear-gradient(180deg,var(--bg),var(--bg-deep));
     }
-    .err-box{display:none;position:fixed;top:0;left:0;right:0;background:#7f1d1d;color:#fecaca;padding:7px 12px;font-size:12px;text-align:center;z-index:9999;direction:ltr}
-    .err-box.show{display:block}
-    .brand-badge{
-      position:fixed;top:10px;left:12px;z-index:400;
-      display:inline-flex;align-items:center;gap:6px;
-      background:rgba(6,22,39,.78);backdrop-filter:blur(8px);
-      border:1px solid rgba(232,190,90,.55);border-radius:16px;
-      padding:6px 12px;font-size:12px;font-weight:900;color:#fbe5a6;
-      box-shadow:0 8px 22px rgba(0,0,0,.42);white-space:nowrap;
-      pointer-events:none;
+    .topbar{
+      display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+      padding:10px 16px;background:rgba(4,16,30,.9);border-bottom:1px solid var(--border);
+      position:sticky;top:0;z-index:20;
     }
-    .brand-badge::before{content:"♛";color:var(--gold);font-size:13px;line-height:1}
-    .mode-hud{
-      position:fixed;top:10px;right:12px;z-index:400;
-      display:flex;align-items:center;flex-wrap:wrap;gap:5px;
-      background:rgba(6,22,39,.72);backdrop-filter:blur(8px);
-      border:1px solid rgba(232,190,90,.42);border-radius:16px;
-      padding:6px 10px;max-width:calc(100vw - 24px);
-      box-shadow:0 8px 22px rgba(0,0,0,.42);
-    }
-    .mode-chip{
-      font-size:11px;font-weight:800;line-height:1.2;
-      padding:3px 9px;border-radius:999px;
-      background:rgba(255,255,255,.08);color:#f7f1e1;
-      border:1px solid rgba(232,190,90,.28);
-    }
-    .mode-chip.target{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
-    .mode-chip.active-rule{background:linear-gradient(135deg,#6d2899,#9333ea);color:#fff9e6;border-color:#fde047;box-shadow:0 0 12px rgba(232,190,90,.45)}
-    .mode-chip.active-trump{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#f0fdfa;border-color:#99f6e4;box-shadow:0 0 12px rgba(45,212,191,.45)}
-    .mode-chip.net-ok{background:rgba(16,185,129,.22);color:#a7f3d0;border-color:rgba(52,211,153,.65)}
-    .mode-chip.net-wait{background:rgba(245,158,11,.2);color:#fde68a;border-color:rgba(251,191,36,.6)}
-    .mode-chip.net-off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
-    .arena{flex:1;max-width:860px;width:100%;margin:0 auto;padding:52px 12px 14px;display:grid;grid-template-columns:138px 1fr 138px;grid-template-rows:auto 250px auto auto;gap:10px;align-items:center;justify-items:center}
-    .top-seat{grid-column:2;grid-row:1}
-    .mid-row{grid-column:1/-1;grid-row:2;width:100%;height:100%;display:grid;grid-template-columns:138px 1fr 138px;align-items:center}
-    .bot-seat{grid-column:2;grid-row:3}
-    .hand-wrap{grid-column:1/-1;grid-row:4;width:100%}
-    .player-node{display:flex;flex-direction:column;align-items:center;gap:5px;position:relative}
-    .avatar-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
-    .avatar-wrap{position:relative;width:58px;height:58px}
-    .avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:18px;color:#102030;border:3px solid var(--gold);box-shadow:0 6px 18px rgba(0,0,0,.42),inset 0 0 0 2px rgba(255,255,255,.35)}
-    .player-node.turn .avatar{border-color:#5eead4;box-shadow:0 0 0 4px rgba(94,234,212,.28)}
-    .crown{position:absolute;top:-17px;left:50%;transform:translateX(-50%);font-size:18px;color:var(--gold);display:none;text-shadow:0 2px 6px rgba(0,0,0,.6)}
-    .player-node.hakem .crown{display:block}
-    .tricks-badge{position:absolute;top:-4px;right:-8px;min-width:22px;height:22px;border-radius:999px;background:#fdf8ea;color:#0b2847;border:1px solid var(--gold);font-size:11px;font-weight:900;display:grid;place-items:center;padding:0 5px}
-    .trump-tag{display:none;background:linear-gradient(135deg,#5b2185,var(--purple));color:#fff7dc;border:1px solid var(--gold);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.35)}
-    .player-node.hakem .trump-tag.show{display:inline-block}
-    .score-chip{display:none;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border:1px solid #fff5d6;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:900;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.32)}
-    .score-chip.show{display:inline-block}
-    .team-won-text{display:none;background:rgba(12,59,74,.88);color:#fbe5a6;border:1px solid var(--gold-soft);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;white-space:nowrap}
-    .team-won-text.show{display:inline-block}
-    .timer-pill{display:none;align-items:center;gap:5px;background:rgba(6,22,39,.85);border:1px solid var(--gold-soft);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;color:#5eead4}
-    .timer-pill.show{display:inline-flex}
-    #node0:not(.turn) .timer-pill{display:none}
-    .timer-bar{width:34px;height:5px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden}
-    .timer-bar > i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#5eead4,var(--gold));transition:width .2s linear}
-    .timer-pill.warn{color:#fda4af;border-color:rgba(251,113,133,.65)}
-    .timer-pill.warn .timer-bar > i{background:#fb7185}
-    .trump-timer-wrap{display:none;align-items:center;justify-content:center;gap:8px;margin:10px auto 2px;background:rgba(6,22,39,.85);border:1px solid var(--gold-soft);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800;color:#5eead4;width:fit-content}
-    .trump-timer-wrap.show{display:inline-flex}
-    .trump-timer-wrap .timer-bar{width:76px;height:6px}
-    .trump-timer-wrap.warn{color:#fda4af;border-color:rgba(251,113,133,.65)}
-    .trump-timer-wrap.warn .timer-bar > i{background:#fb7185}
-    .name-tag{background:rgba(7,25,46,.75);border:1px solid var(--gold-soft);padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#f7f1e1}
-    .table-board{width:100%;height:244px;border-radius:28px;background:radial-gradient(circle at 50% 50%,rgba(20,122,130,.38),rgba(7,28,50,.72) 76%),repeating-conic-gradient(from 0deg,rgba(232,190,90,.06) 0deg 15deg,transparent 15deg 30deg);border:2px solid var(--gold-soft);box-shadow:inset 0 0 0 6px rgba(10,48,74,.45),0 14px 30px rgba(0,0,0,.38);display:grid;grid-template-areas:". top ." "left center right" ". bot .";grid-template-columns:1fr auto 1fr;grid-template-rows:1fr auto 1fr;place-items:center;padding:8px}
-    .slot-top{grid-area:top}.slot-left{grid-area:left}.slot-right{grid-area:right}.slot-bot{grid-area:bot}
-    .slot-center{grid-area:center;font-size:12px;font-weight:700;color:#fdf5df;background:rgba(6,22,39,.82);border:1px solid var(--gold-soft);padding:5px 13px;border-radius:999px;text-align:center}
-    .p-card{width:70px;height:102px;border-radius:14px 6px 14px 6px;background:#fdf8ec;border:2px solid var(--gold);box-shadow:0 7px 16px rgba(0,0,0,.4),inset 0 0 0 2px rgba(11,40,71,.18);display:flex;flex-direction:column;justify-content:space-between;padding:5px 6px;position:relative;overflow:hidden;user-select:none;transition:transform .14s ease,margin .14s ease}
-    .p-card::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 100% 0%,rgba(232,190,90,.28),transparent 45%),repeating-linear-gradient(135deg,rgba(11,40,71,.045) 0 2px,transparent 2px 7px)}
-    .p-card.deal-pop{animation:dealPop .26s ease-out}
-    @keyframes dealPop{from{opacity:0;transform:translateY(14px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
-    .table-board .p-card{width:68px;height:96px}
-    .p-card.s-spade{background:linear-gradient(165deg,#1f9d68,#0f5c3d)}.p-card.s-heart{background:linear-gradient(165deg,#e03a6d,#8e1941)}.p-card.s-diamond{background:linear-gradient(165deg,#eba028,#9d5d09)}.p-card.s-club{background:linear-gradient(165deg,#3b82f6,#1d3f91)}
-    .p-card.rule-nars{border-color:#67e8f9;box-shadow:0 0 0 1.5px rgba(103,232,249,.55),0 8px 18px rgba(0,0,0,.42)}.p-card.rule-tak_nars{border-color:#f9a8d4;box-shadow:0 0 0 1.5px rgba(249,168,212,.55),0 8px 18px rgba(0,0,0,.42)}.p-card.rule-saras{border-color:#fde047;box-shadow:0 0 0 1.5px rgba(253,224,71,.65),0 8px 18px rgba(0,0,0,.42)}
-    .p-card .top-rank{color:#fff9e6;font-weight:900;font-size:11px;line-height:1.15;z-index:1;display:flex;justify-content:center;align-items:center;gap:3px;text-shadow:0 1px 3px rgba(0,0,0,.5);white-space:nowrap}
-    .p-card .suit-lbl{font-size:9px;opacity:.98}
-    .p-card .belly{position:relative;height:64px;background:rgba(253,248,236,.97);border:1px solid rgba(232,190,90,.75);border-radius:999px 999px 14px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:900;font-size:21px;z-index:1}
-    .table-board .p-card .belly{height:58px;font-size:19px}
-    .p-card .suit-mid{font-size:9px;font-weight:800;line-height:1;padding:1px 5px;border-radius:999px;background:rgba(11,40,71,.08)}
-    .p-card.s-spade .belly{color:#126843}.p-card.s-heart .belly{color:#9e1a48}.p-card.s-diamond .belly{color:#a86009}.p-card.s-club .belly{color:#1e3a8a}
-    .p-card.rule-nars .belly::after,.p-card.rule-tak_nars .belly::after,.p-card.rule-saras .belly::after{position:absolute;bottom:3px;font-size:8px;letter-spacing:.3px;padding:0 5px;border-radius:4px;background:#0b2847;color:#fbe5a6}
-    .p-card.rule-nars .belly::after{content:"نرس"}.p-card.rule-tak_nars .belly::after{content:"تک‌نرس"}.p-card.rule-saras .belly::after{content:"سرس"}
-    .hand-wrap{background:linear-gradient(180deg,rgba(252,247,234,.97),rgba(242,231,204,.96));border:1px solid var(--gold);border-radius:18px;padding:10px 14px;box-shadow:0 12px 26px rgba(0,0,0,.42)}
-    .hand-scroll{display:flex;justify-content:center;align-items:center;overflow-x:auto;padding:14px 10px 6px}
-    .hand-scroll .p-card{flex-shrink:0;margin-left:-24px;width:64px;height:96px}
-    .hand-scroll .p-card:first-child{margin-left:0}
-    .hand-scroll .p-card.playable{cursor:pointer;transform:translateY(-6px);box-shadow:0 0 0 2px #0b2847,0 10px 18px rgba(0,0,0,.35)}
-    .hand-scroll .p-card.playable:hover{transform:translateY(-16px);margin-left:-14px;margin-right:10px;z-index:10}
-    .hand-scroll .p-card.playable:first-child:hover{margin-left:0;margin-right:12px}
-    .hand-scroll .p-card.playable:last-child:hover{margin-right:0}
-    .hand-scroll .p-card.dim{opacity:.42}
-    .modal{position:fixed;inset:0;background:rgba(3,12,24,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:500}
-    .modal.open{display:flex}.modal.trump-dock{background:rgba(3,12,24,.35);align-items:flex-start;padding-top:18px}
-    .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:18px;padding:20px;max-width:420px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.55);position:relative;overflow:hidden}
-    .modal-box h3{margin:0;color:#fbe5a6}.modal-sub{margin:6px 0 0;font-size:12px;color:#cde4ea}
-    button{border:0;border-radius:11px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
-    .target-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.target-opt{position:relative;cursor:pointer}.target-opt input{position:absolute;opacity:0;pointer-events:none}.target-opt span{display:block;padding:10px 8px;border-radius:11px;font-weight:800;font-size:13px;background:rgba(255,255,255,.1);color:#f3ead2;border:1px solid var(--gold-soft)}.target-opt input:checked+span{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
-    .toggles{display:flex;flex-direction:column;gap:8px;margin:12px 0 16px;text-align:right}.toggle-item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;background:rgba(4,16,30,.55);border:1px solid rgba(232,190,90,.2);padding:10px 12px;border-radius:11px;font-size:13px;font-weight:700;cursor:pointer}.toggle-text{display:flex;flex-direction:column;gap:3px}.toggle-desc{font-size:11px;font-weight:400;color:#b8d6df;line-height:1.45}.toggle-item input{margin-top:3px;width:17px;height:17px;flex-shrink:0;accent-color:var(--gold)}
-    .suits{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.specials{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px}.specials button{background:#f7efe0;color:#0f2b46}
-    .end-box.win{background:radial-gradient(circle at 50% 0%, rgba(250,204,21,.28), transparent 62%),linear-gradient(165deg,#115e59,#082f49);border-color:#fde047;box-shadow:0 0 38px rgba(250,204,21,.34),0 20px 44px rgba(0,0,0,.6);animation:winPop .42s cubic-bezier(.2,1.25,.4,1)}
-    .end-box.lose{background:radial-gradient(circle at 50% 0%, rgba(244,63,94,.24), transparent 64%),linear-gradient(165deg,#3b1124,#120b1d);border-color:#fb7185;box-shadow:0 0 34px rgba(225,29,72,.28),0 20px 44px rgba(0,0,0,.68);animation:sadShake .55s ease-out}
-    @keyframes winPop{0%{opacity:0;transform:scale(.82) translateY(18px)}100%{opacity:1;transform:scale(1) translateY(0)}}
-    @keyframes sadShake{0%,100%{transform:translateX(0)}18%{transform:translateX(-8px)}36%{transform:translateX(7px)}54%{transform:translateX(-5px)}72%{transform:translateX(4px)}}
-    .end-fx{position:relative;height:52px;display:flex;align-items:center;justify-content:center;margin-bottom:4px}
-    .end-icon{font-size:42px;line-height:1;z-index:2}
-    .end-box.win .end-icon{animation:trophyFloat 1.6s ease-in-out infinite;filter:drop-shadow(0 0 12px rgba(253,224,71,.85))}
-    .end-box.lose .end-icon{animation:sadDroop 2s ease-in-out infinite;filter:grayscale(.25) drop-shadow(0 4px 10px rgba(251,113,133,.5))}
-    @keyframes trophyFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.08)}}
-    @keyframes sadDroop{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(4px) rotate(-4deg)}}
-    .spark{position:absolute;width:8px;height:8px;border-radius:999px;opacity:0;pointer-events:none}
-    .end-box.win .spark{animation:sparkBurst 1.35s ease-out infinite}
-    .end-box.win .spark:nth-child(1){background:#fde047;top:8px;left:22%;animation-delay:0s}
-    .end-box.win .spark:nth-child(2){background:#5eead4;top:16px;right:20%;animation-delay:.22s}
-    .end-box.win .spark:nth-child(3){background:#fb7185;bottom:6px;left:30%;animation-delay:.44s}
-    .end-box.win .spark:nth-child(4){background:#f5cf74;bottom:8px;right:28%;animation-delay:.66s}
-    @keyframes sparkBurst{0%{opacity:0;transform:scale(.3)}35%{opacity:1;transform:scale(1.35)}100%{opacity:0;transform:translateY(-14px) scale(.2)}}
-    .rain-drop{position:absolute;width:2px;height:12px;border-radius:999px;background:rgba(147,197,253,.75);top:-10px;opacity:0;pointer-events:none}
-    .end-box.lose .rain-drop{animation:rainFall 1.1s linear infinite}
-    .end-box.lose .rain-drop:nth-child(5){left:20%;animation-delay:0s}
-    .end-box.lose .rain-drop:nth-child(6){left:36%;animation-delay:.28s}
-    .end-box.lose .rain-drop:nth-child(7){right:34%;animation-delay:.52s}
-    .end-box.lose .rain-drop:nth-child(8){right:19%;animation-delay:.76s}
-    @keyframes rainFall{0%{opacity:0;transform:translateY(0)}20%{opacity:.9}100%{opacity:0;transform:translateY(58px)}}
-    .end-title{margin:0;font-size:21px;font-weight:900}
-    .end-box.win .end-title{color:#fef08a}
-    .end-box.lose .end-title{color:#fda4af}
-    .end-scores{margin:12px 0 16px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
-    .end-score-pill{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;background:rgba(6,22,39,.65);border:1px solid rgba(232,190,90,.35);color:#f8f3e6}
-    .end-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-    .btn-close-game{background:rgba(255,255,255,.12);color:#fce7f3;border:1px solid rgba(251,113,133,.55)}
-    .btn-close-game:hover{background:rgba(251,113,133,.22)}
-    .closed-banner{display:none;position:fixed;inset:0;z-index:800;background:rgba(3,10,20,.94);color:#f8f3e6;align-items:center;justify-content:center;padding:20px;text-align:center}
-    .closed-banner.open{display:flex}
-    @media (max-width:640px){.brand-badge{font-size:11px;padding:5px 9px}.arena{grid-template-columns:98px 1fr 98px;grid-template-rows:auto 220px auto auto}.mid-row{grid-template-columns:98px 1fr 98px}.avatar-wrap,.avatar{width:46px;height:46px;font-size:15px}.table-board{height:215px}.table-board .p-card{width:54px;height:78px}.table-board .p-card .belly{height:44px;font-size:18px}.hand-scroll .p-card{width:54px;height:84px;margin-left:-26px}.end-actions{grid-template-columns:1fr}}
+    .brand{font-weight:900;color:#fbe5a6;font-size:14px;display:flex;align-items:center;gap:8px}
+    .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .chip{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid var(--gold-soft);background:rgba(255,255,255,.07)}
+    .chip.ok{background:rgba(16,185,129,.2);color:#a7f3d0;border-color:rgba(52,211,153,.6)}
+    .chip.off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
+    button{border:0;border-radius:10px;padding:8px 12px;font-weight:800;font-size:12px;cursor:pointer;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
+    button.ghost{background:rgba(255,255,255,.1);color:#f8f3e6;border:1px solid var(--gold-soft)}
+    input,select{background:rgba(4,16,30,.85);color:#f8f3e6;border:1px solid var(--gold-soft);border-radius:9px;padding:8px 10px;font-size:12px}
+    .shell{max-width:1080px;margin:16px auto;padding:0 14px 28px}
+    .lobby-grid{display:grid;grid-template-columns:220px 1fr;gap:14px}
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:14px;box-shadow:0 10px 26px rgba(0,0,0,.35)}
+    .card h3{margin:0 0 10px;font-size:14px;color:#fbe5a6}
+    .region-btn{display:flex;justify-content:space-between;width:100%;margin-bottom:6px;text-align:right}
+    .region-btn.active{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
+    .create-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    .create-row input{flex:1;min-width:170px}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th,td{padding:9px 8px;border-bottom:1px solid rgba(232,190,90,.18);text-align:right}
+    th{color:#fbe5a6;font-weight:900}
+    .room-stage{display:none}
+    .room-stage.open{display:block}
+    .seats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+    .seat{background:rgba(4,16,30,.75);border:1px solid var(--gold-soft);border-radius:12px;padding:10px;text-align:center}
+    .chat-box{height:130px;overflow-y:auto;background:rgba(4,16,30,.75);border:1px solid var(--gold-soft);border-radius:10px;padding:8px;font-size:12px;margin-bottom:8px}
+    .chat-form{display:flex;gap:8px}
+    .chat-form input{flex:1}
+    .game-frame{display:none;margin-top:14px}
+    .game-frame.open{display:block}
+    .table-board{margin:12px 0;padding:18px;border-radius:18px;background:radial-gradient(circle at 50% 50%,rgba(20,122,130,.38),rgba(7,28,50,.85));border:1.5px solid var(--gold-soft);text-align:center}
+    .hand-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+    .card-btn{padding:10px 12px;border-radius:10px;background:#fdf8ec;color:#0b2847;border:2px solid var(--gold);min-width:68px}
+    .modal{position:fixed;inset:0;background:rgba(3,12,24,.82);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+    .modal.open{display:flex}
+    .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:16px;padding:20px;max-width:360px;width:100%;text-align:center}
+    @media (max-width:760px){.lobby-grid{grid-template-columns:1fr}.seats{grid-template-columns:1fr 1fr}}
   </style>
 </head>
 <body>
-  <div class="err-box" id="errBox"></div>
-  <div class="brand-badge" id="brandBadge">بازی انلاین Mode by aDvin ورژن 1.2</div>
-  <div class="mode-hud" id="modeHud"></div>
-  <main class="arena">
-    <div class="player-node top-seat" id="node2"><div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#38bdf8">ی</div><div class="tricks-badge" id="tb2">0</div></div><span class="trump-tag" id="tt2"></span><span class="score-chip" id="sc2"></span></div><span class="team-won-text" id="tw2"></span><div class="name-tag">یار مقابل</div></div>
-    <div class="mid-row">
-      <div class="player-node" id="node1"><div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#2dd4bf">چ</div><div class="tricks-badge" id="tb1">0</div></div><span class="trump-tag" id="tt1"></span><span class="score-chip" id="sc1"></span></div><span class="team-won-text" id="tw1"></span><div class="name-tag">حریف چپ</div></div>
-      <div class="table-board"><div class="slot-top" id="slot2"></div><div class="slot-left" id="slot1"></div><div class="slot-center" id="status">در انتظار شروع</div><div class="slot-right" id="slot3"></div><div class="slot-bot" id="slot0"></div></div>
-      <div class="player-node" id="node3"><div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#fb7185">ر</div><div class="tricks-badge" id="tb3">0</div></div><span class="trump-tag" id="tt3"></span><span class="score-chip" id="sc3"></span></div><span class="team-won-text" id="tw3"></span><div class="name-tag">حریف راست</div></div>
+  <header class="topbar">
+    <div class="brand">♛ aDvin Client</div>
+    <div class="top-actions">
+      <span class="chip off" id="wsChip">در حال اتصال...</span>
+      <span class="chip" id="userChip">کاربر: مهمان</span>
+      <button type="button" class="ghost" id="editUserBtn">تغییر نام</button>
     </div>
-    <div class="player-node bot-seat" id="node0"><div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#f3c65f">م</div><div class="tricks-badge" id="tb0">0</div></div><span class="trump-tag" id="tt0"></span><span class="score-chip" id="sc0"></span></div><span class="team-won-text" id="tw0"></span><div class="timer-pill" id="tm0"><span id="tv0">8s</span><span class="timer-bar"><i id="tf0"></i></span></div><div class="name-tag">شما (<span id="handCount">5</span>)</div></div>
-    <div class="hand-wrap"><div class="hand-scroll" id="handRow"></div></div>
+  </header>
+
+  <main class="shell">
+    <section id="lobbyView" class="lobby-grid">
+      <aside class="card">
+        <h3>ریجن‌ها</h3>
+        <button type="button" class="ghost region-btn active" data-region="ایران"><span>ایران</span><span>●</span></button>
+        <button type="button" class="ghost region-btn" data-region="VIP"><span>حکم VIP</span><span>★</span></button>
+        <hr style="border:0;border-top:1px solid rgba(232,190,90,.2);margin:12px 0">
+        <h3>انتخاب بازی</h3>
+        <select id="gameSelect" style="width:100%;margin-bottom:10px">
+          <option value="hokm" selected>حکم (۴ نفره)</option>
+        </select>
+        <button type="button" class="ghost" style="width:100%" id="soloHokmBtn">شروع سریع حکم (تک‌نفره)</button>
+      </aside>
+
+      <div class="card">
+        <h3>ساخت اتاق جدید</h3>
+        <div class="create-row">
+          <input type="text" id="roomNameInput" placeholder="مثلاً: اتاق ایران حکم" maxlength="28" />
+          <button type="button" id="createRoomBtn">ساخت اتاق</button>
+          <button type="button" class="ghost" id="refreshRoomsBtn">به‌روزرسانی</button>
+        </div>
+
+        <h3>اتاق‌های فعال (<span id="roomCount">0</span>)</h3>
+        <table>
+          <thead>
+            <tr><th>نام اتاق</th><th>کد</th><th>ریجن</th><th>بازیکن‌ها</th><th>وضعیت</th><th>ورود</th></tr>
+          </thead>
+          <tbody id="roomsTbody">
+            <tr><td colspan="6" style="text-align:center;opacity:.7">هنوز اتاقی ساخته نشده</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="roomView" class="card room-stage">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+          <h3 id="roomTitle" style="margin:0">اتاق</h3>
+          <small id="roomMeta" style="color:#cde4ea"></small>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" id="readyBtn">آماده‌ام</button>
+          <button type="button" id="enterTableBtn">ورود به میز حکم</button>
+          <button type="button" class="ghost" id="leaveRoomBtn">خروج از اتاق</button>
+        </div>
+      </div>
+
+      <div class="seats" id="seatsGrid"></div>
+
+      <div class="chat-box" id="chatBox"></div>
+      <form class="chat-form" id="chatForm">
+        <input type="text" id="chatInput" placeholder="پیام در اتاق..." maxlength="160" />
+        <button type="submit">ارسال</button>
+      </form>
+    </section>
+
+    <section id="gameView" class="card game-frame">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <h3 style="margin:0">میز حکم</h3>
+        <div style="display:flex;gap:8px">
+          <button type="button" id="dealSoloBtn">پخش دست جدید</button>
+          <button type="button" class="ghost" id="backToLobbyBtn">بازگشت به لابی</button>
+        </div>
+      </div>
+      <div class="table-board">
+        <div id="gameStatus">آمادهٔ پخش کارت</div>
+        <div class="hand-row" id="handRow"></div>
+      </div>
+    </section>
   </main>
 
-  <div class="modal open" id="startModal">
+  <div class="modal" id="accountModal">
     <div class="modal-box">
-      <h3>تنظیمات بازی</h3>
-      <p class="modal-sub">تعداد دست هدف و حکم‌های ویژه را انتخاب کن.</p>
-      <div class="target-row">
-        <label class="target-opt"><input type="radio" name="targetScore" value="3" /><span>۳ دست</span></label>
-        <label class="target-opt"><input type="radio" name="targetScore" value="5" /><span>۵ دست</span></label>
-        <label class="target-opt"><input type="radio" name="targetScore" value="7" checked /><span>۷ دست</span></label>
-      </div>
-      <div class="toggles">
-        <label class="toggle-item"><span class="toggle-text"><span>نرس</span><span class="toggle-desc">۲ سرِ خال هست، شاه کوچک‌ترین، بدون بریدن</span></span><input type="checkbox" id="optNars" checked /></label>
-        <label class="toggle-item"><span class="toggle-text"><span>تک‌نرس</span><span class="toggle-desc">اول تک بزرگ هست، بعد ۲، کوچک‌ترین شاه، بدون بریدن</span></span><input type="checkbox" id="optTakNars" checked /></label>
-        <label class="toggle-item"><span class="toggle-text"><span>سرس</span><span class="toggle-desc">همون حکم معمولی، بدون بریدن</span></span><input type="checkbox" id="optSaras" checked /></label>
-      </div>
-      <button type="button" id="startBtn" style="width:100%">شروع بازی</button>
-    </div>
-  </div>
-
-  <div class="modal trump-dock" id="trumpModal">
-    <div class="modal-box">
-      <h3>حکم را انتخاب کن (با ۵ برگ)</h3>
-      <p class="modal-sub">بعد از انتخاب حکم، بقیه برگ‌ها به دستت اضافه می‌شن.</p>
-      <div class="trump-timer-wrap" id="trumpTimerPill">
-        <span id="trumpTimerText">8s</span>
-        <span class="timer-bar"><i id="trumpTimerBar"></i></span>
-      </div>
-      <div class="suits">
-        <button type="button" onclick="window.pickHokmTrump && window.pickHokmTrump('normal','spade')">پیک</button>
-        <button type="button" onclick="window.pickHokmTrump && window.pickHokmTrump('normal','heart')">دل</button>
-        <button type="button" onclick="window.pickHokmTrump && window.pickHokmTrump('normal','diamond')">خشت</button>
-        <button type="button" onclick="window.pickHokmTrump && window.pickHokmTrump('normal','club')">گشنیز</button>
-      </div>
-      <div class="specials" id="specialButtons"></div>
-    </div>
-  </div>
-
-  <div class="modal" id="endModal">
-    <div class="modal-box end-box" id="endBox">
-      <div class="end-fx" aria-hidden="true">
-        <span class="spark"></span><span class="spark"></span><span class="spark"></span><span class="spark"></span>
-        <span class="rain-drop"></span><span class="rain-drop"></span><span class="rain-drop"></span><span class="rain-drop"></span>
-        <div class="end-icon" id="endIcon">🏆</div>
-      </div>
-      <h3 class="end-title" id="endTitle">شما برنده شدید</h3>
-      <p class="modal-sub" id="endSub">مسابقه به پایان رسید.</p>
-      <div class="end-scores">
-        <span class="end-score-pill" id="endScoreUs">ما: ۰ دست</span>
-        <span class="end-score-pill" id="endScoreThem">حریف: ۰ دست</span>
-      </div>
-      <div class="end-actions">
-        <button type="button" id="newGameBtn">بازی جدید</button>
-        <button type="button" class="btn-close-game" id="closeGameBtn">بستن بازی</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="closed-banner" id="closedBanner">
-    <div class="modal-box" style="max-width:360px">
-      <h3>بازی بسته شد</h3>
-      <p class="modal-sub">اگر تب به‌طور خودکار بسته نشد، می‌تونی از اینجا دوباره شروع کنی.</p>
-      <button type="button" id="reopenGameBtn" style="width:100%;margin-top:14px">بازی جدید</button>
+      <h3>ساخت پروفایل سریع</h3>
+      <p style="font-size:12px;color:#cde4ea">فعلاً بدون رمز عبور؛ فقط یک نام کاربری انتخاب کن.</p>
+      <input type="text" id="usernameInput" placeholder="نام کاربری (مثلاً کامیار)" maxlength="20" style="width:100%;margin:10px 0" />
+      <button type="button" id="saveUsernameBtn" style="width:100%">ورود به لابی</button>
     </div>
   </div>
 
   <script>
-    /* BUILD: بازی انلاین Mode by aDvin ورژن 1.2 + Railway WS */
     (function(){
       var WS_URL = "wss://advin-online-production.up.railway.app";
-      var ws = null, wsStatus = "connecting", reconnectTimer = null;
+      var ws = null, currentRegion = "ایران", currentRoomCode = null, isReady = false;
+      var username = localStorage.getItem("advin_username") || "";
 
-      var SUITS=['diamond','heart','spade','club'],SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
-      var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'},NAMES=['شما','حریف چپ','یار مقابل','حریف راست'];
-      var NARS_RANK={2:14,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1,14:2},TAK_NARS={14:14,2:13,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1};
-      var HUMAN_TURN_MS=8000,BOT_TURN_MS=420,targetScore=7,enabledSpecials={nars:true,tak_nars:true,saras:true};
-      var state=null,botTimer=null,turnTick=null,turnDeadline=0,trumpTick=null,trumpDeadline=0,matchSeq=0,freshCardIds={};
+      function byId(id){ return document.getElementById(id); }
 
-      function byId(id){return document.getElementById(id);}
-      function setModalOpen(id,open){var el=byId(id);if(!el)return;el.className='modal'+(id==='trumpModal'?' trump-dock':'')+(open?' open':'');el.style.setProperty('display',open?'flex':'none','important');}
-      function reportErr(m){var b=byId('errBox');if(!b)return;b.textContent=m;b.className='err-box show';}
-      window.addEventListener('error',function(e){reportErr((e.message||'Error')+' @ '+(e.lineno||0));});
-      window.addEventListener('unhandledrejection',function(e){reportErr(String(e.reason||'Promise rejection'));});
-
-      function sendWs(payload){
-        try{
-          if(ws && ws.readyState === WebSocket.OPEN){
-            ws.send(JSON.stringify(payload));
-          }
-        }catch(e){}
+      function openAccountModal(){
+        byId("usernameInput").value = username;
+        byId("accountModal").classList.add("open");
       }
 
-      function connectSocket(){
-        clearTimeout(reconnectTimer);
-        wsStatus = "connecting";
-        updateModeHud();
-        try{
-          ws = new WebSocket(WS_URL);
-          ws.onopen = function(){
-            wsStatus = "online";
-            updateModeHud();
-            sendWs({type:"hello", game:"hokm", version:"1.2"});
-          };
-          ws.onmessage = function(ev){
-            try{
-              var msg = JSON.parse(ev.data);
-              if(msg && msg.type === "status" && state && !state.ended){
-                byId('status').textContent = msg.text || byId('status').textContent;
-              }
-            }catch(e){}
-          };
-          ws.onclose = function(){
-            wsStatus = "offline";
-            updateModeHud();
-            reconnectTimer = setTimeout(connectSocket, 4000);
-          };
-          ws.onerror = function(){
-            wsStatus = "offline";
-            updateModeHud();
-          };
-        }catch(e){
-          wsStatus = "offline";
-          updateModeHud();
-          reconnectTimer = setTimeout(connectSocket, 5000);
+      function applyUsername(name){
+        var clean = String(name || "").trim().slice(0, 20) || "بازیکن";
+        username = clean;
+        localStorage.setItem("advin_username", username);
+        byId("userChip").textContent = "کاربر: " + username;
+        byId("accountModal").classList.remove("open");
+      }
+
+      function sendWs(obj){
+        if(ws && ws.readyState === WebSocket.OPEN){
+          ws.send(JSON.stringify(obj));
         }
       }
 
-      function clearTrumpTimer(){clearInterval(trumpTick);trumpTick=null;trumpDeadline=0;var pill=byId('trumpTimerPill');if(pill)pill.className='trump-timer-wrap';}
-      function clearTurnTimers(){clearTimeout(botTimer);clearInterval(turnTick);botTimer=null;turnTick=null;clearTrumpTimer();var pill=byId('tm0');if(pill)pill.className='timer-pill';}
-      function readTarget(){var inputs=document.querySelectorAll('input[name="targetScore"]'),v=7;for(var i=0;i<inputs.length;i++)if(inputs[i].checked){v=Number(inputs[i].value);break;}targetScore=(v===3||v===5||v===7)?v:7;return targetScore;}
-      function syncSelectionsFromUi(){
-        readTarget();
-        enabledSpecials={
-          nars:!!(byId('optNars')&&byId('optNars').checked),
-          tak_nars:!!(byId('optTakNars')&&byId('optTakNars').checked),
-          saras:!!(byId('optSaras')&&byId('optSaras').checked)
+      function setWsChip(state){
+        var el = byId("wsChip");
+        el.className = "chip " + (state === "online" ? "ok" : "off");
+        el.textContent = state === "online" ? "سرور متصل" : "قطع / تلاش مجدد";
+      }
+
+      function renderRooms(list){
+        var filtered = (list || []).filter(function(r){ return !currentRegion || r.region === currentRegion || list.length <= 4; });
+        var rows = filtered.length ? filtered : (list || []);
+        byId("roomCount").textContent = rows.length;
+        if(!rows.length){
+          byId("roomsTbody").innerHTML = '<tr><td colspan="6" style="text-align:center;opacity:.7">اتاقی باز نیست؛ خودت یک اتاق بساز.</td></tr>';
+          return;
+        }
+        byId("roomsTbody").innerHTML = rows.map(function(r){
+          return "<tr>" +
+            "<td>" + escapeHtml(r.name) + "</td>" +
+            "<td>" + escapeHtml(r.code) + "</td>" +
+            "<td>" + escapeHtml(r.region) + "</td>" +
+            "<td>" + r.count + "/" + r.maxPlayers + "</td>" +
+            "<td>" + escapeHtml(r.status) + "</td>" +
+            '<td><button type="button" onclick="window.joinRoomByCode(\'' + r.code + '\')">ورود</button></td>' +
+          "</tr>";
+        }).join("");
+      }
+
+      function renderRoomState(msg){
+        currentRoomCode = msg.roomCode;
+        byId("lobbyView").style.display = "none";
+        byId("roomView").classList.add("open");
+        byId("roomTitle").textContent = msg.roomName + " (" + msg.roomCode + ")";
+        byId("roomMeta").textContent = "بازی: حکم | ریجن: " + msg.region + " | صندلی شما: " + (msg.yourSeat + 1);
+
+        var seatsHtml = "";
+        for(var s = 0; s < 4; s++){
+          var p = (msg.players || []).find(function(x){ return x.seat === s; });
+          seatsHtml += '<div class="seat">' +
+            '<div>صندلی ' + (s + 1) + '</div>' +
+            '<strong style="color:#fbe5a6">' + (p ? escapeHtml(p.name) : "خالی") + '</strong>' +
+            '<div style="font-size:11px;margin-top:4px">' + (p ? (p.ready ? "آماده ✓" : "در انتظار") : "-") + '</div>' +
+          '</div>';
+        }
+        byId("seatsGrid").innerHTML = seatsHtml;
+      }
+
+      function appendChat(from, text){
+        var box = byId("chatBox");
+        var line = document.createElement("div");
+        line.innerHTML = '<strong style="color:#fbe5a6">' + escapeHtml(from) + ':</strong> ' + escapeHtml(text);
+        box.appendChild(line);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function escapeHtml(s){
+        return String(s || "").replace(/[&<>"']/g, function(m){
+          return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];
+        });
+      }
+
+      function dealSoloHand(){
+        var suits = ["♠ پیک", "♥ دل", "♦ خشت", "♣ گشنیز"];
+        var ranks = ["2","3","4","5","6","7","8","9","10","J","Q","K","A"];
+        var deck = [];
+        suits.forEach(function(s){ ranks.forEach(function(r){ deck.push(r + " " + s); }); });
+        deck.sort(function(){ return Math.random() - 0.5; });
+        var hand = deck.slice(0, 13);
+        byId("gameStatus").textContent = "دست ۱۳ برگی پخش شد (" + username + ")";
+        byId("handRow").innerHTML = hand.map(function(c){
+          return '<button type="button" class="card-btn" onclick="window.playDemoCard(\'' + c + '\')">' + c + '</button>';
+        }).join("");
+      }
+
+      window.playDemoCard = function(cardText){
+        byId("gameStatus").textContent = "کارت بازی شد: " + cardText;
+        sendWs({ type: "PLAYER_ACTION", name: username, action: { type: "play", card: cardText } });
+      };
+
+      window.joinRoomByCode = function(code){
+        sendWs({ type: "JOIN_ROOM", code: code, roomCode: code, name: username });
+      };
+
+      function connect(){
+        setWsChip("connecting");
+        ws = new WebSocket(WS_URL);
+        ws.onopen = function(){
+          setWsChip("online");
+          sendWs({ type: "LIST_ROOMS", name: username });
+        };
+        ws.onmessage = function(ev){
+          var msg;
+          try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+          if(msg.type === "LOBBY_ROOMS") renderRooms(msg.rooms);
+          if(msg.type === "ROOM_STATE") renderRoomState(msg);
+          if(msg.type === "ROOM_CHAT") appendChat(msg.from, msg.text);
+          if(msg.type === "LEFT_ROOM"){
+            currentRoomCode = null;
+            byId("roomView").classList.remove("open");
+            byId("gameView").classList.remove("open");
+            byId("lobbyView").style.display = "grid";
+          }
+          if(msg.type === "ERROR") alert(msg.message);
+        };
+        ws.onclose = function(){
+          setWsChip("offline");
+          setTimeout(connect, 3000);
         };
       }
-      function targetLabel(n){return n===3?'۳ دست':n===5?'۵ دست':'۷ دست';}
-      function updateModeHud(){
-        var hud=byId('modeHud');if(!hud)return;
-        var activeRule=(state&&state.rule&&state.rule!=='normal')?state.rule:null;
-        var netLbl = wsStatus==='online'?'سرور متصل':(wsStatus==='connecting'?'اتصال به سرور...':'حالت محلی');
-        var netCls = wsStatus==='online'?'net-ok':(wsStatus==='connecting'?'net-wait':'net-off');
-        var chips=['<span class="mode-chip '+netCls+'">'+netLbl+'</span>','<span class="mode-chip target">'+targetLabel(targetScore)+'</span>'];
-        var mods=[{key:'nars',label:'نرس'},{key:'saras',label:'سرس'},{key:'tak_nars',label:'تک‌نرس'}];
-        var anyMod=false;
-        for(var i=0;i<mods.length;i++){
-          var m=mods[i];
-          if(enabledSpecials[m.key]){anyMod=true;chips.push('<span class="mode-chip'+(activeRule===m.key?' active-rule':'')+'">'+m.label+'</span>');}
-        }
-        if(state&&state.rule==='normal'&&state.trump)chips.push('<span class="mode-chip active-trump">حکم</span>');
-        else if(!anyMod)chips.push('<span class="mode-chip">حکم ساده</span>');
-        hud.innerHTML=chips.join('');
+
+      byId("saveUsernameBtn").addEventListener("click", function(){
+        applyUsername(byId("usernameInput").value);
+      });
+      byId("editUserBtn").addEventListener("click", openAccountModal);
+      byId("createRoomBtn").addEventListener("click", function(){
+        sendWs({
+          type: "CREATE_ROOM",
+          name: username,
+          roomName: byId("roomNameInput").value || ("اتاق " + username),
+          game: byId("gameSelect").value,
+          region: currentRegion
+        });
+      });
+      byId("refreshRoomsBtn").addEventListener("click", function(){
+        sendWs({ type: "LIST_ROOMS", name: username });
+      });
+      byId("readyBtn").addEventListener("click", function(){
+        isReady = !isReady;
+        sendWs({ type: "SET_READY", ready: isReady, name: username });
+      });
+      byId("enterTableBtn").addEventListener("click", function(){
+        byId("gameView").classList.add("open");
+        dealSoloHand();
+      });
+      byId("soloHokmBtn").addEventListener("click", function(){
+        byId("gameView").classList.add("open");
+        dealSoloHand();
+      });
+      byId("backToLobbyBtn").addEventListener("click", function(){
+        byId("gameView").classList.remove("open");
+      });
+      byId("dealSoloBtn").addEventListener("click", dealSoloHand);
+      byId("leaveRoomBtn").addEventListener("click", function(){
+        sendWs({ type: "LEAVE_ROOM", name: username });
+      });
+      byId("chatForm").addEventListener("submit", function(e){
+        e.preventDefault();
+        var txt = byId("chatInput").value.trim();
+        if(!txt) return;
+        sendWs({ type: "ROOM_CHAT", name: username, text: txt });
+        byId("chatInput").value = "";
+      });
+
+      document.querySelectorAll(".region-btn").forEach(function(btn){
+        btn.addEventListener("click", function(){
+          document.querySelectorAll(".region-btn").forEach(function(b){ b.classList.remove("active"); });
+          btn.classList.add("active");
+          currentRegion = btn.getAttribute("data-region");
+          sendWs({ type: "LIST_ROOMS", name: username });
+        });
+      });
+
+      if(username){
+        applyUsername(username);
+      } else {
+        openAccountModal();
       }
-      function powerOf(r){if(!state)return r;if(state.rule==='nars')return NARS_RANK[r]||r;if(state.rule==='tak_nars')return TAK_NARS[r]||r;return r;}
-      function isNoCutRule(){return state&&(state.rule==='nars'||state.rule==='tak_nars'||state.rule==='saras');}
-
-      function makeUniqueDeck(){
-        var d=[],seen={};
-        for(var s=0;s<SUITS.length;s++)for(var r=0;r<RANKS.length;r++){var id=SUITS[s]+'_'+RANKS[r];if(!seen[id]){seen[id]=true;d.push({suit:SUITS[s],rank:RANKS[r],id:id});}}
-        for(var i=d.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=d[i];d[i]=d[j];d[j]=t;}
-        return d.slice(0,52);
-      }
-
-      function openEndModal(playerWon){
-        var box=byId('endBox'),icon=byId('endIcon'),title=byId('endTitle'),sub=byId('endSub');
-        if(box)box.className='modal-box end-box '+(playerWon?'win':'lose');
-        if(icon)icon.textContent=playerWon?'🏆':'😔';
-        if(title)title.textContent=playerWon?'شما برنده شدید':'شما این دست بازنده شدی';
-        if(sub)sub.textContent=playerWon?'عالی بازی کردی! تیم شما به امتیاز هدف رسید.':'این بار حریف جلو افتاد؛ می‌تونی دوباره تلاش کنی.';
-        byId('endScoreUs').textContent='ما: '+state.teamA+' دست';
-        byId('endScoreThem').textContent='حریف: '+state.teamB+' دست';
-        setModalOpen('endModal',true);
-      }
-
-      function resetToSetup(){
-        matchSeq++;clearTurnTimers();state=null;freshCardIds={};
-        byId('closedBanner').className='closed-banner';
-        setModalOpen('endModal',false);setModalOpen('trumpModal',false);
-        byId('status').textContent='در انتظار شروع';byId('handCount').textContent='5';
-        byId('handRow').innerHTML='';byId('slot0').innerHTML='';byId('slot1').innerHTML='';byId('slot2').innerHTML='';byId('slot3').innerHTML='';
-        for(var i=0;i<4;i++){
-          byId('node'+i).className='player-node'+(i===0?' bot-seat':i===2?' top-seat':'');
-          byId('tb'+i).textContent='0';byId('tt'+i).textContent='';byId('tt'+i).className='trump-tag';
-          byId('sc'+i).textContent='';byId('sc'+i).className='score-chip';byId('tw'+i).textContent='';byId('tw'+i).className='team-won-text';
-        }
-        syncSelectionsFromUi();updateModeHud();setModalOpen('startModal',true);
-      }
-
-      function closeGame(){
-        matchSeq++;clearTurnTimers();setModalOpen('endModal',false);setModalOpen('trumpModal',false);setModalOpen('startModal',false);
-        try{window.close();}catch(e){}
-        byId('closedBanner').className='closed-banner open';
-      }
-
-      function startMatch(){
-        try{
-          matchSeq++;clearTurnTimers();syncSelectionsFromUi();updateModeHud();
-          byId('closedBanner').className='closed-banner';
-          setModalOpen('endModal',false);setModalOpen('startModal',false);setModalOpen('trumpModal',false);
-          byId('status').textContent='در حال پخش ۵ برگ...';
-          sendWs({type:"start_match", targetScore:targetScore, specials:enabledSpecials});
-          state={teamA:0,teamB:0,hakem:0,trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
-          dealRound();
-        }catch(e){reportErr(e&&e.message?e.message:String(e));}
-      }
-
-      function renderTrumpTimer(remMs){
-        var pill=byId('trumpTimerPill');if(!pill)return;
-        var secs=Math.max(0,Math.ceil(remMs/1000)),pct=Math.max(0,Math.min(100,(remMs/HUMAN_TURN_MS)*100));
-        pill.className='trump-timer-wrap show'+(remMs<=2500?' warn':'');
-        byId('trumpTimerText').textContent=secs+'s';byId('trumpTimerBar').style.width=pct+'%';
-      }
-
-      function startHumanTrumpTimer(seq){
-        clearTrumpTimer();trumpDeadline=Date.now()+HUMAN_TURN_MS;renderTrumpTimer(HUMAN_TURN_MS);
-        trumpTick=setInterval(function(){
-          if(seq!==matchSeq||!state||state.ended||state.hakem!==0){clearTrumpTimer();return;}
-          var rem=trumpDeadline-Date.now();renderTrumpTimer(rem);
-          if(rem<=0){clearTrumpTimer();var pick=chooseBotTrump(0);finalizeRound(pick.rule,pick.suit);}
-        },120);
-      }
-
-      function openTrumpModal(){
-        var h='';
-        if(enabledSpecials.saras)h+='<button type="button" onclick="window.pickHokmTrump(\'saras\',null)">سرس</button>';
-        if(enabledSpecials.nars)h+='<button type="button" onclick="window.pickHokmTrump(\'nars\',null)">نرس</button>';
-        if(enabledSpecials.tak_nars)h+='<button type="button" onclick="window.pickHokmTrump(\'tak_nars\',null)">تک‌نرس</button>';
-        byId('specialButtons').innerHTML=h;
-        setModalOpen('trumpModal',true);startHumanTrumpTimer(matchSeq);
-      }
-
-      function chooseBotTrump(hakem){
-        var h=state.hands[hakem],stats={};
-        for(var i=0;i<SUITS.length;i++)stats[SUITS[i]]={score:0,count:0};
-        for(var j=0;j<h.length;j++){var c=h[j],st=stats[c.suit];st.count++;st.score+=c.rank>=14?5:c.rank>=13?3.5:c.rank>=11?2:1;}
-        var bestSuit=SUITS.slice().sort(function(a,b){return(stats[b].score-stats[a].score)||(stats[b].count-stats[a].count);})[0];
-        var pool=[];if(enabledSpecials.saras)pool.push('saras');if(enabledSpecials.nars)pool.push('nars');if(enabledSpecials.tak_nars)pool.push('tak_nars');
-        if(pool.length&&stats[bestSuit].score<10&&!h.some(function(c){return c.rank===13;})){
-          if(enabledSpecials.nars&&h.some(function(c){return c.rank===2;}))return{rule:'nars',suit:null};
-          if(enabledSpecials.tak_nars&&h.some(function(c){return c.rank===14;}))return{rule:'tak_nars',suit:null};
-          if(enabledSpecials.saras&&Math.random()<0.45)return{rule:'saras',suit:null};
-        }
-        return{rule:'normal',suit:bestSuit};
-      }
-
-      function dealRound(){
-        var seq=matchSeq;clearTurnTimers();freshCardIds={};var deck=makeUniqueDeck();
-        state.hands=[deck.slice(0,5),deck.slice(5,10),deck.slice(10,15),deck.slice(15,20)];
-        state.deckRest=deck.slice(20,52);
-        for(var i=0;i<state.hands[0].length;i++)freshCardIds[state.hands[0][i].id]=1;
-        state.trump=null;state.rule='normal';state.trick=[];state.lead=null;state.tricksA=0;state.tricksB=0;state.tricksP=[0,0,0,0];state.busy=true;state.dealing=true;
-        updateUi();
-        if(state.hakem===0){byId('status').textContent='۵ برگ پخش شد؛ حکم بزنید';openTrumpModal();}
-        else{byId('status').textContent=NAMES[state.hakem]+' با ۵ برگ حکم می‌زند...';botTimer=setTimeout(function(){if(seq!==matchSeq)return;var pick=chooseBotTrump(state.hakem);finalizeRound(pick.rule,pick.suit);},420);}
-      }
-
-      function appendBatch(count,seq,afterFn){
-        if(seq!==matchSeq||!state)return;freshCardIds={};
-        for(var p=0;p<4;p++){var take=state.deckRest.splice(0,count);for(var i=0;i<take.length;i++){state.hands[p].push(take[i]);if(p===0)freshCardIds[take[i].id]=1;}}
-        updateUi();
-        if(afterFn)botTimer=setTimeout(function(){if(seq===matchSeq)afterFn();},260);
-      }
-
-      function finalizeRound(rule,suit){
-        var seq=matchSeq;clearTurnTimers();setModalOpen('trumpModal',false);
-        state.rule=rule;state.trump=rule==='normal'?suit:null;updateModeHud();
-        sendWs({type:"pick_trump", rule:rule, suit:suit});
-        byId('status').textContent='در حال تکمیل دست‌ها...';
-        appendBatch(4,seq,function(){appendBatch(4,seq,function(){
-          freshCardIds={};
-          for(var i=0;i<4;i++)state.hands[i].sort(function(a,b){return(SUITS.indexOf(a.suit)-SUITS.indexOf(b.suit))||(powerOf(a.rank)-powerOf(b.rank));});
-          state.turn=state.hakem;state.busy=false;state.dealing=false;updateUi();nextTurn();
-        });});
-      }
-
-      function allowedCards(p){var h=state.hands[p];if(!state.lead)return h;var same=h.filter(function(c){return c.suit===state.lead;});return same.length?same:h;}
-      function trickWinner(){
-        var win=state.trick[0];
-        for(var i=1;i<state.trick.length;i++){
-          var cur=state.trick[i];
-          if(isNoCutRule()){if(cur.card.suit===state.lead&&(win.card.suit!==state.lead||powerOf(cur.card.rank)>powerOf(win.card.rank)))win=cur;}
-          else{var ct=cur.card.suit===state.trump,wt=win.card.suit===state.trump;if(ct&&!wt)win=cur;else if(ct===wt&&cur.card.suit===win.card.suit&&powerOf(cur.card.rank)>powerOf(win.card.rank))win=cur;}
-        }
-        return win;
-      }
-      function byPowerAsc(cards){return cards.slice().sort(function(a,b){return powerOf(a.rank)-powerOf(b.rank);});}
-      function pickTrashCard(cards,trumpSuit){var nonTrump=cards.filter(function(c){return c.suit!==trumpSuit;});var asc=byPowerAsc(nonTrump.length?nonTrump:cards);var noAce=asc.filter(function(c){return powerOf(c.rank)<14;});return(noAce.length?noAce:asc)[0];}
-
-      function pickBotCard(p){
-        var allow=allowedCards(p),trumpSuit=state.rule==='normal'?state.trump:null,asc=byPowerAsc(allow);
-        if(!state.trick.length){
-          if(trumpSuit){
-            var counts={};for(var i=0;i<state.hands[p].length;i++){var hc=state.hands[p][i];if(hc.suit!==trumpSuit)counts[hc.suit]=(counts[hc.suit]||0)+1;}
-            var nonTrump=allow.filter(function(c){return c.suit!==trumpSuit;});
-            if(nonTrump.length){var aces=nonTrump.filter(function(c){return powerOf(c.rank)===14;});if(aces.length)return aces[0];nonTrump.sort(function(a,b){return(counts[b.suit]||0)-(counts[a.suit]||0)||(powerOf(b.rank)-powerOf(a.rank));});return nonTrump[0];}
-          }
-          var topLead=asc.filter(function(c){return powerOf(c.rank)===14;});return topLead.length?topLead[0]:asc[Math.floor(asc.length/2)];
-        }
-        var win=trickWinner(),partnerWinning=win&&(win.player%2===p%2),remainingSeats=4-state.trick.length;
-        if(partnerWinning&&remainingSeats===1)return pickTrashCard(asc,trumpSuit);
-        var same=allow.filter(function(c){return c.suit===state.lead;});
-        if(same.length){var sameAsc=byPowerAsc(same);if(win&&win.card.suit===state.lead){var winners=sameAsc.filter(function(c){return powerOf(c.rank)>powerOf(win.card.rank);});if(winners.length)return(partnerWinning&&powerOf(win.card.rank)>=12)?sameAsc[0]:winners[0];}return sameAsc[0];}
-        if(trumpSuit&&!partnerWinning){
-          var trumps=byPowerAsc(allow.filter(function(c){return c.suit===trumpSuit;}));
-          if(trumps.length){
-            var currentTrumpWin=(win&&win.card.suit===trumpSuit)?win:null;
-            if(currentTrumpWin){var higher=trumps.filter(function(c){return powerOf(c.rank)>powerOf(currentTrumpWin.card.rank);});return higher.length?higher[0]:pickTrashCard(allow,trumpSuit);}
-            return trumps[0];
-          }
-        }
-        return pickTrashCard(allow,trumpSuit);
-      }
-
-      function playCard(p,id){
-        if(!state||state.ended||state.busy||state.turn!==p)return;
-        var allow=allowedCards(p),idx=-1;
-        for(var i=0;i<state.hands[p].length;i++)if(state.hands[p][i].id===id){idx=i;break;}
-        if(idx===-1||!allow.some(function(c){return c.id===id;}))return;
-        clearTurnTimers();var card=state.hands[p].splice(idx,1)[0];if(!state.lead)state.lead=card.suit;state.trick.push({player:p,card:card});updateUi();
-        if(p===0)sendWs({type:"play_card", cardId:id});
-        if(state.trick.length===4){state.busy=true;var seq=matchSeq;botTimer=setTimeout(function(){if(seq===matchSeq)resolveTrick();},550);}
-        else{state.turn=(state.turn+1)%4;nextTurn();}
-      }
-
-      function resolveTrick(){
-        var win=trickWinner();state.tricksP[win.player]++;if(win.player%2===0)state.tricksA++;else state.tricksB++;state.trick=[];state.lead=null;
-        if(state.tricksA>=7||state.tricksB>=7){
-          var ht=state.hakem%2===0;
-          if(state.tricksA>=7){var isKotA=state.tricksB===0;state.teamA+=!ht?(isKotA?3:1):(isKotA?2:1);if(!ht)state.hakem=(state.hakem+1)%4;}
-          else{var isKotB=state.tricksA===0;state.teamB+=ht?(isKotB?3:1):(isKotB?2:1);if(ht)state.hakem=(state.hakem+1)%4;}
-          updateUi();
-          if(state.teamA>=targetScore||state.teamB>=targetScore){
-            clearTurnTimers();state.ended=true;var playerWon=state.teamA>=targetScore;
-            byId('status').textContent=playerWon?'شما برنده شدید':'شما این دست بازنده شدی';
-            openEndModal(playerWon);return;
-          }
-          dealRound();return;
-        }
-        state.turn=win.player;state.busy=false;updateUi();nextTurn();
-      }
-
-      function renderHumanTimer(remMs){var pill=byId('tm0');if(!pill)return;var secs=Math.max(0,Math.ceil(remMs/1000)),pct=Math.max(0,Math.min(100,(remMs/HUMAN_TURN_MS)*100));pill.className='timer-pill show'+(remMs<=2500?' warn':'');byId('tv0').textContent=secs+'s';byId('tf0').style.width=pct+'%';}
-
-      function nextTurn(){
-        clearTurnTimers();updateUi();if(!state||state.ended||state.busy)return;var p=state.turn,seq=matchSeq;
-        if(p===0){
-          byId('status').textContent='نوبت شما';turnDeadline=Date.now()+HUMAN_TURN_MS;renderHumanTimer(HUMAN_TURN_MS);
-          turnTick=setInterval(function(){if(seq!==matchSeq||!state||state.ended||state.busy||state.turn!==0){clearInterval(turnTick);return;}var rem=turnDeadline-Date.now();renderHumanTimer(rem);if(rem<=0){clearInterval(turnTick);var autoCard=allowedCards(0)[0];if(autoCard)playCard(0,autoCard.id);}},120);
-        }else{
-          byId('status').textContent='نوبت '+NAMES[p];botTimer=setTimeout(function(){if(seq!==matchSeq)return;var c=pickBotCard(p);if(c)playCard(p,c.id);},BOT_TURN_MS);
-        }
-      }
-
-      function renderPatternCard(c,mode){
-        var lbl=RLABEL[c.rank]||String(c.rank),bellyTop=c.rank===13?'♛':lbl,suitLbl=SUIT_NAME[c.suit]||'';
-        var ruleCls=(state&&state.rule&&state.rule!=='normal')?' rule-'+state.rule:'',popCls=freshCardIds[c.id]?' deal-pop':'';
-        var cls='p-card s-'+c.suit+ruleCls+popCls+(mode==='playable'?' playable':mode==='dim'?' dim':'');
-        var act=mode==='playable'?' onclick="window.playHokmCard && window.playHokmCard(\''+c.id+'\')"':'';
-        return'<div class="'+cls+'"'+act+'><div class="top-rank"><span>'+lbl+'</span><span class="suit-lbl">'+suitLbl+'</span></div><div class="belly"><span>'+bellyTop+'</span><span class="suit-mid">'+suitLbl+'</span></div></div>';
-      }
-
-      function pickEnemyHolder(hakem){return hakem%2===1?hakem:1;}
-
-      function updateUi(){
-        if(!state)return;
-        updateModeHud();
-        var trumpLabel=state.rule==='saras'?'سرس (بدون بریدن)':state.rule==='nars'?'نرس (۲ سر)':state.rule==='tak_nars'?'تک‌نرس':(state.trump?SUIT_NAME[state.trump]:'');
-        var allyHolder=(state.hakem%2===0)?state.hakem:0,enemyHolder=pickEnemyHolder(state.hakem);
-        byId('handCount').textContent=state.hands[0].length;
-        for(var i=0;i<4;i++){
-          var node=byId('node'+i),isHakem=state.hakem===i;
-          node.className='player-node'+(i===0?' bot-seat':i===2?' top-seat':'')+(isHakem?' hakem':'')+(!state.ended&&!state.dealing&&state.turn===i?' turn':'');
-          byId('tb'+i).textContent=state.tricksP[i];
-          var tag=byId('tt'+i);if(isHakem&&trumpLabel){tag.textContent=trumpLabel;tag.className='trump-tag show';}else{tag.textContent='';tag.className='trump-tag';}
-          var sc=byId('sc'+i);if(i===allyHolder){sc.textContent='ما '+state.teamA+' دست';sc.className='score-chip show';}else if(i===enemyHolder){sc.textContent='حریف '+state.teamB+' دست';sc.className='score-chip show';}else{sc.textContent='';sc.className='score-chip';}
-          var tw=byId('tw'+i);if(i===allyHolder&&state.tricksA>0){tw.textContent=state.tricksA+' دست گرفتن';tw.className='team-won-text show';}else if(i===enemyHolder&&state.tricksB>0){tw.textContent=state.tricksB+' دست گرفتن';tw.className='team-won-text show';}else{tw.textContent='';tw.className='team-won-text';}
-        }
-        var slots={0:'',1:'',2:'',3:''};for(var k=0;k<state.trick.length;k++){var x=state.trick[k];slots[x.player]=renderPatternCard(x.card,'normal');}
-        byId('slot0').innerHTML=slots[0];byId('slot1').innerHTML=slots[1];byId('slot2').innerHTML=slots[2];byId('slot3').innerHTML=slots[3];
-        var myTurn=!state.ended&&!state.busy&&state.turn===0,allow=myTurn?allowedCards(0):[],map={};
-        for(var j=0;j<allow.length;j++)map[allow[j].id]=1;
-        byId('handRow').innerHTML=state.hands[0].map(function(c){return renderPatternCard(c,myTurn?(map[c.id]?'playable':'dim'):'normal');}).join('');
-      }
-
-      window.startHokmMatch=startMatch;window.pickHokmTrump=finalizeRound;window.playHokmCard=function(id){playCard(0,id);};
-      var startBtn=byId('startBtn');if(startBtn)startBtn.addEventListener('click',function(e){e.preventDefault();startMatch();});
-      var newGameBtn=byId('newGameBtn');if(newGameBtn)newGameBtn.addEventListener('click',function(e){e.preventDefault();resetToSetup();});
-      var reopenGameBtn=byId('reopenGameBtn');if(reopenGameBtn)reopenGameBtn.addEventListener('click',function(e){e.preventDefault();resetToSetup();});
-      var closeGameBtn=byId('closeGameBtn');if(closeGameBtn)closeGameBtn.addEventListener('click',function(e){e.preventDefault();closeGame();});
-      var optInputs=document.querySelectorAll('input[name="targetScore"], #optNars, #optTakNars, #optSaras');
-      for(var oi=0;oi<optInputs.length;oi++){
-        optInputs[oi].addEventListener('change',function(){syncSelectionsFromUi();updateModeHud();});
-      }
-      syncSelectionsFromUi();
-      updateModeHud();
-      connectSocket();
+      connect();
     })();
   </script>
 </body>
