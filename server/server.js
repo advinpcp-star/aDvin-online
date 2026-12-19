@@ -167,8 +167,15 @@ function isAdminUser(username) {
   return ADMIN_USERS.has(normalizeUserKey(username));
 }
 
+function isObserverOnHost(host, ws, name) {
+  if (!host || !Array.isArray(host.observers)) return false;
+  const key = normalizeUserKey(name);
+  return host.observers.some((o) => o.ws === ws || (key && normalizeUserKey(o.name) === key));
+}
+
 function isHostCreator(host, ws, name) {
   if (!host || !host.players || !host.players.length) return false;
+  if (isObserverOnHost(host, ws, name)) return false;
   const creator = host.players[0];
   if (creator.ws === ws) return true;
   return Boolean(name && normalizeUserKey(creator.name) === normalizeUserKey(name));
@@ -1076,16 +1083,19 @@ wss.on("connection", (ws) => {
           const h = room.hosts.get(existingMember.hostCode);
           if (h) {
             cancelHostCleanup(room, h.code);
-            const hp = h.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
-            if (hp) {
-              hp.ws = ws;
-              if (h.match) {
-                h.match.seats = buildSeatsForHost(h);
-                broadcastMatchState(room, h);
-              }
+            const ho = (h.observers || []).find((o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name));
+            if (ho) {
+              ho.ws = ws;
+              if (h.match) send(ws, buildPublicMatchPayload(room, h, -1, "observer"));
             } else {
-              const ho = (h.observers || []).find((o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name));
-              if (ho) ho.ws = ws;
+              const hp = h.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
+              if (hp) {
+                hp.ws = ws;
+                if (h.match) {
+                  h.match.seats = buildSeatsForHost(h);
+                  broadcastMatchState(room, h);
+                }
+              }
             }
           }
         }
@@ -1196,6 +1206,18 @@ wss.on("connection", (ws) => {
       }
       cancelHostCleanup(room, code);
 
+      const existingObs = (host.observers || []).find(
+        (o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name)
+      );
+      if (existingObs) {
+        existingObs.ws = ws;
+        member.hostCode = code;
+        if (host.match) {
+          send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
+        }
+        return broadcastRoomState(room);
+      }
+
       const existingByWs = host.players.find((p) => p.ws === ws);
       const existingByName = !existingByWs
         ? host.players.find((p) => normalizeUserKey(p.name) === normalizeUserKey(name))
@@ -1208,18 +1230,6 @@ wss.on("connection", (ws) => {
           host.match.seats = buildSeatsForHost(host);
           const seatObj = host.match.seats[targetPlayer.seat];
           if (seatObj) sendMatchStateToSeat(room, host, seatObj);
-        }
-        return broadcastRoomState(room);
-      }
-
-      const existingObs = (host.observers || []).find(
-        (o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name)
-      );
-      if (existingObs) {
-        existingObs.ws = ws;
-        member.hostCode = code;
-        if (host.match) {
-          send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
         }
         return broadcastRoomState(room);
       }
@@ -1279,8 +1289,11 @@ wss.on("connection", (ws) => {
       );
       if (alreadyObs) {
         alreadyObs.ws = ws;
+        host.players = host.players.filter((p) => p.ws !== ws && normalizeUserKey(p.name) !== normalizeUserKey(name));
         member.hostCode = code;
+        member.ready = false;
         if (host.match) {
+          host.match.seats = buildSeatsForHost(host);
           send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
         }
         return broadcastRoomState(room);
@@ -1366,6 +1379,9 @@ wss.on("connection", (ws) => {
       if (!host) {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
+      if (isObserverOnHost(host, ws, name)) {
+        return send(ws, { type: "ERROR", message: "ناظر نمی‌تواند صندلی انتخاب کند." });
+      }
       const targetSeat = Math.max(0, Math.min(3, Number(msg.seat)));
       const me = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
       if (!me) {
@@ -1447,6 +1463,10 @@ wss.on("connection", (ws) => {
       member.ready = readyVal;
       if (member.hostCode && room.hosts.has(member.hostCode)) {
         const host = room.hosts.get(member.hostCode);
+        if (isObserverOnHost(host, ws, name)) {
+          member.ready = false;
+          return broadcastRoomState(room);
+        }
         const hp = host.players.find((p) => p.ws === ws);
         if (hp) hp.ready = readyVal;
       }
@@ -1513,15 +1533,17 @@ wss.on("connection", (ws) => {
         return send(ws, { type: "ERROR", message: "این هاست در این روم وجود ندارد." });
       }
       cancelHostCleanup(room, code);
-      const hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
-      const ho = !hp
-        ? (host.observers || []).find((o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name))
+      const ho = (host.observers || []).find(
+        (o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name)
+      );
+      const hp = !ho
+        ? host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name))
         : null;
-      if (hp) {
-        hp.ws = ws;
-        member.hostCode = code;
-      } else if (ho) {
+      if (ho) {
         ho.ws = ws;
+        member.hostCode = code;
+      } else if (hp) {
+        hp.ws = ws;
         member.hostCode = code;
       }
       if (!host.match) {
@@ -1568,7 +1590,7 @@ wss.on("connection", (ws) => {
       } else if (hp) {
         sendMatchStateToSeat(room, host, host.match.seats[hp.seat]);
       } else {
-        broadcastMatchState(room, host);
+        send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
       }
       return;
     }
@@ -1578,6 +1600,11 @@ wss.on("connection", (ws) => {
       const host = room.hosts.get(code);
       if (!host || !host.match) return;
       cancelHostCleanup(room, code);
+
+      if (isObserverOnHost(host, ws, name)) {
+        return send(ws, { type: "ERROR", message: "ناظر اجازهٔ حکم دادن یا بازی کردن ندارد." });
+      }
+
       const hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
       if (!hp) return;
       hp.ws = ws;

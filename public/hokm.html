@@ -53,6 +53,7 @@
     .mode-chip.target{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
     .mode-chip.active-rule{background:linear-gradient(135deg,#6d2899,#9333ea);color:#fff9e6;border-color:#fde047;box-shadow:0 0 12px rgba(232,190,90,.45)}
     .mode-chip.active-trump{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#f0fdfa;border-color:#99f6e4;box-shadow:0 0 12px rgba(45,212,191,.45)}
+    .mode-chip.obs-chip{background:linear-gradient(135deg,#581c87,#9333ea);color:#f3e8ff;border-color:#e9d5ff}
     .mode-chip.net-ok{background:rgba(16,185,129,.22);color:#a7f3d0;border-color:rgba(52,211,153,.65)}
     .mode-chip.net-wait{background:rgba(245,158,11,.2);color:#fde68a;border-color:rgba(251,191,36,.6)}
     .mode-chip.net-off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
@@ -107,7 +108,8 @@
     .p-card.rule-nars .belly::after,.p-card.rule-tak_nars .belly::after,.p-card.rule-saras .belly::after{position:absolute;bottom:3px;font-size:8px;letter-spacing:.3px;padding:0 5px;border-radius:4px;background:#0b2847;color:#fbe5a6}
     .p-card.rule-nars .belly::after{content:"نرس"}.p-card.rule-tak_nars .belly::after{content:"تک‌نرس"}.p-card.rule-saras .belly::after{content:"سرس"}
     .hand-wrap{background:linear-gradient(180deg,rgba(252,247,234,.97),rgba(242,231,204,.96));border:1px solid var(--gold);border-radius:18px;padding:10px 14px;box-shadow:0 12px 26px rgba(0,0,0,.42)}
-    .hand-scroll{display:flex;justify-content:center;align-items:center;overflow-x:auto;padding:14px 10px 6px}
+    .hand-scroll{display:flex;justify-content:center;align-items:center;overflow-x:auto;padding:14px 10px 6px;min-height:112px}
+    .obs-note{font-size:12px;font-weight:800;color:#4c1d95;background:#f3e8ff;border:1px solid #a855f7;padding:8px 14px;border-radius:12px}
     .hand-scroll .p-card{flex-shrink:0;margin-left:-24px;width:64px;height:96px}
     .hand-scroll .p-card:first-child{margin-left:0}
     .hand-scroll .p-card.playable{cursor:pointer;transform:translateY(-6px);box-shadow:0 0 0 2px #0b2847,0 10px 18px rgba(0,0,0,.35)}
@@ -262,7 +264,6 @@
   </div>
 
   <script>
-    /* BUILD: بازی انلاین Mode by aDvin ورژن 1.2 + Shared Match WS */
     (function(){
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
         (location.host || "advin-online-production.up.railway.app");
@@ -276,7 +277,8 @@
       var isSharedMatch = Boolean(hostCode && gameMode !== "ai");
       var playerName = urlParams.get("name") || localStorage.getItem("advin_username") || "بازیکن";
       var isAdminSeat0 = urlParams.get("admin") === "1";
-      var mySeat = Math.max(0, Math.min(3, Number(urlParams.get("seat") || 0)));
+      var myRole = urlParams.get("role") === "observer" ? "observer" : "player";
+      var mySeat = myRole === "observer" ? -1 : Math.max(0, Math.min(3, Number(urlParams.get("seat") || 0)));
       var botsCount = Math.max(0, Math.min(3, Number(urlParams.get("bots") || (gameMode === "ai" ? 3 : 0))));
 
       var botPool = [
@@ -305,7 +307,13 @@
       var state=null,serverMatch=null,botTimer=null,turnTick=null,turnDeadline=0,trumpTick=null,trumpDeadline=0,matchSeq=0,freshCardIds={};
 
       function byId(id){return document.getElementById(id);}
-      function setModalOpen(id,open){var el=byId(id);if(!el)return;el.className='modal'+(id==='trumpModal'?' trump-dock':'')+(open?' open':'');el.style.setProperty('display',open?'flex':'none','important');}
+      function isObserver(){return isSharedMatch && myRole === "observer";}
+      function setModalOpen(id,open){
+        if(open && isObserver() && (id==='trumpModal' || id==='startModal')) return;
+        var el=byId(id);if(!el)return;
+        el.className='modal'+(id==='trumpModal'?' trump-dock':'')+(open?' open':'');
+        el.style.setProperty('display',open?'flex':'none','important');
+      }
       function reportErr(m){var b=byId('errBox');if(!b)return;b.textContent=m;b.className='err-box show';}
       window.addEventListener('error',function(e){reportErr((e.message||'Error')+' @ '+(e.lineno||0));});
       window.addEventListener('unhandledrejection',function(e){reportErr(String(e.reason||'Promise rejection'));});
@@ -335,6 +343,16 @@
         setModalOpen('leaveConfirmModal',true);
       }
 
+      function syncSharedRole(){
+        if(!isSharedMatch || !hostCode) return;
+        if(isObserver()){
+          sendWs({type:"JOIN_OBSERVER", roomId:roomCode, hostCode:hostCode, name:playerName});
+        }else{
+          sendWs({type:"JOIN_HOST", code:hostCode, name:playerName});
+        }
+        sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
+      }
+
       function connectSocket(){
         if(leavingToRoom) return;
         clearTimeout(reconnectTimer);
@@ -353,8 +371,7 @@
             if(isSharedMatch && hostCode){
               setTimeout(function(){
                 if(leavingToRoom || !ws || ws.readyState !== WebSocket.OPEN || syncedOnRoomState) return;
-                sendWs({type:"JOIN_HOST", code:hostCode, name:playerName});
-                sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
+                syncSharedRole();
               }, 220);
             }
           };
@@ -363,11 +380,11 @@
             try{ msg = JSON.parse(ev.data); }catch(e){ return; }
             if(msg && msg.type === "ROOM_STATE" && isSharedMatch && hostCode && !serverMatch && !syncedOnRoomState){
               syncedOnRoomState = true;
-              sendWs({type:"JOIN_HOST", code:hostCode, name:playerName});
-              sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
+              syncSharedRole();
             }
             if(msg && msg.type === "MATCH_STATE" && isSharedMatch){
               errorRetryCount = 0;
+              if(msg.role === "observer" || msg.role === "player") myRole = msg.role;
               if(typeof msg.mySeat === "number") mySeat = msg.mySeat;
               applyServerMatchState(msg.state);
             }
@@ -418,7 +435,10 @@
         var netLbl = wsStatus==='online'?'سرور متصل':(wsStatus==='connecting'?'اتصال به سرور...':'حالت محلی');
         var netCls = wsStatus==='online'?'net-ok':(wsStatus==='connecting'?'net-wait':'net-off');
         var modeLbl = isSharedMatch?('میز مشترک #' + hostCode):'حالت هوش مصنوعی (AI)';
-        var chips=['<span class="mode-chip active-trump">'+modeLbl+'</span>','<span class="mode-chip '+netCls+'">'+netLbl+'</span>','<span class="mode-chip target">'+targetLabel(targetScore)+'</span>'];
+        var chips=['<span class="mode-chip active-trump">'+modeLbl+'</span>'];
+        if(isObserver()) chips.push('<span class="mode-chip obs-chip">ناظر (فقط تماشا)</span>');
+        chips.push('<span class="mode-chip '+netCls+'">'+netLbl+'</span>');
+        chips.push('<span class="mode-chip target">'+targetLabel(targetScore)+'</span>');
         var mods=[{key:'nars',label:'نرس'},{key:'saras',label:'سرس'},{key:'tak_nars',label:'تک‌نرس'}];
         var anyMod=false;
         for(var i=0;i<mods.length;i++){
@@ -443,10 +463,11 @@
         var box=byId('endBox'),icon=byId('endIcon'),title=byId('endTitle'),sub=byId('endSub');
         if(box)box.className='modal-box end-box '+(playerWon?'win':'lose');
         if(icon)icon.textContent=playerWon?'🏆':'😔';
-        if(title)title.textContent=playerWon?'شما برنده شدید':'شما این دست بازنده شدی';
-        if(sub)sub.textContent=playerWon?'عالی بازی کردی! تیم شما به امتیاز هدف رسید.':'این بار حریف جلو افتاد؛ می‌تونی دوباره تلاش کنی.';
+        if(title)title.textContent=isObserver()?(playerWon?'تیم میزبان برنده شد':'تیم حریف برنده شد'):(playerWon?'شما برنده شدید':'شما این دست بازنده شدی');
+        if(sub)sub.textContent='مسابقه به پایان رسید.';
         byId('endScoreUs').textContent='ما: '+state.teamA+' دست';
         byId('endScoreThem').textContent='حریف: '+state.teamB+' دست';
+        if(byId('newGameBtn')) byId('newGameBtn').disabled = isObserver();
         setModalOpen('endModal',true);
       }
 
@@ -455,6 +476,9 @@
         serverMatch = srv;
         clearTurnTimers();
         byId('closedBanner').className='closed-banner';
+
+        var obsMode = isObserver();
+        var baseSeat = obsMode ? 0 : Math.max(0, Math.min(3, Number(mySeat || 0)));
 
         targetScore = Number(srv.targetScore) || 7;
         if(srv.specials){
@@ -466,10 +490,10 @@
         }
 
         var seats = Array.isArray(srv.seats) ? srv.seats : [];
-        var rotNames = ['شما','بازیکن ۲','یار ۲','بازیکن ۳'];
+        var rotNames = ['صندلی ۱','بازیکن ۲','یار ۲','بازیکن ۳'];
         var rotTricks = [0,0,0,0];
         for(var vis = 0; vis < 4; vis++){
-          var realSeat = (mySeat + vis) % 4;
+          var realSeat = (baseSeat + vis) % 4;
           var sInfo = seats[realSeat];
           rotNames[vis] = sInfo ? (sInfo.name + (sInfo.isBot ? ' 🤖' : '')) : ('صندلی ' + (realSeat + 1));
           rotTricks[vis] = (srv.tricksP && typeof srv.tricksP[realSeat] === 'number') ? srv.tricksP[realSeat] : 0;
@@ -480,7 +504,7 @@
           setModalOpen('trumpModal', false);
           setModalOpen('endModal', false);
           byId('status').textContent = srv.statusText || 'در انتظار شروع بازی توسط هاست...';
-          if(mySeat === 0 || isAdminSeat0){
+          if(!obsMode && (mySeat === 0 || isAdminSeat0)){
             setModalOpen('startModal', true);
           }else{
             setModalOpen('startModal', false);
@@ -491,9 +515,9 @@
 
         setModalOpen('startModal',false);
 
-        var relHakem = (Number(srv.hakem || 0) - mySeat + 4) % 4;
-        var relTurn = (Number(srv.turn || 0) - mySeat + 4) % 4;
-        var myTeamIsA = (mySeat % 2 === 0);
+        var relHakem = (Number(srv.hakem || 0) - baseSeat + 4) % 4;
+        var relTurn = (Number(srv.turn || 0) - baseSeat + 4) % 4;
+        var myTeamIsA = (baseSeat % 2 === 0);
 
         state = {
           teamA: myTeamIsA ? Number(srv.teamA || 0) : Number(srv.teamB || 0),
@@ -504,7 +528,7 @@
           turn: relTurn,
           rule: srv.rule || 'normal',
           trump: srv.trump || null,
-          hands: [Array.isArray(srv.myHand) ? srv.myHand : [], [], [], []],
+          hands: [obsMode ? [] : (Array.isArray(srv.myHand) ? srv.myHand : []), [], [], []],
           trick: [],
           tricksP: rotTricks,
           busy: srv.phase !== 'playing',
@@ -515,30 +539,35 @@
         var trickArr = Array.isArray(srv.trick) ? srv.trick : [];
         for(var t = 0; t < trickArr.length; t++){
           var item = trickArr[t];
-          var relP = (Number(item.player) - mySeat + 4) % 4;
+          var relP = (Number(item.player) - baseSeat + 4) % 4;
           state.trick.push({ player: relP, card: item.card });
         }
 
         byId('status').textContent = srv.statusText || (srv.phase === 'trump' ? 'در حال انتخاب حکم...' : 'در حال بازی...');
         updateUi();
 
-        var playableMap = {};
-        var pIds = Array.isArray(srv.playableIds) ? srv.playableIds : [];
-        for(var pi = 0; pi < pIds.length; pi++) playableMap[pIds[pi]] = 1;
-        var myTurnPlay = srv.phase === 'playing' && srv.turn === mySeat;
-        byId('handRow').innerHTML = state.hands[0].map(function(c){
-          return renderPatternCard(c, myTurnPlay ? (playableMap[c.id] ? 'playable' : 'dim') : 'normal');
-        }).join('');
-
-        if(srv.phase === 'trump' && srv.hakem === mySeat){
-          var hHtml = '';
-          if(enabledSpecials.saras) hHtml += '<button type="button" onclick="window.pickHokmTrump(\'saras\',null)">سرس</button>';
-          if(enabledSpecials.nars) hHtml += '<button type="button" onclick="window.pickHokmTrump(\'nars\',null)">نرس</button>';
-          if(enabledSpecials.tak_nars) hHtml += '<button type="button" onclick="window.pickHokmTrump(\'tak_nars\',null)">تک‌نرس</button>';
-          byId('specialButtons').innerHTML = hHtml;
-          setModalOpen('trumpModal', true);
-        }else{
+        if(obsMode){
+          byId('handRow').innerHTML = '<div class="obs-note">شما ناظر هستید — فقط تماشای بازی مجاز است (امکان حکم زدن یا بازی کردن وجود ندارد).</div>';
           setModalOpen('trumpModal', false);
+        }else{
+          var playableMap = {};
+          var pIds = Array.isArray(srv.playableIds) ? srv.playableIds : [];
+          for(var pi = 0; pi < pIds.length; pi++) playableMap[pIds[pi]] = 1;
+          var myTurnPlay = srv.phase === 'playing' && srv.turn === mySeat;
+          byId('handRow').innerHTML = state.hands[0].map(function(c){
+            return renderPatternCard(c, myTurnPlay ? (playableMap[c.id] ? 'playable' : 'dim') : 'normal');
+          }).join('');
+
+          if(srv.phase === 'trump' && srv.hakem === mySeat){
+            var hHtml = '';
+            if(enabledSpecials.saras) hHtml += '<button type="button" onclick="window.pickHokmTrump(\'saras\',null)">سرس</button>';
+            if(enabledSpecials.nars) hHtml += '<button type="button" onclick="window.pickHokmTrump(\'nars\',null)">نرس</button>';
+            if(enabledSpecials.tak_nars) hHtml += '<button type="button" onclick="window.pickHokmTrump(\'tak_nars\',null)">تک‌نرس</button>';
+            byId('specialButtons').innerHTML = hHtml;
+            setModalOpen('trumpModal', true);
+          }else{
+            setModalOpen('trumpModal', false);
+          }
         }
 
         if(srv.phase === 'ended'){
@@ -551,6 +580,7 @@
 
       function resetToSetup(){
         if(isSharedMatch){
+          if(isObserver()) return;
           sendWs({
             type: "MATCH_ACTION",
             hostCode: hostCode,
@@ -579,6 +609,7 @@
       }
 
       function startMatch(){
+        if(isObserver()) return;
         try{
           matchSeq++;clearTurnTimers();syncSelectionsFromUi();updateModeHud();
           byId('closedBanner').className='closed-banner';
@@ -618,6 +649,7 @@
       }
 
       function openTrumpModal(){
+        if(isObserver()) return;
         var h='';
         if(enabledSpecials.saras)h+='<button type="button" onclick="window.pickHokmTrump(\'saras\',null)">سرس</button>';
         if(enabledSpecials.nars)h+='<button type="button" onclick="window.pickHokmTrump(\'nars\',null)">نرس</button>';
@@ -659,6 +691,7 @@
       }
 
       function finalizeRound(rule,suit){
+        if(isObserver()) return;
         if(isSharedMatch){
           setModalOpen('trumpModal',false);
           sendWs({
@@ -718,6 +751,7 @@
       }
 
       function playCard(p,id){
+        if(isObserver()) return;
         if(isSharedMatch){
           if(p!==0||!serverMatch||serverMatch.phase!=='playing'||serverMatch.turn!==mySeat)return;
           sendWs({
@@ -771,7 +805,7 @@
         var lbl=RLABEL[c.rank]||String(c.rank),bellyTop=c.rank===13?'♛':lbl,suitLbl=SUIT_NAME[c.suit]||'';
         var ruleCls=(state&&state.rule&&state.rule!=='normal')?' rule-'+state.rule:'',popCls=freshCardIds[c.id]?' deal-pop':'';
         var cls='p-card s-'+c.suit+ruleCls+popCls+(mode==='playable'?' playable':mode==='dim'?' dim':'');
-        var act=mode==='playable'?' onclick="window.playHokmCard && window.playHokmCard(\''+c.id+'\')"':'';
+        var act=(mode==='playable' && !isObserver())?' onclick="window.playHokmCard && window.playHokmCard(\''+c.id+'\')"':'';
         return'<div class="'+cls+'"'+act+'><div class="top-rank"><span>'+lbl+'</span><span class="suit-lbl">'+suitLbl+'</span></div><div class="belly"><span>'+bellyTop+'</span><span class="suit-mid">'+suitLbl+'</span></div></div>';
       }
 
@@ -793,7 +827,11 @@
         }
         var seat0El = byId('node0').querySelector('.name-tag');
         if(seat0El){
-          seat0El.innerHTML = (isAdminSeat0 ? '♛ ' : '') + NAMES[0] + ' (<span id="handCount">' + state.hands[0].length + '</span>)';
+          if(isObserver()){
+            seat0El.innerHTML = NAMES[0] + ' (ناظر)';
+          }else{
+            seat0El.innerHTML = (isAdminSeat0 ? '♛ ' : '') + NAMES[0] + ' (<span id="handCount">' + state.hands[0].length + '</span>)';
+          }
         }
         for(var n = 1; n < 4; n++){
           var tagEl = byId('node' + n).querySelector('.name-tag');
@@ -808,7 +846,9 @@
         }
       }
 
-      window.startHokmMatch=startMatch;window.pickHokmTrump=finalizeRound;window.playHokmCard=function(id){playCard(0,id);};
+      window.startHokmMatch=startMatch;
+      window.pickHokmTrump=function(rule,suit){if(isObserver())return;finalizeRound(rule,suit);};
+      window.playHokmCard=function(id){if(isObserver())return;playCard(0,id);};
       var startBtn=byId('startBtn');if(startBtn)startBtn.addEventListener('click',function(e){e.preventDefault();startMatch();});
       var newGameBtn=byId('newGameBtn');if(newGameBtn)newGameBtn.addEventListener('click',function(e){e.preventDefault();resetToSetup();});
       var reopenGameBtn=byId('reopenGameBtn');if(reopenGameBtn)reopenGameBtn.addEventListener('click',function(e){e.preventDefault();resetToSetup();});
@@ -823,7 +863,7 @@
       if(leaveConfirmModal)leaveConfirmModal.addEventListener('click',function(e){if(e.target===leaveConfirmModal)setModalOpen('leaveConfirmModal',false);});
       if(isSharedMatch){
         if(byId('startModalSub'))byId('startModalSub').textContent='میز مشترک #' + hostCode + ' — در حال اتصال و همگام‌سازی...';
-        byId('status').textContent='در حال اتصال به میز مشترک...';
+        byId('status').textContent=isObserver()?'در حال اتصال به‌عنوان ناظر...':'در حال اتصال به میز مشترک...';
         setModalOpen('startModal',false);
       }else{
         setModalOpen('startModal',true);
