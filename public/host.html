@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>aDvin — اتاق هاست و انتخاب یار</title>
+  <style>
+    :root{
+      --bg:#120607;
+      --panel:#230a0c;
+      --panel2:#340d11;
+      --gold:#f3c44b;
+      --ink:#fff;
+      --muted:#d9bfc2;
+    }
+    *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
+    body{
+      margin:0;min-height:100vh;
+      background:radial-gradient(circle at top,#380d12,#120607 65%);
+      color:var(--ink);display:flex;flex-direction:column;
+    }
+    header{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+      padding:10px 14px;background:rgba(20,5,7,.92);border-bottom:1px solid #6e2228;
+    }
+    .brand{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .logo{
+      background:linear-gradient(180deg,#e0252f,#7a0c12);
+      border:1px solid #ff979d;border-radius:3px;padding:4px 12px;font-weight:900;
+    }
+    .pill{background:#190608;border:1px solid #6e2b30;padding:4px 9px;border-radius:3px;font-size:11px;font-weight:800}
+    .pill.ok{border-color:#2c9e57;color:#7ef5a8}
+    button{
+      cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;
+      color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e;
+    }
+    button:hover{filter:brightness(1.07)}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    button.dark{color:#fff;background:linear-gradient(180deg,#4b2326,#240d0f);border:1px solid #7d454a}
+    button.red{color:#fff;background:linear-gradient(180deg,#c4212c,#640a10);border:1px solid #f2838a}
+    button.ai{color:#e6fffa;background:linear-gradient(180deg,#0f766e,#115e59);border:1px solid #5eead4}
+
+    .wrap{
+      flex:1;max-width:1060px;width:100%;margin:0 auto;padding:14px;
+      display:grid;grid-template-columns:1fr 300px;gap:12px;
+    }
+    .card{
+      background:var(--panel);border:1px solid #6e282d;border-radius:4px;padding:12px;
+      display:flex;flex-direction:column;gap:10px;
+    }
+    .teams-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .team-box{
+      background:var(--panel2);border:1px solid #7c3339;border-radius:4px;padding:10px;
+      display:flex;flex-direction:column;gap:8px;
+    }
+    .team-box.ally{border-color:var(--gold)}
+    .team-title{font-weight:900;font-size:12px;color:#ffe494;display:flex;justify-content:space-between}
+    .seat{
+      background:#150506;border:1px solid #5d252a;border-radius:4px;padding:9px;
+      display:flex;flex-direction:column;gap:6px;
+    }
+    .seat.mine{border-color:#7ef5a8;background:#102418}
+    .seat.bot{border-color:#5eead4;background:#0a2224}
+    .seat-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:900}
+    .seat-actions{display:flex;gap:5px;flex-wrap:wrap}
+    .tag{font-size:10px;padding:2px 6px;border-radius:3px;background:#2f1114;color:#ffe494;border:1px solid #8c5a22}
+    .tag.ready{background:#123b22;color:#7ef5a8;border-color:#2c9e57}
+    .tag.bot{background:#0d3b3e;color:#5eead4;border-color:#2dd4bf}
+
+    .invite-box{
+      background:#190709;border:1px dashed #9a6b22;border-radius:4px;padding:9px;
+      display:flex;flex-direction:column;gap:6px;font-size:11px;
+    }
+    .invite-row{display:flex;gap:6px;flex-wrap:wrap}
+    .chat-box{
+      flex:1;min-height:170px;max-height:280px;overflow-y:auto;
+      background:#120405;border:1px solid #5d252a;padding:8px;font-size:11px;
+    }
+    input,select{
+      background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:3px;padding:6px 8px;font-size:11px;
+    }
+    @media (max-width:900px){
+      .wrap{grid-template-columns:1fr}
+      .teams-grid{grid-template-columns:1fr}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">aDvin</div>
+      <span class="pill" id="hostTitleChip">اتاق هاست</span>
+      <span class="pill" id="hostCodeChip">کد: ---</span>
+      <span class="pill" id="roomChip">روم: ---</span>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <span class="pill" id="wsChip">در حال اتصال...</span>
+      <button type="button" class="dark" id="backLobbyBtn">بازگشت به روم</button>
+      <button type="button" class="red" id="leaveHostBtn">خروج از هاست</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <strong style="color:#ffe494;font-size:13px">انتخاب صندلی و یار حکم</strong>
+          <div style="font-size:11px;color:var(--muted)">تیم الف: صندلی ۰ و ۲ | تیم ب: صندلی ۱ و ۳. بات‌ها سر جای خودشان‌اند؛ همهٔ انسان‌ها باید «آماده‌ام» بزنند.</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <span class="pill" id="readyCountChip">آماده: 0 / 0</span>
+          <button type="button" id="readyBtn">آماده‌ام</button>
+          <button type="button" id="startBtn" disabled>شروع بازی (فقط هاست)</button>
+        </div>
+      </div>
+
+      <div class="teams-grid">
+        <div class="team-box ally">
+          <div class="team-title"><span>تیم الف (یار هم)</span><span>صندلی ۰ و ۲</span></div>
+          <div id="seat0" class="seat"></div>
+          <div id="seat2" class="seat"></div>
+        </div>
+        <div class="team-box">
+          <div class="team-title"><span>تیم ب (حریف)</span><span>صندلی ۱ و ۳</span></div>
+          <div id="seat1" class="seat"></div>
+          <div id="seat3" class="seat"></div>
+        </div>
+      </div>
+
+      <div class="invite-box">
+        <strong style="color:#ffe494">هماهنگی یار در همین روم</strong>
+        <div class="invite-row">
+          <select id="memberSelect" style="flex:1;min-width:180px"></select>
+          <button type="button" id="invitePartnerBtn">دعوت به تیم من</button>
+          <button type="button" class="dark" id="copyCodeBtn">کپی کد هاست</button>
+        </div>
+        <div id="statusNote" style="color:#cbf7f2">در انتظار همگام‌سازی وضعیت هاست...</div>
+      </div>
+    </section>
+
+    <aside class="card">
+      <strong style="color:#ffe494;font-size:12px">چت هماهنگی هاست</strong>
+      <div class="chat-box" id="chatBox"></div>
+      <form id="chatForm" style="display:flex;gap:5px">
+        <input type="text" id="chatInput" placeholder="پیام به یار و بقیه..." maxlength="200" style="flex:1" />
+        <button type="submit">ارسال</button>
+      </form>
+    </aside>
+  </div>
+
+  <script>
+    (function(){
+      var params = new URLSearchParams(location.search);
+      var roomId = (params.get("room") || "").trim();
+      var hostCode = (params.get("host") || "").trim();
+      var token = localStorage.getItem("mode_token") || "";
+      var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
+      var isAdmin = false;
+      var isReady = false;
+      var currentHost = null;
+      var roomMembers = [];
+      var ws = null;
+      var hostMissingTimer = null;
+
+      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
+        (location.host || "advin-online-production.up.railway.app");
+
+      function byId(id){ return document.getElementById(id); }
+      function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
+      function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
+      function norm(s){ return String(s||"").trim().toLowerCase(); }
+
+      function isCreator(){
+        if(!currentHost || !currentHost.players || !currentHost.players.length) return false;
+        return norm(currentHost.players[0].name) === norm(username);
+      }
+
+      function appendChat(from, text){
+        var d = document.createElement("div");
+        d.style.marginBottom = "4px";
+        d.innerHTML = '<strong style="color:#f3c44b">' + esc(from) + ':</strong> ' + esc(text);
+        byId("chatBox").appendChild(d);
+        byId("chatBox").scrollTop = byId("chatBox").scrollHeight;
+      }
+
+      function renderSeats(){
+        var players = (currentHost && currentHost.players) || [];
+        var botSeats = (currentHost && currentHost.botSeats) || [];
+        var botNames = (currentHost && currentHost.botNames) || [];
+        var myPlayer = players.find(function(p){ return norm(p.name) === norm(username); });
+        var mySeat = myPlayer ? Number(myPlayer.seat) : -1;
+        var creator = isCreator();
+        var botIdx = 0;
+
+        if(myPlayer){
+          isReady = Boolean(myPlayer.ready);
+          byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
+        }
+
+        for(var s = 0; s < 4; s++){
+          var el = byId("seat" + s);
+          var p = players.find(function(item){ return Number(item.seat) === s; });
+          var isBot = !p && botSeats.indexOf(s) !== -1;
+          var label = (s === 0 || s === 2) ? "تیم الف" : "تیم ب";
+
+          el.className = "seat" + (p && norm(p.name) === norm(username) ? " mine" : "") + (isBot ? " bot" : "");
+
+          if(p){
+            var isHostSeat = players[0] && norm(players[0].name) === norm(p.name);
+            var stateText = p.ready ? "آماده" : "در انتظار";
+            el.innerHTML =
+              '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span>' +
+                '<span class="tag ' + (p.ready ? "ready" : "") + '">' + (isHostSeat ? "هاست · " + stateText : stateText) + '</span></div>' +
+              '<div class="seat-actions"><span style="font-size:10px;color:#d9bfc2">اشغال‌شده</span></div>';
+          } else if(isBot){
+            var bName = botNames[botIdx++] || ("بات " + (s + 1));
+            el.innerHTML =
+              '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات ثابت</span></div>' +
+              '<div class="seat-actions"><span style="font-size:10px;color:#8ce9df">تنظیم‌شده پیش از ساخت هاست</span></div>';
+          } else {
+            el.innerHTML =
+              '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">آزاد</span></div>' +
+              '<div class="seat-actions">' +
+                '<button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' +
+              '</div>';
+          }
+        }
+
+        var sel = byId("memberSelect");
+        var candidates = roomMembers.filter(function(m){ return norm(m.name) !== norm(username); });
+        sel.innerHTML = candidates.length
+          ? candidates.map(function(m){ return '<option value="' + esc(m.name) + '">' + esc(m.name) + (m.hostCode ? ' (هاست #' + esc(m.hostCode) + ')' : '') + '</option>'; }).join("")
+          : '<option value="">عضو دیگری در روم نیست</option>';
+
+        var totalHumans = players.length;
+        var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
+        var allHumansReady = totalHumans >= 1 && readyHumans === totalHumans;
+
+        var readyChip = byId("readyCountChip");
+        readyChip.textContent = "آماده: " + readyHumans + " / " + totalHumans;
+        readyChip.className = "pill" + (allHumansReady ? " ok" : "");
+
+        var partnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
+        var partnerPlayer = players.find(function(item){ return Number(item.seat) === partnerSeat; });
+        byId("statusNote").textContent =
+          "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") +
+          " | یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : "خالی / بات") +
+          " | انسان‌های آماده: " + readyHumans + " از " + totalHumans +
+          (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ انسان‌ها)");
+
+        byId("startBtn").disabled = !(creator || isAdmin) || !allHumansReady;
+      }
+
+      window.pickSeat = function(seat){
+        sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username });
+      };
+
+      function connect(){
+        ws = new WebSocket(WS_URL);
+        ws.onopen = function(){
+          byId("wsChip").className = "pill ok";
+          byId("wsChip").textContent = "● متصل";
+          if(roomId){
+            sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username });
+          }
+          if(hostCode){
+            sendWs({ type: "JOIN_HOST", code: hostCode, name: username });
+          }
+        };
+        ws.onmessage = function(ev){
+          var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+          if(msg.type === "ROOM_STATE"){
+            if(roomId && msg.roomId && msg.roomId !== roomId) return;
+            roomMembers = msg.members || [];
+            byId("roomChip").textContent = "روم: " + (msg.roomName || roomId);
+            var found = (msg.hosts || []).find(function(h){ return h.code === hostCode; });
+            if(found){
+              clearTimeout(hostMissingTimer);
+              currentHost = found;
+              byId("hostTitleChip").textContent = found.title;
+              byId("hostCodeChip").textContent = "کد: " + found.code;
+            } else if(!currentHost && hostCode){
+              hostMissingTimer = setTimeout(function(){
+                if(!currentHost){
+                  alert("این هاست بسته شده یا در این روم وجود ندارد.");
+                  location.replace("/index.html?room=" + encodeURIComponent(roomId));
+                }
+              }, 2500);
+            }
+            renderSeats();
+          }
+          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId){
+            appendChat(msg.from, msg.text);
+          }
+          if(msg.type === "MATCH_START"){
+            var bots = Number(msg.bots || 0);
+            var aiNames = Array.isArray(msg.aiNames) ? msg.aiNames.join(",") : "";
+            var q = "?name=" + encodeURIComponent(username) +
+              "&admin=" + (isAdmin ? "1" : "0") +
+              "&seat=" + encodeURIComponent(Number(msg.seat || 0)) +
+              "&room=" + encodeURIComponent(roomId) +
+              "&host=" + encodeURIComponent(hostCode) +
+              "&bots=" + encodeURIComponent(bots) +
+              "&aiNames=" + encodeURIComponent(aiNames) +
+              "&mode=pvp";
+            location.href = "/hokm.html" + q;
+          }
+          if(msg.type === "ERROR"){
+            alert(msg.message);
+          }
+        };
+        ws.onclose = function(){
+          byId("wsChip").className = "pill";
+          byId("wsChip").textContent = "✕ قطع";
+          setTimeout(connect, 2500);
+        };
+      }
+
+      async function init(){
+        if(!token){ location.replace("/login.html"); return; }
+        if(!roomId || !hostCode){ location.replace("/index.html"); return; }
+        try{
+          var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
+          if(res.ok){
+            var data = await res.json();
+            username = data.username || username;
+            isAdmin = Boolean(data.isAdmin);
+          }
+        }catch(e){}
+        connect();
+      }
+
+      byId("readyBtn").addEventListener("click", function(){
+        isReady = !isReady;
+        byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
+        sendWs({ type: "SET_READY", ready: isReady, name: username });
+      });
+
+      byId("startBtn").addEventListener("click", function(){
+        var players = (currentHost && currentHost.players) || [];
+        var allReady = players.length >= 1 && players.every(function(p){ return Boolean(p.ready); });
+        if(!allReady){
+          alert("همهٔ انسان‌های داخل هاست باید ابتدا «آماده‌ام» را بزنند.");
+          return;
+        }
+        sendWs({
+          type: "START_MATCH",
+          roomId: roomId,
+          hostCode: hostCode,
+          name: username,
+          targetScore: 7,
+          specials: { nars: true, tak_nars: true, saras: true }
+        });
+      });
+
+      byId("invitePartnerBtn").addEventListener("click", function(){
+        var targetName = byId("memberSelect").value;
+        if(!targetName) return;
+        var players = (currentHost && currentHost.players) || [];
+        var me = players.find(function(p){ return norm(p.name) === norm(username); });
+        var mySeat = me ? Number(me.seat) : 0;
+        var partnerSeat = (mySeat === 0 || mySeat === 2) ? (mySeat === 0 ? 2 : 0) : (mySeat === 1 ? 3 : 1);
+        sendWs({
+          type: "ROOM_CHAT",
+          name: username,
+          text: "دعوت به یاری: " + targetName + " بیا روی صندلی " + partnerSeat
+        });
+        alert("دعوت در چت روم فرستاده شد؛ از " + targetName + " بخواه روی صندلی " + partnerSeat + " بنشیند.");
+      });
+
+      byId("copyCodeBtn").addEventListener("click", function(){
+        if(navigator.clipboard && hostCode){
+          navigator.clipboard.writeText(hostCode).catch(function(){});
+        }
+        alert("کد هاست: " + hostCode);
+      });
+
+      byId("backLobbyBtn").addEventListener("click", function(){
+        location.href = "/index.html?room=" + encodeURIComponent(roomId);
+      });
+
+      byId("leaveHostBtn").addEventListener("click", function(){
+        sendWs({ type: "LEAVE_HOST", name: username });
+        location.href = "/index.html?room=" + encodeURIComponent(roomId);
+      });
+
+      byId("chatForm").addEventListener("submit", function(e){
+        e.preventDefault();
+        var txt = byId("chatInput").value.trim();
+        if(!txt) return;
+        sendWs({ type: "ROOM_CHAT", name: username, text: txt });
+        byId("chatInput").value = "";
+      });
+
+      init();
+    })();
+  </script>
+</body>
+</html>

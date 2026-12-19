@@ -317,15 +317,15 @@
         <div class="ai-room-box" id="aiRoomBox">
           <div>
             <strong style="color:#5eead4">روم اختصاصی بازی با هوش مصنوعی این کشور</strong>
-            <div style="font-size:11px;color:#cbf7f2">۳ بات = میز ایزوله تک‌نفره؛ ۱ یا ۲ بات = ساخت هاست مشترک در همین روم تا بقیه هم جوین شوند.</div>
+            <div style="font-size:11px;color:#cbf7f2">تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <select id="aiBotsSelect" title="تعداد بات‌ها">
-              <option value="1">۱ بات (هاست مشترک)</option>
-              <option value="2">۲ بات (هاست مشترک)</option>
-              <option value="3" selected>۳ بات (تک‌نفره)</option>
+              <option value="1">۱ بات</option>
+              <option value="2">۲ بات</option>
+              <option value="3" selected>۳ بات</option>
             </select>
-            <button type="button" class="ai" id="startAiMatchBtn">استارت بازی با هوش مصنوعی</button>
+            <button type="button" class="ai" id="startAiMatchBtn">ساخت میز AI و ورود به هاست</button>
           </div>
         </div>
 
@@ -334,9 +334,8 @@
           <select id="hostCapSelect">
             <option value="4">۴ نفره (حکم)</option>
             <option value="2">۲ نفره</option>
-            <option value="6">۶ نفره</option>
           </select>
-          <button type="button" id="createHostBtn">ساخت هاست</button>
+          <button type="button" id="createHostBtn">ساخت هاست و ورود</button>
         </div>
 
         <div class="active-host-banner" id="activeHostBanner">
@@ -346,7 +345,7 @@
           </div>
           <div style="display:flex;gap:5px">
             <button type="button" id="readyBtn">آماده‌ام</button>
-            <button type="button" id="enterHokmBtn">ورود به میز حکم</button>
+            <button type="button" id="enterHokmBtn">ورود به اتاق هاست</button>
             <button type="button" class="dark" id="leaveHostBtn">خروج از هاست</button>
           </div>
         </div>
@@ -382,10 +381,6 @@
   <script>
     (function(){
       var ADMIN_USERS = ["advin", "kamyar", "admin"];
-      var BOT_NAME_POOL = [
-        "Ali Bot", "Nova Bot", "Rex Bot", "Zed Bot", "Kilo Bot", "Vex Bot",
-        "بات آوا", "بات دارا", "بات سام", "بات رها", "بات نیما", "بات آرش"
-      ];
       var REGION_TREE = [
         {
           id: "Asia", label: "Asia (آسیا)", open: true,
@@ -441,8 +436,7 @@
       var activeHost = null, lobbyRooms = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
       var selectedCountry = null, filterLabel = "کشوری انتخاب نشده";
       var urlParams = new URLSearchParams(location.search);
-      var pendingReturnRoom = urlParams.get("room") || "";
-      var pendingReturnHost = urlParams.get("host") || "";
+      var pendingReturnRoom = (urlParams.get("room") || "").trim();
       var pendingJoinHost = "";
 
       function byId(id){ return document.getElementById(id); }
@@ -451,17 +445,9 @@
       function checkAdmin(n, flag){ return typeof flag === "boolean" ? flag : ADMIN_USERS.indexOf(String(n||"").trim().toLowerCase()) !== -1; }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
 
-      function pickAiNames(count){
-        var safeCount = Math.max(0, Math.min(3, Number(count) || 0));
-        if(safeCount === 0) return [];
-        var pool = BOT_NAME_POOL.filter(function(n){
-          return n.toLowerCase() !== String(username || "").trim().toLowerCase();
-        });
-        for(var i = pool.length - 1; i > 0; i--){
-          var j = Math.floor(Math.random() * (i + 1));
-          var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
-        }
-        return pool.slice(0, safeCount);
+      function openHostRoom(rId, hCode){
+        if(!rId || !hCode) return;
+        location.href = "/host.html?room=" + encodeURIComponent(rId) + "&host=" + encodeURIComponent(hCode);
       }
 
       function countRoomsForCountry(countryId){
@@ -630,7 +616,7 @@
         box.innerHTML = hosts.map(function(h){
           var isJoined = activeHost && activeHost.code === h.code;
           var botCount = Number(h.botCount || 0);
-          var humanSlots = Number(h.humanSlots || Math.max(1, h.maxPlayers - botCount));
+          var humanSlots = Number(h.humanSlots || Math.max(1, 4 - botCount));
           var full = h.count >= humanSlots;
           var botInfo = botCount > 0 ? (" | بات: " + botCount) : "";
           var matchBadge = h.matchActive ? ' | <span style="color:#fde047">در حال بازی</span>' : '';
@@ -639,7 +625,7 @@
             '<div style="color:#d6b9bd">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + matchBadge + '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center">' +
               '<span style="color:#7ef5a8">' + esc(h.status) + '</span>' +
-              '<button type="button" ' + (full && !isJoined ? "disabled" : "") + ' onclick="window.joinHost(\'' + esc(h.code) + '\')">' + (isJoined ? "داخل این هاستی" : "جوین هاست") + '</button>' +
+              '<button type="button" ' + (full && !isJoined ? "disabled" : "") + ' onclick="window.joinHost(\'' + esc(h.code) + '\')">' + (isJoined ? "ورود به اتاق هاست" : "جوین هاست") + '</button>' +
             '</div>' +
           '</div>';
         }).join("");
@@ -649,11 +635,11 @@
         var banner = byId("activeHostBanner");
         if(!activeHost){ banner.classList.remove("show"); return; }
         var botCount = Number(activeHost.botCount || 0);
-        var humanSlots = Number(activeHost.humanSlots || Math.max(1, activeHost.maxPlayers - botCount));
+        var humanSlots = Number(activeHost.humanSlots || Math.max(1, 4 - botCount));
         var botInfo = botCount > 0 ? (" + " + botCount + " بات") : "";
         banner.classList.add("show");
         byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ") — " + activeHost.players.length + "/" + humanSlots + " نفر" + botInfo;
-        byId("enterHokmBtn").textContent = activeHost.matchActive ? "ورود به میز مشترک" : "شروع و ورود به میز حکم";
+        byId("enterHokmBtn").textContent = "ورود به اتاق هاست";
       }
 
       function clearChat(){ byId("chatBox").innerHTML = ""; }
@@ -668,30 +654,20 @@
       }
 
       window.enterRoom = function(roomId){ userRequestedRoom = true; sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username }); };
-      window.joinHost = function(code){ sendWs({ type: "JOIN_HOST", code: code, name: username }); };
+      window.joinHost = function(code){
+        if(activeHost && activeHost.code === code && currentRoomId){
+          openHostRoom(currentRoomId, code);
+          return;
+        }
+        pendingJoinHost = code;
+        sendWs({ type: "JOIN_HOST", code: code, name: username });
+      };
 
       function measurePing(){ pingSentAt = performance.now(); sendWs({ type: "PING", t: Date.now() }); }
       function setPing(ms){
         var txt = typeof ms === "number" ? ms + " ms" : "-- ms";
         byId("pingChip").textContent = "پینگ: " + txt;
         byId("profPing").textContent = txt;
-      }
-
-      function navigateToMatch(msg){
-        var bots = Number(msg.bots || (activeHost ? activeHost.botCount : 0) || 0);
-        var aiNames = (Array.isArray(msg.aiNames) && msg.aiNames.length)
-          ? msg.aiNames.slice(0, bots)
-          : (activeHost && Array.isArray(activeHost.botNames) ? activeHost.botNames.slice(0, bots) : pickAiNames(bots));
-        var seat = Number(msg.seat || 0);
-        var q = "?name=" + encodeURIComponent(username || "بازیکن") +
-          "&admin=" + (isAdmin ? "1" : "0") +
-          "&seat=" + encodeURIComponent(seat) +
-          "&room=" + encodeURIComponent(msg.roomId || currentRoomId || "") +
-          "&host=" + encodeURIComponent(msg.hostCode || (activeHost && activeHost.code) || "") +
-          "&bots=" + encodeURIComponent(bots) +
-          "&aiNames=" + encodeURIComponent(aiNames.join(",")) +
-          "&mode=pvp";
-        location.href = "/hokm.html" + q;
       }
 
       function connect(){
@@ -702,8 +678,6 @@
           if(pendingReturnRoom){
             var target = pendingReturnRoom;
             pendingReturnRoom = "";
-            pendingJoinHost = pendingReturnHost;
-            pendingReturnHost = "";
             userRequestedRoom = true;
             sendWs({ type: "ENTER_ROOM", roomId: target, name: username });
           }
@@ -712,8 +686,12 @@
           var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
           if(msg.type === "PONG") setPing(pingSentAt ? Math.max(1, Math.round(performance.now() - pingSentAt)) : 40);
           if(msg.type === "LOBBY_ROOMS") renderLobbyRooms(msg.rooms);
+          if(msg.type === "HOST_CREATED"){
+            openHostRoom(msg.roomId || currentRoomId, msg.hostCode);
+            return;
+          }
           if(msg.type === "ROOM_STATE"){
-            if(!userRequestedRoom && currentRoomId !== msg.roomId) return;
+            if(!userRequestedRoom && currentRoomId && currentRoomId !== msg.roomId) return;
             var changed = currentRoomId !== msg.roomId;
             userRequestedRoom = false; currentRoomId = msg.roomId;
             currentIsAiRoom = Boolean(msg.isAiRoom || /\bAI\b/i.test(String(msg.roomId || "")));
@@ -733,13 +711,10 @@
             if(pendingJoinHost){
               var rh = pendingJoinHost;
               pendingJoinHost = "";
-              if(!activeHost || activeHost.code !== rh){
-                sendWs({ type: "JOIN_HOST", code: rh, name: username });
+              if(activeHost && activeHost.code === rh){
+                openHostRoom(currentRoomId, rh);
               }
             }
-          }
-          if(msg.type === "MATCH_START"){
-            navigateToMatch(msg);
           }
           if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId) appendChat(msg.from, msg.text, msg.isAdmin);
           if(msg.type === "LEFT_ROOM"){
@@ -748,7 +723,7 @@
             byId("tabRoom").disabled = true; byId("profRoom").textContent = "لیست روم‌ها";
             renderActiveHostBanner(); showLobby(); renderMembers([]);
           }
-          if(msg.type === "ERROR"){ userRequestedRoom = false; alert(msg.message); }
+          if(msg.type === "ERROR"){ userRequestedRoom = false; pendingJoinHost = ""; alert(msg.message); }
         };
         ws.onclose = function(){
           byId("wsChip").className = "pill off"; byId("wsChip").textContent = "✕ قطع";
@@ -773,21 +748,9 @@
       }
 
       function leaveRoom(){ sendWs({ type: "LEAVE_ROOM", name: username }); }
-      function goAiIsolated(){
-        var aiNames = pickAiNames(3);
-        var q = "?name=" + encodeURIComponent(username || "بازیکن") +
-          "&admin=" + (isAdmin ? "1" : "0") +
-          "&seat=0&cap=4&room=" + encodeURIComponent(currentRoomId || "") +
-          "&bots=3&aiNames=" + encodeURIComponent(aiNames.join(",")) + "&mode=ai";
-        location.href = "/hokm.html" + q;
-      }
 
       byId("startAiMatchBtn").addEventListener("click", function(){
         var bots = Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3));
-        if(bots === 3){
-          goAiIsolated();
-          return;
-        }
         if(!currentRoomId) return;
         sendWs({
           type: "CREATE_HOST",
@@ -808,14 +771,7 @@
       byId("readyBtn").addEventListener("click", function(){ isReady = !isReady; byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام"; sendWs({ type: "SET_READY", ready: isReady, name: username }); });
       byId("enterHokmBtn").addEventListener("click", function(){
         if(!activeHost || !currentRoomId) return;
-        sendWs({
-          type: "START_MATCH",
-          roomId: currentRoomId,
-          hostCode: activeHost.code,
-          name: username,
-          targetScore: 7,
-          specials: { nars: true, tak_nars: true, saras: true }
-        });
+        openHostRoom(currentRoomId, activeHost.code);
       });
       byId("tabLobby").addEventListener("click", showLobby);
       byId("sideBackBtn").addEventListener("click", showLobby);
