@@ -73,7 +73,7 @@
     }
 
     .shell{
-      flex:1;display:grid;grid-template-columns:168px 220px 1fr 228px;
+      flex:1;display:grid;grid-template-columns:168px 220px 1fr 278px;
       gap:3px;background:#050b16;padding:3px;min-height:calc(100vh - 52px);
     }
 
@@ -207,18 +207,110 @@
       color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
       display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #6e2228;
     }
-    .prof-box{padding:8px;border-bottom:1px solid #6e2228;display:flex;gap:8px}
+    .prof-box{padding:8px;border-bottom:1px solid #6e2228;display:flex;gap:8px;align-items:flex-start}
     .avatar-box{
       width:52px;height:64px;background:#1b0608;border:2px solid var(--gold);
       display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#ffe494;flex-shrink:0;
     }
-    .prof-meta{font-size:11px;line-height:1.6}
-    .members-list{flex:1;overflow:auto;padding:6px;background:#e9e4e4;color:#1d1617;font-size:11px}
-    .member-row{
-      display:flex;justify-content:space-between;align-items:center;
-      padding:5px 7px;margin-bottom:4px;background:#fff;border:1px solid #d2c8c9;
+    .prof-meta{font-size:11px;line-height:1.55;min-width:0}
+    .members-list{flex:1;overflow:auto;padding:6px;background:#240709;color:#fff5e6;font-size:11px}
+
+    /* کارت پروفایل اعضای روم - سبک کلاسیک با تم قرمز/طلایی فارسی */
+    .room-member-card{
+      direction:rtl;
+      display:grid;
+      grid-template-columns:68px 1fr;
+      gap:8px;
+      background:linear-gradient(180deg,#9b160d 0%,#660b05 100%);
+      border:2px solid #e0a32e;
+      border-radius:5px;
+      padding:7px;
+      margin-bottom:7px;
+      box-shadow:inset 0 0 0 1px rgba(255,221,120,.28),0 3px 8px rgba(0,0,0,.35);
+      color:#fff5e6;
     }
-    .member-row.admin-row{background:#fff4d6;border-color:#c99422}
+    .room-member-card.admin-card{
+      border-color:#ffe07d;
+      background:linear-gradient(180deg,#a81d12 0%,#5e1607 100%);
+    }
+    .rmc-avatar-col{
+      display:flex;
+      flex-direction:column;
+      gap:4px;
+    }
+    .rmc-avatar-box{
+      width:68px;
+      height:70px;
+      background:#260806;
+      border:2px solid #e8b440;
+      border-radius:3px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:24px;
+      font-weight:900;
+      color:#ffd86e;
+      overflow:hidden;
+    }
+    .rmc-xp-wrap{
+      width:100%;
+      height:12px;
+      background:#160403;
+      border:1px solid #d19324;
+      border-radius:2px;
+      position:relative;
+      overflow:hidden;
+    }
+    .rmc-xp-fill{
+      height:100%;
+      background:linear-gradient(90deg,#ff7b00 0%,#ffd000 100%);
+    }
+    .rmc-xp-text{
+      position:absolute;
+      inset:0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:9px;
+      font-weight:900;
+      color:#fff;
+      text-shadow:0 1px 1px #000;
+    }
+    .rmc-body{
+      min-width:0;
+      display:flex;
+      flex-direction:column;
+      gap:1.5px;
+      font-size:10.5px;
+      line-height:1.3;
+    }
+    .rmc-top-row{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:4px;
+    }
+    .rmc-username{
+      font-weight:900;
+      font-size:12px;
+      color:#fff;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    .rmc-win-btn{
+      width:16px;height:16px;padding:0;font-size:10px;line-height:1;
+      background:#45100c;color:#ffe28a;border:1px solid #e0a32e;border-radius:2px;flex-shrink:0;
+    }
+    .rmc-status{color:#7dff8a;font-weight:900;font-size:10px}
+    .rmc-line{
+      display:flex;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+    .rmc-label{color:#ffc44d;font-weight:800}
+    .rmc-value{color:#fff}
+    .room-member-card.is-collapsed .rmc-body .rmc-line:nth-child(n+4),
+    .room-member-card.is-collapsed .rmc-xp-wrap{display:none}
+
     .right-actions{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;background:#1a0506;border-top:1px solid #6e2228}
 
     @media (max-width:1100px){
@@ -366,6 +458,7 @@
         <div class="avatar-box" id="avatarLetter">A</div>
         <div class="prof-meta">
           <div><strong id="profName" style="color:#ffe494">...</strong></div>
+          <div>شناسه (UID): <strong id="profUid" style="color:#ffd86e">--</strong></div>
           <div>وضعیت: <span style="color:#65f097;font-weight:900">آنلاین</span></div>
           <div>روم فعلی: <span id="profRoom">لیست روم‌ها</span></div>
           <div>پینگ: <span id="profPing">-- ms</span></div>
@@ -433,6 +526,9 @@
 
       var ws = null, token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || "";
+      var myUid = localStorage.getItem("advin_uid") || "";
+      var currentRoomName = "لیست روم‌ها";
+      var currentPingText = "-- ms";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentIsAiRoom = false;
       var activeHost = null, lobbyRooms = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
       var selectedCountry = null, filterLabel = "کشوری انتخاب نشده";
@@ -441,7 +537,11 @@
       var pendingJoinHost = "";
 
       function byId(id){ return document.getElementById(id); }
-      function redirectLogin(){ localStorage.removeItem("mode_token"); location.replace("/login.html"); }
+      function redirectLogin(){
+        localStorage.removeItem("mode_token");
+        localStorage.removeItem("advin_uid");
+        location.replace("/login.html");
+      }
       function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
       function checkAdmin(n, flag){ return typeof flag === "boolean" ? flag : ADMIN_USERS.indexOf(String(n||"").trim().toLowerCase()) !== -1; }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
@@ -567,6 +667,7 @@
         byId("adminBadge").classList.toggle("show", isAdmin);
         byId("roomCapCtrl").classList.toggle("locked", !isAdmin);
         byId("profName").className = isAdmin ? "admin-txt" : "";
+        byId("profUid").textContent = myUid ? String(myUid) : "--";
         byId("roomCapVal").textContent = String(currentRoomCap);
         byId("roomCapMinus").disabled = !isAdmin || currentRoomCap <= 4;
         byId("roomCapPlus").disabled = !isAdmin || currentRoomCap >= 48;
@@ -589,22 +690,77 @@
         byId("sideLeaveBtn").disabled = false;
       }
 
+      window.toggleMemberCard = function(btn){
+        var card = btn && btn.closest(".room-member-card");
+        if(card) card.classList.toggle("is-collapsed");
+      };
+
+      function renderMemberCardHtml(opts){
+        var safeName = esc(opts.name || "مهمان");
+        var initial = safeName.charAt(0).toUpperCase() || "؟";
+        var adm = Boolean(opts.isAdmin);
+        var uidText = opts.uid != null ? String(opts.uid) : "مهمان";
+        var statusText = esc(opts.status || (opts.connected === false ? "آفلاین" : "آنلاین"));
+        var roomText = esc(opts.roomName || currentRoomName || "-");
+        var pingText = esc(opts.pingText || currentPingText || "-- ms");
+        var levelText = opts.uid != null ? "1" : "-";
+        var clanText = opts.uid != null ? "ندارد" : "-";
+        var typeText = adm ? "ادمین" : (opts.uid != null ? "عادی" : "مهمان");
+        var xpPct = 0;
+
+        return '<div class="room-member-card ' + (adm ? "admin-card" : "") + '">' +
+          '<div class="rmc-avatar-col">' +
+            '<div class="rmc-avatar-box">' + initial + '</div>' +
+            '<div class="rmc-xp-wrap" title="درصد XP (در مرحله بعد فعال می‌شود)">' +
+              '<div class="rmc-xp-fill" style="width:' + xpPct + '%"></div>' +
+              '<div class="rmc-xp-text">' + xpPct + '%</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="rmc-body">' +
+            '<div class="rmc-top-row">' +
+              '<span class="rmc-username ' + (adm ? "admin-txt" : "") + '">' + safeName + (adm ? '<span class="admin-tag">ادمین</span>' : '') + '</span>' +
+              '<button type="button" class="rmc-win-btn" onclick="window.toggleMemberCard(this)" title="جمع/باز کردن">_</button>' +
+            '</div>' +
+            '<div class="rmc-status">وضعیت: ' + statusText + '</div>' +
+            '<div class="rmc-line"><span class="rmc-label">شناسه (UID):</span><span class="rmc-value">' + esc(uidText) + '</span></div>' +
+            '<div class="rmc-line"><span class="rmc-label">روم فعلی:</span><span class="rmc-value">' + roomText + '</span></div>' +
+            '<div class="rmc-line"><span class="rmc-label">پینگ:</span><span class="rmc-value">' + pingText + '</span></div>' +
+            '<div class="rmc-line"><span class="rmc-label">سطح (Level):</span><span class="rmc-value">' + levelText + '</span></div>' +
+            '<div class="rmc-line"><span class="rmc-label">کلن:</span><span class="rmc-value">' + clanText + '</span></div>' +
+            '<div class="rmc-line"><span class="rmc-label">نوع عضویت:</span><span class="rmc-value">' + typeText + '</span></div>' +
+          '</div>' +
+        '</div>';
+      }
+
       function renderMembers(members){
         var box = byId("membersList");
         if(!members || !members.length){
           byId("membersCount").textContent = "1";
-          box.innerHTML = '<div class="member-row ' + (isAdmin ? "admin-row" : "") + '">' +
-            '<span class="' + (isAdmin ? "admin-txt" : "") + '">' + esc(username || "شما") + (isAdmin ? '<span class="admin-tag">ادمین</span>' : '') + '</span>' +
-            '<span style="color:#1f9d4c;font-weight:900">بیرون</span></div>';
+          box.innerHTML = renderMemberCardHtml({
+            name: username || "شما",
+            uid: myUid || null,
+            isAdmin: isAdmin,
+            status: "آنلاین",
+            roomName: "لیست روم‌ها",
+            pingText: currentPingText,
+            connected: true
+          });
           return;
         }
         byId("membersCount").textContent = String(members.length);
         box.innerHTML = members.map(function(m){
           var adm = checkAdmin(m.name, m.isAdmin);
-          var tag = m.hostCode ? ("هاست #" + m.hostCode) : "در روم";
-          return '<div class="member-row ' + (adm ? "admin-row" : "") + '">' +
-            '<span class="' + (adm ? "admin-txt" : "") + '">' + esc(m.name) + (adm ? '<span class="admin-tag">ادمین</span>' : '') + '</span>' +
-            '<span style="color:#5e0b10;font-weight:800">' + esc(tag) + '</span></div>';
+          var isMe = String(m.name || "").trim().toLowerCase() === String(username || "").trim().toLowerCase();
+          var st = m.hostCode ? ("هاست #" + m.hostCode) : (m.connected === false ? "آفلاین" : "آنلاین");
+          return renderMemberCardHtml({
+            name: m.name,
+            uid: m.uid,
+            isAdmin: adm,
+            status: st,
+            roomName: currentRoomName,
+            pingText: isMe ? currentPingText : "-- ms",
+            connected: m.connected
+          });
         }).join("");
       }
 
@@ -699,6 +855,7 @@
       function measurePing(){ pingSentAt = performance.now(); sendWs({ type: "PING", t: Date.now() }); }
       function setPing(ms){
         var txt = typeof ms === "number" ? ms + " ms" : "-- ms";
+        currentPingText = txt;
         byId("pingChip").textContent = "پینگ: " + txt;
         byId("profPing").textContent = txt;
       }
@@ -732,6 +889,7 @@
             var members = msg.members || [];
             currentRoomCap = Number(msg.maxPlayers) || 12;
             activeHost = msg.activeHost || null;
+            currentRoomName = msg.roomName || currentRoomId;
             applyAdminUI();
             byId("tabRoom").disabled = false;
             byId("aiRoomBox").classList.toggle("show", currentIsAiRoom);
@@ -756,6 +914,7 @@
           if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId) appendChat(msg.from, msg.text, msg.isAdmin);
           if(msg.type === "LEFT_ROOM"){
             currentRoomId = null; currentIsAiRoom = false; activeHost = null; isReady = false; pendingJoinHost = ""; clearChat();
+            currentRoomName = "لیست روم‌ها";
             byId("aiRoomBox").classList.remove("show");
             byId("tabRoom").disabled = true; byId("profRoom").textContent = "لیست روم‌ها";
             renderActiveHostBanner(); showLobby(); renderMembers([]);
@@ -775,7 +934,9 @@
           if(!res.ok) return redirectLogin();
           var data = await res.json();
           username = String(data.username || username || "بازیکن").trim();
+          myUid = data.uid != null ? String(data.uid) : "";
           localStorage.setItem("advin_username", username);
+          if(myUid) localStorage.setItem("advin_uid", myUid);
           isAdmin = checkAdmin(username, data.isAdmin);
           byId("userChip").textContent = "کاربر: " + username;
           byId("profName").textContent = username;
@@ -829,7 +990,9 @@
       });
       byId("logoutBtn").addEventListener("click", async function(){
         try{ if(token) await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + token } }); }catch(e){}
-        localStorage.removeItem("mode_token"); location.replace("/login.html");
+        localStorage.removeItem("mode_token");
+        localStorage.removeItem("advin_uid");
+        location.replace("/login.html");
       });
 
       renderTree(); applyAdminUI(); setInterval(measurePing, 15000); verify();

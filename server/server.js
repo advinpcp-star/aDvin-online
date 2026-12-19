@@ -135,32 +135,83 @@ function initDefaultRooms() {
 
 initDefaultRooms();
 
+function parseCreatedAtMs(val) {
+  if (typeof val === "number" && Number.isFinite(val)) return val;
+  const parsed = Date.parse(String(val || ""));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function normalizeUsersStore(parsed) {
+  const users = parsed && typeof parsed.users === "object" && parsed.users ? parsed.users : {};
+  let nextUid =
+    parsed && Number.isInteger(parsed.nextUid) && parsed.nextUid >= 1 ? parsed.nextUid : 1;
+
+  let maxUid = 0;
+  for (const u of Object.values(users)) {
+    if (u && Number.isInteger(u.uid) && u.uid > maxUid) {
+      maxUid = u.uid;
+    }
+  }
+
+  const missingUidEntries = Object.entries(users)
+    .filter(([, u]) => u && (!Number.isInteger(u.uid) || u.uid < 1))
+    .sort((a, b) => parseCreatedAtMs(a[1]?.createdAt) - parseCreatedAtMs(b[1]?.createdAt));
+
+  let cursor = Math.max(nextUid, maxUid + 1, 1);
+  for (const [, u] of missingUidEntries) {
+    u.uid = cursor++;
+    if (u.uid > maxUid) maxUid = u.uid;
+  }
+
+  nextUid = Math.max(nextUid, maxUid + 1, 1);
+  return { nextUid, users };
+}
+
 function ensureUsersStore() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(USERS_FILE)) {
-    fs.writeFileSync(USERS_FILE, JSON.stringify({ users: {} }, null, 2), "utf8");
+    const initial = { nextUid: 1, users: {} };
+    fs.writeFileSync(USERS_FILE, JSON.stringify(initial, null, 2), "utf8");
+    return initial;
   }
-}
-
-function loadUsers() {
-  ensureUsersStore();
   try {
-    const parsed = JSON.parse(fs.readFileSync(USERS_FILE, "utf8"));
-    return parsed && typeof parsed.users === "object" ? parsed.users : {};
+    const raw = JSON.parse(fs.readFileSync(USERS_FILE, "utf8"));
+    const normalized = normalizeUsersStore(raw);
+    const hadMissing =
+      !raw ||
+      !Number.isInteger(raw.nextUid) ||
+      raw.nextUid < normalized.nextUid ||
+      Object.values(raw.users || {}).some((u) => !u || !Number.isInteger(u.uid) || u.uid < 1);
+    if (hadMissing) {
+      saveUsersStore(normalized);
+    }
+    return normalized;
   } catch {
-    return {};
+    return { nextUid: 1, users: {} };
   }
 }
 
-function saveUsers(users) {
+function loadUsersStore() {
+  return ensureUsersStore();
+}
+
+function saveUsersStore(store) {
   ensureUsersStore();
+  const normalized = normalizeUsersStore(store);
   const tmpFile = `${USERS_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify({ users }, null, 2), "utf8");
+  fs.writeFileSync(tmpFile, JSON.stringify(normalized, null, 2), "utf8");
   fs.renameSync(tmpFile, USERS_FILE);
 }
 
 function normalizeUserKey(username) {
   return String(username || "").trim().toLowerCase();
+}
+
+function getUserRecordByName(username, store = null) {
+  const key = normalizeUserKey(username);
+  if (!key) return null;
+  const s = store || loadUsersStore();
+  return s.users?.[key] || null;
 }
 
 function isAdminUser(username) {
@@ -258,8 +309,11 @@ async function handleApiRoute(req, res, urlPath) {
     if (!sess) {
       return sendJson(res, 401, { error: "نشست معتبر نیست." });
     }
+    const store = loadUsersStore();
+    const user = store.users?.[normalizeUserKey(sess.username)];
     return sendJson(res, 200, {
       username: sess.username,
+      uid: user?.uid ?? null,
       isAdmin: isAdminUser(sess.username),
     });
   }
@@ -301,13 +355,17 @@ async function handleApiRoute(req, res, urlPath) {
       return sendJson(res, 400, { error: "هر ۳ سوال امنیتی را باید جواب بدهید." });
     }
 
-    const users = loadUsers();
+    const store = loadUsersStore();
     const key = normalizeUserKey(username);
-    if (users[key]) {
+    if (store.users[key]) {
       return sendJson(res, 409, { error: "این نام کاربری قبلاً ثبت شده است." });
     }
 
-    users[key] = {
+    const uid = store.nextUid;
+    store.nextUid = uid + 1;
+
+    store.users[key] = {
+      uid,
       username,
       passwordHash: hashSecret(password),
       answerHashes: normAnswers.map(hashSecret),
@@ -315,10 +373,10 @@ async function handleApiRoute(req, res, urlPath) {
       lockUntil: 0,
       createdAt: new Date().toISOString(),
     };
-    saveUsers(users);
+    saveUsersStore(store);
 
     const token = issueToken(username);
-    return sendJson(res, 201, { username, token, isAdmin: isAdminUser(username) });
+    return sendJson(res, 201, { username, uid, token, isAdmin: isAdminUser(username) });
   }
 
   if (urlPath === "/api/login") {
@@ -326,8 +384,8 @@ async function handleApiRoute(req, res, urlPath) {
     const password = String(body?.password || "");
     const key = normalizeUserKey(usernameInput);
 
-    const users = loadUsers();
-    const user = users[key];
+    const store = loadUsersStore();
+    const user = store.users[key];
     if (!user || !verifySecret(password, user.passwordHash)) {
       return sendJson(res, 401, { error: "نام کاربری یا رمز عبور اشتباه است." });
     }
@@ -335,6 +393,7 @@ async function handleApiRoute(req, res, urlPath) {
     const token = issueToken(user.username);
     return sendJson(res, 200, {
       username: user.username,
+      uid: user.uid ?? null,
       token,
       isAdmin: isAdminUser(user.username),
     });
@@ -350,8 +409,8 @@ async function handleApiRoute(req, res, urlPath) {
       return sendJson(res, 400, { error: "رمز عبور جدید باید حداقل ۴ کاراکتر باشد." });
     }
 
-    const users = loadUsers();
-    const user = users[key];
+    const store = loadUsersStore();
+    const user = store.users[key];
     if (!user || !Array.isArray(user.answerHashes) || user.answerHashes.length < 3) {
       return sendJson(res, 404, { error: "اکانت یا سوال‌های امنیتی یافت نشد." });
     }
@@ -372,14 +431,14 @@ async function handleApiRoute(req, res, urlPath) {
         user.lockUntil = now + 10 * 60 * 1000;
         user.failedRecoveries = 0;
       }
-      saveUsers(users);
+      saveUsersStore(store);
       return sendJson(res, 401, { error: "جواب یک یا چند سوال امنیتی اشتباه است." });
     }
 
     user.passwordHash = hashSecret(newPassword);
     user.failedRecoveries = 0;
     user.lockUntil = 0;
-    saveUsers(users);
+    saveUsersStore(store);
 
     for (const [tok, sess] of sessions.entries()) {
       if (normalizeUserKey(sess.username) === key) sessions.delete(tok);
@@ -1013,10 +1072,13 @@ function serializeRoomHosts(room) {
 }
 
 function serializeRoomMembers(room) {
+  const store = loadUsersStore();
   const list = [];
   for (const [clientWs, info] of room.members.entries()) {
+    const acc = store.users?.[normalizeUserKey(info.name)] || null;
     list.push({
       name: info.name,
+      uid: acc?.uid ?? null,
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
       hostCode: info.hostCode || null,
