@@ -275,8 +275,14 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   if (!match || match.xpAwardedOnce) return null;
   match.xpAwardedOnce = true;
 
-  const winnerXp = isKot ? 200 : 100;
-  const loserXp = isKot ? 0 : 25;
+  const target = Number(match.targetScore) || 7;
+  const scale = target === 3 ? 0.5 : target === 5 ? 0.75 : 1;
+
+  const baseWin = isKot ? 200 : 100;
+  const baseLose = isKot ? 10 : 25;
+
+  const winnerXp = Math.max(1, Math.round(baseWin * scale));
+  const loserXp = Math.max(1, Math.round(baseLose * scale));
 
   match.botProfiles = match.botProfiles || {};
   const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0, 0, 0];
@@ -368,6 +374,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   return {
     winnerTeam,
     isKot: Boolean(isKot),
+    targetScore: target,
     winnerXp,
     loserXp,
     totalTricksP: totalTricksP.slice(),
