@@ -24,14 +24,18 @@
     .err-box.show{display:block}
     .brand-badge{
       position:fixed;top:10px;left:12px;z-index:400;
-      display:inline-flex;align-items:center;gap:6px;
+      display:inline-flex;align-items:center;gap:8px;
       background:rgba(6,22,39,.78);backdrop-filter:blur(8px);
       border:1px solid rgba(232,190,90,.55);border-radius:16px;
-      padding:6px 12px;font-size:12px;font-weight:900;color:#fbe5a6;
+      padding:5px 12px;font-size:12px;font-weight:900;color:#fbe5a6;
       box-shadow:0 8px 22px rgba(0,0,0,.42);white-space:nowrap;
-      pointer-events:none;
     }
     .brand-badge::before{content:"♛";color:var(--gold);font-size:13px;line-height:1}
+    .back-room-btn{
+      background:linear-gradient(180deg,#0f766e,#115e59);
+      color:#e6fffa;border:1px solid #5eead4;border-radius:10px;
+      padding:4px 9px;font-size:11px;font-weight:900;cursor:pointer;
+    }
     .mode-hud{
       position:fixed;top:10px;right:12px;z-index:400;
       display:flex;align-items:center;flex-wrap:wrap;gap:5px;
@@ -52,7 +56,7 @@
     .mode-chip.net-ok{background:rgba(16,185,129,.22);color:#a7f3d0;border-color:rgba(52,211,153,.65)}
     .mode-chip.net-wait{background:rgba(245,158,11,.2);color:#fde68a;border-color:rgba(251,191,36,.6)}
     .mode-chip.net-off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
-    .arena{flex:1;max-width:860px;width:100%;margin:0 auto;padding:52px 12px 14px;display:grid;grid-template-columns:138px 1fr 138px;grid-template-rows:auto 250px auto auto;gap:10px;align-items:center;justify-items:center}
+    .arena{flex:1;max-width:860px;width:100%;margin:0 auto;padding:56px 12px 14px;display:grid;grid-template-columns:138px 1fr 138px;grid-template-rows:auto 250px auto auto;gap:10px;align-items:center;justify-items:center}
     .top-seat{grid-column:2;grid-row:1}
     .mid-row{grid-column:1/-1;grid-row:2;width:100%;height:100%;display:grid;grid-template-columns:138px 1fr 138px;align-items:center}
     .bot-seat{grid-column:2;grid-row:3}
@@ -149,6 +153,7 @@
     .end-scores{margin:12px 0 16px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
     .end-score-pill{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;background:rgba(6,22,39,.65);border:1px solid rgba(232,190,90,.35);color:#f8f3e6}
     .end-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .end-actions .full-span{grid-column:1/-1;background:linear-gradient(180deg,#0f766e,#115e59);color:#e6fffa;border:1px solid #5eead4}
     .btn-close-game{background:rgba(255,255,255,.12);color:#fce7f3;border:1px solid rgba(251,113,133,.55)}
     .btn-close-game:hover{background:rgba(251,113,133,.22)}
     .closed-banner{display:none;position:fixed;inset:0;z-index:800;background:rgba(3,10,20,.94);color:#f8f3e6;align-items:center;justify-content:center;padding:20px;text-align:center}
@@ -158,7 +163,10 @@
 </head>
 <body>
   <div class="err-box" id="errBox"></div>
-  <div class="brand-badge" id="brandBadge">بازی انلاین Mode by aDvin ورژن 1.2</div>
+  <div class="brand-badge" id="brandBadge">
+    <span>Mode by aDvin v1.2</span>
+    <button type="button" class="back-room-btn" id="topBackRoomBtn">برگشت به روم</button>
+  </div>
   <div class="mode-hud" id="modeHud"></div>
   <main class="arena">
     <div class="player-node top-seat" id="node2"><div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#38bdf8">ی</div><div class="tricks-badge" id="tb2">0</div></div><span class="trump-tag" id="tt2"></span><span class="score-chip" id="sc2"></span></div><span class="team-won-text" id="tw2"></span><div class="name-tag">یار مقابل</div></div>
@@ -174,7 +182,7 @@
   <div class="modal open" id="startModal">
     <div class="modal-box">
       <h3>تنظیمات بازی</h3>
-      <p class="modal-sub">تعداد دست هدف و حکم‌های ویژه را انتخاب کن.</p>
+      <p class="modal-sub" id="startModalSub">تعداد دست هدف و حکم‌های ویژه را انتخاب کن.</p>
       <div class="target-row">
         <label class="target-opt"><input type="radio" name="targetScore" value="3" /><span>۳ دست</span></label>
         <label class="target-opt"><input type="radio" name="targetScore" value="5" /><span>۵ دست</span></label>
@@ -186,6 +194,7 @@
         <label class="toggle-item"><span class="toggle-text"><span>سرس</span><span class="toggle-desc">همون حکم معمولی، بدون بریدن</span></span><input type="checkbox" id="optSaras" checked /></label>
       </div>
       <button type="button" id="startBtn" style="width:100%">شروع بازی</button>
+      <button type="button" class="back-room-btn" id="modalBackRoomBtn" style="width:100%;margin-top:8px;padding:9px 12px;font-size:12px">برگشت به روم</button>
     </div>
   </div>
 
@@ -223,6 +232,7 @@
       <div class="end-actions">
         <button type="button" id="newGameBtn">بازی جدید</button>
         <button type="button" class="btn-close-game" id="closeGameBtn">بستن بازی</button>
+        <button type="button" class="full-span" id="endBackRoomBtn">برگشت به روم</button>
       </div>
     </div>
   </div>
@@ -230,8 +240,9 @@
   <div class="closed-banner" id="closedBanner">
     <div class="modal-box" style="max-width:360px">
       <h3>بازی بسته شد</h3>
-      <p class="modal-sub">اگر تب به‌طور خودکار بسته نشد، می‌تونی از اینجا دوباره شروع کنی.</p>
+      <p class="modal-sub">می‌تونی به روم برگردی یا بازی جدید شروع کنی.</p>
       <button type="button" id="reopenGameBtn" style="width:100%;margin-top:14px">بازی جدید</button>
+      <button type="button" class="back-room-btn" id="closedBackRoomBtn" style="width:100%;margin-top:8px;padding:9px 12px;font-size:12px">برگشت به روم</button>
     </div>
   </div>
 
@@ -240,10 +251,16 @@
     (function(){
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
         (location.host || "advin-online-production.up.railway.app");
-      var ws = null, wsStatus = "connecting", reconnectTimer = null;
+      var ws = null, wsStatus = "connecting", reconnectTimer = null, leavingToRoom = false;
+
+      var urlParams = new URLSearchParams(location.search);
+      var roomCode = urlParams.get("room") || "";
+      var hostCode = urlParams.get("host") || "";
+      var gameMode = urlParams.get("mode") || "pvp";
+      var playerName = urlParams.get("name") || localStorage.getItem("advin_username") || "بازیکن";
 
       var SUITS=['diamond','heart','spade','club'],SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
-      var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'},NAMES=['شما','حریف چپ','یار مقابل','حریف راست'];
+      var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'},NAMES=[playerName,'بات چپ','یار بات','بات راست'];
       var NARS_RANK={2:14,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1,14:2},TAK_NARS={14:14,2:13,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1};
       var HUMAN_TURN_MS=8000,BOT_TURN_MS=420,targetScore=7,enabledSpecials={nars:true,tak_nars:true,saras:true};
       var state=null,botTimer=null,turnTick=null,turnDeadline=0,trumpTick=null,trumpDeadline=0,matchSeq=0,freshCardIds={};
@@ -262,7 +279,18 @@
         }catch(e){}
       }
 
+      function returnToRoom(){
+        leavingToRoom = true;
+        matchSeq++;
+        clearTurnTimers();
+        clearTimeout(reconnectTimer);
+        try{ if(ws) ws.close(); }catch(e){}
+        var q = roomCode ? ("?room=" + encodeURIComponent(roomCode) + (hostCode ? "&host=" + encodeURIComponent(hostCode) : "")) : "";
+        location.href = "/index.html" + q;
+      }
+
       function connectSocket(){
+        if(leavingToRoom) return;
         clearTimeout(reconnectTimer);
         wsStatus = "connecting";
         updateModeHud();
@@ -271,13 +299,10 @@
           ws.onopen = function(){
             wsStatus = "online";
             updateModeHud();
-            var params = new URLSearchParams(location.search);
-            var roomCode = params.get("room");
-            var playerName = params.get("name") || localStorage.getItem("advin_username") || "بازیکن";
             if(roomCode){
-              sendWs({type:"JOIN_ROOM", roomCode:roomCode, name:playerName});
+              sendWs({type:"ENTER_ROOM", roomId:roomCode, name:playerName});
             }
-            sendWs({type:"hello", game:"hokm", version:"1.2"});
+            sendWs({type:"hello", game:"hokm", version:"1.2", mode:gameMode});
           };
           ws.onmessage = function(ev){
             try{
@@ -290,7 +315,7 @@
           ws.onclose = function(){
             wsStatus = "offline";
             updateModeHud();
-            reconnectTimer = setTimeout(connectSocket, 4000);
+            if(!leavingToRoom) reconnectTimer = setTimeout(connectSocket, 4000);
           };
           ws.onerror = function(){
             wsStatus = "offline";
@@ -299,7 +324,7 @@
         }catch(e){
           wsStatus = "offline";
           updateModeHud();
-          reconnectTimer = setTimeout(connectSocket, 5000);
+          if(!leavingToRoom) reconnectTimer = setTimeout(connectSocket, 5000);
         }
       }
 
@@ -320,7 +345,8 @@
         var activeRule=(state&&state.rule&&state.rule!=='normal')?state.rule:null;
         var netLbl = wsStatus==='online'?'سرور متصل':(wsStatus==='connecting'?'اتصال به سرور...':'حالت محلی');
         var netCls = wsStatus==='online'?'net-ok':(wsStatus==='connecting'?'net-wait':'net-off');
-        var chips=['<span class="mode-chip '+netCls+'">'+netLbl+'</span>','<span class="mode-chip target">'+targetLabel(targetScore)+'</span>'];
+        var modeLbl = gameMode==='ai'?'حالت هوش مصنوعی (AI)':'حالت میز حکم';
+        var chips=['<span class="mode-chip active-trump">'+modeLbl+'</span>','<span class="mode-chip '+netCls+'">'+netLbl+'</span>','<span class="mode-chip target">'+targetLabel(targetScore)+'</span>'];
         var mods=[{key:'nars',label:'نرس'},{key:'saras',label:'سرس'},{key:'tak_nars',label:'تک‌نرس'}];
         var anyMod=false;
         for(var i=0;i<mods.length;i++){
@@ -378,7 +404,7 @@
           byId('closedBanner').className='closed-banner';
           setModalOpen('endModal',false);setModalOpen('startModal',false);setModalOpen('trumpModal',false);
           byId('status').textContent='در حال پخش ۵ برگ...';
-          sendWs({type:"PLAYER_ACTION", action:{type:"start_match", targetScore:targetScore, specials:enabledSpecials}});
+          sendWs({type:"PLAYER_ACTION", action:{type:"start_match", targetScore:targetScore, specials:enabledSpecials, mode:gameMode}});
           state={teamA:0,teamB:0,hakem:0,trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
           dealRound();
         }catch(e){reportErr(e&&e.message?e.message:String(e));}
@@ -567,6 +593,9 @@
       var newGameBtn=byId('newGameBtn');if(newGameBtn)newGameBtn.addEventListener('click',function(e){e.preventDefault();resetToSetup();});
       var reopenGameBtn=byId('reopenGameBtn');if(reopenGameBtn)reopenGameBtn.addEventListener('click',function(e){e.preventDefault();resetToSetup();});
       var closeGameBtn=byId('closeGameBtn');if(closeGameBtn)closeGameBtn.addEventListener('click',function(e){e.preventDefault();closeGame();});
+      var backBtns=[byId('topBackRoomBtn'),byId('modalBackRoomBtn'),byId('endBackRoomBtn'),byId('closedBackRoomBtn')];
+      for(var b=0;b<backBtns.length;b++)if(backBtns[b])backBtns[b].addEventListener('click',function(e){e.preventDefault();returnToRoom();});
+      if(gameMode==='ai'&&byId('startModalSub'))byId('startModalSub').textContent='حالت هوش مصنوعی (۳ بات) — تنظیمات را انتخاب کن و استارت بزن.';
       var optInputs=document.querySelectorAll('input[name="targetScore"], #optNars, #optTakNars, #optSaras');
       for(var oi=0;oi<optInputs.length;oi++){
         optInputs[oi].addEventListener('change',function(){syncSelectionsFromUi();updateModeHud();});

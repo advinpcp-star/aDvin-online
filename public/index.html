@@ -66,17 +66,16 @@
     button:disabled{opacity:.45;cursor:not-allowed}
     button.dark{color:#fff;background:linear-gradient(180deg,#4b2326,#240d0f);border:1px solid #7d454a}
     button.red{color:#fff;background:linear-gradient(180deg,#c4212c,#640a10);border:1px solid #f2838a}
+    button.ai{color:#e6fffa;background:linear-gradient(180deg,#0f766e,#115e59);border:1px solid #5eead4}
     input,select{
       background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:2px;padding:5px 8px;font-size:11px;
     }
 
-    /* RTL Grid: 1) Games (right) | 2) Regions (navy) | 3) Rooms (center) | 4) Members (left) */
     .shell{
       flex:1;display:grid;grid-template-columns:168px 220px 1fr 228px;
       gap:3px;background:#050b16;padding:3px;min-height:calc(100vh - 52px);
     }
 
-    /* 1. Games Pane */
     .games-pane{
       background:linear-gradient(180deg,#390b0f,#1b0507);
       border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
@@ -98,7 +97,6 @@
     }
     .game-item.disabled{opacity:.55;cursor:default}
 
-    /* 2. Regions Pane (Pure Navy, zero red inside) */
     .regions-pane{
       background:linear-gradient(180deg,#0f2242,#060d1b);
       border:1px solid var(--navy-line);display:flex;flex-direction:column;min-width:0;
@@ -130,7 +128,6 @@
     .tree-node.open > .tree-children{display:block}
     .tree-count{margin-right:auto;color:#8fb0e6;font-size:10px;direction:ltr}
 
-    /* 3. Center Rooms Pane */
     .center-pane{background:#d8d2d2;border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;color:var(--ink)}
     .center-head{
       display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
@@ -152,14 +149,19 @@
     tbody tr:hover{background:#fde9ea}
     .st-open{color:var(--green);font-weight:900}
     .st-full{color:var(--red);font-weight:900}
+    .ai-pill{background:#0f766e;color:#e6fffa;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:900;margin-right:4px}
 
-    /* Room Stage */
     .room-stage{display:none;flex-direction:column;height:100%;padding:8px;gap:8px;background:#22090b;color:#fff}
     .room-stage.open{display:flex}
     .room-hdr{
       display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
       background:#460d12;border:1px solid var(--gold);padding:8px 10px;
     }
+    .ai-room-box{
+      display:none;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+      background:#0a2c2e;border:1px solid #5eead4;padding:10px 12px;font-size:12px;
+    }
+    .ai-room-box.show{display:flex}
     .cap-ctrl{
       display:inline-flex;align-items:center;gap:4px;
       background:#180506;border:1px solid #9a6b22;padding:2px 6px;border-radius:2px;
@@ -195,7 +197,6 @@
     }
     .admin-txt{color:#ffd966;font-weight:900}
 
-    /* 4. Right/Members Pane */
     .members-pane{
       background:linear-gradient(180deg,#470c10,#240608);
       border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
@@ -232,7 +233,6 @@
       <div class="nav-tabs">
         <button type="button" class="nav-tab active" id="tabLobby">لیست روم‌ها</button>
         <button type="button" class="nav-tab" id="tabRoom" disabled>روم فعلی</button>
-        <button type="button" class="nav-tab" id="tabQuick">شروع سریع حکم</button>
       </div>
     </div>
     <div class="status-pack">
@@ -245,7 +245,6 @@
   </header>
 
   <div class="shell">
-    <!-- 1. Games -->
     <aside class="games-pane">
       <div class="pane-cap"><span>بازی‌ها</span><span>1</span></div>
       <div class="games-list">
@@ -266,18 +265,16 @@
       </div>
     </aside>
 
-    <!-- 2. Regions (Navy) -->
     <aside class="regions-pane">
       <div class="pane-cap"><span>قاره‌ها و کشورها</span><span id="regionsTotalSide">0</span></div>
       <div class="region-tree" id="regionTree"></div>
     </aside>
 
-    <!-- 3. Rooms / Room Stage -->
     <main class="center-pane">
       <div id="lobbyView" style="display:flex;flex-direction:column;height:100%">
         <div class="center-head">
           <div>
-            <strong>کشور انتخاب‌شده:</strong>
+            <strong>بخش انتخاب‌شده:</strong>
             <span id="selectedPathLabel" style="font-weight:900;color:#5e0b10">کشوری انتخاب نشده</span>
           </div>
           <button type="button" class="dark" id="refreshLobbyBtn">به‌روزرسانی</button>
@@ -287,7 +284,7 @@
             <thead>
               <tr>
                 <th>نام روم</th>
-                <th>کشور</th>
+                <th>کشور / بخش</th>
                 <th>قاره</th>
                 <th>ظرفیت روم</th>
                 <th>هاست‌های فعال</th>
@@ -317,7 +314,15 @@
           </div>
         </div>
 
-        <div class="host-create-bar">
+        <div class="ai-room-box" id="aiRoomBox">
+          <div>
+            <strong style="color:#5eead4">روم اختصاصی بازی با هوش مصنوعی این کشور</strong>
+            <div style="font-size:11px;color:#cbf7f2">میز ایزوله مخصوص خودت با ۳ بات ساخته می‌شود؛ هر وقت خواستی می‌تونی برگردی به همین روم.</div>
+          </div>
+          <button type="button" class="ai" id="startAiMatchBtn">استارت بازی با هوش مصنوعی</button>
+        </div>
+
+        <div class="host-create-bar" id="hostCreateBar">
           <input type="text" id="hostTitleInput" placeholder="نام هاست (مثلاً: میز حکم ۱)" maxlength="28" style="flex:1;min-width:160px" />
           <select id="hostCapSelect">
             <option value="4">۴ نفره (حکم)</option>
@@ -348,7 +353,6 @@
       </section>
     </main>
 
-    <!-- 4. Profile & Members -->
     <aside class="members-pane">
       <div class="pane-cap"><span>اعضای روم</span><span id="membersCount">0</span></div>
       <div class="prof-box">
@@ -422,9 +426,11 @@
 
       var ws = null, token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || "";
-      var isAdmin = false, currentRoomId = null, currentRoomCap = 12;
+      var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentIsAiRoom = false;
       var activeHost = null, lobbyRooms = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
       var selectedCountry = null, filterLabel = "کشوری انتخاب نشده";
+      var urlParams = new URLSearchParams(location.search);
+      var pendingReturnRoom = urlParams.get("room") || "";
 
       function byId(id){ return document.getElementById(id); }
       function redirectLogin(){ localStorage.removeItem("mode_token"); location.replace("/login.html"); }
@@ -519,7 +525,7 @@
         renderTree();
 
         if(!selectedCountry){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px">قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌هایش نمایش داده شوند.</td></tr>';
+          byId("roomsTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px">قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.</td></tr>';
           return;
         }
 
@@ -531,8 +537,9 @@
 
         byId("roomsTbody").innerHTML = rows.map(function(r){
           var full = r.count >= r.maxPlayers;
+          var badge = r.isAiRoom ? '<span class="ai-pill">AI</span>' : '';
           return '<tr>' +
-            '<td style="direction:ltr"><strong>' + esc(r.name) + '</strong></td>' +
+            '<td style="direction:ltr"><strong>' + esc(r.name) + '</strong>' + badge + '</td>' +
             '<td>' + esc(r.country || "-") + '</td>' +
             '<td>' + esc(r.continent || "-") + '</td>' +
             '<td>' + r.count + ' / ' + r.maxPlayers + ' نفر</td>' +
@@ -590,6 +597,10 @@
 
       function renderHosts(hosts){
         var box = byId("hostsList");
+        if(currentIsAiRoom){
+          box.innerHTML = '';
+          return;
+        }
         if(!hosts || !hosts.length){
           box.innerHTML = '<div style="grid-column:1/-1;color:#d6b9bd;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز.</div>';
           return;
@@ -610,7 +621,7 @@
 
       function renderActiveHostBanner(){
         var banner = byId("activeHostBanner");
-        if(!activeHost){ banner.classList.remove("show"); return; }
+        if(currentIsAiRoom || !activeHost){ banner.classList.remove("show"); return; }
         banner.classList.add("show");
         byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ") — " + activeHost.players.length + "/" + activeHost.maxPlayers + " نفر";
       }
@@ -641,6 +652,12 @@
         ws.onopen = function(){
           byId("wsChip").className = "pill ok"; byId("wsChip").textContent = "● متصل";
           showLobby(); sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); renderMembers([]);
+          if(pendingReturnRoom){
+            var target = pendingReturnRoom;
+            pendingReturnRoom = "";
+            userRequestedRoom = true;
+            sendWs({ type: "ENTER_ROOM", roomId: target, name: username });
+          }
         };
         ws.onmessage = function(ev){
           var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
@@ -650,20 +667,25 @@
             if(!userRequestedRoom && currentRoomId !== msg.roomId) return;
             var changed = currentRoomId !== msg.roomId;
             userRequestedRoom = false; currentRoomId = msg.roomId;
+            currentIsAiRoom = Boolean(msg.isAiRoom || /\bAI\b/i.test(String(msg.roomId || "")));
             if(changed) clearChat();
             var members = msg.members || [];
             currentRoomCap = Number(msg.maxPlayers) || 12;
             activeHost = msg.activeHost || null;
             applyAdminUI();
             byId("tabRoom").disabled = false;
+            byId("aiRoomBox").classList.toggle("show", currentIsAiRoom);
+            byId("hostCreateBar").style.display = currentIsAiRoom ? "none" : "flex";
+            byId("hostsList").style.display = currentIsAiRoom ? "none" : "grid";
             byId("roomTitle").textContent = msg.roomName + " (" + members.length + "/" + currentRoomCap + " نفر)";
-            byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0);
+            byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0));
             byId("profRoom").textContent = msg.roomName;
             renderMembers(members); renderHosts(msg.hosts || []); renderActiveHostBanner(); showRoom();
           }
           if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId) appendChat(msg.from, msg.text, msg.isAdmin);
           if(msg.type === "LEFT_ROOM"){
-            currentRoomId = null; activeHost = null; isReady = false; clearChat();
+            currentRoomId = null; currentIsAiRoom = false; activeHost = null; isReady = false; clearChat();
+            byId("aiRoomBox").classList.remove("show");
             byId("tabRoom").disabled = true; byId("profRoom").textContent = "لیست روم‌ها";
             renderActiveHostBanner(); showLobby(); renderMembers([]);
           }
@@ -692,24 +714,31 @@
       }
 
       function leaveRoom(){ sendWs({ type: "LEAVE_ROOM", name: username }); }
-      function goHokm(){
-        var cap = activeHost ? activeHost.maxPlayers : 4;
-        var q = "?name=" + encodeURIComponent(username) + "&cap=" + encodeURIComponent(cap) + "&room=" + encodeURIComponent(currentRoomId || "");
-        if(activeHost) q += "&host=" + encodeURIComponent(activeHost.code);
+      function goHokm(opts){
+        opts = opts || {};
+        var cap = opts.mode === "ai" ? 4 : (activeHost ? activeHost.maxPlayers : 4);
+        var q = "?name=" + encodeURIComponent(username) +
+          "&cap=" + encodeURIComponent(cap) +
+          "&room=" + encodeURIComponent(currentRoomId || "");
+        if(opts.mode === "ai"){
+          q += "&mode=ai&bots=3";
+        }else if(activeHost){
+          q += "&host=" + encodeURIComponent(activeHost.code);
+        }
         location.href = "/hokm.html" + q;
       }
 
+      byId("startAiMatchBtn").addEventListener("click", function(){ goHokm({ mode: "ai" }); });
       byId("roomCapMinus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap > 4) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap - 1, name: username }); });
       byId("roomCapPlus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap < 48) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap + 1, name: username }); });
       byId("createHostBtn").addEventListener("click", function(){
-        if(!currentRoomId) return;
+        if(!currentRoomId || currentIsAiRoom) return;
         sendWs({ type: "CREATE_HOST", name: username, title: byId("hostTitleInput").value || ("هاست " + username), maxPlayers: Number(byId("hostCapSelect").value) || 4 });
         byId("hostTitleInput").value = "";
       });
       byId("leaveHostBtn").addEventListener("click", function(){ sendWs({ type: "LEAVE_HOST", name: username }); });
       byId("readyBtn").addEventListener("click", function(){ isReady = !isReady; byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام"; sendWs({ type: "SET_READY", ready: isReady, name: username }); });
-      byId("enterHokmBtn").addEventListener("click", goHokm);
-      byId("tabQuick").addEventListener("click", goHokm);
+      byId("enterHokmBtn").addEventListener("click", function(){ goHokm({ mode: "pvp" }); });
       byId("tabLobby").addEventListener("click", showLobby);
       byId("sideBackBtn").addEventListener("click", showLobby);
       byId("tabRoom").addEventListener("click", showRoom);

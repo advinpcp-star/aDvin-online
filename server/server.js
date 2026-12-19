@@ -35,17 +35,32 @@ const MIME_TYPES = {
 };
 
 const DEFAULT_ROOMS = [
-  { id: "Iran Room 01", name: "Iran Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12 },
-  { id: "Iran Room 02", name: "Iran Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12 },
-  { id: "Tehran VIP 01", name: "Tehran VIP 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12 },
-  { id: "Dubai Hokm 01", name: "Dubai Hokm 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12 },
-  { id: "Tokyo Room 01", name: "Tokyo Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12 },
-  { id: "Germany Room 01", name: "Germany Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12 },
-  { id: "Berlin VIP 01", name: "Berlin VIP 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12 },
-  { id: "France Room 01", name: "France Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12 },
-  { id: "London Room 01", name: "London Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12 },
-  { id: "USA Room 01", name: "USA Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12 },
-  { id: "Canada Room 01", name: "Canada Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12 },
+  { id: "Iran Room 01", name: "Iran Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, isAiRoom: false },
+  { id: "Iran Room 02", name: "Iran Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, isAiRoom: false },
+  { id: "Tehran VIP 01", name: "Tehran VIP 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, isAiRoom: false },
+  { id: "Iran AI 01", name: "Iran AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, isAiRoom: true },
+
+  { id: "Dubai Hokm 01", name: "Dubai Hokm 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, isAiRoom: false },
+  { id: "UAE AI 01", name: "UAE AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, isAiRoom: true },
+
+  { id: "Tokyo Room 01", name: "Tokyo Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, isAiRoom: false },
+  { id: "Japan AI 01", name: "Japan AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, isAiRoom: true },
+
+  { id: "Germany Room 01", name: "Germany Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, isAiRoom: false },
+  { id: "Berlin VIP 01", name: "Berlin VIP 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, isAiRoom: false },
+  { id: "Germany AI 01", name: "Germany AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, isAiRoom: true },
+
+  { id: "France Room 01", name: "France Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, isAiRoom: false },
+  { id: "France AI 01", name: "France AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, isAiRoom: true },
+
+  { id: "London Room 01", name: "London Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, isAiRoom: false },
+  { id: "UK AI 01", name: "UK AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, isAiRoom: true },
+
+  { id: "USA Room 01", name: "USA Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, isAiRoom: false },
+  { id: "USA AI 01", name: "USA AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, isAiRoom: true },
+
+  { id: "Canada Room 01", name: "Canada Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, isAiRoom: false },
+  { id: "Canada AI 01", name: "Canada AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, isAiRoom: true },
 ];
 
 const rooms = new Map();
@@ -73,6 +88,7 @@ function initDefaultRooms() {
         subregion: cfg.subregion,
         country: cfg.country,
         maxPlayers: cfg.maxPlayers,
+        isAiRoom: Boolean(cfg.isAiRoom),
         members: new Map(),
         hosts: new Map(),
       });
@@ -440,6 +456,7 @@ function getLobbyRoomsSummary() {
       count: room.members.size,
       maxPlayers: room.maxPlayers,
       hostsCount: room.hosts.size,
+      isAiRoom: Boolean(room.isAiRoom),
       status: room.members.size >= room.maxPlayers ? "پر" : "باز",
     });
   }
@@ -468,6 +485,7 @@ function broadcastRoomState(room) {
       continent: room.continent,
       subregion: room.subregion,
       country: room.country,
+      isAiRoom: Boolean(room.isAiRoom),
       maxPlayers: room.maxPlayers,
       members,
       hosts,
@@ -566,8 +584,8 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    if (msg.type === "ENTER_ROOM") {
-      const targetId = String(msg.roomId || "").trim();
+    if (msg.type === "ENTER_ROOM" || msg.type === "JOIN_ROOM") {
+      const targetId = String(msg.roomId || msg.roomCode || "").trim();
       const room = rooms.get(targetId);
       if (!room) {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
