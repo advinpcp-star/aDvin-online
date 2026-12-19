@@ -52,6 +52,7 @@
       display: flex;
       gap: 10px;
       align-items: center;
+      flex-wrap: wrap;
     }
 
     button, a.btn {
@@ -155,6 +156,7 @@
       <h1>جدول رده‌بندی (لدر) حکم</h1>
       <div class="actions">
         <button id="refreshBtn" type="button">به‌روزرسانی</button>
+        <a class="btn" href="/index.html">لابی روم‌ها</a>
         <a class="btn" href="/hokm.html">بازگشت به بازی</a>
       </div>
     </div>
@@ -188,6 +190,7 @@
     const searchInput = document.getElementById("searchInput");
     const refreshBtn = document.getElementById("refreshBtn");
     let allPlayers = [];
+    let isLoading = false;
 
     function escapeHtml(value) {
       return String(value ?? "")
@@ -195,6 +198,11 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
+    }
+
+    function toNum(val, fallback) {
+      const n = Number(val);
+      return Number.isFinite(n) ? n : fallback;
     }
 
     function renderPlayers(players) {
@@ -206,37 +214,43 @@
       ladderBody.innerHTML = players.map((p, idx) => {
         const rank = idx + 1;
         const rankClass = rank === 1 ? "rank-1" : rank === 2 ? "rank-2" : rank === 3 ? "rank-3" : "";
-        const name = p.name ?? p.username ?? "بدون نام";
-        const points = p.ladderPoints ?? p.ladder_points ?? 1000;
-        const level = p.level ?? 1;
-        const xp = p.xp ?? 0;
-        const wins = p.wins ?? 0;
-        const losses = p.losses ?? 0;
+        const name = p?.name ?? p?.username ?? "بدون نام";
+        const points = toNum(p?.ladderPoints ?? p?.ladder_points, 1000);
+        const level = toNum(p?.level, 1);
+        const xp = toNum(p?.xp, 0);
+        const wins = toNum(p?.wins, 0);
+        const losses = toNum(p?.losses, 0);
 
         return `
           <tr>
             <td class="rank ${rankClass}">#${rank}</td>
             <td>${escapeHtml(name)}</td>
-            <td class="points">${Number(points)}</td>
-            <td>${Number(level)}</td>
-            <td>${Number(xp)}</td>
-            <td class="win">${Number(wins)}</td>
-            <td class="loss">${Number(losses)}</td>
+            <td class="points">${points}</td>
+            <td>${level}</td>
+            <td>${xp}</td>
+            <td class="win">${wins}</td>
+            <td class="loss">${losses}</td>
           </tr>
         `;
       }).join("");
     }
 
     async function loadLadder() {
+      if (isLoading) return;
+      isLoading = true;
+      refreshBtn.disabled = true;
       ladderBody.innerHTML = '<tr><td colspan="7" class="status">در حال دریافت اطلاعات...</td></tr>';
       try {
         const res = await fetch("/api/ladder", { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
         const data = await res.json();
-        allPlayers = Array.isArray(data) ? data : (data.players || []);
+        allPlayers = Array.isArray(data) ? data : (Array.isArray(data?.players) ? data.players : []);
         applyFilter();
       } catch (err) {
         ladderBody.innerHTML = '<tr><td colspan="7" class="status">خطا در دریافت لدر از سرور.</td></tr>';
+      } finally {
+        isLoading = false;
+        refreshBtn.disabled = false;
       }
     }
 
@@ -247,7 +261,7 @@
         return;
       }
       const filtered = allPlayers.filter((p) =>
-        String(p.name ?? p.username ?? "").toLowerCase().includes(q)
+        String(p?.name ?? p?.username ?? "").toLowerCase().includes(q)
       );
       renderPlayers(filtered);
     }

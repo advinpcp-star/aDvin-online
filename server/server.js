@@ -113,6 +113,13 @@ const sessions = new Map();
 const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
 let dbReady = false;
+let usersWriteQueue = Promise.resolve();
+
+function withUsersLock(fn) {
+  const next = usersWriteQueue.then(() => fn());
+  usersWriteQueue = next.catch(() => {});
+  return next;
+}
 
 function clampRoomCapacity(val, fallback = 12) {
   const n = Number(val);
@@ -511,7 +518,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   }
 
   if (changed) {
-    saveUsersStore(store);
+    withUsersLock(() => saveUsersStore(store));
   }
 
   playersSummary.sort((a, b) => {
@@ -531,9 +538,10 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   };
 }
 
-function getConnectedUserKeys() {
+function getConnectedUserKeys(serverWss) {
   const keys = new Set();
-  for (const client of wss.clients) {
+  if (!serverWss || !serverWss.clients) return keys;
+  for (const client of serverWss.clients) {
     if (client.readyState !== WebSocket.OPEN) continue;
     const uname = client.meta?.username;
     const key = normalizeUserKey(uname);
@@ -550,8 +558,8 @@ function touchOnlineUser(username, now = Date.now()) {
   }
 }
 
-function flushOnlinePoints(now = Date.now()) {
-  const activeKeys = getConnectedUserKeys();
+function flushOnlinePoints(serverWss, now = Date.now()) {
+  const activeKeys = getConnectedUserKeys(serverWss);
   if (!activeKeys.size) return false;
 
   const store = loadUsersStore();
@@ -584,7 +592,7 @@ function flushOnlinePoints(now = Date.now()) {
   }
 
   if (changed) {
-    saveUsersStore(store);
+    withUsersLock(() => saveUsersStore(store));
     for (const room of rooms.values()) {
       if (room.members.size > 0) {
         broadcastRoomState(room);
@@ -717,7 +725,7 @@ async function handleApiRoute(req, res, urlPath) {
     if (!sess) {
       return sendJson(res, 401, { error: "نشست معتبر نیست." });
     }
-    flushOnlinePoints(Date.now());
+    flushOnlinePoints(wss, Date.now());
     const store = loadUsersStore();
     const user = store.users?.[normalizeUserKey(sess.username)];
     const profile = buildUserProfile(user);
@@ -771,35 +779,40 @@ async function handleApiRoute(req, res, urlPath) {
       return sendJson(res, 400, { error: "هر ۳ سوال امنیتی را باید جواب بدهید." });
     }
 
-    const store = loadUsersStore();
     const key = normalizeUserKey(username);
-    if (store.users[key]) {
+    const regResult = await withUsersLock(() => {
+      const store = loadUsersStore();
+      if (store.users[key]) {
+        return { conflict: true };
+      }
+      const uid = store.nextUid;
+      store.nextUid = uid + 1;
+      store.users[key] = {
+        uid,
+        level: 1,
+        xp: 0,
+        onlinePoints: 0,
+        ladderPoints: 1000,
+        wins: 0,
+        losses: 0,
+        username,
+        passwordHash: hashSecret(password),
+        answerHashes: normAnswers.map(hashSecret),
+        failedRecoveries: 0,
+        lockUntil: 0,
+        createdAt: new Date().toISOString(),
+      };
+      saveUsersStore(store);
+      return { conflict: false, uid, user: store.users[key] };
+    });
+
+    if (regResult.conflict) {
       return sendJson(res, 409, { error: "این نام کاربری قبلاً ثبت شده است." });
     }
 
-    const uid = store.nextUid;
-    store.nextUid = uid + 1;
-
-    store.users[key] = {
-      uid,
-      level: 1,
-      xp: 0,
-      onlinePoints: 0,
-      ladderPoints: 1000,
-      wins: 0,
-      losses: 0,
-      username,
-      passwordHash: hashSecret(password),
-      answerHashes: normAnswers.map(hashSecret),
-      failedRecoveries: 0,
-      lockUntil: 0,
-      createdAt: new Date().toISOString(),
-    };
-    saveUsersStore(store);
-
     upsertPlayerToPostgres({
       username,
-      uid,
+      uid: regResult.uid,
       level: 1,
       xp: 0,
       ladderPoints: 1000,
@@ -808,10 +821,10 @@ async function handleApiRoute(req, res, urlPath) {
     });
 
     const token = issueToken(username);
-    const profile = buildUserProfile(store.users[key]);
+    const profile = buildUserProfile(regResult.user);
     return sendJson(res, 201, {
       username,
-      uid,
+      uid: regResult.uid,
       level: profile.level,
       xp: profile.xp,
       nextLevelXp: profile.nextLevelXp,
@@ -877,19 +890,29 @@ async function handleApiRoute(req, res, urlPath) {
       normAnswers.every((ans, i) => verifySecret(ans, user.answerHashes[i]));
 
     if (!allMatch) {
-      user.failedRecoveries = (user.failedRecoveries || 0) + 1;
-      if (user.failedRecoveries >= 5) {
-        user.lockUntil = now + 10 * 60 * 1000;
-        user.failedRecoveries = 0;
-      }
-      saveUsersStore(store);
+      await withUsersLock(() => {
+        const s = loadUsersStore();
+        const u = s.users[key];
+        if (!u) return;
+        u.failedRecoveries = (u.failedRecoveries || 0) + 1;
+        if (u.failedRecoveries >= 5) {
+          u.lockUntil = now + 10 * 60 * 1000;
+          u.failedRecoveries = 0;
+        }
+        saveUsersStore(s);
+      });
       return sendJson(res, 401, { error: "جواب یک یا چند سوال امنیتی اشتباه است." });
     }
 
-    user.passwordHash = hashSecret(newPassword);
-    user.failedRecoveries = 0;
-    user.lockUntil = 0;
-    saveUsersStore(store);
+    await withUsersLock(() => {
+      const s = loadUsersStore();
+      const u = s.users[key];
+      if (!u) return;
+      u.passwordHash = hashSecret(newPassword);
+      u.failedRecoveries = 0;
+      u.lockUntil = 0;
+      saveUsersStore(s);
+    });
 
     for (const [tok, sess] of sessions.entries()) {
       if (normalizeUserKey(sess.username) === key) sessions.delete(tok);
@@ -2332,13 +2355,20 @@ wss.on("connection", (ws) => {
   });
 
   ws.on("close", () => {
-    flushOnlinePoints(Date.now());
+    flushOnlinePoints(wss, Date.now());
+    const roomId = ws.meta?.roomId;
+    const room = roomId ? rooms.get(roomId) : null;
+    const member = room ? room.members.get(ws) : null;
+    const host = room && member?.hostCode ? room.hosts.get(member.hostCode) : null;
     removeFromCurrentRoom(ws);
+    if (host && host.players.length === 0) {
+      clearMatchTimer(host.match);
+    }
   });
 });
 
 setInterval(() => {
-  flushOnlinePoints(Date.now());
+  flushOnlinePoints(wss, Date.now());
 }, ONLINE_TICK_MS);
 
 server.listen(PORT, async () => {

@@ -241,8 +241,7 @@
 
   <script>
     (function(){
-      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
-        (location.host || "advin-online-production.up.railway.app");
+      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
       var ws = null, wsStatus = "connecting", reconnectTimer = null, leavingToRoom = false;
       var syncedOnRoomState = false, errorRetryCount = 0;
 
@@ -255,7 +254,6 @@
       var isAdminSeat0 = urlParams.get("admin") === "1";
       var myRole = urlParams.get("role") === "observer" ? "observer" : "player";
       var mySeat = myRole === "observer" ? -1 : Math.max(0, Math.min(3, Number(urlParams.get("seat") || 0)));
-      var botsCount = Math.max(0, Math.min(3, Number(urlParams.get("bots") || (gameMode === "ai" ? 3 : 0))));
 
       var SUITS=['diamond','heart','spade','club'],SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
       var RULE_NAME={normal:'حکم عادی',nars:'نرس (بدون بریدن)',tak_nars:'تک‌نرس (بدون بریدن)',saras:'سرس (بدون بریدن)'};
@@ -639,7 +637,7 @@
           sendWs({ type:"MATCH_ACTION", hostCode:hostCode, name:playerName, action:{ type:"pick_trump", rule:rule, suit:suit } });
           return;
         }
-        var seq=matchSeq;clearTurnTimers();setModalOpen('trumpModal',false);
+        clearTurnTimers();setModalOpen('trumpModal',false);
         state.rule=rule;state.trump=rule==='normal'?suit:null;updateModeHud();
         var deckRest = state.deckRest.slice();
         for(var i=0;i<4;i++){
@@ -800,17 +798,22 @@
         var team1Holder=(state.hakem%2===0)?state.hakem:0,team2Holder=(state.hakem%2===1)?state.hakem:1;
         for(var i=0;i<4;i++){
           var node=byId('node'+i),isHakem=state.hakem===i;
+          if(!node)continue;
           node.className='player-node'+(i===0?' bot-seat':i===2?' top-seat':'')+(isHakem?' hakem':'')+(!state.ended&&!state.dealing&&state.turn===i?' turn':'');
-          byId('tb'+i).textContent=state.tricksP[i];
-          var tag=byId('tt'+i);if(isHakem&&trumpLabel){tag.textContent=trumpLabel;tag.className='trump-tag show';}else{tag.textContent='';tag.className='trump-tag';}
+          if(byId('tb'+i))byId('tb'+i).textContent=state.tricksP[i];
+          var tag=byId('tt'+i);if(tag){if(isHakem&&trumpLabel){tag.textContent=trumpLabel;tag.className='trump-tag show';}else{tag.textContent='';tag.className='trump-tag';}}
           var sc=byId('sc'+i);
-          if(i===team1Holder){sc.textContent='تیم ۱: '+state.teamA+' دست';sc.className='score-chip show';}
-          else if(i===team2Holder){sc.textContent='تیم ۲: '+state.teamB+' دست';sc.className='score-chip show';}
-          else{sc.textContent='';sc.className='score-chip';}
+          if(sc){
+            if(i===team1Holder){sc.textContent='تیم ۱: '+state.teamA+' دست';sc.className='score-chip show';}
+            else if(i===team2Holder){sc.textContent='تیم ۲: '+state.teamB+' دست';sc.className='score-chip show';}
+            else{sc.textContent='';sc.className='score-chip';}
+          }
           var tw=byId('tw'+i);
-          if(i===team1Holder&&state.tricksA>0){tw.textContent=state.tricksA+' دست‌های گرفته شده';tw.className='team-won-text show';}
-          else if(i===team2Holder&&state.tricksB>0){tw.textContent=state.tricksB+' دست‌های گرفته شده';tw.className='team-won-text show';}
-          else{tw.textContent='';tw.className='team-won-text';}
+          if(tw){
+            if(i===team1Holder&&state.tricksA>0){tw.textContent=state.tricksA+' دست‌های گرفته شده';tw.className='team-won-text show';}
+            else if(i===team2Holder&&state.tricksB>0){tw.textContent=state.tricksB+' دست‌های گرفته شده';tw.className='team-won-text show';}
+            else{tw.textContent='';tw.className='team-won-text';}
+          }
           var tagEl=node.querySelector('.name-tag');
           if(tagEl) tagEl.textContent=NAMES[i]+(i===0?' ('+state.hands[0].length+')':'');
         }
@@ -826,7 +829,22 @@
       window.pickHokmTrump=function(rule,suit){if(!isObserver())finalizeRound(rule,suit);};
       window.playHokmCard=function(id){if(!isObserver())playCard(0,id);};
       byId('startBtn').addEventListener('click',function(){
-        syncSelectionsFromUi();setModalOpen('startModal',false);
+        syncSelectionsFromUi();
+        setModalOpen('startModal',false);
+        if(isSharedMatch){
+          sendWs({
+            type:"START_MATCH",
+            roomId:roomCode,
+            hostCode:hostCode,
+            name:playerName,
+            targetScore:targetScore,
+            turnSec:turnSec,
+            specials:enabledSpecials,
+            forceNew:true
+          });
+          return;
+        }
+        matchSeq++;
         state={teamA:0,teamB:0,hakem:0,trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],totalTricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
         dealRound();
       });
@@ -837,6 +855,11 @@
       byId('confirmLeaveYesBtn').addEventListener('click',function(){
         leavingToRoom=true;clearTurnTimers();clearTimeout(reconnectTimer);try{if(ws)ws.close();}catch(e){}
         location.href='/index.html'+(roomCode?'?room='+encodeURIComponent(roomCode):'');
+      });
+      window.addEventListener('beforeunload',function(){
+        leavingToRoom=true;
+        clearTurnTimers();
+        clearTimeout(reconnectTimer);
       });
 
       if(isSharedMatch){

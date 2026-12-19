@@ -181,14 +181,14 @@
       var isAdmin = false, isReady = false, currentHost = null, roomMembers = [];
       var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
 
-      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
-        (location.host || "advin-online-production.up.railway.app");
+      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
 
       function byId(id){ return document.getElementById(id); }
       function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
       function norm(s){ return String(s||"").trim().toLowerCase(); }
       function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
+      function cleanupTimers(){ clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer); reconnectTimer = null; hostMissingTimer = null; }
 
       function isCreator(){
         if(!currentHost || !currentHost.players || !currentHost.players.length) return false;
@@ -381,14 +381,14 @@
           }
           if(msg.type === "KICKED_FROM_HOST"){
             leavingPage = true;
-            clearTimeout(hostMissingTimer);
+            cleanupTimers();
             alert(msg.reason || "شما از هاست اخراج شدید.");
             location.replace("/index.html?room=" + encodeURIComponent(roomId));
           }
           if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text);
           if(msg.type === "MATCH_START"){
             leavingPage = true;
-            clearTimeout(hostMissingTimer);
+            cleanupTimers();
             var bots = Number(msg.bots || 0);
             var role = msg.role === "observer" ? "observer" : "player";
             var sp = msg.specials || {};
@@ -408,10 +408,9 @@
               "&mode=pvp";
             location.href = "/hokm.html" + q;
           }
-          if(msg.type === "ERROR") alert(msg.message);
+          if(msg.type === "ERROR" && msg.message) alert(msg.message);
         };
         ws.onclose = function(){
-          clearTimeout(hostMissingTimer);
           byId("wsChip").className = "pill";
           byId("wsChip").textContent = "✕ قطع";
           if(!leavingPage) reconnectTimer = setTimeout(connect, 2500);
@@ -460,11 +459,11 @@
         alert("کد هاست: " + hostCode);
       });
       byId("backLobbyBtn").addEventListener("click", function(){
-        leavingPage = true; clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer);
+        leavingPage = true; cleanupTimers();
         location.href = "/index.html?room=" + encodeURIComponent(roomId);
       });
       byId("leaveHostBtn").addEventListener("click", function(){
-        leavingPage = true; clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer);
+        leavingPage = true; cleanupTimers();
         sendWs({ type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username });
         location.href = "/index.html?room=" + encodeURIComponent(roomId);
       });
@@ -474,6 +473,10 @@
         if(!txt) return;
         sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: txt });
         byId("chatInput").value = "";
+      });
+      window.addEventListener("beforeunload", function(){
+        leavingPage = true;
+        cleanupTimers();
       });
       init();
     })();

@@ -519,10 +519,10 @@
         }
       ];
 
-      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
-        (location.host || "advin-online-production.up.railway.app");
+      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
 
-      var ws = null, token = localStorage.getItem("mode_token") || "";
+      var ws = null, reconnectTimer = null, leavingPage = false;
+      var token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || "";
       var myUid = localStorage.getItem("advin_uid") || "";
       var myLevel = Math.max(1, Math.min(50, Number(localStorage.getItem("advin_level") || 1) || 1));
@@ -908,6 +908,11 @@
       }
 
       function connect(){
+        if(leavingPage) return;
+        clearTimeout(reconnectTimer);
+        if(ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)){
+          try{ ws.close(); }catch(e){}
+        }
         ws = new WebSocket(WS_URL);
         ws.onopen = function(){
           byId("wsChip").className = "pill ok"; byId("wsChip").textContent = "● متصل";
@@ -987,11 +992,12 @@
             byId("tabRoom").disabled = true;
             renderActiveHostBanner(); showLobby(); renderMembers([]);
           }
-          if(msg.type === "ERROR"){ userRequestedRoom = false; pendingJoinHost = ""; alert(msg.message); }
+          if(msg.type === "ERROR"){ userRequestedRoom = false; pendingJoinHost = ""; if(msg.message) alert(msg.message); }
         };
         ws.onclose = function(){
           byId("wsChip").className = "pill off"; byId("wsChip").textContent = "✕ قطع";
-          setPing(null); renderMembers(lastMembers); setTimeout(connect, 3000);
+          setPing(null); renderMembers(lastMembers);
+          if(!leavingPage) reconnectTimer = setTimeout(connect, 3000);
         };
       }
 
@@ -1069,10 +1075,17 @@
         sendWs({ type: "ROOM_CHAT", name: username, text: txt }); byId("chatInput").value = "";
       });
       byId("logoutBtn").addEventListener("click", async function(){
+        leavingPage = true;
+        clearTimeout(reconnectTimer);
         try{ if(token) await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + token } }); }catch(e){}
         localStorage.removeItem("mode_token");
         localStorage.removeItem("advin_uid");
         location.replace("/login.html");
+      });
+      window.addEventListener("beforeunload", function(){
+        leavingPage = true;
+        clearTimeout(reconnectTimer);
+        try{ if(ws) ws.close(); }catch(e){}
       });
 
       renderTree(); applyAdminUI(); setInterval(measurePing, 15000); verify();

@@ -1,10 +1,14 @@
 const { Pool } = require("pg");
 
+const connectionString = process.env.DATABASE_URL || "";
+const isLocal =
+  connectionString.includes("localhost") || connectionString.includes("127.0.0.1");
+const useSsl =
+  process.env.PGSSL === "true" || (Boolean(connectionString) && !isLocal);
+
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_URL && process.env.DATABASE_URL.includes("localhost")
-    ? false
-    : { rejectUnauthorized: false }
+  connectionString: connectionString || undefined,
+  ssl: useSsl ? { rejectUnauthorized: false } : false,
 });
 
 async function initDb() {
@@ -20,6 +24,11 @@ async function initDb() {
       losses INTEGER NOT NULL DEFAULT 0,
       updated_at BIGINT NOT NULL DEFAULT 0
     )
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_players_ladder_sort
+    ON players (ladder_points DESC, wins DESC, xp DESC)
   `);
 }
 
