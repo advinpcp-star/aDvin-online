@@ -530,16 +530,24 @@ function buildSeatsForHost(host) {
 
 function createMatchForHost(room, host, opts = {}) {
   const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
+  const turnSec = Math.max(10, Math.min(120, Number(opts.turnSec) || 30));
+  const spRaw = opts.specials || {};
   const specials = {
-    nars: opts.specials?.nars !== false,
-    tak_nars: opts.specials?.tak_nars !== false,
-    saras: opts.specials?.saras !== false,
+    normal: spRaw.normal !== false,
+    nars: spRaw.nars !== false,
+    tak_nars: spRaw.tak_nars !== false,
+    saras: spRaw.saras !== false,
   };
+  if (!specials.normal && !specials.nars && !specials.tak_nars && !specials.saras) {
+    specials.normal = true;
+  }
   const seats = buildSeatsForHost(host);
   const match = {
     roomId: room.id,
     hostCode: host.code,
     targetScore,
+    turnSec,
+    turnDeadline: 0,
     specials,
     seats,
     teamA: 0,
@@ -625,11 +633,19 @@ function chooseBotTrumpServer(match, hakem) {
     st.score += c.rank >= 14 ? 5 : c.rank >= 13 ? 3.5 : c.rank >= 11 ? 2 : 1;
   }
   const bestSuit = SUITS.slice().sort((a, b) => (stats[b].score - stats[a].score) || (stats[b].count - stats[a].count))[0];
-  if (match.specials.nars && h.some((c) => c.rank === 2) && stats[bestSuit].score < 10) {
+  if (match.specials.nars && h.some((c) => c.rank === 2) && (stats[bestSuit].score < 10 || !match.specials.normal)) {
     return { rule: "nars", suit: null };
   }
-  if (match.specials.tak_nars && h.some((c) => c.rank === 14) && stats[bestSuit].score < 10) {
+  if (match.specials.tak_nars && h.some((c) => c.rank === 14) && (stats[bestSuit].score < 10 || !match.specials.normal)) {
     return { rule: "tak_nars", suit: null };
+  }
+  if (match.specials.saras && !match.specials.normal) {
+    return { rule: "saras", suit: null };
+  }
+  if (!match.specials.normal) {
+    if (match.specials.nars) return { rule: "nars", suit: null };
+    if (match.specials.tak_nars) return { rule: "tak_nars", suit: null };
+    if (match.specials.saras) return { rule: "saras", suit: null };
   }
   return { rule: "normal", suit: bestSuit };
 }
@@ -699,6 +715,8 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
     state: {
       phase: match.phase,
       targetScore: match.targetScore,
+      turnSec: match.turnSec,
+      turnDeadline: match.turnDeadline || 0,
       specials: match.specials,
       seats: publicSeats,
       myHand,
@@ -747,24 +765,46 @@ function scheduleMatchBotIfNeeded(room, host) {
 
   if (match.phase === "trump") {
     const hakemSeat = match.seats[match.hakem];
-    if (hakemSeat && hakemSeat.isBot) {
+    if (!hakemSeat) return;
+    if (hakemSeat.isBot) {
+      match.turnDeadline = 0;
       match.botTimer = setTimeout(() => {
         if (!host.match || host.match !== match || match.phase !== "trump") return;
         const pick = chooseBotTrumpServer(match, match.hakem);
         applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
       }, 650);
+    } else {
+      const delayMs = (Number(match.turnSec) || 30) * 1000;
+      match.turnDeadline = Date.now() + delayMs;
+      broadcastMatchState(room, host);
+      match.botTimer = setTimeout(() => {
+        if (!host.match || host.match !== match || match.phase !== "trump") return;
+        const pick = chooseBotTrumpServer(match, match.hakem);
+        applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
+      }, delayMs);
     }
     return;
   }
 
   if (match.phase === "playing") {
     const curSeat = match.seats[match.turn];
-    if (curSeat && curSeat.isBot) {
+    if (!curSeat) return;
+    if (curSeat.isBot) {
+      match.turnDeadline = 0;
       match.botTimer = setTimeout(() => {
         if (!host.match || host.match !== match || match.phase !== "playing") return;
         const card = pickBotCardServer(match, match.turn);
         if (card) applyPlayCard(room, host, match.turn, card.id);
       }, 500);
+    } else {
+      const delayMs = (Number(match.turnSec) || 30) * 1000;
+      match.turnDeadline = Date.now() + delayMs;
+      broadcastMatchState(room, host);
+      match.botTimer = setTimeout(() => {
+        if (!host.match || host.match !== match || match.phase !== "playing") return;
+        const card = pickBotCardServer(match, match.turn);
+        if (card) applyPlayCard(room, host, match.turn, card.id);
+      }, delayMs);
     }
   }
 }
@@ -783,6 +823,7 @@ function dealMatchRound(room, host, match) {
   match.tricksP = [0, 0, 0, 0];
   match.phase = "trump";
   match.turn = match.hakem;
+  match.turnDeadline = 0;
   const hakemName = match.seats[match.hakem]?.name || "حاکم";
   match.statusText = match.hakem === 0 ? "۵ برگ پخش شد؛ حکم بزنید" : `${hakemName} در حال انتخاب حکم...`;
   broadcastMatchState(room, host);
@@ -794,6 +835,7 @@ function applyTrumpPick(room, host, seat, rule, suit) {
   if (!match || match.phase !== "trump" || match.hakem !== seat) return;
 
   const validRule = ["normal", "nars", "tak_nars", "saras"].includes(rule) ? rule : "normal";
+  if (validRule === "normal" && !match.specials.normal) return;
   if (validRule === "nars" && !match.specials.nars) return;
   if (validRule === "tak_nars" && !match.specials.tak_nars) return;
   if (validRule === "saras" && !match.specials.saras) return;
@@ -810,6 +852,7 @@ function applyTrumpPick(room, host, seat, rule, suit) {
 
   match.phase = "playing";
   match.turn = match.hakem;
+  match.turnDeadline = 0;
   match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
   broadcastMatchState(room, host);
   scheduleMatchBotIfNeeded(room, host);
@@ -826,6 +869,7 @@ function applyPlayCard(room, host, seat, cardId) {
   const [card] = match.hands[seat].splice(idx, 1);
   if (!match.lead) match.lead = card.suit;
   match.trick.push({ player: seat, card });
+  match.turnDeadline = 0;
 
   if (match.trick.length < 4) {
     match.turn = (match.turn + 1) % 4;
@@ -861,6 +905,7 @@ function applyPlayCard(room, host, seat, cardId) {
       if (match.teamA >= match.targetScore || match.teamB >= match.targetScore) {
         match.phase = "ended";
         match.winnerTeam = match.teamA >= match.targetScore ? "A" : "B";
+        match.turnDeadline = 0;
         match.statusText = match.winnerTeam === "A" ? "تیم شما برنده شد" : "تیم حریف برنده شد";
         broadcastMatchState(room, host);
         return;
@@ -1494,6 +1539,7 @@ wss.on("connection", (ws) => {
         ? host.match
         : createMatchForHost(room, host, {
             targetScore: msg.targetScore,
+            turnSec: msg.turnSec,
             specials: msg.specials,
           });
 
@@ -1507,6 +1553,8 @@ wss.on("connection", (ws) => {
           bots: (host.botSeats || []).length,
           aiNames: host.botNames || [],
           targetScore: match.targetScore,
+          turnSec: match.turnSec,
+          specials: match.specials,
         });
       }
       for (const obs of host.observers || []) {
@@ -1519,6 +1567,8 @@ wss.on("connection", (ws) => {
           bots: (host.botSeats || []).length,
           aiNames: host.botNames || [],
           targetScore: match.targetScore,
+          turnSec: match.turnSec,
+          specials: match.specials,
         });
       }
       broadcastMatchState(room, host);
@@ -1556,7 +1606,9 @@ wss.on("connection", (ws) => {
           state: {
             phase: "lobby",
             targetScore: 7,
-            specials: { nars: true, tak_nars: true, saras: true },
+            turnSec: 30,
+            turnDeadline: 0,
+            specials: { normal: true, nars: true, tak_nars: true, saras: true },
             seats: buildSeatsForHost(host).map((s) => ({
               seat: s.seat,
               name: s.name,
@@ -1618,6 +1670,7 @@ wss.on("connection", (ws) => {
         if (isHostCreator(host, ws, name)) {
           createMatchForHost(room, host, {
             targetScore: action.targetScore || host.match.targetScore,
+            turnSec: action.turnSec || host.match.turnSec,
             specials: action.specials || host.match.specials,
           });
         }
