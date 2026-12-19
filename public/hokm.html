@@ -119,7 +119,7 @@
     .modal{position:fixed;inset:0;background:rgba(3,12,24,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:500}
     .modal.open{display:flex}.modal.trump-dock{background:rgba(3,12,24,.35);align-items:flex-start;padding-top:18px}
     .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:18px;padding:20px;max-width:420px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.55)}
-    .modal-box.end-box{max-width:540px}
+    .modal-box.end-box{max-width:580px}
     .modal-box h3{margin:0;color:#fbe5a6}.modal-sub{margin:6px 0 0;font-size:12px;color:#cde4ea}
     button{border:0;border-radius:11px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
     .target-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.target-opt{position:relative;cursor:pointer}.target-opt input{position:absolute;opacity:0;pointer-events:none}.target-opt span{display:block;padding:10px 8px;border-radius:11px;font-weight:800;font-size:13px;background:rgba(255,255,255,.1);color:#f3ead2;border:1px solid var(--gold-soft)}.target-opt input:checked+span{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
@@ -301,8 +301,16 @@
         }
         var meKey=norm(playerName || localStorage.getItem('advin_username'));
         var kotTag=summary.isKot ? ' (کُت / 2x)' : '';
-        var rowsHtml=summary.players.map(function(p){
+        var sortedPlayers=summary.players.slice().sort(function(a,b){
+          var ta=Number(a.totalTricks || 0);
+          var tb=Number(b.totalTricks || 0);
+          if(tb!==ta)return tb-ta;
+          if(Boolean(b.won)!==Boolean(a.won))return (b.won?1:0)-(a.won?1:0);
+          return Number(b.deltaXp||0)-Number(a.deltaXp||0);
+        });
+        var rowsHtml=sortedPlayers.map(function(p, idx){
           var gain=Number(p.deltaXp || 0);
+          var totalTricks=Number(p.totalTricks || 0);
           var isMe=!p.isBot && meKey && norm(p.name)===meKey;
           if(isMe){
             localStorage.setItem('advin_level', String(p.level || 1));
@@ -313,17 +321,18 @@
           var uidText=p.uid!=null && String(p.uid)!=='' ? String(p.uid) : '-';
           var botTag=p.isBot ? ' <span style="color:#5eead4">[بات]</span>' : '';
           return '<tr>' +
-            '<td><strong>' + escHtml(p.name) + '</strong>' + botTag + '</td>' +
+            '<td><strong>#' + (idx + 1) + ' ' + escHtml(p.name) + '</strong>' + botTag + '</td>' +
             '<td style="direction:ltr;text-align:right">' + escHtml(uidText) + '</td>' +
             '<td>Lv.' + (p.level || 1) + '</td>' +
+            '<td><strong>' + totalTricks + ' دست</strong></td>' +
             '<td class="' + (p.won ? 'xp-win' : 'xp-lose') + '">' + (p.won ? 'برد' : 'باخت') + '</td>' +
             '<td><span class="xp-gain ' + (gain===0 ? 'zero' : '') + '">+' + gain + ' XP</span></td>' +
           '</tr>';
         }).join('');
         box.innerHTML=
-          '<div class="xp-summary-title"><span>نتیجه و XP بازیکنان' + kotTag + '</span><span>تا Lv.50</span></div>' +
+          '<div class="xp-summary-title"><span>نتیجه و XP بازیکنان' + kotTag + '</span><span>رده‌بندی بر اساس کل دست</span></div>' +
           '<table class="xp-table">' +
-            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>امتیاز</th></tr></thead>' +
+            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>کل دست</th><th>نتیجه</th><th>امتیاز</th></tr></thead>' +
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>';
         box.style.display='block';
@@ -466,11 +475,13 @@
         var seats = Array.isArray(srv.seats) ? srv.seats : [];
         var rotNames = ['صندلی ۱','بازیکن ۲','یار ۲','بازیکن ۳'];
         var rotTricks = [0,0,0,0];
+        var rotTotalTricks = [0,0,0,0];
         for(var vis = 0; vis < 4; vis++){
           var realSeat = (baseSeat + vis) % 4;
           var sInfo = seats[realSeat];
           rotNames[vis] = sInfo ? (sInfo.name + (sInfo.isBot ? ' 🤖' : '')) : ('صندلی ' + (realSeat + 1));
           rotTricks[vis] = (srv.tricksP && typeof srv.tricksP[realSeat] === 'number') ? srv.tricksP[realSeat] : 0;
+          rotTotalTricks[vis] = (srv.totalTricksP && typeof srv.totalTricksP[realSeat] === 'number') ? srv.totalTricksP[realSeat] : rotTricks[vis];
         }
         NAMES = rotNames;
 
@@ -502,6 +513,7 @@
           hands: [obsMode ? [] : (Array.isArray(srv.myHand) ? srv.myHand : []), [], [], []],
           trick: [],
           tricksP: rotTricks,
+          totalTricksP: rotTotalTricks,
           busy: srv.phase !== 'playing',
           ended: srv.phase === 'ended',
           dealing: srv.phase === 'trump'
@@ -703,13 +715,30 @@
         else{state.turn=(state.turn+1)%4;nextTurn();}
       }
       function resolveTrick(){
-        var win=trickWinner();state.tricksP[win.player]++;if(win.player%2===0)state.tricksA++;else state.tricksB++;state.trick=[];state.lead=null;
+        var win=trickWinner();
+        state.tricksP[win.player]++;
+        state.totalTricksP[win.player]=(state.totalTricksP[win.player]||0)+1;
+        if(win.player%2===0)state.tricksA++;else state.tricksB++;state.trick=[];state.lead=null;
         if(state.tricksA>=7||state.tricksB>=7){
           var ht=state.hakem%2===0;
           if(state.tricksA>=7){state.teamA+=(state.tricksB===0?(ht?2:3):1);if(!ht)state.hakem=(state.hakem+1)%4;}
           else{state.teamB+=(state.tricksA===0?(ht?3:2):1);if(ht)state.hakem=(state.hakem+1)%4;}
           updateUi();
-          if(state.teamA>=targetScore||state.teamB>=targetScore){clearTurnTimers();state.ended=true;openEndModal(state.teamA>=targetScore, null);return;}
+          if(state.teamA>=targetScore||state.teamB>=targetScore){
+            clearTurnTimers();state.ended=true;
+            var team1Won=state.teamA>=targetScore;
+            var localSummary={
+              winnerTeam:team1Won?'A':'B',
+              isKot:false,
+              players:[0,1,2,3].map(function(i){
+                var team=i%2===0?'A':'B';
+                var won=team1Won?(team==='A'):(team==='B');
+                return{name:NAMES[i],uid:'-',level:1,won:won,totalTricks:state.totalTricksP[i]||0,deltaXp:won?100:25};
+              })
+            };
+            openEndModal(team1Won, localSummary);
+            return;
+          }
           dealRound();return;
         }
         state.turn=win.player;state.busy=false;updateUi();nextTurn();
@@ -789,7 +818,7 @@
       window.playHokmCard=function(id){if(!isObserver())playCard(0,id);};
       byId('startBtn').addEventListener('click',function(){
         syncSelectionsFromUi();setModalOpen('startModal',false);
-        state={teamA:0,teamB:0,hakem:0,trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
+        state={teamA:0,teamB:0,hakem:0,trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],totalTricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
         dealRound();
       });
       ['topBackRoomBtn','modalBackRoomBtn','endBackRoomBtn','closedBackRoomBtn'].forEach(function(id){

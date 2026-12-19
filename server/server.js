@@ -279,6 +279,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   const loserXp = isKot ? 0 : 25;
 
   match.botProfiles = match.botProfiles || {};
+  const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0, 0, 0];
   const store = loadUsersStore();
   let changed = false;
   const playersSummary = [];
@@ -288,6 +289,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
     const team = s.seat % 2 === 0 ? "A" : "B";
     const isWinner = winnerTeam === team;
     const deltaXp = isWinner ? winnerXp : loserXp;
+    const totalTricks = Number(totalTricksP[s.seat] || 0);
 
     if (s.isBot) {
       const botKey = `seat_${s.seat}`;
@@ -302,6 +304,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         team,
         isBot: true,
         won: isWinner,
+        totalTricks,
         deltaXp,
         level: updatedBot.level,
         xp: updatedBot.xp,
@@ -326,6 +329,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         team,
         isBot: false,
         won: isWinner,
+        totalTricks,
         deltaXp,
         level: updated.level,
         xp: updated.xp,
@@ -341,6 +345,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         team,
         isBot: false,
         won: isWinner,
+        totalTricks,
         deltaXp,
         level: updatedGuest.level,
         xp: updatedGuest.xp,
@@ -354,11 +359,18 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
     saveUsersStore(store);
   }
 
+  playersSummary.sort((a, b) => {
+    if (b.totalTricks !== a.totalTricks) return b.totalTricks - a.totalTricks;
+    if (b.won !== a.won) return (b.won ? 1 : 0) - (a.won ? 1 : 0);
+    return b.deltaXp - a.deltaXp;
+  });
+
   return {
     winnerTeam,
     isKot: Boolean(isKot),
     winnerXp,
     loserXp,
+    totalTricksP: totalTricksP.slice(),
     players: playersSummary,
   };
 }
@@ -790,6 +802,7 @@ function createMatchForHost(room, host, opts = {}) {
     tricksA: 0,
     tricksB: 0,
     tricksP: [0, 0, 0, 0],
+    totalTricksP: [0, 0, 0, 0],
     winnerTeam: null,
     isKot: false,
     xpSummary: null,
@@ -1012,6 +1025,7 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
       tricksA: match.tricksA,
       tricksB: match.tricksB,
       tricksP: match.tricksP,
+      totalTricksP: match.totalTricksP || [0, 0, 0, 0],
       winnerTeam: match.winnerTeam,
       isKot: Boolean(match.isKot),
       xpSummary: match.xpSummary || null,
@@ -1168,6 +1182,8 @@ function applyPlayCard(room, host, seat, cardId) {
     if (!host.match || host.match !== match || match.trick.length < 4) return;
     const win = trickWinnerServer(match);
     match.tricksP[win.player]++;
+    match.totalTricksP = match.totalTricksP || [0, 0, 0, 0];
+    match.totalTricksP[win.player] = (match.totalTricksP[win.player] || 0) + 1;
     if (win.player % 2 === 0) match.tricksA++;
     else match.tricksB++;
     match.trick = [];
@@ -1967,6 +1983,7 @@ wss.on("connection", (ws) => {
             tricksA: 0,
             tricksB: 0,
             tricksP: [0, 0, 0, 0],
+            totalTricksP: [0, 0, 0, 0],
             winnerTeam: null,
             isKot: false,
             xpSummary: null,
