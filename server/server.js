@@ -611,9 +611,9 @@ function pickBotCardServer(match, seat) {
   return pool[0];
 }
 
-function broadcastMatchState(room, host) {
+function sendMatchStateToSeat(room, host, seatObj) {
   const match = host.match;
-  if (!match) return;
+  if (!match || seatObj.isBot || !seatObj.ws || seatObj.ws.readyState !== WebSocket.OPEN) return;
 
   const publicSeats = match.seats.map((s) => ({
     seat: s.seat,
@@ -624,39 +624,44 @@ function broadcastMatchState(room, host) {
     connected: s.isBot ? true : Boolean(s.ws && s.ws.readyState === WebSocket.OPEN),
   }));
 
-  for (const s of match.seats) {
-    if (s.isBot || !s.ws || s.ws.readyState !== WebSocket.OPEN) continue;
-    const myHand = match.hands[s.seat] || [];
-    const isMyTurn = match.phase === "playing" && match.turn === s.seat;
-    const playableIds = isMyTurn ? allowedCardsServer(match, s.seat).map((c) => c.id) : [];
+  const myHand = match.hands[seatObj.seat] || [];
+  const isMyTurn = match.phase === "playing" && match.turn === seatObj.seat;
+  const playableIds = isMyTurn ? allowedCardsServer(match, seatObj.seat).map((c) => c.id) : [];
 
-    send(s.ws, {
-      type: "MATCH_STATE",
-      roomId: room.id,
-      hostCode: host.code,
-      mySeat: s.seat,
-      state: {
-        phase: match.phase,
-        targetScore: match.targetScore,
-        specials: match.specials,
-        seats: publicSeats,
-        myHand,
-        playableIds,
-        teamA: match.teamA,
-        teamB: match.teamB,
-        hakem: match.hakem,
-        rule: match.rule,
-        trump: match.trump,
-        trick: match.trick,
-        lead: match.lead,
-        turn: match.turn,
-        tricksA: match.tricksA,
-        tricksB: match.tricksB,
-        tricksP: match.tricksP,
-        winnerTeam: match.winnerTeam,
-        statusText: match.statusText,
-      },
-    });
+  send(seatObj.ws, {
+    type: "MATCH_STATE",
+    roomId: room.id,
+    hostCode: host.code,
+    mySeat: seatObj.seat,
+    state: {
+      phase: match.phase,
+      targetScore: match.targetScore,
+      specials: match.specials,
+      seats: publicSeats,
+      myHand,
+      playableIds,
+      teamA: match.teamA,
+      teamB: match.teamB,
+      hakem: match.hakem,
+      rule: match.rule,
+      trump: match.trump,
+      trick: match.trick,
+      lead: match.lead,
+      turn: match.turn,
+      tricksA: match.tricksA,
+      tricksB: match.tricksB,
+      tricksP: match.tricksP,
+      winnerTeam: match.winnerTeam,
+      statusText: match.statusText,
+    },
+  });
+}
+
+function broadcastMatchState(room, host) {
+  const match = host.match;
+  if (!match) return;
+  for (const s of match.seats) {
+    sendMatchStateToSeat(room, host, s);
   }
 }
 
@@ -1005,7 +1010,7 @@ wss.on("connection", (ws) => {
         if (existingMember.hostCode) {
           const h = room.hosts.get(existingMember.hostCode);
           if (h) {
-            const hp = h.players.find((p) => p.ws === ws || p.name === name);
+            const hp = h.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
             if (hp) hp.ws = ws;
             if (h.match) {
               h.match.seats = buildSeatsForHost(h);
@@ -1103,11 +1108,18 @@ wss.on("connection", (ws) => {
       if (!host) {
         return send(ws, { type: "ERROR", message: "این هاست در این روم وجود ندارد." });
       }
-      if (host.players.some((p) => p.ws === ws)) {
+      const existingByWs = host.players.find((p) => p.ws === ws);
+      const existingByName = !existingByWs
+        ? host.players.find((p) => normalizeUserKey(p.name) === normalizeUserKey(name))
+        : null;
+      if (existingByWs || existingByName) {
+        const targetPlayer = existingByWs || existingByName;
+        targetPlayer.ws = ws;
         member.hostCode = code;
         if (host.match) {
           host.match.seats = buildSeatsForHost(host);
-          broadcastMatchState(room, host);
+          const seatObj = host.match.seats[targetPlayer.seat];
+          if (seatObj) sendMatchStateToSeat(room, host, seatObj);
         }
         return broadcastRoomState(room);
       }
@@ -1198,9 +1210,56 @@ wss.on("connection", (ws) => {
     if (msg.type === "SYNC_MATCH") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
       const host = room.hosts.get(code);
-      if (!host || !host.match) return;
+      if (!host) {
+        return send(ws, { type: "ERROR", message: "این هاست در این روم وجود ندارد." });
+      }
+      const hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
+      if (hp) {
+        hp.ws = ws;
+        member.hostCode = code;
+      }
+      if (!host.match) {
+        return send(ws, {
+          type: "MATCH_STATE",
+          roomId: room.id,
+          hostCode: host.code,
+          mySeat: hp ? hp.seat : 0,
+          state: {
+            phase: "lobby",
+            targetScore: 7,
+            specials: { nars: true, tak_nars: true, saras: true },
+            seats: buildSeatsForHost(host).map((s) => ({
+              seat: s.seat,
+              name: s.name,
+              isBot: s.isBot,
+              isAdmin: s.isAdmin,
+              handCount: 0,
+              connected: s.isBot ? true : Boolean(s.ws && s.ws.readyState === WebSocket.OPEN),
+            })),
+            myHand: [],
+            playableIds: [],
+            teamA: 0,
+            teamB: 0,
+            hakem: 0,
+            rule: "normal",
+            trump: null,
+            trick: [],
+            lead: null,
+            turn: 0,
+            tricksA: 0,
+            tricksB: 0,
+            tricksP: [0, 0, 0, 0],
+            winnerTeam: null,
+            statusText: "در انتظار شروع دست توسط هاست...",
+          },
+        });
+      }
       host.match.seats = buildSeatsForHost(host);
-      broadcastMatchState(room, host);
+      if (hp) {
+        sendMatchStateToSeat(room, host, host.match.seats[hp.seat]);
+      } else {
+        broadcastMatchState(room, host);
+      }
       return;
     }
 
@@ -1208,8 +1267,9 @@ wss.on("connection", (ws) => {
       const code = String(msg.hostCode || member.hostCode || "").trim();
       const host = room.hosts.get(code);
       if (!host || !host.match) return;
-      const hp = host.players.find((p) => p.ws === ws);
+      const hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
       if (!hp) return;
+      hp.ws = ws;
 
       const action = msg.action || {};
       if (action.type === "pick_trump") {
