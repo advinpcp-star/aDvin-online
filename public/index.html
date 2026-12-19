@@ -140,23 +140,31 @@
       display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
       padding:8px 10px;background:linear-gradient(180deg,#eef3fa,#d3dfef);border-bottom:1px solid var(--slate-line);font-size:11px;
     }
-    .rooms-wrap{flex:1;overflow:auto;background:#f8fbff}
-    table{width:100%;border-collapse:collapse;font-size:11px}
+    .rooms-wrap{flex:1;overflow:auto;padding:8px 10px;background:#f4f7fc}
+    table{width:100%;border-collapse:separate;border-spacing:0 5px;font-size:11px}
     th{
       position:sticky;top:0;z-index:2;
       background:linear-gradient(180deg,#dbe7f6,#bfd3ec);
       color:#0f2342;border-bottom:1px solid #8faad0;border-left:1px solid #cbd9ec;
-      padding:7px 8px;text-align:right;white-space:nowrap;
+      padding:8px 10px;text-align:right;white-space:nowrap;
     }
     td{
-      padding:7px 8px;border-bottom:1px solid #e1e9f4;border-left:1px solid #edf2f9;
+      padding:9px 12px;border-top:1px solid #e1e9f4;border-bottom:1px solid #e1e9f4;border-left:1px solid #edf2f9;
       white-space:nowrap;text-align:right;
     }
+    tbody tr{background:#ffffff}
     tbody tr:nth-child(even){background:var(--slate-row)}
     tbody tr:hover{background:#dcebfa}
+    .room-name-wrap{display:inline-flex;align-items:center;direction:ltr;padding-inline-end:6px}
     .st-open{color:var(--green);font-weight:900}
     .st-full{color:var(--amber);font-weight:900}
-    .ai-pill{background:#0e7490;color:#ecfeff;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:900;margin-right:4px}
+    .ai-pill{
+      display:inline-flex;align-items:center;gap:4px;
+      background:linear-gradient(135deg,#06b6d4 0%,#0284c7 55%,#4f46e5 100%);
+      color:#ffffff;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:900;
+      margin-left:10px;border:1px solid rgba(255,255,255,.55);
+      box-shadow:0 2px 6px rgba(2,132,199,.3);
+    }
     .lvl-pill{background:#0c2246;color:var(--gold-soft);border:1px solid #3969ab;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:900}
     .lvl-pill.vip{background:#3a2909;border-color:var(--gold);color:#ffe699}
 
@@ -614,11 +622,11 @@
           var lvlOk = isAdmin || myLevel >= reqLvl;
           var full = r.count >= r.maxPlayers;
           var canEnter = !full && lvlOk;
-          var badge = r.isAiRoom ? '<span class="ai-pill">AI</span>' : '';
+          var badge = r.isAiRoom ? '<span class="ai-pill">✦ AI</span>' : '';
           var lvlClass = reqLvl >= 2 ? "lvl-pill vip" : "lvl-pill";
           var btnLabel = !lvlOk ? ("لول " + reqLvl + "+") : (full ? "پر" : "ورود به روم");
           return '<tr>' +
-            '<td style="direction:ltr"><strong>' + esc(r.name) + '</strong>' + badge + '</td>' +
+            '<td><span class="room-name-wrap"><strong>' + esc(r.name) + '</strong>' + badge + '</span></td>' +
             '<td>' + esc(r.country || "-") + '</td>' +
             '<td>' + esc(r.continent || "-") + '</td>' +
             '<td><span class="' + lvlClass + '">Lv.' + reqLvl + '</span></td>' +
