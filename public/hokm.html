@@ -258,9 +258,27 @@
       var hostCode = urlParams.get("host") || "";
       var gameMode = urlParams.get("mode") || "pvp";
       var playerName = urlParams.get("name") || localStorage.getItem("advin_username") || "بازیکن";
+      var isAdminSeat0 = urlParams.get("admin") === "1";
+      var botsCount = Math.max(0, Math.min(3, Number(urlParams.get("bots") || (gameMode === "ai" ? 3 : 0))));
+
+      var botPool = [
+        "Ali Bot", "Nova Bot", "Rex Bot", "Zed Bot", "Kilo Bot", "Vex Bot",
+        "بات آوا", "بات دارا", "بات سام", "بات رها", "بات نیما", "بات آرش"
+      ].sort(function(){ return Math.random() - 0.5; });
+      var aiNamesParam = (urlParams.get("aiNames") || "")
+        .split(",")
+        .map(function(s){ return s.trim(); })
+        .filter(Boolean);
 
       var SUITS=['diamond','heart','spade','club'],SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
-      var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'},NAMES=[playerName,'بات چپ','یار بات','بات راست'];
+      var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'};
+      var NAMES=[playerName,'بازیکن ۲','یار ۲','بازیکن ۳'];
+      for(var s = 1; s <= 3; s++){
+        if(s <= botsCount || gameMode === "ai"){
+          NAMES[s] = aiNamesParam[s - 1] || botPool[s - 1] || ("Bot " + s);
+        }
+      }
+
       var NARS_RANK={2:14,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1,14:2},TAK_NARS={14:14,2:13,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1};
       var HUMAN_TURN_MS=8000,BOT_TURN_MS=420,targetScore=7,enabledSpecials={nars:true,tak_nars:true,saras:true};
       var state=null,botTimer=null,turnTick=null,turnDeadline=0,trumpTick=null,trumpDeadline=0,matchSeq=0,freshCardIds={};
@@ -581,6 +599,14 @@
           var sc=byId('sc'+i);if(i===allyHolder){sc.textContent='ما '+state.teamA+' دست';sc.className='score-chip show';}else if(i===enemyHolder){sc.textContent='حریف '+state.teamB+' دست';sc.className='score-chip show';}else{sc.textContent='';sc.className='score-chip';}
           var tw=byId('tw'+i);if(i===allyHolder&&state.tricksA>0){tw.textContent=state.tricksA+' دست گرفتن';tw.className='team-won-text show';}else if(i===enemyHolder&&state.tricksB>0){tw.textContent=state.tricksB+' دست گرفتن';tw.className='team-won-text show';}else{tw.textContent='';tw.className='team-won-text';}
         }
+        var seat0El = byId('node0').querySelector('.name-tag');
+        if(seat0El){
+          seat0El.innerHTML = (isAdminSeat0 ? '♛ ' : '') + NAMES[0] + ' (<span id="handCount">' + state.hands[0].length + '</span>)';
+        }
+        for(var n = 1; n < 4; n++){
+          var tagEl = byId('node' + n).querySelector('.name-tag');
+          if(tagEl) tagEl.textContent = NAMES[n];
+        }
         var slots={0:'',1:'',2:'',3:''};for(var k=0;k<state.trick.length;k++){var x=state.trick[k];slots[x.player]=renderPatternCard(x.card,'normal');}
         byId('slot0').innerHTML=slots[0];byId('slot1').innerHTML=slots[1];byId('slot2').innerHTML=slots[2];byId('slot3').innerHTML=slots[3];
         var myTurn=!state.ended&&!state.busy&&state.turn===0,allow=myTurn?allowedCards(0):[],map={};
@@ -595,7 +621,7 @@
       var closeGameBtn=byId('closeGameBtn');if(closeGameBtn)closeGameBtn.addEventListener('click',function(e){e.preventDefault();closeGame();});
       var backBtns=[byId('topBackRoomBtn'),byId('modalBackRoomBtn'),byId('endBackRoomBtn'),byId('closedBackRoomBtn')];
       for(var b=0;b<backBtns.length;b++)if(backBtns[b])backBtns[b].addEventListener('click',function(e){e.preventDefault();returnToRoom();});
-      if(gameMode==='ai'&&byId('startModalSub'))byId('startModalSub').textContent='حالت هوش مصنوعی (۳ بات) — تنظیمات را انتخاب کن و استارت بزن.';
+      if(gameMode==='ai'&&byId('startModalSub'))byId('startModalSub').textContent='حالت هوش مصنوعی ('+botsCount+' بات) — تنظیمات را انتخاب کن و استارت بزن.';
       var optInputs=document.querySelectorAll('input[name="targetScore"], #optNars, #optTakNars, #optSaras');
       for(var oi=0;oi<optInputs.length;oi++){
         optInputs[oi].addEventListener('change',function(){syncSelectionsFromUi();updateModeHud();});
@@ -607,3 +633,4 @@
   </script>
 </body>
 </html>
+```[cite: 7]

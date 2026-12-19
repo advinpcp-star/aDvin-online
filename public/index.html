@@ -317,9 +317,16 @@
         <div class="ai-room-box" id="aiRoomBox">
           <div>
             <strong style="color:#5eead4">روم اختصاصی بازی با هوش مصنوعی این کشور</strong>
-            <div style="font-size:11px;color:#cbf7f2">میز ایزوله مخصوص خودت با ۳ بات ساخته می‌شود؛ هر وقت خواستی می‌تونی برگردی به همین روم.</div>
+            <div style="font-size:11px;color:#cbf7f2">میز ایزوله مخصوص خودت با ۱ تا ۳ بات ساخته می‌شود؛ هر وقت خواستی می‌تونی برگردی به همین روم.</div>
           </div>
-          <button type="button" class="ai" id="startAiMatchBtn">استارت بازی با هوش مصنوعی</button>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <select id="aiBotsSelect" title="تعداد بات‌ها">
+              <option value="1">۱ بات</option>
+              <option value="2">۲ بات</option>
+              <option value="3" selected>۳ بات</option>
+            </select>
+            <button type="button" class="ai" id="startAiMatchBtn">استارت بازی با هوش مصنوعی</button>
+          </div>
         </div>
 
         <div class="host-create-bar" id="hostCreateBar">
@@ -375,6 +382,10 @@
   <script>
     (function(){
       var ADMIN_USERS = ["advin", "kamyar", "admin"];
+      var BOT_NAME_POOL = [
+        "Ali Bot", "Nova Bot", "Rex Bot", "Zed Bot", "Kilo Bot", "Vex Bot",
+        "بات آوا", "بات دارا", "بات سام", "بات رها", "بات نیما", "بات آرش"
+      ];
       var REGION_TREE = [
         {
           id: "Asia", label: "Asia (آسیا)", open: true,
@@ -437,6 +448,18 @@
       function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
       function checkAdmin(n, flag){ return typeof flag === "boolean" ? flag : ADMIN_USERS.indexOf(String(n||"").trim().toLowerCase()) !== -1; }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
+
+      function pickAiNames(count){
+        var safeCount = Math.max(1, Math.min(3, Number(count) || 3));
+        var pool = BOT_NAME_POOL.filter(function(n){
+          return n.toLowerCase() !== String(username || "").trim().toLowerCase();
+        });
+        for(var i = pool.length - 1; i > 0; i--){
+          var j = Math.floor(Math.random() * (i + 1));
+          var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+        }
+        return pool.slice(0, safeCount);
+      }
 
       function countRoomsForCountry(countryId){
         return lobbyRooms.filter(function(r){ return r.country === countryId; }).length;
@@ -716,12 +739,21 @@
       function leaveRoom(){ sendWs({ type: "LEAVE_ROOM", name: username }); }
       function goHokm(opts){
         opts = opts || {};
-        var cap = opts.mode === "ai" ? 4 : (activeHost ? activeHost.maxPlayers : 4);
-        var q = "?name=" + encodeURIComponent(username) +
+        var isAi = opts.mode === "ai";
+        var bots = isAi
+          ? Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3))
+          : 0;
+        var cap = isAi ? 4 : (activeHost ? activeHost.maxPlayers : 4);
+        var aiNames = (activeHost && Array.isArray(activeHost.botNames) && activeHost.botNames.length)
+          ? activeHost.botNames.slice(0, 3)
+          : pickAiNames(isAi ? bots : 3);
+        var q = "?name=" + encodeURIComponent(username || "بازیکن") +
+          "&admin=" + (isAdmin ? "1" : "0") +
           "&cap=" + encodeURIComponent(cap) +
-          "&room=" + encodeURIComponent(currentRoomId || "");
-        if(opts.mode === "ai"){
-          q += "&mode=ai&bots=3";
+          "&room=" + encodeURIComponent(currentRoomId || "") +
+          "&aiNames=" + encodeURIComponent(aiNames.join(","));
+        if(isAi){
+          q += "&mode=ai&bots=" + bots;
         }else if(activeHost){
           q += "&host=" + encodeURIComponent(activeHost.code);
         }
@@ -761,3 +793,4 @@
   </script>
 </body>
 </html>
+```[cite: 6]

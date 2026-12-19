@@ -18,6 +18,32 @@ const ADMIN_USERS = new Set(
     .filter(Boolean)
 );
 
+const BOT_NAME_POOL = [
+  "Ali Bot",
+  "Nova Bot",
+  "Rex Bot",
+  "Zed Bot",
+  "Kilo Bot",
+  "Vex Bot",
+  "بات آوا",
+  "بات دارا",
+  "بات سام",
+  "بات رها",
+  "بات نیما",
+  "بات آرش",
+];
+
+function pickRandomBotNames(count = 3, excludeName = "") {
+  const safeCount = Math.max(1, Math.min(3, Number(count) || 3));
+  const ex = String(excludeName || "").trim().toLowerCase();
+  const pool = BOT_NAME_POOL.filter((n) => n.toLowerCase() !== ex);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, safeCount);
+}
+
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -419,6 +445,7 @@ function serializeRoomHosts(room) {
       count: h.players.length,
       maxPlayers: h.maxPlayers,
       status: h.players.length >= h.maxPlayers ? "پر" : "در انتظار",
+      botNames: h.botNames || [],
       players: h.players.map((p) => ({
         seat: p.seat,
         name: p.name,
@@ -496,6 +523,7 @@ function broadcastRoomState(room) {
             game: activeHost.game,
             hostName: activeHost.hostName,
             maxPlayers: activeHost.maxPlayers,
+            botNames: activeHost.botNames || [],
             players: activeHost.players.map((p) => ({
               seat: p.seat,
               name: p.name,
@@ -650,6 +678,7 @@ wss.on("connection", (ws) => {
           .trim()
           .slice(0, 28) || `هاست ${name}`;
       const maxPlayers = clampHostCapacity(msg.maxPlayers, 4);
+      const botNames = pickRandomBotNames(3, name);
 
       const host = {
         code,
@@ -657,6 +686,7 @@ wss.on("connection", (ws) => {
         game: "hokm",
         hostName: name,
         maxPlayers,
+        botNames,
         players: [{ seat: 0, name, ready: true, ws }],
       };
       room.hosts.set(code, host);
@@ -731,3 +761,4 @@ server.listen(PORT, () => {
   ensureUsersStore();
   console.log(`Server listening on port ${PORT} (DATA_DIR=${DATA_DIR})`);
 });
+```[cite: 5]
