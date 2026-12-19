@@ -1,20 +1,81 @@
 const http = require("http");
+const fs = require("fs");
+const path = require("path");
 const WebSocket = require("ws");
 
 const PORT = process.env.PORT || 3000;
+const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+};
+
+const rooms = new Map(); // roomCode -> { code, name, game, region, hostName, players: [] }
+
+function serveStaticFile(reqPath, res) {
+  let cleanPath;
+  try {
+    cleanPath = decodeURIComponent((reqPath || "/").split("?")[0]);
+  } catch {
+    res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Bad Request");
+    return;
+  }
+
+  const targetRel = cleanPath === "/" ? "index.html" : cleanPath.replace(/^\/+/, "");
+  const filePath = path.resolve(PUBLIC_DIR, targetRel);
+
+  if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== PUBLIC_DIR) {
+    res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Forbidden");
+    return;
+  }
+
+  fs.stat(filePath, (err, stats) => {
+    if (err || !stats.isFile()) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Not Found");
+      return;
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || "application/octet-stream";
+    res.writeHead(200, { "Content-Type": contentType });
+    fs.createReadStream(filePath).pipe(res);
+  });
+}
 
 const server = http.createServer((req, res) => {
-  if (req.url === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
+  const urlPath = (req.url || "/").split("?")[0];
+
+  if (urlPath === "/health") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
     return;
   }
-  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-  res.end("aDvin Online WebSocket Server is running");
+
+  if (urlPath === "/status") {
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("aDvin Online WebSocket Server is running");
+    return;
+  }
+
+  serveStaticFile(req.url, res);
 });
 
 const wss = new WebSocket.Server({ server });
-const rooms = new Map(); // roomCode -> { code, name, game, region, hostName, players: [] }
 
 function makeCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
@@ -121,7 +182,7 @@ wss.on("connection", (ws) => {
         String(msg.roomName || `اتاق ${name}`)
           .trim()
           .slice(0, 28) || `اتاق ${name}`;
-      const game = msg.game === "hokm" ? "hokm" : "hokm";
+      const game = "hokm";
       const region = String(msg.region || "ایران").trim().slice(0, 16) || "ایران";
 
       const room = {
