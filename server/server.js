@@ -97,6 +97,7 @@ const DEFAULT_ROOMS = [
 
 const rooms = new Map();
 const sessions = new Map();
+const hostCleanupTimers = new Map();
 
 function clampRoomCapacity(val, fallback = 12) {
   const n = Number(val);
@@ -552,6 +553,37 @@ function clearMatchTimer(match) {
   }
 }
 
+function scheduleHostCleanup(room, host) {
+  const key = `${room.id}:${host.code}`;
+  if (hostCleanupTimers.has(key)) {
+    clearTimeout(hostCleanupTimers.get(key));
+  }
+  const timer = setTimeout(() => {
+    hostCleanupTimers.delete(key);
+    const currentRoom = rooms.get(room.id);
+    const currentHost = currentRoom && currentRoom.hosts.get(host.code);
+    if (!currentHost) return;
+    const hasConnectedPlayer = currentHost.players.some(
+      (p) => p.ws && p.ws.readyState === WebSocket.OPEN
+    );
+    if (currentHost.players.length === 0 || !hasConnectedPlayer) {
+      clearMatchTimer(currentHost.match);
+      currentRoom.hosts.delete(currentHost.code);
+      broadcastRoomState(currentRoom);
+      broadcastLobbyRooms();
+    }
+  }, 10000);
+  hostCleanupTimers.set(key, timer);
+}
+
+function cancelHostCleanup(room, code) {
+  const key = `${room.id}:${code}`;
+  if (hostCleanupTimers.has(key)) {
+    clearTimeout(hostCleanupTimers.get(key));
+    hostCleanupTimers.delete(key);
+  }
+}
+
 function chooseBotTrumpServer(match, hakem) {
   const h = match.hands[hakem] || [];
   const stats = {};
@@ -924,8 +956,7 @@ function removeFromHost(room, ws) {
 
   host.players = host.players.filter((p) => p.ws !== ws);
   if (host.players.length === 0) {
-    clearMatchTimer(host.match);
-    room.hosts.delete(host.code);
+    scheduleHostCleanup(room, host);
   } else {
     host.hostName = host.players[0].name;
     if (host.match) {
@@ -1010,6 +1041,7 @@ wss.on("connection", (ws) => {
         if (existingMember.hostCode) {
           const h = room.hosts.get(existingMember.hostCode);
           if (h) {
+            cancelHostCleanup(room, h.code);
             const hp = h.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
             if (hp) hp.ws = ws;
             if (h.match) {
@@ -1094,6 +1126,7 @@ wss.on("connection", (ws) => {
         match: null,
       };
       room.hosts.set(code, host);
+      cancelHostCleanup(room, code);
       member.hostCode = code;
       member.ready = true;
 
@@ -1108,6 +1141,7 @@ wss.on("connection", (ws) => {
       if (!host) {
         return send(ws, { type: "ERROR", message: "این هاست در این روم وجود ندارد." });
       }
+      cancelHostCleanup(room, code);
       const existingByWs = host.players.find((p) => p.ws === ws);
       const existingByName = !existingByWs
         ? host.players.find((p) => normalizeUserKey(p.name) === normalizeUserKey(name))
@@ -1179,6 +1213,7 @@ wss.on("connection", (ws) => {
       if (!host) {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
+      cancelHostCleanup(room, code);
       const isCreator = host.players[0] && host.players[0].ws === ws;
       if (!isCreator && !adminFlag) {
         return send(ws, { type: "ERROR", message: "فقط سازنده هاست می‌تواند بازی را استارت بزند." });
@@ -1213,6 +1248,7 @@ wss.on("connection", (ws) => {
       if (!host) {
         return send(ws, { type: "ERROR", message: "این هاست در این روم وجود ندارد." });
       }
+      cancelHostCleanup(room, code);
       const hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
       if (hp) {
         hp.ws = ws;
@@ -1267,6 +1303,7 @@ wss.on("connection", (ws) => {
       const code = String(msg.hostCode || member.hostCode || "").trim();
       const host = room.hosts.get(code);
       if (!host || !host.match) return;
+      cancelHostCleanup(room, code);
       const hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
       if (!hp) return;
       hp.ws = ws;

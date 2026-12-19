@@ -443,6 +443,7 @@
       var urlParams = new URLSearchParams(location.search);
       var pendingReturnRoom = urlParams.get("room") || "";
       var pendingReturnHost = urlParams.get("host") || "";
+      var pendingJoinHost = "";
 
       function byId(id){ return document.getElementById(id); }
       function redirectLogin(){ localStorage.removeItem("mode_token"); location.replace("/login.html"); }
@@ -701,6 +702,8 @@
           if(pendingReturnRoom){
             var target = pendingReturnRoom;
             pendingReturnRoom = "";
+            pendingJoinHost = pendingReturnHost;
+            pendingReturnHost = "";
             userRequestedRoom = true;
             sendWs({ type: "ENTER_ROOM", roomId: target, name: username });
           }
@@ -727,9 +730,9 @@
             byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0));
             byId("profRoom").textContent = msg.roomName;
             renderMembers(members); renderHosts(msg.hosts || []); renderActiveHostBanner(); showRoom();
-            if(pendingReturnHost){
-              var rh = pendingReturnHost;
-              pendingReturnHost = "";
+            if(pendingJoinHost){
+              var rh = pendingJoinHost;
+              pendingJoinHost = "";
               if(!activeHost || activeHost.code !== rh){
                 sendWs({ type: "JOIN_HOST", code: rh, name: username });
               }
