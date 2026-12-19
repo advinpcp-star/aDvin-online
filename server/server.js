@@ -530,7 +530,7 @@ function buildSeatsForHost(host) {
 
 function createMatchForHost(room, host, opts = {}) {
   const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
-  const turnSec = Math.max(10, Math.min(120, Number(opts.turnSec) || 30));
+  const turnSec = Math.max(3, Math.min(120, Number(opts.turnSec) || 30));
   const spRaw = opts.specials || {};
   const specials = {
     normal: spRaw.normal !== false,
@@ -774,7 +774,7 @@ function scheduleMatchBotIfNeeded(room, host) {
         applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
       }, 650);
     } else {
-      const delayMs = (Number(match.turnSec) || 30) * 1000;
+      const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
       match.turnDeadline = Date.now() + delayMs;
       broadcastMatchState(room, host);
       match.botTimer = setTimeout(() => {
@@ -797,7 +797,7 @@ function scheduleMatchBotIfNeeded(room, host) {
         if (card) applyPlayCard(room, host, match.turn, card.id);
       }, 500);
     } else {
-      const delayMs = (Number(match.turnSec) || 30) * 1000;
+      const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
       match.turnDeadline = Date.now() + delayMs;
       broadcastMatchState(room, host);
       match.botTimer = setTimeout(() => {

@@ -151,6 +151,10 @@
 
             <label for="turnSecSel" style="color:#ffe494;font-weight:800">تایمر نوبت انسان:</label>
             <select id="turnSecSel">
+              <option value="3">۳ ثانیه</option>
+              <option value="5">۵ ثانیه</option>
+              <option value="8">۸ ثانیه</option>
+              <option value="10">۱۰ ثانیه</option>
               <option value="15">۱۵ ثانیه</option>
               <option value="20">۲۰ ثانیه</option>
               <option value="30" selected>۳۰ ثانیه</option>
@@ -241,7 +245,7 @@
         var targetScore = Number(byId("targetScoreSel").value) || 7;
         if([3,5,7].indexOf(targetScore) === -1) targetScore = 7;
         var turnSec = Number(byId("turnSecSel").value) || 30;
-        if([15,20,30,45].indexOf(turnSec) === -1) turnSec = 30;
+        if([3,5,8,10,15,20,30,45].indexOf(turnSec) === -1) turnSec = 30;
         var normal = Boolean(byId("optNormal").checked);
         var nars = Boolean(byId("optNars").checked);
         var tak_nars = Boolean(byId("optTakNars").checked);
