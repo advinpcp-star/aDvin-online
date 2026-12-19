@@ -3,13 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>aDvin — لابی و حکم آنلاین</title>
+  <title>aDvin — لابی و روم‌های حکم</title>
   <style>
     :root{
       --bg:#140607;
       --red-dark:#4e0a0e;
       --red-mid:#7e1218;
-      --red-bright:#b81c24;
       --gold:#f3c44b;
       --paper:#f5f2f2;
       --row-alt:#ece6e6;
@@ -72,13 +71,12 @@
     }
 
     .shell{
-      flex:1;display:grid;grid-template-columns:215px 1fr 225px;
+      flex:1;display:grid;grid-template-columns:205px 1fr 235px;
       gap:3px;background:#0a0304;padding:3px;min-height:calc(100vh - 52px);
     }
 
-    /* Left: Games & Rooms Tree */
-    .left-pane{
-      background:linear-gradient(180deg,#4b0c10,#2d0609);
+    .left-pane,.right-pane{
+      background:linear-gradient(180deg,#470c10,#240608);
       border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
     }
     .pane-cap{
@@ -91,113 +89,102 @@
       background:#1f0507;border:1px solid #966b22;
     }
     .game-thumb{
-      width:40px;height:40px;background:#3a0c10;border:1px solid var(--gold);
-      display:flex;align-items:center;justify-content:center;font-size:19px;color:#ffe494;flex-shrink:0;overflow:hidden;
+      width:38px;height:38px;background:#3a0c10;border:1px solid var(--gold);
+      display:flex;align-items:center;justify-content:center;font-size:18px;color:#ffe494;flex-shrink:0;
     }
-    .game-thumb img{width:100%;height:100%;object-fit:cover}
     .tree-scroll{flex:1;overflow:auto;padding:5px}
-    .tree-group{font-size:11px;font-weight:900;color:#ffd875;padding:4px 6px;margin-top:4px;background:#36090c;border:1px solid #5e181e}
     .tree-item{
-      display:flex;justify-content:space-between;align-items:center;gap:6px;
-      padding:6px 8px;margin:2px 8px 2px 0;border-right:1px dotted #9e565c;
-      font-size:11px;color:#f5e6e8;cursor:pointer;direction:ltr;text-align:left;
+      padding:6px 8px;margin-bottom:3px;background:#2b080b;border:1px solid #5c1c22;
+      font-size:11px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;
     }
-    .tree-item.all-item{margin-right:0;border-right:0;background:#380b0e;border:1px solid #6e282d}
-    .tree-item:hover{background:#611319}
-    .tree-item.active{background:#a51b24;color:#fff;font-weight:900;border:1px solid var(--gold)}
+    .tree-item.active{background:#9b1821;border-color:var(--gold);font-weight:900}
 
-    /* Center: All Rooms Cards + Active Tables / Room Stage */
     .center-pane{background:#d8d2d2;border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;color:var(--ink)}
     .center-head{
       display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-      padding:7px 10px;background:#ece6e6;border-bottom:1px solid var(--line);font-size:11px;
+      padding:8px 10px;background:#ece6e6;border-bottom:1px solid var(--line);font-size:11px;
     }
-    .rooms-grid{
-      display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:7px;
-      padding:8px;background:#e3dddd;border-bottom:1px solid var(--line);
-    }
-    .room-card{
-      background:#fff;border:1px solid #b5a6a8;border-radius:2px;padding:8px;
-      display:flex;flex-direction:column;gap:6px;cursor:pointer;
-    }
-    .room-card.active{border-color:#b81c24;box-shadow:inset 0 0 0 1px #b81c24;background:#fff5f5}
-    .room-card-top{display:flex;justify-content:space-between;align-items:center;gap:6px;direction:ltr;font-weight:900;font-size:12px;color:#5e0b10}
-    .room-card-meta{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--muted)}
-    .room-card-actions{display:flex;gap:4px;justify-content:space-between}
 
-    .toolbar-strip{
-      display:flex;align-items:center;gap:6px;flex-wrap:wrap;
-      padding:7px 8px;background:#f2eded;border-bottom:1px solid var(--line);font-size:11px;
-    }
-    .cap-ctrl{
-      display:inline-flex;align-items:center;gap:4px;
-      background:#fff;border:1px solid #8a787b;padding:2px 6px;border-radius:2px;
-    }
-    .cap-ctrl.locked button{display:none}
-    .cap-num{min-width:26px;text-align:center;font-weight:900;color:#7e1218}
-
-    .tables-wrap{flex:1;overflow:auto;background:#fff}
+    /* Layer 1: Rooms Table */
+    .rooms-wrap{flex:1;overflow:auto;background:#fff}
     table{width:100%;border-collapse:collapse;font-size:11px}
     th{
       position:sticky;top:0;z-index:2;
       background:linear-gradient(180deg,#f0ebeb,#d7cfcf);
       color:#24181a;border-bottom:1px solid #9e8f92;border-left:1px solid #ddd4d5;
-      padding:6px 8px;text-align:right;white-space:nowrap;
+      padding:7px 8px;text-align:right;white-space:nowrap;
     }
     td{
-      padding:6px 8px;border-bottom:1px solid #e4dddd;border-left:1px solid #f0eaea;
+      padding:7px 8px;border-bottom:1px solid #e4dddd;border-left:1px solid #f0eaea;
       white-space:nowrap;text-align:right;
     }
     tbody tr:nth-child(even){background:var(--row-alt)}
     tbody tr:hover{background:#fde9ea}
-    .status-open{color:var(--green);font-weight:900}
-    .status-full{color:var(--red);font-weight:900}
+    .st-open{color:var(--green);font-weight:900}
+    .st-full{color:var(--red);font-weight:900}
 
-    /* Active Room Stage */
-    .room-stage{display:none;flex-direction:column;height:100%;padding:8px;gap:8px;background:#240a0c;color:#fff}
+    /* Layer 2: Inside a Room (Hosts + Chat) */
+    .room-stage{display:none;flex-direction:column;height:100%;padding:8px;gap:8px;background:#22090b;color:#fff}
     .room-stage.open{display:flex}
     .room-hdr{
       display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
       background:#460d12;border:1px solid var(--gold);padding:8px 10px;
     }
-    .seats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-    .seat-card{
-      background:#150607;border:1px solid #6b363a;padding:10px 6px;text-align:center;font-size:11px;
+    .cap-ctrl{
+      display:inline-flex;align-items:center;gap:4px;
+      background:#180506;border:1px solid #9a6b22;padding:2px 6px;border-radius:2px;
     }
-    .seat-card.ready{border-color:#35b864}
-    .seat-card.admin{border-color:var(--gold);background:#2d1c07}
+    .cap-ctrl.locked button{display:none}
+    .cap-num{min-width:26px;text-align:center;font-weight:900;color:var(--gold)}
+
+    .host-create-bar{
+      display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+      background:#300a0d;border:1px solid #6e282d;padding:7px 8px;
+    }
+    .hosts-list{
+      display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;
+      max-height:190px;overflow:auto;
+    }
+    .host-card{
+      background:#160607;border:1px solid #6e2b30;padding:8px;
+      display:flex;flex-direction:column;gap:5px;font-size:11px;
+    }
+    .host-card.joined{border-color:var(--gold);background:#261409}
+    .host-top{display:flex;justify-content:space-between;align-items:center;font-weight:900;color:#ffe494}
+
+    .active-host-banner{
+      display:none;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+      background:#2e1b07;border:1px solid var(--gold);padding:7px 10px;font-size:11px;
+    }
+    .active-host-banner.show{display:flex}
+
+    .chat-box{
+      flex:1;min-height:140px;overflow-y:auto;
+      background:#120405;border:1px solid #6e2b30;padding:8px;font-size:11px;
+    }
     .admin-tag{
       background:#633f06;color:#ffe699;border:1px solid var(--gold);
       padding:1px 5px;border-radius:2px;font-size:9px;margin-right:4px;font-weight:900;
     }
     .admin-txt{color:#ffd966;font-weight:900}
-    .chat-box{
-      flex:1;min-height:140px;max-height:240px;overflow-y:auto;
-      background:#120405;border:1px solid #6e2b30;padding:8px;font-size:11px;
-    }
 
-    /* Right: Profile & Players */
-    .right-pane{
-      background:linear-gradient(180deg,#470c10,#240608);
-      border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
-    }
+    /* Right Profile & Room Members */
     .prof-box{padding:8px;border-bottom:1px solid #6e2228;display:flex;gap:8px}
     .avatar-box{
-      width:58px;height:72px;background:#1b0608;border:2px solid var(--gold);
-      display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;color:#ffe494;flex-shrink:0;
+      width:54px;height:66px;background:#1b0608;border:2px solid var(--gold);
+      display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#ffe494;flex-shrink:0;
     }
-    .prof-meta{font-size:11px;line-height:1.6;min-width:0}
-    .players-list{flex:1;overflow:auto;padding:6px;background:#e9e4e4;color:#1d1617;font-size:11px}
-    .player-row{
+    .prof-meta{font-size:11px;line-height:1.6}
+    .members-list{flex:1;overflow:auto;padding:6px;background:#e9e4e4;color:#1d1617;font-size:11px}
+    .member-row{
       display:flex;justify-content:space-between;align-items:center;
       padding:5px 7px;margin-bottom:4px;background:#fff;border:1px solid #d2c8c9;
     }
-    .player-row.admin-row{background:#fff4d6;border-color:#c99422}
+    .member-row.admin-row{background:#fff4d6;border-color:#c99422}
     .right-actions{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;background:#1a0506;border-top:1px solid #6e2228}
 
     @media (max-width:980px){
       .shell{grid-template-columns:1fr;min-height:auto}
-      .seats-grid{grid-template-columns:1fr 1fr}
     }
   </style>
 </head>
@@ -207,7 +194,7 @@
       <div class="logo">aDvin</div>
       <span class="admin-badge" id="adminBadge">ادمین</span>
       <div class="nav-tabs">
-        <button type="button" class="nav-tab active" id="tabRooms">لیست روم‌ها</button>
+        <button type="button" class="nav-tab active" id="tabLobby">لیست روم‌ها</button>
         <button type="button" class="nav-tab" id="tabRoom" disabled>روم فعلی</button>
         <button type="button" class="nav-tab" id="tabQuick">شروع سریع حکم</button>
       </div>
@@ -223,59 +210,32 @@
 
   <div class="shell">
     <aside class="left-pane">
-      <div class="pane-cap"><span>بازی و روم‌ها</span><span id="roomTotalSide">5</span></div>
+      <div class="pane-cap"><span>روم‌ها</span><span id="roomsCountSide">0</span></div>
       <div class="game-box">
-        <div class="game-thumb">
-          <img src="/assets/hokm-icon.png" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='inline'" />
-          <span style="display:none">♠</span>
-        </div>
+        <div class="game-thumb">♠</div>
         <div>
           <div style="font-size:12px;font-weight:900;color:#ffe494">حکم (Hokm)</div>
-          <div style="font-size:10px;color:#d6b9bd">انتخاب روم آزاد</div>
+          <div style="font-size:10px;color:#d6b9bd">هر ۱۲ نفر = ۳ میز</div>
         </div>
       </div>
-      <div class="tree-scroll" id="regionTree"></div>
+      <div class="tree-scroll" id="sideRoomsList"></div>
     </aside>
 
     <main class="center-pane">
-      <div id="lobbyStage" style="display:flex;flex-direction:column;height:100%">
+      <!-- Layer 1: Lobby Rooms Table -->
+      <div id="lobbyView" style="display:flex;flex-direction:column;height:100%">
         <div class="center-head">
-          <div>
-            <strong style="color:#5e0b10">روم انتخاب‌شده:</strong>
-            <span id="selectedRegionLabel" style="direction:ltr;display:inline-block;font-weight:900">همه روم‌ها</span>
-          </div>
-          <div>اتاق‌های فعال: <strong id="activeTablesCount">0</strong></div>
+          <div><strong>لیست روم‌های ثابت</strong> — یک روم را انتخاب کن تا واردش شوی و هاست بسازی.</div>
+          <button type="button" class="dark" id="refreshLobbyBtn">به‌روزرسانی</button>
         </div>
-
-        <div class="rooms-grid" id="roomsCardsGrid"></div>
-
-        <div class="toolbar-strip">
-          <input type="text" id="roomNameInput" placeholder="نام اتاق جدید (مثلاً: میز بچه‌های اهواز)" style="flex:1;min-width:170px" maxlength="28" />
-          <div class="cap-ctrl locked" id="createCapCtrl" title="تغییر ظرفیت فقط برای ادمین">
-            <span>ظرفیت:</span>
-            <button type="button" class="dark" id="createCapMinus">−</button>
-            <span class="cap-num" id="createCapVal">4</span>
-            <button type="button" class="dark" id="createCapPlus">+</button>
-          </div>
-          <button type="button" id="createRoomBtn">ساخت و ورود</button>
-          <select id="filterSel">
-            <option value="ALL">همه روم‌ها</option>
-            <option value="Iran Room 01">Iran Room 01</option>
-            <option value="Iran Room 02">Iran Room 02</option>
-            <option value="Tehran VIP 01">Tehran VIP 01</option>
-            <option value="Ranked Hokm 01">Ranked Hokm 01</option>
-            <option value="Tournament 01">Tournament 01</option>
-          </select>
-        </div>
-
-        <div class="tables-wrap">
+        <div class="rooms-wrap">
           <table>
             <thead>
               <tr>
-                <th>نام اتاق</th>
-                <th>کد</th>
-                <th>روم</th>
-                <th>ظرفیت</th>
+                <th>نام روم</th>
+                <th>دسته</th>
+                <th>ظرفیت روم</th>
+                <th>هاست‌های فعال</th>
                 <th>وضعیت</th>
                 <th>ورود</th>
               </tr>
@@ -285,49 +245,70 @@
         </div>
       </div>
 
-      <section id="roomStage" class="room-stage">
+      <!-- Layer 2: Inside Selected Room -->
+      <section id="roomView" class="room-stage">
         <div class="room-hdr">
           <div>
             <strong id="roomTitle" style="color:#ffe494;font-size:13px">روم</strong>
             <div id="roomMeta" style="font-size:11px;color:#e4cbce"></div>
           </div>
           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
-            <div class="cap-ctrl locked" id="roomCapCtrl">
-              <span>ظرفیت:</span>
+            <div class="cap-ctrl locked" id="roomCapCtrl" title="تغییر ظرفیت روم فقط برای ادمین">
+              <span>ظرفیت روم:</span>
               <button type="button" class="dark" id="roomCapMinus">−</button>
-              <span class="cap-num" id="roomCapVal">4</span>
+              <span class="cap-num" id="roomCapVal">12</span>
               <button type="button" class="dark" id="roomCapPlus">+</button>
             </div>
-            <button type="button" id="readyBtn">آماده‌ام</button>
-            <button type="button" id="enterHokmBtn">ورود به میز حکم</button>
             <button type="button" class="red" id="leaveRoomBtn">خروج از روم</button>
           </div>
         </div>
 
-        <div class="seats-grid" id="seatsGrid"></div>
+        <div class="host-create-bar">
+          <input type="text" id="hostTitleInput" placeholder="نام هاست (مثلاً: میز حکم ۱)" maxlength="28" style="flex:1;min-width:160px" />
+          <select id="hostCapSelect">
+            <option value="4">۴ نفره (حکم)</option>
+            <option value="2">۲ نفره</option>
+            <option value="6">۶ نفره</option>
+          </select>
+          <button type="button" id="createHostBtn">ساخت هاست</button>
+        </div>
+
+        <div class="active-host-banner" id="activeHostBanner">
+          <div>
+            <strong style="color:#ffe494">هاست فعال شما:</strong>
+            <span id="activeHostInfo"></span>
+          </div>
+          <div style="display:flex;gap:5px">
+            <button type="button" id="readyBtn">آماده‌ام</button>
+            <button type="button" id="enterHokmBtn">ورود به میز حکم</button>
+            <button type="button" class="dark" id="leaveHostBtn">خروج از هاست</button>
+          </div>
+        </div>
+
+        <div class="hosts-list" id="hostsList"></div>
 
         <div class="chat-box" id="chatBox"></div>
         <form id="chatForm" style="display:flex;gap:5px">
-          <input type="text" id="chatInput" placeholder="پیام در چت همین روم..." style="flex:1" maxlength="160" />
+          <input type="text" id="chatInput" placeholder="چت عمومی اعضای همین روم (مثلاً: بچه‌ها بیاین هاست ما)..." maxlength="200" style="flex:1" />
           <button type="submit">ارسال</button>
         </form>
       </section>
     </main>
 
     <aside class="right-pane">
-      <div class="pane-cap"><span>پروفایل و کاربران</span><span id="playersCount">0</span></div>
+      <div class="pane-cap"><span>اعضای روم</span><span id="membersCount">0</span></div>
       <div class="prof-box">
         <div class="avatar-box" id="avatarLetter">A</div>
         <div class="prof-meta">
           <div><strong id="profName" style="color:#ffe494">...</strong></div>
           <div>وضعیت: <span style="color:#65f097;font-weight:900">آنلاین</span></div>
-          <div>روم فعلی: <span id="profRoom">لابی</span></div>
+          <div>روم فعلی: <span id="profRoom">لیست روم‌ها</span></div>
           <div>پینگ: <span id="profPing">-- ms</span></div>
         </div>
       </div>
-      <div class="players-list" id="playersList"></div>
+      <div class="members-list" id="membersList"></div>
       <div class="right-actions">
-        <button type="button" class="dark" id="refreshBtn">به‌روزرسانی</button>
+        <button type="button" class="dark" id="sideBackBtn">لیست روم‌ها</button>
         <button type="button" class="dark" id="sideLeaveBtn" disabled>خروج از روم</button>
       </div>
     </aside>
@@ -336,25 +317,14 @@
   <script>
     (function(){
       var ADMIN_USERS = ["advin", "kamyar", "admin"];
-      var REGIONS = [
-        { group: "ایران", rooms: [
-          { id: "Iran Room 01", defaultCap: 4 },
-          { id: "Iran Room 02", defaultCap: 4 },
-          { id: "Tehran VIP 01", defaultCap: 6 }
-        ]},
-        { group: "رقابتی", rooms: [
-          { id: "Ranked Hokm 01", defaultCap: 4 },
-          { id: "Tournament 01", defaultCap: 8 }
-        ]}
-      ];
-
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
         (location.host || "advin-online-production.up.railway.app");
+
       var ws = null, token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || "";
-      var isAdmin = false, selectedRegion = "ALL";
-      var desiredCap = 4, activeRoomCap = 4, currentRoomCode = null, isReady = false;
-      var latestPlayers = [], lastRooms = [], userRequestedEnter = false, pingSentAt = 0;
+      var isAdmin = false, currentRoomId = null, currentRoomCap = 12;
+      var currentMembers = [], currentHosts = [], activeHost = null;
+      var lobbyRooms = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
 
       function byId(id){ return document.getElementById(id); }
       function redirectLogin(){ localStorage.removeItem("mode_token"); location.replace("/login.html"); }
@@ -362,173 +332,120 @@
       function checkAdmin(n, flag){ return typeof flag === "boolean" ? flag : ADMIN_USERS.indexOf(String(n||"").trim().toLowerCase()) !== -1; }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
 
-      function flatRegions(){
-        var out = [];
-        REGIONS.forEach(function(g){ g.rooms.forEach(function(r){ out.push(r); }); });
-        return out;
-      }
-
       function applyAdminUI(){
         byId("adminBadge").classList.toggle("show", isAdmin);
-        byId("createCapCtrl").classList.toggle("locked", !isAdmin);
         byId("roomCapCtrl").classList.toggle("locked", !isAdmin);
         byId("profName").className = isAdmin ? "admin-txt" : "";
-        byId("createCapMinus").disabled = !isAdmin || desiredCap <= 2;
-        byId("createCapPlus").disabled = !isAdmin || desiredCap >= 12;
-        byId("roomCapMinus").disabled = !isAdmin || activeRoomCap <= 2;
-        byId("roomCapPlus").disabled = !isAdmin || activeRoomCap >= 12;
-        byId("createCapVal").textContent = String(desiredCap);
-        byId("roomCapVal").textContent = String(activeRoomCap);
+        byId("roomCapVal").textContent = String(currentRoomCap);
+        byId("roomCapMinus").disabled = !isAdmin || currentRoomCap <= 4;
+        byId("roomCapPlus").disabled = !isAdmin || currentRoomCap >= 48;
       }
 
       function showLobby(){
-        byId("roomStage").classList.remove("open");
-        byId("lobbyStage").style.display = "flex";
-        byId("tabRooms").classList.add("active");
+        byId("roomView").classList.remove("open");
+        byId("lobbyView").style.display = "flex";
+        byId("tabLobby").classList.add("active");
         byId("tabRoom").classList.remove("active");
-        byId("sideLeaveBtn").disabled = !currentRoomCode;
+        byId("sideLeaveBtn").disabled = !currentRoomId;
+        renderSideRooms();
       }
 
       function showRoom(){
-        if(!currentRoomCode) return;
-        byId("lobbyStage").style.display = "none";
-        byId("roomStage").classList.add("open");
-        byId("tabRooms").classList.remove("active");
+        if(!currentRoomId) return;
+        byId("lobbyView").style.display = "none";
+        byId("roomView").classList.add("open");
+        byId("tabLobby").classList.remove("active");
         byId("tabRoom").classList.add("active");
         byId("sideLeaveBtn").disabled = false;
+        renderSideRooms();
       }
 
-      function selectRegion(reg){
-        selectedRegion = reg || "ALL";
-        byId("filterSel").value = selectedRegion;
-        byId("selectedRegionLabel").textContent = selectedRegion === "ALL" ? "همه روم‌ها" : selectedRegion;
-        renderTree();
-        renderRoomCards();
-        renderRooms(lastRooms);
-      }
-
-      function renderTree(){
-        var allRegs = flatRegions();
-        byId("roomTotalSide").textContent = String(allRegs.length);
-        var html = '<div class="tree-item all-item ' + (selectedRegion === "ALL" ? "active" : "") + '" data-reg="ALL"><span>All Rooms (همه روم‌ها)</span><span>★</span></div>';
-        REGIONS.forEach(function(g){
-          html += '<div class="tree-group">' + esc(g.group) + '</div>';
-          g.rooms.forEach(function(r){
-            var act = selectedRegion === r.id ? "active" : "";
-            html += '<div class="tree-item ' + act + '" data-reg="' + esc(r.id) + '"><span>' + esc(r.id) + '</span><span>' + r.defaultCap + ' نفر</span></div>';
-          });
-        });
-        byId("regionTree").innerHTML = html;
-        document.querySelectorAll(".tree-item").forEach(function(el){
-          el.addEventListener("click", function(){ selectRegion(el.getAttribute("data-reg")); });
-        });
-      }
-
-      function renderRoomCards(){
-        var regs = flatRegions();
-        byId("roomsCardsGrid").innerHTML = regs.map(function(r){
-          var matching = lastRooms.filter(function(x){ return x.region === r.id; });
-          var playersSum = matching.reduce(function(a, b){ return a + (Number(b.count) || 0); }, 0);
-          var cap = matching.length ? (matching[0].maxPlayers || r.defaultCap) : r.defaultCap;
-          var act = selectedRegion === r.id ? "active" : "";
-          var firstCode = matching.length ? matching[0].code : "";
-          return '<div class="room-card ' + act + '" data-reg="' + esc(r.id) + '">' +
-            '<div class="room-card-top"><span>' + esc(r.id) + '</span><span>' + playersSum + '/' + cap + '</span></div>' +
-            '<div class="room-card-meta"><span>اتاق فعال: ' + matching.length + '</span><span>' + (firstCode ? "آماده ورود" : "خالی") + '</span></div>' +
-            '<div class="room-card-actions">' +
-              '<button type="button" class="dark" data-pick="' + esc(r.id) + '">انتخاب</button>' +
-              '<button type="button" data-enter="' + esc(r.id) + '" data-code="' + esc(firstCode) + '">ورود به روم</button>' +
-            '</div>' +
+      function renderSideRooms(){
+        byId("roomsCountSide").textContent = String(lobbyRooms.length);
+        byId("sideRoomsList").innerHTML = lobbyRooms.map(function(r){
+          var act = r.id === currentRoomId ? "active" : "";
+          return '<div class="tree-item ' + act + '" data-room="' + esc(r.id) + '">' +
+            '<span style="direction:ltr">' + esc(r.name) + '</span>' +
+            '<span>' + r.count + '/' + r.maxPlayers + '</span>' +
           '</div>';
         }).join("");
 
-        document.querySelectorAll("[data-pick]").forEach(function(btn){
-          btn.addEventListener("click", function(e){
-            e.stopPropagation();
-            selectRegion(btn.getAttribute("data-pick"));
-          });
-        });
-
-        document.querySelectorAll("[data-enter]").forEach(function(btn){
-          btn.addEventListener("click", function(e){
-            e.stopPropagation();
-            var reg = btn.getAttribute("data-enter");
-            var code = btn.getAttribute("data-code");
-            var meta = flatRegions().find(function(x){ return x.id === reg; }) || { defaultCap: 4 };
-            selectRegion(reg);
-            userRequestedEnter = true;
-            if(code){
-              sendWs({ type: "JOIN_ROOM", code: code, roomCode: code, name: username });
-            }else{
-              sendWs({
-                type: "CREATE_ROOM",
-                name: username,
-                roomName: reg + " - " + username,
-                region: reg,
-                maxPlayers: isAdmin ? desiredCap : meta.defaultCap
-              });
-            }
+        document.querySelectorAll("#sideRoomsList .tree-item").forEach(function(el){
+          el.addEventListener("click", function(){
+            window.enterRoom(el.getAttribute("data-room"));
           });
         });
       }
 
-      function renderRooms(list){
-        lastRooms = Array.isArray(list) ? list : [];
-        renderRoomCards();
-        var rows = selectedRegion === "ALL" ? lastRooms : lastRooms.filter(function(r){ return r.region === selectedRegion; });
-        byId("activeTablesCount").textContent = String(rows.length);
-
-        if(!rows.length){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="6" style="text-align:center;color:#6d5e61;padding:16px">در این روم هنوز اتاقی ساخته نشده؛ یکی از روم‌های بالا را انتخاب کن یا اتاق جدید بساز.</td></tr>';
+      function renderLobbyRooms(list){
+        lobbyRooms = Array.isArray(list) ? list : [];
+        renderSideRooms();
+        if(!lobbyRooms.length){
+          byId("roomsTbody").innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px">رومی یافت نشد.</td></tr>';
           return;
         }
-        byId("roomsTbody").innerHTML = rows.map(function(r){
-          var cap = r.maxPlayers || 4;
-          var full = r.count >= cap;
+        byId("roomsTbody").innerHTML = lobbyRooms.map(function(r){
+          var full = r.count >= r.maxPlayers;
           return '<tr>' +
-            '<td><strong>' + esc(r.name) + '</strong></td>' +
-            '<td>' + esc(r.code) + '</td>' +
-            '<td style="direction:ltr">' + esc(r.region) + '</td>' +
-            '<td>' + r.count + '/' + cap + '</td>' +
-            '<td class="' + (full ? "status-full" : "status-open") + '">' + (full ? "پر" : "باز") + '</td>' +
-            '<td><button type="button" onclick="window.joinRoom(\'' + esc(r.code) + '\')">ورود</button></td>' +
+            '<td style="direction:ltr"><strong>' + esc(r.name) + '</strong></td>' +
+            '<td>' + esc(r.group) + '</td>' +
+            '<td>' + r.count + ' / ' + r.maxPlayers + ' نفر</td>' +
+            '<td>' + (r.hostsCount || 0) + ' هاست</td>' +
+            '<td class="' + (full ? "st-full" : "st-open") + '">' + (full ? "پر" : "باز") + '</td>' +
+            '<td><button type="button" ' + (full ? "disabled" : "") + ' onclick="window.enterRoom(\'' + esc(r.id) + '\')">ورود به روم</button></td>' +
           '</tr>';
         }).join("");
       }
 
-      function renderPlayers(players){
-        var box = byId("playersList");
-        if(!players || !players.length){
-          byId("playersCount").textContent = "1";
-          var adm = isAdmin;
-          box.innerHTML = '<div class="player-row ' + (adm ? "admin-row" : "") + '">' +
-            '<span class="' + (adm ? "admin-txt" : "") + '">' + esc(username || "شما") + (adm ? '<span class="admin-tag">ادمین</span>' : '') + '</span>' +
-            '<span style="color:#1f9d4c;font-weight:900">لابی</span></div>';
+      function renderMembers(members){
+        currentMembers = Array.isArray(members) ? members : [];
+        var box = byId("membersList");
+        if(!currentMembers.length){
+          byId("membersCount").textContent = "1";
+          box.innerHTML = '<div class="member-row ' + (isAdmin ? "admin-row" : "") + '">' +
+            '<span class="' + (isAdmin ? "admin-txt" : "") + '">' + esc(username || "شما") + (isAdmin ? '<span class="admin-tag">ادمین</span>' : '') + '</span>' +
+            '<span style="color:#1f9d4c;font-weight:900">بیرون</span></div>';
           return;
         }
-        byId("playersCount").textContent = String(players.length);
-        box.innerHTML = players.map(function(p){
-          var adm = checkAdmin(p.name, p.isAdmin);
-          return '<div class="player-row ' + (adm ? "admin-row" : "") + '">' +
-            '<span class="' + (adm ? "admin-txt" : "") + '">' + esc(p.name) + (adm ? '<span class="admin-tag">ادمین</span>' : '') + ' <small>صندلی ' + (p.seat + 1) + '</small></span>' +
-            '<span style="color:#1f9d4c;font-weight:900">' + (p.ready ? "آماده" : "●") + '</span></div>';
+        byId("membersCount").textContent = String(currentMembers.length);
+        box.innerHTML = currentMembers.map(function(m){
+          var adm = checkAdmin(m.name, m.isAdmin);
+          var tag = m.hostCode ? ("هاست #" + m.hostCode) : "در روم";
+          return '<div class="member-row ' + (adm ? "admin-row" : "") + '">' +
+            '<span class="' + (adm ? "admin-txt" : "") + '">' + esc(m.name) + (adm ? '<span class="admin-tag">ادمین</span>' : '') + '</span>' +
+            '<span style="color:#5e0b10;font-weight:800">' + esc(tag) + '</span></div>';
         }).join("");
       }
 
-      function renderSeats(players, cap){
-        var cols = Math.min(4, Math.max(2, cap));
-        byId("seatsGrid").style.gridTemplateColumns = "repeat(" + cols + ", 1fr)";
-        var html = "";
-        for(var s = 0; s < cap; s++){
-          var p = (players || []).find(function(x){ return x.seat === s; });
-          var adm = p && checkAdmin(p.name, p.isAdmin);
-          html += '<div class="seat-card ' + (p && p.ready ? "ready " : "") + (adm ? "admin" : "") + '">' +
-            '<div style="color:#b89fa2;font-size:10px">صندلی ' + (s + 1) + '</div>' +
-            '<div class="' + (adm ? "admin-txt" : "") + '" style="margin-top:4px">' + (p ? esc(p.name) + (adm ? '<span class="admin-tag">ادمین</span>' : '') : "خالی") + '</div>' +
-            '<div style="font-size:10px;margin-top:3px">' + (p ? (p.ready ? "آماده ✓" : "در انتظار") : "-") + '</div>' +
-          '</div>';
+      function renderHosts(hosts){
+        currentHosts = Array.isArray(hosts) ? hosts : [];
+        var box = byId("hostsList");
+        if(!currentHosts.length){
+          box.innerHTML = '<div style="grid-column:1/-1;color:#d6b9bd;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز و در چت به بقیه خبر بده.</div>';
+          return;
         }
-        byId("seatsGrid").innerHTML = html;
+        box.innerHTML = currentHosts.map(function(h){
+          var isJoined = activeHost && activeHost.code === h.code;
+          var full = h.count >= h.maxPlayers;
+          return '<div class="host-card ' + (isJoined ? "joined" : "") + '">' +
+            '<div class="host-top"><span>' + esc(h.title) + '</span><span>' + h.count + '/' + h.maxPlayers + '</span></div>' +
+            '<div style="color:#d6b9bd">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + '</div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center">' +
+              '<span style="color:#7ef5a8">' + esc(h.status) + '</span>' +
+              '<button type="button" ' + (full && !isJoined ? "disabled" : "") + ' onclick="window.joinHost(\'' + esc(h.code) + '\')">' + (isJoined ? "داخل این هاستی" : "جوین هاست") + '</button>' +
+            '</div>' +
+          '</div>';
+        }).join("");
+      }
+
+      function renderActiveHostBanner(){
+        var banner = byId("activeHostBanner");
+        if(!activeHost){
+          banner.classList.remove("show");
+          return;
+        }
+        banner.classList.add("show");
+        byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ") — " + activeHost.players.length + "/" + activeHost.maxPlayers + " نفر";
       }
 
       function clearChat(){ byId("chatBox").innerHTML = ""; }
@@ -543,9 +460,13 @@
         byId("chatBox").scrollTop = byId("chatBox").scrollHeight;
       }
 
-      window.joinRoom = function(code){
-        userRequestedEnter = true;
-        sendWs({ type: "JOIN_ROOM", code: code, roomCode: code, name: username });
+      window.enterRoom = function(roomId){
+        userRequestedRoom = true;
+        sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username });
+      };
+
+      window.joinHost = function(code){
+        sendWs({ type: "JOIN_HOST", code: code, name: username });
       };
 
       function measurePing(){
@@ -567,38 +488,45 @@
           showLobby();
           sendWs({ type: "LIST_ROOMS", name: username });
           measurePing();
-          renderPlayers([]);
+          renderMembers([]);
         };
         ws.onmessage = function(ev){
           var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
           if(msg.type === "PONG") setPing(pingSentAt ? Math.max(1, Math.round(performance.now() - pingSentAt)) : 40);
-          if(msg.type === "LOBBY_ROOMS") renderRooms(msg.rooms);
+          if(msg.type === "LOBBY_ROOMS") renderLobbyRooms(msg.rooms);
           if(msg.type === "ROOM_STATE"){
-            if(!userRequestedEnter && !currentRoomCode) return;
-            var changed = currentRoomCode !== msg.roomCode;
-            userRequestedEnter = false;
-            currentRoomCode = msg.roomCode;
+            if(!userRequestedRoom && currentRoomId !== msg.roomId) return;
+            var changed = currentRoomId !== msg.roomId;
+            userRequestedRoom = false;
+            currentRoomId = msg.roomId;
             if(changed) clearChat();
-            latestPlayers = msg.players || [];
-            activeRoomCap = Number(msg.maxPlayers) || 4;
+            currentRoomCap = Number(msg.maxPlayers) || 12;
+            activeHost = msg.activeHost || null;
             applyAdminUI();
             byId("tabRoom").disabled = false;
-            byId("roomTitle").textContent = msg.roomName + " (" + msg.roomCode + ")";
-            byId("roomMeta").textContent = "روم: " + msg.region + " | ظرفیت: " + activeRoomCap + " | صندلی شما: " + (msg.yourSeat + 1);
-            byId("profRoom").textContent = msg.roomCode;
-            renderSeats(latestPlayers, activeRoomCap);
-            renderPlayers(latestPlayers);
+            byId("roomTitle").textContent = msg.roomName + " (" + currentMembers.length + "/" + currentRoomCap + " نفر)";
+            byId("roomMeta").textContent = "دسته: " + msg.group + " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0);
+            byId("profRoom").textContent = msg.roomName;
+            renderMembers(msg.members || []);
+            renderHosts(msg.hosts || []);
+            renderActiveHostBanner();
             showRoom();
           }
-          if(msg.type === "ROOM_CHAT") appendChat(msg.from, msg.text, msg.isAdmin);
-          if(msg.type === "LEFT_ROOM"){
-            currentRoomCode = null; latestPlayers = []; isReady = false; clearChat();
-            byId("tabRoom").disabled = true;
-            byId("profRoom").textContent = "لابی";
-            showLobby();
-            renderPlayers([]);
+          if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId){
+            appendChat(msg.from, msg.text, msg.isAdmin);
           }
-          if(msg.type === "ERROR"){ userRequestedEnter = false; alert(msg.message); }
+          if(msg.type === "LEFT_ROOM"){
+            currentRoomId = null; activeHost = null; isReady = false; clearChat();
+            byId("tabRoom").disabled = true;
+            byId("profRoom").textContent = "لیست روم‌ها";
+            renderActiveHostBanner();
+            showLobby();
+            renderMembers([]);
+          }
+          if(msg.type === "ERROR"){
+            userRequestedRoom = false;
+            alert(msg.message);
+          }
         };
         ws.onclose = function(){
           byId("wsChip").className = "pill off";
@@ -625,58 +553,55 @@
         }catch(e){ redirectLogin(); }
       }
 
-      function leaveRoom(){
-        sendWs({ type: "LEAVE_ROOM", name: username });
-      }
+      function leaveRoom(){ sendWs({ type: "LEAVE_ROOM", name: username }); }
       function goHokm(){
-        var q = "?name=" + encodeURIComponent(username) + "&cap=" + encodeURIComponent(currentRoomCode ? activeRoomCap : desiredCap);
-        if(currentRoomCode) q += "&room=" + encodeURIComponent(currentRoomCode);
+        var cap = activeHost ? activeHost.maxPlayers : 4;
+        var q = "?name=" + encodeURIComponent(username) + "&cap=" + encodeURIComponent(cap) + "&room=" + encodeURIComponent(currentRoomId || "");
+        if(activeHost) q += "&host=" + encodeURIComponent(activeHost.code);
         location.href = "/hokm.html" + q;
       }
 
-      byId("createCapMinus").addEventListener("click", function(){ if(isAdmin && desiredCap > 2){ desiredCap--; applyAdminUI(); } });
-      byId("createCapPlus").addEventListener("click", function(){ if(isAdmin && desiredCap < 12){ desiredCap++; applyAdminUI(); } });
       byId("roomCapMinus").addEventListener("click", function(){
-        if(!isAdmin || !currentRoomCode || activeRoomCap <= 2) return;
-        activeRoomCap--; applyAdminUI(); renderSeats(latestPlayers, activeRoomCap);
-        sendWs({ type: "SET_ROOM_CAPACITY", roomCode: currentRoomCode, maxPlayers: activeRoomCap, name: username });
+        if(!isAdmin || !currentRoomId || currentRoomCap <= 4) return;
+        sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap - 1, name: username });
       });
       byId("roomCapPlus").addEventListener("click", function(){
-        if(!isAdmin || !currentRoomCode || activeRoomCap >= 12) return;
-        activeRoomCap++; applyAdminUI(); renderSeats(latestPlayers, activeRoomCap);
-        sendWs({ type: "SET_ROOM_CAPACITY", roomCode: currentRoomCode, maxPlayers: activeRoomCap, name: username });
+        if(!isAdmin || !currentRoomId || currentRoomCap >= 48) return;
+        sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap + 1, name: username });
       });
 
-      byId("createRoomBtn").addEventListener("click", function(){
-        var reg = selectedRegion === "ALL" ? "Iran Room 01" : selectedRegion;
-        userRequestedEnter = true;
+      byId("createHostBtn").addEventListener("click", function(){
+        if(!currentRoomId) return;
         sendWs({
-          type: "CREATE_ROOM",
+          type: "CREATE_HOST",
           name: username,
-          roomName: byId("roomNameInput").value || (reg + " - " + username),
-          region: reg,
-          maxPlayers: isAdmin ? desiredCap : 4
+          title: byId("hostTitleInput").value || ("هاست " + username),
+          maxPlayers: Number(byId("hostCapSelect").value) || 4
         });
+        byId("hostTitleInput").value = "";
       });
 
-      byId("filterSel").addEventListener("change", function(){ selectRegion(this.value); });
-      byId("tabRooms").addEventListener("click", showLobby);
-      byId("tabRoom").addEventListener("click", showRoom);
-      byId("tabQuick").addEventListener("click", goHokm);
-      byId("refreshBtn").addEventListener("click", function(){ sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); });
-      byId("pingBtn").addEventListener("click", measurePing);
+      byId("leaveHostBtn").addEventListener("click", function(){ sendWs({ type: "LEAVE_HOST", name: username }); });
       byId("readyBtn").addEventListener("click", function(){
         isReady = !isReady;
+        byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
         sendWs({ type: "SET_READY", ready: isReady, name: username });
       });
+      byId("enterHokmBtn").addEventListener("click", goHokm);
+      byId("tabQuick").addEventListener("click", goHokm);
+
+      byId("tabLobby").addEventListener("click", showLobby);
+      byId("sideBackBtn").addEventListener("click", showLobby);
+      byId("tabRoom").addEventListener("click", showRoom);
+      byId("refreshLobbyBtn").addEventListener("click", function(){ sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); });
+      byId("pingBtn").addEventListener("click", measurePing);
       byId("leaveRoomBtn").addEventListener("click", leaveRoom);
       byId("sideLeaveBtn").addEventListener("click", leaveRoom);
-      byId("enterHokmBtn").addEventListener("click", goHokm);
 
       byId("chatForm").addEventListener("submit", function(e){
         e.preventDefault();
         var txt = byId("chatInput").value.trim();
-        if(!txt || !currentRoomCode) return;
+        if(!txt || !currentRoomId) return;
         sendWs({ type: "ROOM_CHAT", name: username, text: txt });
         byId("chatInput").value = "";
       });
@@ -687,8 +612,6 @@
         location.replace("/login.html");
       });
 
-      renderTree();
-      renderRooms([]);
       applyAdminUI();
       setInterval(measurePing, 15000);
       verify();

@@ -34,8 +34,45 @@ const MIME_TYPES = {
   ".wav": "audio/wav",
 };
 
+const DEFAULT_ROOMS = [
+  { id: "Iran Room 01", name: "Iran Room 01", group: "ایران", maxPlayers: 12 },
+  { id: "Iran Room 02", name: "Iran Room 02", group: "ایران", maxPlayers: 12 },
+  { id: "Tehran VIP 01", name: "Tehran VIP 01", group: "ایران", maxPlayers: 12 },
+  { id: "Ranked Hokm 01", name: "Ranked Hokm 01", group: "رقابتی", maxPlayers: 12 },
+  { id: "Tournament 01", name: "Tournament 01", group: "رقابتی", maxPlayers: 12 },
+];
+
 const rooms = new Map();
 const sessions = new Map();
+
+function clampRoomCapacity(val, fallback = 12) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(48, Math.max(4, Math.round(n)));
+}
+
+function clampHostCapacity(val, fallback = 4) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(8, Math.max(2, Math.round(n)));
+}
+
+function initDefaultRooms() {
+  for (const cfg of DEFAULT_ROOMS) {
+    if (!rooms.has(cfg.id)) {
+      rooms.set(cfg.id, {
+        id: cfg.id,
+        name: cfg.name,
+        group: cfg.group,
+        maxPlayers: cfg.maxPlayers,
+        members: new Map(), // ws -> { name, ready, isAdmin, hostCode, joinedAt }
+        hosts: new Map(),   // hostCode -> { code, title, game, maxPlayers, hostName, players: [{ name, seat, ready, ws }] }
+      });
+    }
+  }
+}
+
+initDefaultRooms();
 
 function ensureUsersStore() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -67,12 +104,6 @@ function normalizeUserKey(username) {
 
 function isAdminUser(username) {
   return ADMIN_USERS.has(normalizeUserKey(username));
-}
-
-function clampCapacity(val, fallback = 4) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(12, Math.max(2, Math.round(n)));
 }
 
 function normalizeAnswer(ans) {
@@ -353,26 +384,60 @@ function send(ws, payload) {
   }
 }
 
-function getLobbyList() {
+function serializeRoomHosts(room) {
+  const out = [];
+  for (const h of room.hosts.values()) {
+    out.push({
+      code: h.code,
+      title: h.title,
+      game: h.game,
+      hostName: h.hostName,
+      count: h.players.length,
+      maxPlayers: h.maxPlayers,
+      status: h.players.length >= h.maxPlayers ? "پر" : "در انتظار",
+      players: h.players.map((p) => ({
+        seat: p.seat,
+        name: p.name,
+        ready: p.ready,
+        isAdmin: isAdminUser(p.name),
+      })),
+    });
+  }
+  return out;
+}
+
+function serializeRoomMembers(room) {
   const list = [];
-  for (const room of rooms.values()) {
-    const maxPlayers = clampCapacity(room.maxPlayers, 4);
+  for (const [clientWs, info] of room.members.entries()) {
     list.push({
-      code: room.code,
-      name: room.name,
-      game: room.game,
-      region: room.region,
-      hostName: room.hostName,
-      count: room.players.length,
-      maxPlayers,
-      status: room.players.length >= maxPlayers ? "پر" : "در انتظار",
+      name: info.name,
+      ready: info.ready,
+      isAdmin: isAdminUser(info.name),
+      hostCode: info.hostCode || null,
+      connected: clientWs.readyState === WebSocket.OPEN,
     });
   }
   return list;
 }
 
-function broadcastLobby() {
-  const payload = JSON.stringify({ type: "LOBBY_ROOMS", rooms: getLobbyList() });
+function getLobbyRoomsSummary() {
+  const list = [];
+  for (const room of rooms.values()) {
+    list.push({
+      id: room.id,
+      name: room.name,
+      group: room.group,
+      count: room.members.size,
+      maxPlayers: room.maxPlayers,
+      hostsCount: room.hosts.size,
+      status: room.members.size >= room.maxPlayers ? "پر" : "باز",
+    });
+  }
+  return list;
+}
+
+function broadcastLobbyRooms() {
+  const payload = JSON.stringify({ type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
   for (const client of wss.clients) {
     if (client.readyState === WebSocket.OPEN) {
       client.send(payload);
@@ -380,49 +445,72 @@ function broadcastLobby() {
   }
 }
 
-function broadcastRoom(room) {
-  const maxPlayers = clampCapacity(room.maxPlayers, 4);
-  const publicPlayers = room.players.map((p) => ({
-    seat: p.seat,
-    name: p.name,
-    ready: p.ready,
-    isAdmin: isAdminUser(p.name),
-    connected: p.ws.readyState === WebSocket.OPEN,
-  }));
+function broadcastRoomState(room) {
+  const members = serializeRoomMembers(room);
+  const hosts = serializeRoomHosts(room);
 
-  for (const p of room.players) {
-    send(p.ws, {
+  for (const [clientWs, info] of room.members.entries()) {
+    const activeHost = info.hostCode ? room.hosts.get(info.hostCode) : null;
+    send(clientWs, {
       type: "ROOM_STATE",
-      roomCode: room.code,
+      roomId: room.id,
       roomName: room.name,
-      game: room.game,
-      region: room.region,
-      maxPlayers,
-      yourSeat: p.seat,
-      players: publicPlayers,
+      group: room.group,
+      maxPlayers: room.maxPlayers,
+      members,
+      hosts,
+      activeHost: activeHost
+        ? {
+            code: activeHost.code,
+            title: activeHost.title,
+            game: activeHost.game,
+            hostName: activeHost.hostName,
+            maxPlayers: activeHost.maxPlayers,
+            players: activeHost.players.map((p) => ({
+              seat: p.seat,
+              name: p.name,
+              ready: p.ready,
+              isAdmin: isAdminUser(p.name),
+            })),
+          }
+        : null,
     });
   }
 }
 
-function removeFromCurrentRoom(ws) {
-  const { roomCode, seat } = ws.meta || {};
-  if (!roomCode || !rooms.has(roomCode)) return;
-  const room = rooms.get(roomCode);
-  room.players = room.players.filter((p) => p.seat !== seat);
-  ws.meta.roomCode = null;
-  ws.meta.seat = null;
+function removeFromHost(room, ws) {
+  const member = room.members.get(ws);
+  if (!member || !member.hostCode) return;
+  const host = room.hosts.get(member.hostCode);
+  member.hostCode = null;
+  if (!host) return;
 
-  if (room.players.length === 0) {
-    rooms.delete(roomCode);
+  host.players = host.players.filter((p) => p.ws !== ws);
+  if (host.players.length === 0) {
+    room.hosts.delete(host.code);
   } else {
-    broadcastRoom(room);
+    host.hostName = host.players[0].name;
   }
-  broadcastLobby();
+}
+
+function removeFromCurrentRoom(ws) {
+  const roomId = ws.meta?.roomId;
+  if (!roomId || !rooms.has(roomId)) {
+    ws.meta.roomId = null;
+    return;
+  }
+  const room = rooms.get(roomId);
+  removeFromHost(room, ws);
+  room.members.delete(ws);
+  ws.meta.roomId = null;
+
+  broadcastRoomState(room);
+  broadcastLobbyRooms();
 }
 
 wss.on("connection", (ws) => {
-  ws.meta = { roomCode: null, seat: null, username: "بازیکن", isAdmin: false };
-  send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyList() });
+  ws.meta = { roomId: null, username: "بازیکن", isAdmin: false };
+  send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
 
   ws.on("error", () => {});
 
@@ -447,101 +535,51 @@ wss.on("connection", (ws) => {
     }
 
     if (msg.type === "LIST_ROOMS") {
-      return send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyList() });
+      return send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
     }
 
     if (msg.type === "SET_ROOM_CAPACITY") {
       if (!adminFlag) {
         return send(ws, { type: "ERROR", message: "فقط ادمین می‌تواند ظرفیت روم را تغییر دهد." });
       }
-      const nextCap = clampCapacity(msg.maxPlayers, 4);
-      const code = String(msg.roomCode || ws.meta.roomCode || "").trim();
-      const targetRegion = String(msg.region || "").trim();
-      let updated = false;
-
-      if (code && rooms.has(code)) {
-        const room = rooms.get(code);
-        room.maxPlayers = Math.max(nextCap, room.players.length);
-        broadcastRoom(room);
-        updated = true;
-      } else if (targetRegion) {
-        for (const room of rooms.values()) {
-          if (room.region === targetRegion) {
-            room.maxPlayers = Math.max(nextCap, room.players.length);
-            broadcastRoom(room);
-            updated = true;
-          }
-        }
-      }
-
-      if (updated) broadcastLobby();
-      return;
-    }
-
-    if (msg.type === "CREATE_ROOM") {
-      removeFromCurrentRoom(ws);
-
-      let code = makeCode();
-      while (rooms.has(code)) code = makeCode();
-
-      const roomName =
-        String(msg.roomName || `اتاق ${name}`)
-          .trim()
-          .slice(0, 28) || `اتاق ${name}`;
-      const region = String(msg.region || "Iran Room 01").trim().slice(0, 24) || "Iran Room 01";
-      const maxPlayers = adminFlag ? clampCapacity(msg.maxPlayers, 4) : 4;
-
-      const room = {
-        code,
-        name: roomName,
-        game: String(msg.game || "hokm").trim().slice(0, 16) || "hokm",
-        region,
-        hostName: name,
-        maxPlayers,
-        players: [{ seat: 0, name, ready: true, ws }],
-      };
-      rooms.set(code, room);
-      ws.meta = { roomCode: code, seat: 0, username: name, isAdmin: adminFlag };
-
-      send(ws, { type: "ROOM_CREATED", roomCode: code, seat: 0, maxPlayers });
-      broadcastRoom(room);
-      broadcastLobby();
-      return;
-    }
-
-    if (msg.type === "JOIN_ROOM") {
-      const code = String(msg.roomCode || msg.code || "").trim();
-      const room = rooms.get(code);
+      const targetId = String(msg.roomId || ws.meta.roomId || "").trim();
+      const room = rooms.get(targetId);
       if (!room) {
-        return send(ws, { type: "ERROR", message: "اتاق پیدا نشد" });
+        return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
       }
-      const maxPlayers = clampCapacity(room.maxPlayers, 4);
-      if (room.players.some((p) => p.ws === ws)) {
-        return broadcastRoom(room);
+      const nextCap = clampRoomCapacity(msg.maxPlayers, 12);
+      room.maxPlayers = Math.max(nextCap, room.members.size);
+      broadcastRoomState(room);
+      broadcastLobbyRooms();
+      return;
+    }
+
+    if (msg.type === "ENTER_ROOM") {
+      const targetId = String(msg.roomId || "").trim();
+      const room = rooms.get(targetId);
+      if (!room) {
+        return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
       }
-      if (room.players.length >= maxPlayers) {
-        return send(ws, { type: "ERROR", message: "ظرفیت اتاق پر است" });
+      if (room.members.has(ws)) {
+        ws.meta.roomId = room.id;
+        return broadcastRoomState(room);
+      }
+      if (room.members.size >= room.maxPlayers) {
+        return send(ws, { type: "ERROR", message: "ظرفیت این روم پر است؛ روم دیگری را انتخاب کن." });
       }
 
       removeFromCurrentRoom(ws);
+      room.members.set(ws, {
+        name,
+        ready: false,
+        isAdmin: adminFlag,
+        hostCode: null,
+        joinedAt: Date.now(),
+      });
+      ws.meta.roomId = room.id;
 
-      const taken = new Set(room.players.map((p) => p.seat));
-      let seat = -1;
-      for (let s = 0; s < maxPlayers; s++) {
-        if (!taken.has(s)) {
-          seat = s;
-          break;
-        }
-      }
-      if (seat === -1) {
-        return send(ws, { type: "ERROR", message: "صندلی خالی وجود ندارد" });
-      }
-
-      room.players.push({ seat, name, ready: false, ws });
-      ws.meta = { roomCode: code, seat, username: name, isAdmin: adminFlag };
-
-      broadcastRoom(room);
-      broadcastLobby();
+      broadcastRoomState(room);
+      broadcastLobbyRooms();
       return;
     }
 
@@ -551,27 +589,20 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    if (!ws.meta.roomCode) return;
-    const room = rooms.get(ws.meta.roomCode);
-    if (!room) return;
-
-    if (msg.type === "SET_READY") {
-      const player = room.players.find((p) => p.seat === ws.meta.seat);
-      if (player) {
-        player.ready = Boolean(msg.ready);
-        broadcastRoom(room);
-      }
-      return;
-    }
+    const roomId = ws.meta.roomId;
+    if (!roomId || !rooms.has(roomId)) return;
+    const room = rooms.get(roomId);
+    const member = room.members.get(ws);
+    if (!member) return;
 
     if (msg.type === "ROOM_CHAT") {
-      const text = String(msg.text || "").trim().slice(0, 160);
+      const text = String(msg.text || "").trim().slice(0, 200);
       if (!text) return;
-      for (const p of room.players) {
-        send(p.ws, {
+      for (const clientWs of room.members.keys()) {
+        send(clientWs, {
           type: "ROOM_CHAT",
+          roomId: room.id,
           from: name,
-          seat: ws.meta.seat,
           isAdmin: adminFlag,
           text,
         });
@@ -579,14 +610,85 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    if (msg.type === "PLAYER_ACTION") {
-      for (const p of room.players) {
-        send(p.ws, {
-          type: "ACTION_BROADCAST",
-          fromSeat: ws.meta.seat,
-          action: msg.action || null,
-        });
+    if (msg.type === "CREATE_HOST") {
+      removeFromHost(room, ws);
+      let code = makeCode();
+      while (room.hosts.has(code)) code = makeCode();
+
+      const title =
+        String(msg.title || msg.roomName || `هاست ${name}`)
+          .trim()
+          .slice(0, 28) || `هاست ${name}`;
+      const maxPlayers = clampHostCapacity(msg.maxPlayers, 4);
+
+      const host = {
+        code,
+        title,
+        game: "hokm",
+        hostName: name,
+        maxPlayers,
+        players: [{ seat: 0, name, ready: true, ws }],
+      };
+      room.hosts.set(code, host);
+      member.hostCode = code;
+      member.ready = true;
+
+      broadcastRoomState(room);
+      broadcastLobbyRooms();
+      return;
+    }
+
+    if (msg.type === "JOIN_HOST") {
+      const code = String(msg.code || msg.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host) {
+        return send(ws, { type: "ERROR", message: "این هاست در این روم وجود ندارد." });
       }
+      if (host.players.some((p) => p.ws === ws)) {
+        member.hostCode = code;
+        return broadcastRoomState(room);
+      }
+      if (host.players.length >= host.maxPlayers) {
+        return send(ws, { type: "ERROR", message: "ظرفیت این هاست پر است." });
+      }
+
+      removeFromHost(room, ws);
+      const taken = new Set(host.players.map((p) => p.seat));
+      let seat = -1;
+      for (let s = 0; s < host.maxPlayers; s++) {
+        if (!taken.has(s)) {
+          seat = s;
+          break;
+        }
+      }
+      if (seat === -1) {
+        return send(ws, { type: "ERROR", message: "صندلی خالی در هاست نیست." });
+      }
+
+      host.players.push({ seat, name, ready: false, ws });
+      member.hostCode = code;
+
+      broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "LEAVE_HOST") {
+      removeFromHost(room, ws);
+      member.ready = false;
+      broadcastRoomState(room);
+      broadcastLobbyRooms();
+      return;
+    }
+
+    if (msg.type === "SET_READY") {
+      const readyVal = Boolean(msg.ready);
+      member.ready = readyVal;
+      if (member.hostCode && room.hosts.has(member.hostCode)) {
+        const host = room.hosts.get(member.hostCode);
+        const hp = host.players.find((p) => p.ws === ws);
+        if (hp) hp.ready = readyVal;
+      }
+      broadcastRoomState(room);
     }
   });
 
