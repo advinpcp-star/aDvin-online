@@ -799,7 +799,7 @@ function applyTrumpPick(room, host, seat, rule, suit) {
   if (validRule === "saras" && !match.specials.saras) return;
 
   match.rule = validRule;
-  match.trump = validRule === "normal" && SUITS.includes(suit) ? suit : "spade";
+  match.trump = validRule === "normal" && SUITS.includes(suit) ? suit : null;
 
   for (let i = 0; i < 4; i++) {
     const extra = match.deckRest.splice(0, 8);

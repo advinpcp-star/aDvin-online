@@ -108,8 +108,13 @@
     .p-card.rule-nars .belly::after,.p-card.rule-tak_nars .belly::after,.p-card.rule-saras .belly::after{position:absolute;bottom:3px;font-size:8px;letter-spacing:.3px;padding:0 5px;border-radius:4px;background:#0b2847;color:#fbe5a6}
     .p-card.rule-nars .belly::after{content:"نرس"}.p-card.rule-tak_nars .belly::after{content:"تک‌نرس"}.p-card.rule-saras .belly::after{content:"سرس"}
     .hand-wrap{background:linear-gradient(180deg,rgba(252,247,234,.97),rgba(242,231,204,.96));border:1px solid var(--gold);border-radius:18px;padding:10px 14px;box-shadow:0 12px 26px rgba(0,0,0,.42)}
-    .hand-scroll{display:flex;justify-content:center;align-items:center;overflow-x:auto;padding:14px 10px 6px;min-height:112px}
-    .obs-note{font-size:12px;font-weight:800;color:#4c1d95;background:#f3e8ff;border:1px solid #a855f7;padding:8px 14px;border-radius:12px}
+    .hand-scroll{display:flex;justify-content:center;align-items:center;overflow-x:auto;padding:10px 10px 6px;min-height:112px}
+    .obs-panel{width:100%;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}
+    .obs-note{font-size:12px;font-weight:800;color:#4c1d95;background:#f3e8ff;border:1px solid #a855f7;padding:7px 14px;border-radius:12px;width:100%}
+    .obs-stats{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:100%}
+    .obs-pill{font-size:11px;font-weight:800;color:#0b2847;background:#fff9e6;border:1px solid var(--gold);padding:4px 10px;border-radius:999px}
+    .obs-seats{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:100%}
+    .obs-seat-chip{font-size:11px;font-weight:700;color:#e6f4f8;background:#0b2847;border:1px solid rgba(232,190,90,.45);padding:4px 9px;border-radius:10px}
     .hand-scroll .p-card{flex-shrink:0;margin-left:-24px;width:64px;height:96px}
     .hand-scroll .p-card:first-child{margin-left:0}
     .hand-scroll .p-card.playable{cursor:pointer;transform:translateY(-6px);box-shadow:0 0 0 2px #0b2847,0 10px 18px rgba(0,0,0,.35)}
@@ -291,6 +296,7 @@
         .filter(Boolean);
 
       var SUITS=['diamond','heart','spade','club'],SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
+      var RULE_NAME={normal:'حکم عادی',nars:'نرس (بدون بریدن)',tak_nars:'تک‌نرس (بدون بریدن)',saras:'سرس (بدون بریدن)'};
       var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'};
       var NAMES=[playerName,'بازیکن ۲','یار ۲','بازیکن ۳'];
       for(var s = 1; s <= 3; s++){
@@ -307,6 +313,7 @@
       var state=null,serverMatch=null,botTimer=null,turnTick=null,turnDeadline=0,trumpTick=null,trumpDeadline=0,matchSeq=0,freshCardIds={};
 
       function byId(id){return document.getElementById(id);}
+      function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(m){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]);});}
       function isObserver(){return isSharedMatch && myRole === "observer";}
       function setModalOpen(id,open){
         if(open && isObserver() && (id==='trumpModal' || id==='startModal')) return;
@@ -435,7 +442,7 @@
         var netLbl = wsStatus==='online'?'سرور متصل':(wsStatus==='connecting'?'اتصال به سرور...':'حالت محلی');
         var netCls = wsStatus==='online'?'net-ok':(wsStatus==='connecting'?'net-wait':'net-off');
         var modeLbl = isSharedMatch?('میز مشترک #' + hostCode):'حالت هوش مصنوعی (AI)';
-        var chips=['<span class="mode-chip active-trump">'+modeLbl+'</span>'];
+        var chips=['<span class="mode-chip active-trump">'+escHtml(modeLbl)+'</span>'];
         if(isObserver()) chips.push('<span class="mode-chip obs-chip">ناظر (فقط تماشا)</span>');
         chips.push('<span class="mode-chip '+netCls+'">'+netLbl+'</span>');
         chips.push('<span class="mode-chip target">'+targetLabel(targetScore)+'</span>');
@@ -445,7 +452,7 @@
           var m=mods[i];
           if(enabledSpecials[m.key]){anyMod=true;chips.push('<span class="mode-chip'+(activeRule===m.key?' active-rule':'')+'">'+m.label+'</span>');}
         }
-        if(state&&state.rule==='normal'&&state.trump)chips.push('<span class="mode-chip active-trump">حکم</span>');
+        if(state&&state.rule==='normal'&&state.trump)chips.push('<span class="mode-chip active-trump">حکم: '+escHtml(SUIT_NAME[state.trump]||state.trump)+'</span>');
         else if(!anyMod)chips.push('<span class="mode-chip">حکم ساده</span>');
         hud.innerHTML=chips.join('');
       }
@@ -469,6 +476,35 @@
         byId('endScoreThem').textContent='حریف: '+state.teamB+' دست';
         if(byId('newGameBtn')) byId('newGameBtn').disabled = isObserver();
         setModalOpen('endModal',true);
+      }
+
+      function renderObserverPanel(srv){
+        var seats = Array.isArray(srv.seats) ? srv.seats : [];
+        var ruleText = srv.rule === 'normal'
+          ? ('حکم: ' + (srv.trump ? (SUIT_NAME[srv.trump] || srv.trump) : 'در حال انتخاب'))
+          : (RULE_NAME[srv.rule] || srv.rule || 'عادی');
+        var hakemName = (seats[srv.hakem] && seats[srv.hakem].name) ? seats[srv.hakem].name : 'نامشخص';
+        var turnName = (seats[srv.turn] && seats[srv.turn].name) ? seats[srv.turn].name : 'نامشخص';
+
+        var seatChips = seats.map(function(s, idx){
+          var n = s && s.name ? s.name : ('صندلی ' + (idx + 1));
+          var hc = (s && typeof s.handCount === 'number') ? s.handCount : 0;
+          var tp = (Array.isArray(srv.tricksP) && typeof srv.tricksP[idx] === 'number') ? srv.tricksP[idx] : 0;
+          return '<span class="obs-seat-chip">' + escHtml(n) + ' · ' + hc + ' برگ · ' + tp + ' تریک</span>';
+        }).join('');
+
+        byId('handRow').innerHTML =
+          '<div class="obs-panel">' +
+            '<div class="obs-note">شما ناظر هستید — دست بازیکنان سانسور شده و فقط برگ‌های روی زمین نمایش داده می‌شوند.</div>' +
+            '<div class="obs-stats">' +
+              '<span class="obs-pill">' + escHtml(ruleText) + '</span>' +
+              '<span class="obs-pill">تیم الف: ' + Number(srv.teamA || 0) + ' دست (این دور: ' + Number(srv.tricksA || 0) + ')</span>' +
+              '<span class="obs-pill">تیم ب: ' + Number(srv.teamB || 0) + ' دست (این دور: ' + Number(srv.tricksB || 0) + ')</span>' +
+              '<span class="obs-pill">حاکم: ' + escHtml(hakemName) + '</span>' +
+              '<span class="obs-pill">نوبت: ' + escHtml(turnName) + '</span>' +
+            '</div>' +
+            '<div class="obs-seats">' + seatChips + '</div>' +
+          '</div>';
       }
 
       function applyServerMatchState(srv){
@@ -504,6 +540,9 @@
           setModalOpen('trumpModal', false);
           setModalOpen('endModal', false);
           byId('status').textContent = srv.statusText || 'در انتظار شروع بازی توسط هاست...';
+          if(obsMode){
+            renderObserverPanel(srv);
+          }
           if(!obsMode && (mySeat === 0 || isAdminSeat0)){
             setModalOpen('startModal', true);
           }else{
@@ -547,7 +586,7 @@
         updateUi();
 
         if(obsMode){
-          byId('handRow').innerHTML = '<div class="obs-note">شما ناظر هستید — فقط تماشای بازی مجاز است (امکان حکم زدن یا بازی کردن وجود ندارد).</div>';
+          renderObserverPanel(srv);
           setModalOpen('trumpModal', false);
         }else{
           var playableMap = {};
@@ -592,7 +631,8 @@
         matchSeq++;clearTurnTimers();state=null;freshCardIds={};
         byId('closedBanner').className='closed-banner';
         setModalOpen('endModal',false);setModalOpen('trumpModal',false);
-        byId('status').textContent='در انتظار شروع';byId('handCount').textContent='5';
+        byId('status').textContent='در انتظار شروع';
+        var hcEl=byId('handCount');if(hcEl)hcEl.textContent='5';
         byId('handRow').innerHTML='';byId('slot0').innerHTML='';byId('slot1').innerHTML='';byId('slot2').innerHTML='';byId('slot3').innerHTML='';
         for(var i=0;i<4;i++){
           byId('node'+i).className='player-node'+(i===0?' bot-seat':i===2?' top-seat':'');
@@ -814,23 +854,30 @@
       function updateUi(){
         if(!state)return;
         updateModeHud();
+        var obsMode=isObserver();
         var trumpLabel=state.rule==='saras'?'سرس (بدون بریدن)':state.rule==='nars'?'نرس (۲ سر)':state.rule==='tak_nars'?'تک‌نرس':(state.trump?SUIT_NAME[state.trump]:'');
         var allyHolder=(state.hakem%2===0)?state.hakem:0,enemyHolder=pickEnemyHolder(state.hakem);
-        byId('handCount').textContent=state.hands[0].length;
+        var hcEl=byId('handCount');if(hcEl)hcEl.textContent=state.hands[0].length;
         for(var i=0;i<4;i++){
           var node=byId('node'+i),isHakem=state.hakem===i;
           node.className='player-node'+(i===0?' bot-seat':i===2?' top-seat':'')+(isHakem?' hakem':'')+(!state.ended&&!state.dealing&&state.turn===i?' turn':'');
           byId('tb'+i).textContent=state.tricksP[i];
           var tag=byId('tt'+i);if(isHakem&&trumpLabel){tag.textContent=trumpLabel;tag.className='trump-tag show';}else{tag.textContent='';tag.className='trump-tag';}
-          var sc=byId('sc'+i);if(i===allyHolder){sc.textContent='ما '+state.teamA+' دست';sc.className='score-chip show';}else if(i===enemyHolder){sc.textContent='حریف '+state.teamB+' دست';sc.className='score-chip show';}else{sc.textContent='';sc.className='score-chip';}
-          var tw=byId('tw'+i);if(i===allyHolder&&state.tricksA>0){tw.textContent=state.tricksA+' دست گرفتن';tw.className='team-won-text show';}else if(i===enemyHolder&&state.tricksB>0){tw.textContent=state.tricksB+' دست گرفتن';tw.className='team-won-text show';}else{tw.textContent='';tw.className='team-won-text';}
+          var sc=byId('sc'+i);
+          if(i===allyHolder){sc.textContent=(obsMode?'تیم الف ':'ما ')+state.teamA+' دست';sc.className='score-chip show';}
+          else if(i===enemyHolder){sc.textContent=(obsMode?'تیم ب ':'حریف ')+state.teamB+' دست';sc.className='score-chip show';}
+          else{sc.textContent='';sc.className='score-chip';}
+          var tw=byId('tw'+i);
+          if(i===allyHolder&&state.tricksA>0){tw.textContent=state.tricksA+' دست گرفتن';tw.className='team-won-text show';}
+          else if(i===enemyHolder&&state.tricksB>0){tw.textContent=state.tricksB+' دست گرفتن';tw.className='team-won-text show';}
+          else{tw.textContent='';tw.className='team-won-text';}
         }
         var seat0El = byId('node0').querySelector('.name-tag');
         if(seat0El){
-          if(isObserver()){
-            seat0El.innerHTML = NAMES[0] + ' (ناظر)';
+          if(obsMode){
+            seat0El.innerHTML = escHtml(NAMES[0]) + ' (ناظر)';
           }else{
-            seat0El.innerHTML = (isAdminSeat0 ? '♛ ' : '') + NAMES[0] + ' (<span id="handCount">' + state.hands[0].length + '</span>)';
+            seat0El.innerHTML = (isAdminSeat0 ? '♛ ' : '') + escHtml(NAMES[0]) + ' (<span id="handCount">' + state.hands[0].length + '</span>)';
           }
         }
         for(var n = 1; n < 4; n++){

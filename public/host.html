@@ -182,7 +182,9 @@
       var currentHost = null;
       var roomMembers = [];
       var ws = null;
+      var reconnectTimer = null;
       var hostMissingTimer = null;
+      var leavingPage = false;
 
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
         (location.host || "advin-online-production.up.railway.app");
@@ -327,6 +329,8 @@
       };
 
       function connect(){
+        if(leavingPage) return;
+        clearTimeout(reconnectTimer);
         ws = new WebSocket(WS_URL);
         ws.onopen = function(){
           byId("wsChip").className = "pill ok";
@@ -351,16 +355,20 @@
               byId("hostTitleChip").textContent = found.title;
               byId("hostCodeChip").textContent = "کد: " + found.code;
             } else if(!currentHost && hostCode){
+              clearTimeout(hostMissingTimer);
               hostMissingTimer = setTimeout(function(){
-                if(!currentHost){
+                if(!currentHost && !leavingPage){
+                  leavingPage = true;
                   alert("این هاست بسته شده یا در این روم وجود ندارد.");
                   location.replace("/index.html?room=" + encodeURIComponent(roomId));
                 }
-              }, 2500);
+              }, 3000);
             }
             renderSeats();
           }
           if(msg.type === "KICKED_FROM_HOST"){
+            leavingPage = true;
+            clearTimeout(hostMissingTimer);
             alert(msg.reason || "شما از هاست اخراج شدید.");
             location.replace("/index.html?room=" + encodeURIComponent(roomId));
           }
@@ -368,6 +376,8 @@
             appendChat(msg.from, msg.text);
           }
           if(msg.type === "MATCH_START"){
+            leavingPage = true;
+            clearTimeout(hostMissingTimer);
             var bots = Number(msg.bots || 0);
             var aiNames = Array.isArray(msg.aiNames) ? msg.aiNames.join(",") : "";
             var role = msg.role === "observer" ? "observer" : "player";
@@ -387,9 +397,10 @@
           }
         };
         ws.onclose = function(){
+          clearTimeout(hostMissingTimer);
           byId("wsChip").className = "pill";
           byId("wsChip").textContent = "✕ قطع";
-          setTimeout(connect, 2500);
+          if(!leavingPage) reconnectTimer = setTimeout(connect, 2500);
         };
       }
 
@@ -414,7 +425,7 @@
       byId("readyBtn").addEventListener("click", function(){
         isReady = !isReady;
         byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
-        sendWs({ type: "SET_READY", ready: isReady, name: username });
+        sendWs({ type: "SET_READY", roomId: roomId, hostCode: hostCode, ready: isReady, name: username });
       });
 
       byId("startBtn").addEventListener("click", function(){
@@ -443,6 +454,7 @@
         var partnerSeat = (mySeat === 0 || mySeat === 2) ? (mySeat === 0 ? 2 : 0) : (mySeat === 1 ? 3 : 1);
         sendWs({
           type: "ROOM_CHAT",
+          roomId: roomId,
           name: username,
           text: "دعوت به یاری: " + targetName + " بیا روی صندلی " + partnerSeat
         });
@@ -457,11 +469,17 @@
       });
 
       byId("backLobbyBtn").addEventListener("click", function(){
+        leavingPage = true;
+        clearTimeout(reconnectTimer);
+        clearTimeout(hostMissingTimer);
         location.href = "/index.html?room=" + encodeURIComponent(roomId);
       });
 
       byId("leaveHostBtn").addEventListener("click", function(){
-        sendWs({ type: "LEAVE_HOST", name: username });
+        leavingPage = true;
+        clearTimeout(reconnectTimer);
+        clearTimeout(hostMissingTimer);
+        sendWs({ type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username });
         location.href = "/index.html?room=" + encodeURIComponent(roomId);
       });
 
@@ -469,7 +487,7 @@
         e.preventDefault();
         var txt = byId("chatInput").value.trim();
         if(!txt) return;
-        sendWs({ type: "ROOM_CHAT", name: username, text: txt });
+        sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: txt });
         byId("chatInput").value = "";
       });
 

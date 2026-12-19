@@ -641,15 +641,33 @@
         }).join("");
       }
 
+      function syncReadyButton(){
+        isReady = false;
+        if(activeHost && Array.isArray(activeHost.players)){
+          var meKey = String(username || "").trim().toLowerCase();
+          var me = activeHost.players.find(function(p){
+            return String(p.name || "").trim().toLowerCase() === meKey;
+          });
+          if(me) isReady = Boolean(me.ready);
+        }
+        byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
+      }
+
       function renderActiveHostBanner(){
         var banner = byId("activeHostBanner");
-        if(!activeHost){ banner.classList.remove("show"); return; }
+        if(!activeHost){
+          isReady = false;
+          byId("readyBtn").textContent = "آماده‌ام";
+          banner.classList.remove("show");
+          return;
+        }
         var botCount = Number(activeHost.botCount || 0);
         var humanSlots = Number(activeHost.humanSlots || Math.max(1, 4 - botCount));
         var botInfo = botCount > 0 ? (" + " + botCount + " بات") : "";
         banner.classList.add("show");
         byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ") — " + activeHost.players.length + "/" + humanSlots + " نفر" + botInfo;
         byId("enterHokmBtn").textContent = "ورود به اتاق هاست";
+        syncReadyButton();
       }
 
       function clearChat(){ byId("chatBox").innerHTML = ""; }
@@ -726,14 +744,18 @@
             if(pendingJoinHost){
               var rh = pendingJoinHost;
               pendingJoinHost = "";
-              if(activeHost && activeHost.code === rh){
+              var inObs = activeHost && activeHost.code === rh && Array.isArray(activeHost.observers) &&
+                activeHost.observers.some(function(o){
+                  return String(o.name || "").trim().toLowerCase() === String(username || "").trim().toLowerCase();
+                });
+              if((activeHost && activeHost.code === rh) || inObs){
                 openHostRoom(currentRoomId, rh);
               }
             }
           }
           if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId) appendChat(msg.from, msg.text, msg.isAdmin);
           if(msg.type === "LEFT_ROOM"){
-            currentRoomId = null; currentIsAiRoom = false; activeHost = null; isReady = false; clearChat();
+            currentRoomId = null; currentIsAiRoom = false; activeHost = null; isReady = false; pendingJoinHost = ""; clearChat();
             byId("aiRoomBox").classList.remove("show");
             byId("tabRoom").disabled = true; byId("profRoom").textContent = "لیست روم‌ها";
             renderActiveHostBanner(); showLobby(); renderMembers([]);
@@ -783,7 +805,12 @@
         byId("hostTitleInput").value = "";
       });
       byId("leaveHostBtn").addEventListener("click", function(){ sendWs({ type: "LEAVE_HOST", name: username }); });
-      byId("readyBtn").addEventListener("click", function(){ isReady = !isReady; byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام"; sendWs({ type: "SET_READY", ready: isReady, name: username }); });
+      byId("readyBtn").addEventListener("click", function(){
+        var nextReady = !isReady;
+        isReady = nextReady;
+        byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
+        sendWs({ type: "SET_READY", ready: nextReady, name: username });
+      });
       byId("enterHokmBtn").addEventListener("click", function(){
         if(!activeHost || !currentRoomId) return;
         openHostRoom(currentRoomId, activeHost.code);
