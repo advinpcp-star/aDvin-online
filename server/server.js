@@ -114,6 +114,7 @@ const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
 let dbReady = false;
 let usersWriteQueue = Promise.resolve();
+let wss = null;
 
 function withUsersLock(fn) {
   const next = usersWriteQueue.then(() => fn());
@@ -980,7 +981,7 @@ const server = http.createServer(async (req, res) => {
   serveStaticFile(req.url, res);
 });
 
-const wss = new WebSocket.Server({ server });
+wss = new WebSocket.Server({ server });
 
 function makeCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
@@ -1611,6 +1612,7 @@ function getLobbyRoomsSummary() {
 }
 
 function broadcastLobbyRooms() {
+  if (!wss) return;
   const payload = JSON.stringify({ type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
   for (const client of wss.clients) {
     if (client.readyState === WebSocket.OPEN) {
