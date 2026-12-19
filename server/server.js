@@ -35,11 +35,17 @@ const MIME_TYPES = {
 };
 
 const DEFAULT_ROOMS = [
-  { id: "Iran Room 01", name: "Iran Room 01", group: "ایران", maxPlayers: 12 },
-  { id: "Iran Room 02", name: "Iran Room 02", group: "ایران", maxPlayers: 12 },
-  { id: "Tehran VIP 01", name: "Tehran VIP 01", group: "ایران", maxPlayers: 12 },
-  { id: "Ranked Hokm 01", name: "Ranked Hokm 01", group: "رقابتی", maxPlayers: 12 },
-  { id: "Tournament 01", name: "Tournament 01", group: "رقابتی", maxPlayers: 12 },
+  { id: "Iran Room 01", name: "Iran Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12 },
+  { id: "Iran Room 02", name: "Iran Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12 },
+  { id: "Tehran VIP 01", name: "Tehran VIP 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12 },
+  { id: "Dubai Hokm 01", name: "Dubai Hokm 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12 },
+  { id: "Tokyo Room 01", name: "Tokyo Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12 },
+  { id: "Germany Room 01", name: "Germany Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12 },
+  { id: "Berlin VIP 01", name: "Berlin VIP 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12 },
+  { id: "France Room 01", name: "France Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12 },
+  { id: "London Room 01", name: "London Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12 },
+  { id: "USA Room 01", name: "USA Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12 },
+  { id: "Canada Room 01", name: "Canada Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12 },
 ];
 
 const rooms = new Map();
@@ -63,10 +69,12 @@ function initDefaultRooms() {
       rooms.set(cfg.id, {
         id: cfg.id,
         name: cfg.name,
-        group: cfg.group,
+        continent: cfg.continent,
+        subregion: cfg.subregion,
+        country: cfg.country,
         maxPlayers: cfg.maxPlayers,
-        members: new Map(), // ws -> { name, ready, isAdmin, hostCode, joinedAt }
-        hosts: new Map(),   // hostCode -> { code, title, game, maxPlayers, hostName, players: [{ name, seat, ready, ws }] }
+        members: new Map(),
+        hosts: new Map(),
       });
     }
   }
@@ -426,7 +434,9 @@ function getLobbyRoomsSummary() {
     list.push({
       id: room.id,
       name: room.name,
-      group: room.group,
+      continent: room.continent,
+      subregion: room.subregion,
+      country: room.country,
       count: room.members.size,
       maxPlayers: room.maxPlayers,
       hostsCount: room.hosts.size,
@@ -455,7 +465,9 @@ function broadcastRoomState(room) {
       type: "ROOM_STATE",
       roomId: room.id,
       roomName: room.name,
-      group: room.group,
+      continent: room.continent,
+      subregion: room.subregion,
+      country: room.country,
       maxPlayers: room.maxPlayers,
       members,
       hosts,

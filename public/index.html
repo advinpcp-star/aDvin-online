@@ -10,7 +10,6 @@
       --red-dark:#4e0a0e;
       --red-mid:#7e1218;
       --gold:#f3c44b;
-      --paper:#f5f2f2;
       --row-alt:#ece6e6;
       --line:#c8bcbc;
       --ink:#1b1516;
@@ -51,9 +50,7 @@
       color:#ffe9a6;border-color:var(--gold);
     }
     .status-pack{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px}
-    .pill{
-      background:#120506;border:1px solid #6b3b3e;padding:3px 7px;border-radius:2px;font-weight:800;
-    }
+    .pill{background:#120506;border:1px solid #6b3b3e;padding:3px 7px;border-radius:2px;font-weight:800}
     .pill.ok{border-color:#2c9e57;color:#7ef5a8}
     .pill.off{border-color:#b8313d;color:#ff9ba3}
 
@@ -71,7 +68,7 @@
     }
 
     .shell{
-      flex:1;display:grid;grid-template-columns:205px 1fr 235px;
+      flex:1;display:grid;grid-template-columns:235px 1fr 230px;
       gap:3px;background:#0a0304;padding:3px;min-height:calc(100vh - 52px);
     }
 
@@ -89,23 +86,37 @@
       background:#1f0507;border:1px solid #966b22;
     }
     .game-thumb{
-      width:38px;height:38px;background:#3a0c10;border:1px solid var(--gold);
+      width:36px;height:36px;background:#3a0c10;border:1px solid var(--gold);
       display:flex;align-items:center;justify-content:center;font-size:18px;color:#ffe494;flex-shrink:0;
     }
-    .tree-scroll{flex:1;overflow:auto;padding:5px}
-    .tree-item{
-      padding:6px 8px;margin-bottom:3px;background:#2b080b;border:1px solid #5c1c22;
-      font-size:11px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;
+
+    /* Garena-style Region Tree */
+    .region-tree{flex:1;overflow:auto;padding:5px;font-size:11px;user-select:none}
+    .tree-all{
+      padding:6px 8px;margin-bottom:4px;background:#36090c;border:1px solid #7d3238;
+      color:#ffe494;font-weight:900;cursor:pointer;display:flex;justify-content:space-between;
     }
-    .tree-item.active{background:#9b1821;border-color:var(--gold);font-weight:900}
+    .tree-all.active{background:#9b1821;border-color:var(--gold)}
+    .tree-node{margin:2px 0}
+    .tree-row{
+      display:flex;align-items:center;gap:5px;padding:4px 6px;
+      cursor:pointer;border-radius:2px;color:#f5e6e8;
+    }
+    .tree-row:hover{background:#5d1218}
+    .tree-row.active{background:#a51b24;color:#fff;font-weight:900;border:1px solid var(--gold)}
+    .tree-toggle{
+      width:15px;height:15px;line-height:13px;text-align:center;
+      background:#220507;border:1px solid #9c6a24;color:#ffe494;font-size:10px;flex-shrink:0;
+    }
+    .tree-children{margin-right:13px;border-right:1px dotted #8a4b50;padding-right:4px;display:none}
+    .tree-node.open > .tree-children{display:block}
+    .tree-count{margin-right:auto;color:#d6b9bd;font-size:10px;direction:ltr}
 
     .center-pane{background:#d8d2d2;border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;color:var(--ink)}
     .center-head{
       display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
       padding:8px 10px;background:#ece6e6;border-bottom:1px solid var(--line);font-size:11px;
     }
-
-    /* Layer 1: Rooms Table */
     .rooms-wrap{flex:1;overflow:auto;background:#fff}
     table{width:100%;border-collapse:collapse;font-size:11px}
     th{
@@ -123,7 +134,7 @@
     .st-open{color:var(--green);font-weight:900}
     .st-full{color:var(--red);font-weight:900}
 
-    /* Layer 2: Inside a Room (Hosts + Chat) */
+    /* Layer 2: Room Stage */
     .room-stage{display:none;flex-direction:column;height:100%;padding:8px;gap:8px;background:#22090b;color:#fff}
     .room-stage.open{display:flex}
     .room-hdr{
@@ -136,7 +147,6 @@
     }
     .cap-ctrl.locked button{display:none}
     .cap-num{min-width:26px;text-align:center;font-weight:900;color:var(--gold)}
-
     .host-create-bar{
       display:flex;gap:6px;flex-wrap:wrap;align-items:center;
       background:#300a0d;border:1px solid #6e282d;padding:7px 8px;
@@ -151,13 +161,11 @@
     }
     .host-card.joined{border-color:var(--gold);background:#261409}
     .host-top{display:flex;justify-content:space-between;align-items:center;font-weight:900;color:#ffe494}
-
     .active-host-banner{
       display:none;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
       background:#2e1b07;border:1px solid var(--gold);padding:7px 10px;font-size:11px;
     }
     .active-host-banner.show{display:flex}
-
     .chat-box{
       flex:1;min-height:140px;overflow-y:auto;
       background:#120405;border:1px solid #6e2b30;padding:8px;font-size:11px;
@@ -168,7 +176,6 @@
     }
     .admin-txt{color:#ffd966;font-weight:900}
 
-    /* Right Profile & Room Members */
     .prof-box{padding:8px;border-bottom:1px solid #6e2228;display:flex;gap:8px}
     .avatar-box{
       width:54px;height:66px;background:#1b0608;border:2px solid var(--gold);
@@ -210,22 +217,24 @@
 
   <div class="shell">
     <aside class="left-pane">
-      <div class="pane-cap"><span>روم‌ها</span><span id="roomsCountSide">0</span></div>
+      <div class="pane-cap"><span>انتخاب منطقه (Region)</span><span id="regionsTotalSide">0</span></div>
       <div class="game-box">
         <div class="game-thumb">♠</div>
         <div>
           <div style="font-size:12px;font-weight:900;color:#ffe494">حکم (Hokm)</div>
-          <div style="font-size:10px;color:#d6b9bd">هر ۱۲ نفر = ۳ میز</div>
+          <div style="font-size:10px;color:#d6b9bd">قاره → کشور → روم</div>
         </div>
       </div>
-      <div class="tree-scroll" id="sideRoomsList"></div>
+      <div class="region-tree" id="regionTree"></div>
     </aside>
 
     <main class="center-pane">
-      <!-- Layer 1: Lobby Rooms Table -->
       <div id="lobbyView" style="display:flex;flex-direction:column;height:100%">
         <div class="center-head">
-          <div><strong>لیست روم‌های ثابت</strong> — یک روم را انتخاب کن تا واردش شوی و هاست بسازی.</div>
+          <div>
+            <strong>مسیر انتخاب‌شده:</strong>
+            <span id="selectedPathLabel" style="font-weight:900;color:#5e0b10">همه روم‌ها</span>
+          </div>
           <button type="button" class="dark" id="refreshLobbyBtn">به‌روزرسانی</button>
         </div>
         <div class="rooms-wrap">
@@ -233,7 +242,8 @@
             <thead>
               <tr>
                 <th>نام روم</th>
-                <th>دسته</th>
+                <th>کشور / منطقه</th>
+                <th>قاره</th>
                 <th>ظرفیت روم</th>
                 <th>هاست‌های فعال</th>
                 <th>وضعیت</th>
@@ -245,7 +255,6 @@
         </div>
       </div>
 
-      <!-- Layer 2: Inside Selected Room -->
       <section id="roomView" class="room-stage">
         <div class="room-hdr">
           <div>
@@ -286,10 +295,9 @@
         </div>
 
         <div class="hosts-list" id="hostsList"></div>
-
         <div class="chat-box" id="chatBox"></div>
         <form id="chatForm" style="display:flex;gap:5px">
-          <input type="text" id="chatInput" placeholder="چت عمومی اعضای همین روم (مثلاً: بچه‌ها بیاین هاست ما)..." maxlength="200" style="flex:1" />
+          <input type="text" id="chatInput" placeholder="چت عمومی اعضای همین روم..." maxlength="200" style="flex:1" />
           <button type="submit">ارسال</button>
         </form>
       </section>
@@ -317,20 +325,176 @@
   <script>
     (function(){
       var ADMIN_USERS = ["advin", "kamyar", "admin"];
+      var REGION_TREE = [
+        {
+          id: "Asia", label: "Asia (آسیا)", open: true,
+          children: [
+            {
+              id: "Middle East", label: "Middle East (خاورمیانه)", open: true,
+              countries: [
+                { id: "Iran", label: "Iran (ایران)" },
+                { id: "UAE", label: "UAE (امارات)" }
+              ]
+            },
+            {
+              id: "East Asia", label: "East Asia (شرق آسیا)", open: false,
+              countries: [
+                { id: "Japan", label: "Japan (ژاپن)" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "Europe", label: "Europe (اروپا)", open: true,
+          children: [
+            {
+              id: "Central & West", label: "Central & West", open: true,
+              countries: [
+                { id: "Germany", label: "Germany (آلمان)" },
+                { id: "France", label: "France (فرانسه)" },
+                { id: "UK", label: "UK (بریتانیا)" }
+              ]
+            }
+          ]
+        },
+        {
+          id: "Americas", label: "Americas (آمریکا)", open: false,
+          children: [
+            {
+              id: "North America", label: "North America", open: false,
+              countries: [
+                { id: "USA", label: "USA" },
+                { id: "Canada", label: "Canada" }
+              ]
+            }
+          ]
+        }
+      ];
+
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") +
         (location.host || "advin-online-production.up.railway.app");
 
       var ws = null, token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || "";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12;
-      var currentMembers = [], currentHosts = [], activeHost = null;
-      var lobbyRooms = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
+      var activeHost = null, lobbyRooms = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
+      var filterType = "ALL", filterValue = "ALL", filterLabel = "همه روم‌ها";
 
       function byId(id){ return document.getElementById(id); }
       function redirectLogin(){ localStorage.removeItem("mode_token"); location.replace("/login.html"); }
       function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
       function checkAdmin(n, flag){ return typeof flag === "boolean" ? flag : ADMIN_USERS.indexOf(String(n||"").trim().toLowerCase()) !== -1; }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
+
+      function countRoomsFor(type, val){
+        if(type === "ALL") return lobbyRooms.length;
+        return lobbyRooms.filter(function(r){
+          if(type === "continent") return r.continent === val;
+          if(type === "subregion") return r.subregion === val;
+          if(type === "country") return r.country === val;
+          return true;
+        }).length;
+      }
+
+      function renderTree(){
+        var countryTotal = 0;
+        REGION_TREE.forEach(function(c){ c.children.forEach(function(s){ countryTotal += s.countries.length; }); });
+        byId("regionsTotalSide").textContent = String(countryTotal);
+
+        var html = '<div class="tree-all ' + (filterType === "ALL" ? "active" : "") + '" id="treeAllBtn">' +
+          '<span>All Regions (همه روم‌ها)</span><span>' + lobbyRooms.length + '</span></div>';
+
+        REGION_TREE.forEach(function(cont, ci){
+          var cAct = filterType === "continent" && filterValue === cont.id ? "active" : "";
+          html += '<div class="tree-node ' + (cont.open ? "open" : "") + '">';
+          html += '<div class="tree-row ' + cAct + '" data-type="continent" data-val="' + esc(cont.id) + '" data-label="' + esc(cont.label) + '" data-ci="' + ci + '">' +
+            '<span class="tree-toggle">' + (cont.open ? "−" : "+") + '</span>' +
+            '<span>' + esc(cont.label) + '</span>' +
+            '<span class="tree-count">' + countRoomsFor("continent", cont.id) + '</span></div>';
+          html += '<div class="tree-children">';
+
+          cont.children.forEach(function(sub, si){
+            var sAct = filterType === "subregion" && filterValue === sub.id ? "active" : "";
+            html += '<div class="tree-node ' + (sub.open ? "open" : "") + '">';
+            html += '<div class="tree-row ' + sAct + '" data-type="subregion" data-val="' + esc(sub.id) + '" data-label="' + esc(cont.id + " / " + sub.label) + '" data-ci="' + ci + '" data-si="' + si + '">' +
+              '<span class="tree-toggle">' + (sub.open ? "−" : "+") + '</span>' +
+              '<span>' + esc(sub.label) + '</span>' +
+              '<span class="tree-count">' + countRoomsFor("subregion", sub.id) + '</span></div>';
+            html += '<div class="tree-children">';
+
+            sub.countries.forEach(function(ct){
+              var kAct = filterType === "country" && filterValue === ct.id ? "active" : "";
+              html += '<div class="tree-row ' + kAct + '" data-type="country" data-val="' + esc(ct.id) + '" data-label="' + esc(cont.id + " / " + sub.id + " / " + ct.label) + '">' +
+                '<span>▸ ' + esc(ct.label) + '</span>' +
+                '<span class="tree-count">' + countRoomsFor("country", ct.id) + '</span></div>';
+            });
+
+            html += '</div></div>';
+          });
+
+          html += '</div></div>';
+        });
+
+        byId("regionTree").innerHTML = html;
+
+        byId("treeAllBtn").addEventListener("click", function(){
+          filterType = "ALL"; filterValue = "ALL"; filterLabel = "همه روم‌ها";
+          byId("selectedPathLabel").textContent = filterLabel;
+          renderTree(); renderLobbyRooms(lobbyRooms);
+        });
+
+        document.querySelectorAll("#regionTree .tree-row").forEach(function(row){
+          row.addEventListener("click", function(e){
+            var t = row.getAttribute("data-type");
+            var v = row.getAttribute("data-val");
+            var lbl = row.getAttribute("data-label");
+            var ci = row.getAttribute("data-ci");
+            var si = row.getAttribute("data-si");
+
+            if(e.target.classList.contains("tree-toggle")){
+              if(ci !== null && si !== null) REGION_TREE[ci].children[si].open = !REGION_TREE[ci].children[si].open;
+              else if(ci !== null) REGION_TREE[ci].open = !REGION_TREE[ci].open;
+              renderTree();
+              return;
+            }
+            if(ci !== null && si !== null) REGION_TREE[ci].children[si].open = true;
+            else if(ci !== null) REGION_TREE[ci].open = true;
+
+            filterType = t; filterValue = v; filterLabel = lbl;
+            byId("selectedPathLabel").textContent = filterLabel;
+            renderTree(); renderLobbyRooms(lobbyRooms);
+          });
+        });
+      }
+
+      function renderLobbyRooms(list){
+        lobbyRooms = Array.isArray(list) ? list : [];
+        renderTree();
+        var rows = lobbyRooms.filter(function(r){
+          if(filterType === "ALL") return true;
+          if(filterType === "continent") return r.continent === filterValue;
+          if(filterType === "subregion") return r.subregion === filterValue;
+          if(filterType === "country") return r.country === filterValue;
+          return true;
+        });
+
+        if(!rows.length){
+          byId("roomsTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">در این بخش رومی ثبت نشده.</td></tr>';
+          return;
+        }
+        byId("roomsTbody").innerHTML = rows.map(function(r){
+          var full = r.count >= r.maxPlayers;
+          return '<tr>' +
+            '<td style="direction:ltr"><strong>' + esc(r.name) + '</strong></td>' +
+            '<td>' + esc(r.country || "-") + '</td>' +
+            '<td>' + esc(r.continent || "-") + '</td>' +
+            '<td>' + r.count + ' / ' + r.maxPlayers + ' نفر</td>' +
+            '<td>' + (r.hostsCount || 0) + ' هاست</td>' +
+            '<td class="' + (full ? "st-full" : "st-open") + '">' + (full ? "پر" : "باز") + '</td>' +
+            '<td><button type="button" ' + (full ? "disabled" : "") + ' onclick="window.enterRoom(\'' + esc(r.id) + '\')">ورود به روم</button></td>' +
+          '</tr>';
+        }).join("");
+      }
 
       function applyAdminUI(){
         byId("adminBadge").classList.toggle("show", isAdmin);
@@ -347,7 +511,6 @@
         byId("tabLobby").classList.add("active");
         byId("tabRoom").classList.remove("active");
         byId("sideLeaveBtn").disabled = !currentRoomId;
-        renderSideRooms();
       }
 
       function showRoom(){
@@ -357,58 +520,19 @@
         byId("tabLobby").classList.remove("active");
         byId("tabRoom").classList.add("active");
         byId("sideLeaveBtn").disabled = false;
-        renderSideRooms();
-      }
-
-      function renderSideRooms(){
-        byId("roomsCountSide").textContent = String(lobbyRooms.length);
-        byId("sideRoomsList").innerHTML = lobbyRooms.map(function(r){
-          var act = r.id === currentRoomId ? "active" : "";
-          return '<div class="tree-item ' + act + '" data-room="' + esc(r.id) + '">' +
-            '<span style="direction:ltr">' + esc(r.name) + '</span>' +
-            '<span>' + r.count + '/' + r.maxPlayers + '</span>' +
-          '</div>';
-        }).join("");
-
-        document.querySelectorAll("#sideRoomsList .tree-item").forEach(function(el){
-          el.addEventListener("click", function(){
-            window.enterRoom(el.getAttribute("data-room"));
-          });
-        });
-      }
-
-      function renderLobbyRooms(list){
-        lobbyRooms = Array.isArray(list) ? list : [];
-        renderSideRooms();
-        if(!lobbyRooms.length){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px">رومی یافت نشد.</td></tr>';
-          return;
-        }
-        byId("roomsTbody").innerHTML = lobbyRooms.map(function(r){
-          var full = r.count >= r.maxPlayers;
-          return '<tr>' +
-            '<td style="direction:ltr"><strong>' + esc(r.name) + '</strong></td>' +
-            '<td>' + esc(r.group) + '</td>' +
-            '<td>' + r.count + ' / ' + r.maxPlayers + ' نفر</td>' +
-            '<td>' + (r.hostsCount || 0) + ' هاست</td>' +
-            '<td class="' + (full ? "st-full" : "st-open") + '">' + (full ? "پر" : "باز") + '</td>' +
-            '<td><button type="button" ' + (full ? "disabled" : "") + ' onclick="window.enterRoom(\'' + esc(r.id) + '\')">ورود به روم</button></td>' +
-          '</tr>';
-        }).join("");
       }
 
       function renderMembers(members){
-        currentMembers = Array.isArray(members) ? members : [];
         var box = byId("membersList");
-        if(!currentMembers.length){
+        if(!members || !members.length){
           byId("membersCount").textContent = "1";
           box.innerHTML = '<div class="member-row ' + (isAdmin ? "admin-row" : "") + '">' +
             '<span class="' + (isAdmin ? "admin-txt" : "") + '">' + esc(username || "شما") + (isAdmin ? '<span class="admin-tag">ادمین</span>' : '') + '</span>' +
             '<span style="color:#1f9d4c;font-weight:900">بیرون</span></div>';
           return;
         }
-        byId("membersCount").textContent = String(currentMembers.length);
-        box.innerHTML = currentMembers.map(function(m){
+        byId("membersCount").textContent = String(members.length);
+        box.innerHTML = members.map(function(m){
           var adm = checkAdmin(m.name, m.isAdmin);
           var tag = m.hostCode ? ("هاست #" + m.hostCode) : "در روم";
           return '<div class="member-row ' + (adm ? "admin-row" : "") + '">' +
@@ -418,13 +542,12 @@
       }
 
       function renderHosts(hosts){
-        currentHosts = Array.isArray(hosts) ? hosts : [];
         var box = byId("hostsList");
-        if(!currentHosts.length){
-          box.innerHTML = '<div style="grid-column:1/-1;color:#d6b9bd;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز و در چت به بقیه خبر بده.</div>';
+        if(!hosts || !hosts.length){
+          box.innerHTML = '<div style="grid-column:1/-1;color:#d6b9bd;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز.</div>';
           return;
         }
-        box.innerHTML = currentHosts.map(function(h){
+        box.innerHTML = hosts.map(function(h){
           var isJoined = activeHost && activeHost.code === h.code;
           var full = h.count >= h.maxPlayers;
           return '<div class="host-card ' + (isJoined ? "joined" : "") + '">' +
@@ -440,16 +563,12 @@
 
       function renderActiveHostBanner(){
         var banner = byId("activeHostBanner");
-        if(!activeHost){
-          banner.classList.remove("show");
-          return;
-        }
+        if(!activeHost){ banner.classList.remove("show"); return; }
         banner.classList.add("show");
         byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ") — " + activeHost.players.length + "/" + activeHost.maxPlayers + " نفر";
       }
 
       function clearChat(){ byId("chatBox").innerHTML = ""; }
-
       function appendChat(from, text, senderAdmin){
         var adm = checkAdmin(from, senderAdmin);
         var d = document.createElement("div");
@@ -460,20 +579,10 @@
         byId("chatBox").scrollTop = byId("chatBox").scrollHeight;
       }
 
-      window.enterRoom = function(roomId){
-        userRequestedRoom = true;
-        sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username });
-      };
+      window.enterRoom = function(roomId){ userRequestedRoom = true; sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username }); };
+      window.joinHost = function(code){ sendWs({ type: "JOIN_HOST", code: code, name: username }); };
 
-      window.joinHost = function(code){
-        sendWs({ type: "JOIN_HOST", code: code, name: username });
-      };
-
-      function measurePing(){
-        pingSentAt = performance.now();
-        sendWs({ type: "PING", t: Date.now() });
-      }
-
+      function measurePing(){ pingSentAt = performance.now(); sendWs({ type: "PING", t: Date.now() }); }
       function setPing(ms){
         var txt = typeof ms === "number" ? ms + " ms" : "-- ms";
         byId("pingChip").textContent = "پینگ: " + txt;
@@ -483,12 +592,8 @@
       function connect(){
         ws = new WebSocket(WS_URL);
         ws.onopen = function(){
-          byId("wsChip").className = "pill ok";
-          byId("wsChip").textContent = "● متصل";
-          showLobby();
-          sendWs({ type: "LIST_ROOMS", name: username });
-          measurePing();
-          renderMembers([]);
+          byId("wsChip").className = "pill ok"; byId("wsChip").textContent = "● متصل";
+          showLobby(); sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); renderMembers([]);
         };
         ws.onmessage = function(ev){
           var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
@@ -497,42 +602,29 @@
           if(msg.type === "ROOM_STATE"){
             if(!userRequestedRoom && currentRoomId !== msg.roomId) return;
             var changed = currentRoomId !== msg.roomId;
-            userRequestedRoom = false;
-            currentRoomId = msg.roomId;
+            userRequestedRoom = false; currentRoomId = msg.roomId;
             if(changed) clearChat();
+            var members = msg.members || [];
             currentRoomCap = Number(msg.maxPlayers) || 12;
             activeHost = msg.activeHost || null;
             applyAdminUI();
             byId("tabRoom").disabled = false;
-            byId("roomTitle").textContent = msg.roomName + " (" + currentMembers.length + "/" + currentRoomCap + " نفر)";
-            byId("roomMeta").textContent = "دسته: " + msg.group + " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0);
+            byId("roomTitle").textContent = msg.roomName + " (" + members.length + "/" + currentRoomCap + " نفر)";
+            byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0);
             byId("profRoom").textContent = msg.roomName;
-            renderMembers(msg.members || []);
-            renderHosts(msg.hosts || []);
-            renderActiveHostBanner();
-            showRoom();
+            renderMembers(members); renderHosts(msg.hosts || []); renderActiveHostBanner(); showRoom();
           }
-          if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId){
-            appendChat(msg.from, msg.text, msg.isAdmin);
-          }
+          if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId) appendChat(msg.from, msg.text, msg.isAdmin);
           if(msg.type === "LEFT_ROOM"){
             currentRoomId = null; activeHost = null; isReady = false; clearChat();
-            byId("tabRoom").disabled = true;
-            byId("profRoom").textContent = "لیست روم‌ها";
-            renderActiveHostBanner();
-            showLobby();
-            renderMembers([]);
+            byId("tabRoom").disabled = true; byId("profRoom").textContent = "لیست روم‌ها";
+            renderActiveHostBanner(); showLobby(); renderMembers([]);
           }
-          if(msg.type === "ERROR"){
-            userRequestedRoom = false;
-            alert(msg.message);
-          }
+          if(msg.type === "ERROR"){ userRequestedRoom = false; alert(msg.message); }
         };
         ws.onclose = function(){
-          byId("wsChip").className = "pill off";
-          byId("wsChip").textContent = "✕ قطع";
-          setPing(null);
-          setTimeout(connect, 3000);
+          byId("wsChip").className = "pill off"; byId("wsChip").textContent = "✕ قطع";
+          setPing(null); setTimeout(connect, 3000);
         };
       }
 
@@ -548,8 +640,7 @@
           byId("userChip").textContent = "کاربر: " + username;
           byId("profName").textContent = username;
           byId("avatarLetter").textContent = (username.charAt(0) || "A").toUpperCase();
-          applyAdminUI();
-          connect();
+          applyAdminUI(); connect();
         }catch(e){ redirectLogin(); }
       }
 
@@ -561,35 +652,17 @@
         location.href = "/hokm.html" + q;
       }
 
-      byId("roomCapMinus").addEventListener("click", function(){
-        if(!isAdmin || !currentRoomId || currentRoomCap <= 4) return;
-        sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap - 1, name: username });
-      });
-      byId("roomCapPlus").addEventListener("click", function(){
-        if(!isAdmin || !currentRoomId || currentRoomCap >= 48) return;
-        sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap + 1, name: username });
-      });
-
+      byId("roomCapMinus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap > 4) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap - 1, name: username }); });
+      byId("roomCapPlus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap < 48) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap + 1, name: username }); });
       byId("createHostBtn").addEventListener("click", function(){
         if(!currentRoomId) return;
-        sendWs({
-          type: "CREATE_HOST",
-          name: username,
-          title: byId("hostTitleInput").value || ("هاست " + username),
-          maxPlayers: Number(byId("hostCapSelect").value) || 4
-        });
+        sendWs({ type: "CREATE_HOST", name: username, title: byId("hostTitleInput").value || ("هاست " + username), maxPlayers: Number(byId("hostCapSelect").value) || 4 });
         byId("hostTitleInput").value = "";
       });
-
       byId("leaveHostBtn").addEventListener("click", function(){ sendWs({ type: "LEAVE_HOST", name: username }); });
-      byId("readyBtn").addEventListener("click", function(){
-        isReady = !isReady;
-        byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
-        sendWs({ type: "SET_READY", ready: isReady, name: username });
-      });
+      byId("readyBtn").addEventListener("click", function(){ isReady = !isReady; byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام"; sendWs({ type: "SET_READY", ready: isReady, name: username }); });
       byId("enterHokmBtn").addEventListener("click", goHokm);
       byId("tabQuick").addEventListener("click", goHokm);
-
       byId("tabLobby").addEventListener("click", showLobby);
       byId("sideBackBtn").addEventListener("click", showLobby);
       byId("tabRoom").addEventListener("click", showRoom);
@@ -597,24 +670,17 @@
       byId("pingBtn").addEventListener("click", measurePing);
       byId("leaveRoomBtn").addEventListener("click", leaveRoom);
       byId("sideLeaveBtn").addEventListener("click", leaveRoom);
-
       byId("chatForm").addEventListener("submit", function(e){
-        e.preventDefault();
-        var txt = byId("chatInput").value.trim();
+        e.preventDefault(); var txt = byId("chatInput").value.trim();
         if(!txt || !currentRoomId) return;
-        sendWs({ type: "ROOM_CHAT", name: username, text: txt });
-        byId("chatInput").value = "";
+        sendWs({ type: "ROOM_CHAT", name: username, text: txt }); byId("chatInput").value = "";
       });
-
       byId("logoutBtn").addEventListener("click", async function(){
         try{ if(token) await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + token } }); }catch(e){}
-        localStorage.removeItem("mode_token");
-        location.replace("/login.html");
+        localStorage.removeItem("mode_token"); location.replace("/login.html");
       });
 
-      applyAdminUI();
-      setInterval(measurePing, 15000);
-      verify();
+      renderTree(); applyAdminUI(); setInterval(measurePing, 15000); verify();
     })();
   </script>
 </body>
