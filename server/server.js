@@ -1235,7 +1235,20 @@ wss.on("connection", (ws) => {
       }
 
       if (seat === -1) {
-        return send(ws, { type: "ERROR", message: "صندلی خالی در هاست نیست؛ می‌توانید به‌عنوان ناظر وارد شوید." });
+        host.observers = Array.isArray(host.observers) ? host.observers : [];
+        if (host.observers.length < MAX_OBSERVERS) {
+          removeFromHost(room, ws);
+          host.observers.push({ name, ws });
+          member.hostCode = code;
+          member.ready = false;
+
+          if (host.match) {
+            send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
+          }
+          broadcastRoomState(room);
+          return;
+        }
+        return send(ws, { type: "ERROR", message: "هم صندلی‌های بازی و هم ظرفیت ۵ نفرهٔ ناظرها پر است." });
       }
 
       removeFromHost(room, ws);
