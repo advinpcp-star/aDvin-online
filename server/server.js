@@ -33,6 +33,11 @@ const BOT_NAME_POOL = [
   "بات آرش",
 ];
 
+const SUITS = ["diamond", "heart", "spade", "club"];
+const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+const NARS_RANK = { 2: 14, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1, 14: 2 };
+const TAK_NARS = { 14: 14, 2: 13, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1 };
+
 function pickRandomBotNames(count = 3, excludeName = "") {
   const safeCount = Math.max(0, Math.min(3, Number(count) || 0));
   if (safeCount === 0) return [];
@@ -435,6 +440,362 @@ function send(ws, payload) {
   }
 }
 
+function makeUniqueDeck() {
+  const deck = [];
+  for (const suit of SUITS) {
+    for (const rank of RANKS) {
+      deck.push({ suit, rank, id: `${suit}_${rank}` });
+    }
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+function powerOf(rule, rank) {
+  if (rule === "nars") return NARS_RANK[rank] || rank;
+  if (rule === "tak_nars") return TAK_NARS[rank] || rank;
+  return rank;
+}
+
+function isNoCutRule(rule) {
+  return rule === "nars" || rule === "tak_nars" || rule === "saras";
+}
+
+function buildSeatsForHost(host) {
+  const seats = [null, null, null, null];
+  const botNames = Array.isArray(host.botNames) ? host.botNames : [];
+  let botIdx = 0;
+
+  for (const p of host.players) {
+    const s = Math.max(0, Math.min(3, Number(p.seat) || 0));
+    seats[s] = {
+      seat: s,
+      name: p.name,
+      isBot: false,
+      isAdmin: isAdminUser(p.name),
+      ws: p.ws,
+    };
+  }
+
+  const targetBots = Math.max(0, Math.min(3, Number(host.botCount || 0)));
+  for (let s = 3; s >= 0 && botIdx < targetBots; s--) {
+    if (!seats[s]) {
+      seats[s] = {
+        seat: s,
+        name: botNames[botIdx] || `Bot ${botIdx + 1}`,
+        isBot: true,
+        isAdmin: false,
+        ws: null,
+      };
+      botIdx++;
+    }
+  }
+
+  for (let s = 0; s < 4; s++) {
+    if (!seats[s]) {
+      seats[s] = {
+        seat: s,
+        name: `صندلی ${s + 1}`,
+        isBot: true,
+        isAdmin: false,
+        ws: null,
+      };
+    }
+  }
+  return seats;
+}
+
+function createMatchForHost(room, host, opts = {}) {
+  const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
+  const specials = {
+    nars: opts.specials?.nars !== false,
+    tak_nars: opts.specials?.tak_nars !== false,
+    saras: opts.specials?.saras !== false,
+  };
+  const seats = buildSeatsForHost(host);
+  const match = {
+    roomId: room.id,
+    hostCode: host.code,
+    targetScore,
+    specials,
+    seats,
+    teamA: 0,
+    teamB: 0,
+    hakem: 0,
+    phase: "trump",
+    rule: "normal",
+    trump: null,
+    hands: [[], [], [], []],
+    deckRest: [],
+    trick: [],
+    lead: null,
+    turn: 0,
+    tricksA: 0,
+    tricksB: 0,
+    tricksP: [0, 0, 0, 0],
+    winnerTeam: null,
+    statusText: "۵ برگ پخش شد؛ حکم بزنید",
+    botTimer: null,
+  };
+  host.match = match;
+  dealMatchRound(room, host, match);
+  return match;
+}
+
+function clearMatchTimer(match) {
+  if (match && match.botTimer) {
+    clearTimeout(match.botTimer);
+    match.botTimer = null;
+  }
+}
+
+function chooseBotTrumpServer(match, hakem) {
+  const h = match.hands[hakem] || [];
+  const stats = {};
+  for (const s of SUITS) stats[s] = { score: 0, count: 0 };
+  for (const c of h) {
+    const st = stats[c.suit];
+    st.count++;
+    st.score += c.rank >= 14 ? 5 : c.rank >= 13 ? 3.5 : c.rank >= 11 ? 2 : 1;
+  }
+  const bestSuit = SUITS.slice().sort((a, b) => (stats[b].score - stats[a].score) || (stats[b].count - stats[a].count))[0];
+  if (match.specials.nars && h.some((c) => c.rank === 2) && stats[bestSuit].score < 10) {
+    return { rule: "nars", suit: null };
+  }
+  if (match.specials.tak_nars && h.some((c) => c.rank === 14) && stats[bestSuit].score < 10) {
+    return { rule: "tak_nars", suit: null };
+  }
+  return { rule: "normal", suit: bestSuit };
+}
+
+function allowedCardsServer(match, seat) {
+  const hand = match.hands[seat] || [];
+  if (!match.lead) return hand;
+  const same = hand.filter((c) => c.suit === match.lead);
+  return same.length ? same : hand;
+}
+
+function trickWinnerServer(match) {
+  let win = match.trick[0];
+  for (let i = 1; i < match.trick.length; i++) {
+    const cur = match.trick[i];
+    if (isNoCutRule(match.rule)) {
+      if (cur.card.suit === match.lead && (win.card.suit !== match.lead || powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank))) {
+        win = cur;
+      }
+    } else {
+      const ct = cur.card.suit === match.trump;
+      const wt = win.card.suit === match.trump;
+      if (ct && !wt) win = cur;
+      else if (ct === wt && cur.card.suit === win.card.suit && powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank)) {
+        win = cur;
+      }
+    }
+  }
+  return win;
+}
+
+function pickBotCardServer(match, seat) {
+  const allow = allowedCardsServer(match, seat);
+  if (!allow.length) return null;
+  if (!match.trick.length) {
+    const nonTrump = match.trump ? allow.filter((c) => c.suit !== match.trump) : allow;
+    const pool = nonTrump.length ? nonTrump : allow;
+    return pool[Math.floor(pool.length / 2)] || pool[0];
+  }
+  const same = allow.filter((c) => c.suit === match.lead);
+  const pool = same.length ? same : allow;
+  return pool[0];
+}
+
+function broadcastMatchState(room, host) {
+  const match = host.match;
+  if (!match) return;
+
+  const publicSeats = match.seats.map((s) => ({
+    seat: s.seat,
+    name: s.name,
+    isBot: s.isBot,
+    isAdmin: s.isAdmin,
+    handCount: (match.hands[s.seat] || []).length,
+    connected: s.isBot ? true : Boolean(s.ws && s.ws.readyState === WebSocket.OPEN),
+  }));
+
+  for (const s of match.seats) {
+    if (s.isBot || !s.ws || s.ws.readyState !== WebSocket.OPEN) continue;
+    const myHand = match.hands[s.seat] || [];
+    const isMyTurn = match.phase === "playing" && match.turn === s.seat;
+    const playableIds = isMyTurn ? allowedCardsServer(match, s.seat).map((c) => c.id) : [];
+
+    send(s.ws, {
+      type: "MATCH_STATE",
+      roomId: room.id,
+      hostCode: host.code,
+      mySeat: s.seat,
+      state: {
+        phase: match.phase,
+        targetScore: match.targetScore,
+        specials: match.specials,
+        seats: publicSeats,
+        myHand,
+        playableIds,
+        teamA: match.teamA,
+        teamB: match.teamB,
+        hakem: match.hakem,
+        rule: match.rule,
+        trump: match.trump,
+        trick: match.trick,
+        lead: match.lead,
+        turn: match.turn,
+        tricksA: match.tricksA,
+        tricksB: match.tricksB,
+        tricksP: match.tricksP,
+        winnerTeam: match.winnerTeam,
+        statusText: match.statusText,
+      },
+    });
+  }
+}
+
+function scheduleMatchBotIfNeeded(room, host) {
+  const match = host.match;
+  if (!match || match.phase === "ended") return;
+  clearMatchTimer(match);
+
+  if (match.phase === "trump") {
+    const hakemSeat = match.seats[match.hakem];
+    if (hakemSeat && hakemSeat.isBot) {
+      match.botTimer = setTimeout(() => {
+        if (!host.match || host.match !== match || match.phase !== "trump") return;
+        const pick = chooseBotTrumpServer(match, match.hakem);
+        applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
+      }, 650);
+    }
+    return;
+  }
+
+  if (match.phase === "playing") {
+    const curSeat = match.seats[match.turn];
+    if (curSeat && curSeat.isBot) {
+      match.botTimer = setTimeout(() => {
+        if (!host.match || host.match !== match || match.phase !== "playing") return;
+        const card = pickBotCardServer(match, match.turn);
+        if (card) applyPlayCard(room, host, match.turn, card.id);
+      }, 500);
+    }
+  }
+}
+
+function dealMatchRound(room, host, match) {
+  clearMatchTimer(match);
+  const deck = makeUniqueDeck();
+  match.hands = [deck.slice(0, 5), deck.slice(5, 10), deck.slice(10, 15), deck.slice(15, 20)];
+  match.deckRest = deck.slice(20, 52);
+  match.rule = "normal";
+  match.trump = null;
+  match.trick = [];
+  match.lead = null;
+  match.tricksA = 0;
+  match.tricksB = 0;
+  match.tricksP = [0, 0, 0, 0];
+  match.phase = "trump";
+  match.turn = match.hakem;
+  const hakemName = match.seats[match.hakem]?.name || "حاکم";
+  match.statusText = match.hakem === 0 ? "۵ برگ پخش شد؛ حکم بزنید" : `${hakemName} در حال انتخاب حکم...`;
+  broadcastMatchState(room, host);
+  scheduleMatchBotIfNeeded(room, host);
+}
+
+function applyTrumpPick(room, host, seat, rule, suit) {
+  const match = host.match;
+  if (!match || match.phase !== "trump" || match.hakem !== seat) return;
+
+  const validRule = ["normal", "nars", "tak_nars", "saras"].includes(rule) ? rule : "normal";
+  if (validRule === "nars" && !match.specials.nars) return;
+  if (validRule === "tak_nars" && !match.specials.tak_nars) return;
+  if (validRule === "saras" && !match.specials.saras) return;
+
+  match.rule = validRule;
+  match.trump = validRule === "normal" && SUITS.includes(suit) ? suit : "spade";
+
+  for (let i = 0; i < 4; i++) {
+    const extra = match.deckRest.splice(0, 8);
+    match.hands[i] = match.hands[i].concat(extra).sort((a, b) => {
+      return (SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)) || (powerOf(match.rule, a.rank) - powerOf(match.rule, b.rank));
+    });
+  }
+
+  match.phase = "playing";
+  match.turn = match.hakem;
+  match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
+  broadcastMatchState(room, host);
+  scheduleMatchBotIfNeeded(room, host);
+}
+
+function applyPlayCard(room, host, seat, cardId) {
+  const match = host.match;
+  if (!match || match.phase !== "playing" || match.turn !== seat) return;
+
+  const allow = allowedCardsServer(match, seat);
+  const idx = match.hands[seat].findIndex((c) => c.id === cardId);
+  if (idx === -1 || !allow.some((c) => c.id === cardId)) return;
+
+  const [card] = match.hands[seat].splice(idx, 1);
+  if (!match.lead) match.lead = card.suit;
+  match.trick.push({ player: seat, card });
+
+  if (match.trick.length < 4) {
+    match.turn = (match.turn + 1) % 4;
+    match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
+    broadcastMatchState(room, host);
+    scheduleMatchBotIfNeeded(room, host);
+    return;
+  }
+
+  broadcastMatchState(room, host);
+  clearMatchTimer(match);
+  match.botTimer = setTimeout(() => {
+    if (!host.match || host.match !== match || match.trick.length < 4) return;
+    const win = trickWinnerServer(match);
+    match.tricksP[win.player]++;
+    if (win.player % 2 === 0) match.tricksA++;
+    else match.tricksB++;
+    match.trick = [];
+    match.lead = null;
+
+    if (match.tricksA >= 7 || match.tricksB >= 7) {
+      const ht = match.hakem % 2 === 0;
+      if (match.tricksA >= 7) {
+        const isKotA = match.tricksB === 0;
+        match.teamA += !ht ? (isKotA ? 3 : 1) : (isKotA ? 2 : 1);
+        if (!ht) match.hakem = (match.hakem + 1) % 4;
+      } else {
+        const isKotB = match.tricksA === 0;
+        match.teamB += ht ? (isKotB ? 3 : 1) : (isKotB ? 2 : 1);
+        if (ht) match.hakem = (match.hakem + 1) % 4;
+      }
+
+      if (match.teamA >= match.targetScore || match.teamB >= match.targetScore) {
+        match.phase = "ended";
+        match.winnerTeam = match.teamA >= match.targetScore ? "A" : "B";
+        match.statusText = match.winnerTeam === "A" ? "تیم شما برنده شد" : "تیم حریف برنده شد";
+        broadcastMatchState(room, host);
+        return;
+      }
+      dealMatchRound(room, host, match);
+      return;
+    }
+
+    match.turn = win.player;
+    match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
+    broadcastMatchState(room, host);
+    scheduleMatchBotIfNeeded(room, host);
+  }, 650);
+}
+
 function serializeRoomHosts(room) {
   const out = [];
   for (const h of room.hosts.values()) {
@@ -450,6 +811,7 @@ function serializeRoomHosts(room) {
       humanSlots,
       botCount,
       isAiHost: Boolean(h.isAiHost || botCount > 0),
+      matchActive: Boolean(h.match && h.match.phase !== "ended"),
       status: h.players.length >= humanSlots ? "پر" : "در انتظار",
       botNames: h.botNames || [],
       players: h.players.map((p) => ({
@@ -533,6 +895,7 @@ function broadcastRoomState(room) {
             maxPlayers: activeHost.maxPlayers,
             humanSlots,
             botCount,
+            matchActive: Boolean(activeHost.match && activeHost.match.phase !== "ended"),
             isAiHost: Boolean(activeHost.isAiHost || botCount > 0),
             botNames: activeHost.botNames || [],
             players: activeHost.players.map((p) => ({
@@ -556,9 +919,14 @@ function removeFromHost(room, ws) {
 
   host.players = host.players.filter((p) => p.ws !== ws);
   if (host.players.length === 0) {
+    clearMatchTimer(host.match);
     room.hosts.delete(host.code);
   } else {
     host.hostName = host.players[0].name;
+    if (host.match) {
+      host.match.seats = buildSeatsForHost(host);
+      broadcastMatchState(room, host);
+    }
   }
 }
 
@@ -630,7 +998,21 @@ wss.on("connection", (ws) => {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
       }
       if (room.members.has(ws)) {
+        const existingMember = room.members.get(ws);
+        existingMember.name = name;
+        existingMember.isAdmin = adminFlag;
         ws.meta.roomId = room.id;
+        if (existingMember.hostCode) {
+          const h = room.hosts.get(existingMember.hostCode);
+          if (h) {
+            const hp = h.players.find((p) => p.ws === ws || p.name === name);
+            if (hp) hp.ws = ws;
+            if (h.match) {
+              h.match.seats = buildSeatsForHost(h);
+              broadcastMatchState(room, h);
+            }
+          }
+        }
         return broadcastRoomState(room);
       }
       if (room.members.size >= room.maxPlayers) {
@@ -704,6 +1086,7 @@ wss.on("connection", (ws) => {
         isAiHost: botCount > 0,
         botNames,
         players: [{ seat: 0, name, ready: true, ws }],
+        match: null,
       };
       room.hosts.set(code, host);
       member.hostCode = code;
@@ -722,6 +1105,10 @@ wss.on("connection", (ws) => {
       }
       if (host.players.some((p) => p.ws === ws)) {
         member.hostCode = code;
+        if (host.match) {
+          host.match.seats = buildSeatsForHost(host);
+          broadcastMatchState(room, host);
+        }
         return broadcastRoomState(room);
       }
       const botCount = Number(host.botCount || 0);
@@ -746,6 +1133,10 @@ wss.on("connection", (ws) => {
       host.players.push({ seat, name, ready: false, ws });
       member.hostCode = code;
 
+      if (host.match) {
+        host.match.seats = buildSeatsForHost(host);
+        broadcastMatchState(room, host);
+      }
       broadcastRoomState(room);
       return;
     }
@@ -767,6 +1158,73 @@ wss.on("connection", (ws) => {
         if (hp) hp.ready = readyVal;
       }
       broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "START_MATCH") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host) {
+        return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
+      }
+      const isCreator = host.players[0] && host.players[0].ws === ws;
+      if (!isCreator && !adminFlag) {
+        return send(ws, { type: "ERROR", message: "فقط سازنده هاست می‌تواند بازی را استارت بزند." });
+      }
+
+      const match = host.match && host.match.phase !== "ended" && !msg.forceNew
+        ? host.match
+        : createMatchForHost(room, host, {
+            targetScore: msg.targetScore,
+            specials: msg.specials,
+          });
+
+      for (const p of host.players) {
+        send(p.ws, {
+          type: "MATCH_START",
+          roomId: room.id,
+          hostCode: host.code,
+          seat: p.seat,
+          bots: host.botCount || 0,
+          aiNames: host.botNames || [],
+          targetScore: match.targetScore,
+        });
+      }
+      broadcastMatchState(room, host);
+      broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "SYNC_MATCH") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host || !host.match) return;
+      host.match.seats = buildSeatsForHost(host);
+      broadcastMatchState(room, host);
+      return;
+    }
+
+    if (msg.type === "MATCH_ACTION") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host || !host.match) return;
+      const hp = host.players.find((p) => p.ws === ws);
+      if (!hp) return;
+
+      const action = msg.action || {};
+      if (action.type === "pick_trump") {
+        applyTrumpPick(room, host, hp.seat, action.rule, action.suit);
+      } else if (action.type === "play_card") {
+        applyPlayCard(room, host, hp.seat, action.cardId);
+      } else if (action.type === "new_match") {
+        const isCreator = host.players[0] && host.players[0].ws === ws;
+        if (isCreator || adminFlag) {
+          createMatchForHost(room, host, {
+            targetScore: action.targetScore || host.match.targetScore,
+            specials: action.specials || host.match.specials,
+          });
+        }
+      }
     }
   });
 

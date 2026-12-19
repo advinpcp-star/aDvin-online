@@ -442,6 +442,7 @@
       var selectedCountry = null, filterLabel = "کشوری انتخاب نشده";
       var urlParams = new URLSearchParams(location.search);
       var pendingReturnRoom = urlParams.get("room") || "";
+      var pendingReturnHost = urlParams.get("host") || "";
 
       function byId(id){ return document.getElementById(id); }
       function redirectLogin(){ localStorage.removeItem("mode_token"); location.replace("/login.html"); }
@@ -631,9 +632,10 @@
           var humanSlots = Number(h.humanSlots || Math.max(1, h.maxPlayers - botCount));
           var full = h.count >= humanSlots;
           var botInfo = botCount > 0 ? (" | بات: " + botCount) : "";
+          var matchBadge = h.matchActive ? ' | <span style="color:#fde047">در حال بازی</span>' : '';
           return '<div class="host-card ' + (isJoined ? "joined" : "") + '">' +
             '<div class="host-top"><span>' + esc(h.title) + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
-            '<div style="color:#d6b9bd">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + '</div>' +
+            '<div style="color:#d6b9bd">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + matchBadge + '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center">' +
               '<span style="color:#7ef5a8">' + esc(h.status) + '</span>' +
               '<button type="button" ' + (full && !isJoined ? "disabled" : "") + ' onclick="window.joinHost(\'' + esc(h.code) + '\')">' + (isJoined ? "داخل این هاستی" : "جوین هاست") + '</button>' +
@@ -650,6 +652,7 @@
         var botInfo = botCount > 0 ? (" + " + botCount + " بات") : "";
         banner.classList.add("show");
         byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ") — " + activeHost.players.length + "/" + humanSlots + " نفر" + botInfo;
+        byId("enterHokmBtn").textContent = activeHost.matchActive ? "ورود به میز مشترک" : "شروع و ورود به میز حکم";
       }
 
       function clearChat(){ byId("chatBox").innerHTML = ""; }
@@ -671,6 +674,23 @@
         var txt = typeof ms === "number" ? ms + " ms" : "-- ms";
         byId("pingChip").textContent = "پینگ: " + txt;
         byId("profPing").textContent = txt;
+      }
+
+      function navigateToMatch(msg){
+        var bots = Number(msg.bots || (activeHost ? activeHost.botCount : 0) || 0);
+        var aiNames = (Array.isArray(msg.aiNames) && msg.aiNames.length)
+          ? msg.aiNames.slice(0, bots)
+          : (activeHost && Array.isArray(activeHost.botNames) ? activeHost.botNames.slice(0, bots) : pickAiNames(bots));
+        var seat = Number(msg.seat || 0);
+        var q = "?name=" + encodeURIComponent(username || "بازیکن") +
+          "&admin=" + (isAdmin ? "1" : "0") +
+          "&seat=" + encodeURIComponent(seat) +
+          "&room=" + encodeURIComponent(msg.roomId || currentRoomId || "") +
+          "&host=" + encodeURIComponent(msg.hostCode || (activeHost && activeHost.code) || "") +
+          "&bots=" + encodeURIComponent(bots) +
+          "&aiNames=" + encodeURIComponent(aiNames.join(",")) +
+          "&mode=pvp";
+        location.href = "/hokm.html" + q;
       }
 
       function connect(){
@@ -707,6 +727,16 @@
             byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0));
             byId("profRoom").textContent = msg.roomName;
             renderMembers(members); renderHosts(msg.hosts || []); renderActiveHostBanner(); showRoom();
+            if(pendingReturnHost){
+              var rh = pendingReturnHost;
+              pendingReturnHost = "";
+              if(!activeHost || activeHost.code !== rh){
+                sendWs({ type: "JOIN_HOST", code: rh, name: username });
+              }
+            }
+          }
+          if(msg.type === "MATCH_START"){
+            navigateToMatch(msg);
           }
           if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId) appendChat(msg.from, msg.text, msg.isAdmin);
           if(msg.type === "LEFT_ROOM"){
@@ -740,34 +770,19 @@
       }
 
       function leaveRoom(){ sendWs({ type: "LEAVE_ROOM", name: username }); }
-      function goHokm(opts){
-        opts = opts || {};
-        var isAi = opts.mode === "ai";
-        var bots = isAi
-          ? 3
-          : (activeHost ? Number(activeHost.botCount || 0) : 0);
-        var cap = isAi ? 4 : (activeHost ? activeHost.maxPlayers : 4);
-        var aiNames = (activeHost && Array.isArray(activeHost.botNames) && activeHost.botNames.length)
-          ? activeHost.botNames.slice(0, bots)
-          : pickAiNames(bots);
+      function goAiIsolated(){
+        var aiNames = pickAiNames(3);
         var q = "?name=" + encodeURIComponent(username || "بازیکن") +
           "&admin=" + (isAdmin ? "1" : "0") +
-          "&cap=" + encodeURIComponent(cap) +
-          "&room=" + encodeURIComponent(currentRoomId || "") +
-          "&bots=" + encodeURIComponent(bots) +
-          "&aiNames=" + encodeURIComponent(aiNames.join(","));
-        if(isAi){
-          q += "&mode=ai";
-        }else if(activeHost){
-          q += "&host=" + encodeURIComponent(activeHost.code);
-        }
+          "&seat=0&cap=4&room=" + encodeURIComponent(currentRoomId || "") +
+          "&bots=3&aiNames=" + encodeURIComponent(aiNames.join(",")) + "&mode=ai";
         location.href = "/hokm.html" + q;
       }
 
       byId("startAiMatchBtn").addEventListener("click", function(){
         var bots = Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3));
         if(bots === 3){
-          goHokm({ mode: "ai" });
+          goAiIsolated();
           return;
         }
         if(!currentRoomId) return;
@@ -788,7 +803,17 @@
       });
       byId("leaveHostBtn").addEventListener("click", function(){ sendWs({ type: "LEAVE_HOST", name: username }); });
       byId("readyBtn").addEventListener("click", function(){ isReady = !isReady; byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام"; sendWs({ type: "SET_READY", ready: isReady, name: username }); });
-      byId("enterHokmBtn").addEventListener("click", function(){ goHokm({ mode: "pvp" }); });
+      byId("enterHokmBtn").addEventListener("click", function(){
+        if(!activeHost || !currentRoomId) return;
+        sendWs({
+          type: "START_MATCH",
+          roomId: currentRoomId,
+          hostCode: activeHost.code,
+          name: username,
+          targetScore: 7,
+          specials: { nars: true, tak_nars: true, saras: true }
+        });
+      });
       byId("tabLobby").addEventListener("click", showLobby);
       byId("sideBackBtn").addEventListener("click", showLobby);
       byId("tabRoom").addEventListener("click", showRoom);
