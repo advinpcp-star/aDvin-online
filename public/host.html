@@ -49,12 +49,14 @@
     .invite-row{display:flex;gap:6px;flex-wrap:wrap}
     .chat-box{flex:1;min-height:170px;max-height:280px;overflow-y:auto;background:#120405;border:1px solid #5d252a;padding:8px;font-size:11px}
     .xp-summary-box{margin-top:6px;background:rgba(15,4,6,.85);border:1px solid #f3c44b;border-radius:6px;padding:10px;font-size:11px;overflow-x:auto}
-    .xp-summary-title{display:flex;justify-content:space-between;font-weight:900;color:#ffe494;margin-bottom:6px}
+    .xp-summary-title{display:flex;justify-content:space-between;font-weight:900;color:#ffe494;margin-bottom:6px;gap:8px;flex-wrap:wrap}
     .xp-table{width:100%;border-collapse:collapse;font-size:11px}
     .xp-table th,.xp-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap;text-align:right}
     .xp-table th{background:#340d11;color:#ffe494}
     .xp-gain{color:#7ef5a8;font-weight:900;direction:ltr;display:inline-block}
     .xp-gain.zero{color:#fca5a5}
+    .ladder-gain{color:#ffe494;font-weight:900;direction:ltr;display:inline-block}
+    .ladder-gain.neg{color:#fca5a5}
     .xp-win{color:#7ef5a8;font-weight:900}
     .xp-lose{color:#fca5a5;font-weight:800}
     input,select{background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:3px;padding:6px 8px;font-size:11px}
@@ -186,6 +188,7 @@
       function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
       function norm(s){ return String(s||"").trim().toLowerCase(); }
+      function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
 
       function isCreator(){
         if(!currentHost || !currentHost.players || !currentHost.players.length) return false;
@@ -232,21 +235,38 @@
           return;
         }
         var meKey = norm(myName || localStorage.getItem("advin_username"));
-        var kotTag = summary.isKot ? " (کُت / 2x)" : "";
-        var rowsHtml = summary.players.map(function(p){
+        var kotTag = summary.isKot ? " (کُت)" : "";
+        var rowsHtml = summary.players.map(function(p, idx){
           var gain = Number(p.deltaXp || 0);
+          var ladderDelta = Number(p.ladderDelta || 0);
+          var ladderTotal = Number(p.ladderPoints || 0);
           var isMe = !p.isBot && meKey && norm(p.name) === meKey;
           if(isMe){
             localStorage.setItem("advin_level", String(p.level || 1));
             localStorage.setItem("advin_xp", String(p.xp || 0));
             localStorage.setItem("advin_next_xp", String(p.nextLevelXp || 0));
             localStorage.setItem("advin_xp_pct", String(p.xpPct || 0));
+            localStorage.setItem("advin_ladder_pts", String(ladderTotal));
+            if(typeof p.onlinePoints === "number") localStorage.setItem("advin_online_pts", String(p.onlinePoints));
           }
           var uidText = p.uid != null && String(p.uid) !== "" ? String(p.uid) : "-";
           var botTag = p.isBot ? ' <span style="color:#5eead4">[بات]</span>' : "";
-          return '<tr><td><strong>' + esc(p.name) + '</strong>' + botTag + '</td><td style="direction:ltr;text-align:right">' + esc(uidText) + '</td><td>Lv.' + (p.level || 1) + '</td><td class="' + (p.won ? "xp-win" : "xp-lose") + '">' + (p.won ? "برد" : "باخت") + '</td><td><span class="xp-gain ' + (gain === 0 ? "zero" : "") + '">+' + gain + ' XP</span></td></tr>';
+          return '<tr>' +
+            '<td><strong>#' + (idx + 1) + ' ' + esc(p.name) + '</strong>' + botTag + '</td>' +
+            '<td style="direction:ltr;text-align:right">' + esc(uidText) + '</td>' +
+            '<td>Lv.' + (p.level || 1) + '</td>' +
+            '<td class="' + (p.won ? "xp-win" : "xp-lose") + '">' + (p.won ? "برد" : "باخت") + '</td>' +
+            '<td><span class="xp-gain ' + (gain === 0 ? "zero" : "") + '">+' + gain + ' XP</span></td>' +
+            '<td><span class="ladder-gain ' + (ladderDelta < 0 ? "neg" : "") + '">' + fmtSigned(ladderDelta) + '</span></td>' +
+            '<td><strong>' + ladderTotal + '</strong></td>' +
+          '</tr>';
         }).join("");
-        box.innerHTML = '<div class="xp-summary-title"><span>نتیجه و XP بازیکنان' + kotTag + '</span><span>تا Lv.50</span></div><table class="xp-table"><thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>امتیاز</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+        box.innerHTML =
+          '<div class="xp-summary-title"><span>نتیجه، XP و لدر بازیکنان' + kotTag + '</span><span>تا Lv.50</span></div>' +
+          '<table class="xp-table">' +
+            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>XP</th><th>تغییر لدر</th><th>کل لدر</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>';
         box.style.display = "block";
       }
 

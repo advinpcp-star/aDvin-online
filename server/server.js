@@ -20,6 +20,7 @@ const ADMIN_USERS = new Set(
 
 const MAX_OBSERVERS = 5;
 const MAX_LEVEL = 50;
+const ONLINE_TICK_MS = 60 * 1000;
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -109,6 +110,7 @@ const DEFAULT_ROOMS = [
 const rooms = new Map();
 const sessions = new Map();
 const hostCleanupTimers = new Map();
+const onlineTracker = new Map(); // userKey -> { lastAccruedAt: number, pendingRemainderMs: number }
 
 function clampRoomCapacity(val, fallback = 12) {
   const n = Number(val);
@@ -215,6 +217,12 @@ function normalizeUsersStore(parsed) {
     if (u.uid > maxUid) maxUid = u.uid;
   }
 
+  for (const u of Object.values(users)) {
+    if (!u) continue;
+    u.onlinePoints = Math.max(0, Number(u.onlinePoints) || 0);
+    u.ladderPoints = Number.isFinite(Number(u.ladderPoints)) ? Number(u.ladderPoints) : 0;
+  }
+
   nextUid = Math.max(nextUid, maxUid + 1, 1);
   return { nextUid, users };
 }
@@ -233,7 +241,14 @@ function ensureUsersStore() {
       !raw ||
       !Number.isInteger(raw.nextUid) ||
       raw.nextUid < normalized.nextUid ||
-      Object.values(raw.users || {}).some((u) => !u || !Number.isInteger(u.uid) || u.uid < 1);
+      Object.values(raw.users || {}).some(
+        (u) =>
+          !u ||
+          !Number.isInteger(u.uid) ||
+          u.uid < 1 ||
+          typeof u.onlinePoints !== "number" ||
+          typeof u.ladderPoints !== "number"
+      );
     if (hadMissing) {
       saveUsersStore(normalized);
     }
@@ -268,7 +283,67 @@ function buildUserProfile(user) {
   const xp = Math.max(0, Number(user?.xp) || 0);
   const nextLevelXp = getXpNeededForLevel(level);
   const xpPct = computeXpPct(level, xp);
-  return { level, xp, nextLevelXp, xpPct };
+  const onlinePoints = Math.max(0, Number(user?.onlinePoints) || 0);
+  const ladderPoints = Number.isFinite(Number(user?.ladderPoints)) ? Number(user.ladderPoints) : 0;
+  return { level, xp, nextLevelXp, xpPct, onlinePoints, ladderPoints };
+}
+
+function getMatchResultLadderDelta(targetScore, won, isKot) {
+  const t = Number(targetScore) || 7;
+  if (t === 3) {
+    if (won) return 5;
+    return isKot ? -6 : -4;
+  }
+  if (t === 5) {
+    if (won) return 10;
+    return isKot ? -11 : -9;
+  }
+  if (won) return 15;
+  return isKot ? -16 : -14;
+}
+
+function computeTricksRankPointsMap(match, winnerTeam) {
+  const RANK_REWARDS = [30, 10, 5, 0];
+  const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0, 0, 0];
+
+  const entries = [0, 1, 2, 3].map((seat) => {
+    const team = seat % 2 === 0 ? "A" : "B";
+    const won = winnerTeam === team;
+    return {
+      seat,
+      team,
+      won,
+      tricks: Number(totalTricksP[seat] || 0),
+    };
+  });
+
+  entries.sort((a, b) => {
+    if (b.tricks !== a.tricks) return b.tricks - a.tricks;
+    if (a.won !== b.won) return a.won ? -1 : 1;
+    return a.seat - b.seat;
+  });
+
+  const pointsBySeat = [0, 0, 0, 0];
+  let i = 0;
+  while (i < entries.length) {
+    const cur = entries[i];
+    if (cur.won) {
+      let j = i + 1;
+      while (j < entries.length && entries[j].won && entries[j].tricks === cur.tricks) {
+        j++;
+      }
+      const sharedReward = RANK_REWARDS[Math.min(i, RANK_REWARDS.length - 1)];
+      for (let k = i; k < j; k++) {
+        pointsBySeat[entries[k].seat] = sharedReward;
+      }
+      i = j;
+    } else {
+      pointsBySeat[cur.seat] = RANK_REWARDS[Math.min(i, RANK_REWARDS.length - 1)];
+      i++;
+    }
+  }
+
+  return pointsBySeat;
 }
 
 function awardMatchXpToSeats(match, winnerTeam, isKot) {
@@ -284,6 +359,8 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   const winnerXp = Math.max(1, Math.round(baseWin * scale));
   const loserXp = Math.max(1, Math.round(baseLose * scale));
 
+  const tricksRankMap = computeTricksRankPointsMap(match, winnerTeam);
+
   match.botProfiles = match.botProfiles || {};
   const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0, 0, 0];
   const store = loadUsersStore();
@@ -296,12 +373,20 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
     const isWinner = winnerTeam === team;
     const deltaXp = isWinner ? winnerXp : loserXp;
     const totalTricks = Number(totalTricksP[s.seat] || 0);
+    const tricksRankPoints = Number(tricksRankMap[s.seat] || 0);
+    const matchDelta = getMatchResultLadderDelta(target, isWinner, isKot);
+    const ladderDelta = tricksRankPoints + matchDelta;
 
     if (s.isBot) {
       const botKey = `seat_${s.seat}`;
-      const prevBot = match.botProfiles[botKey] || { level: 1, xp: 0 };
+      const prevBot = match.botProfiles[botKey] || { level: 1, xp: 0, ladderPoints: 0 };
       const updatedBot = applyXpGain(prevBot.level, prevBot.xp, deltaXp);
-      match.botProfiles[botKey] = { level: updatedBot.level, xp: updatedBot.xp };
+      const nextBotLadder = (Number(prevBot.ladderPoints) || 0) + ladderDelta;
+      match.botProfiles[botKey] = {
+        level: updatedBot.level,
+        xp: updatedBot.xp,
+        ladderPoints: nextBotLadder,
+      };
 
       playersSummary.push({
         name: s.name,
@@ -312,6 +397,10 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         won: isWinner,
         totalTricks,
         deltaXp,
+        tricksRankPoints,
+        matchDelta,
+        ladderDelta,
+        ladderPoints: nextBotLadder,
         level: updatedBot.level,
         xp: updatedBot.xp,
         nextLevelXp: updatedBot.nextLevelXp,
@@ -327,6 +416,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
       const updated = applyXpGain(user.level, user.xp, deltaXp);
       user.level = updated.level;
       user.xp = updated.xp;
+      user.ladderPoints = (Number(user.ladderPoints) || 0) + ladderDelta;
       changed = true;
       playersSummary.push({
         name: s.name,
@@ -337,6 +427,11 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         won: isWinner,
         totalTricks,
         deltaXp,
+        tricksRankPoints,
+        matchDelta,
+        ladderDelta,
+        ladderPoints: user.ladderPoints,
+        onlinePoints: Number(user.onlinePoints) || 0,
         level: updated.level,
         xp: updated.xp,
         nextLevelXp: updated.nextLevelXp,
@@ -353,6 +448,11 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         won: isWinner,
         totalTricks,
         deltaXp,
+        tricksRankPoints,
+        matchDelta,
+        ladderDelta,
+        ladderPoints: ladderDelta,
+        onlinePoints: 0,
         level: updatedGuest.level,
         xp: updatedGuest.xp,
         nextLevelXp: updatedGuest.nextLevelXp,
@@ -368,7 +468,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   playersSummary.sort((a, b) => {
     if (b.totalTricks !== a.totalTricks) return b.totalTricks - a.totalTricks;
     if (b.won !== a.won) return (b.won ? 1 : 0) - (a.won ? 1 : 0);
-    return b.deltaXp - a.deltaXp;
+    return b.ladderDelta - a.ladderDelta;
   });
 
   return {
@@ -380,6 +480,69 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
     totalTricksP: totalTricksP.slice(),
     players: playersSummary,
   };
+}
+
+function getConnectedUserKeys() {
+  const keys = new Set();
+  for (const client of wss.clients) {
+    if (client.readyState !== WebSocket.OPEN) continue;
+    const uname = client.meta?.username;
+    const key = normalizeUserKey(uname);
+    if (key) keys.add(key);
+  }
+  return keys;
+}
+
+function touchOnlineUser(username, now = Date.now()) {
+  const key = normalizeUserKey(username);
+  if (!key) return;
+  if (!onlineTracker.has(key)) {
+    onlineTracker.set(key, { lastTickAt: now, remainderMs: 0 });
+  }
+}
+
+function flushOnlinePoints(now = Date.now()) {
+  const activeKeys = getConnectedUserKeys();
+  if (!activeKeys.size) return false;
+
+  const store = loadUsersStore();
+  let changed = false;
+
+  for (const key of activeKeys) {
+    const rec = onlineTracker.get(key);
+    if (!rec) {
+      onlineTracker.set(key, { lastTickAt: now, remainderMs: 0 });
+      continue;
+    }
+    const elapsed = Math.max(0, now - rec.lastTickAt) + rec.remainderMs;
+    const gainedMinutes = Math.floor(elapsed / ONLINE_TICK_MS);
+    rec.remainderMs = elapsed % ONLINE_TICK_MS;
+    rec.lastTickAt = now;
+
+    if (gainedMinutes > 0) {
+      const user = store.users?.[key];
+      if (user) {
+        user.onlinePoints = Math.max(0, Number(user.onlinePoints) || 0) + gainedMinutes;
+        changed = true;
+      }
+    }
+  }
+
+  for (const key of Array.from(onlineTracker.keys())) {
+    if (!activeKeys.has(key)) {
+      onlineTracker.delete(key);
+    }
+  }
+
+  if (changed) {
+    saveUsersStore(store);
+    for (const room of rooms.values()) {
+      if (room.members.size > 0) {
+        broadcastRoomState(room);
+      }
+    }
+  }
+  return changed;
 }
 
 function isObserverOnHost(host, ws, name) {
@@ -473,6 +636,7 @@ async function handleApiRoute(req, res, urlPath) {
     if (!sess) {
       return sendJson(res, 401, { error: "نشست معتبر نیست." });
     }
+    flushOnlinePoints(Date.now());
     const store = loadUsersStore();
     const user = store.users?.[normalizeUserKey(sess.username)];
     const profile = buildUserProfile(user);
@@ -483,6 +647,8 @@ async function handleApiRoute(req, res, urlPath) {
       xp: profile.xp,
       nextLevelXp: profile.nextLevelXp,
       xpPct: profile.xpPct,
+      onlinePoints: profile.onlinePoints,
+      ladderPoints: profile.ladderPoints,
       isAdmin: isAdminUser(sess.username),
     });
   }
@@ -537,6 +703,8 @@ async function handleApiRoute(req, res, urlPath) {
       uid,
       level: 1,
       xp: 0,
+      onlinePoints: 0,
+      ladderPoints: 0,
       username,
       passwordHash: hashSecret(password),
       answerHashes: normAnswers.map(hashSecret),
@@ -555,6 +723,8 @@ async function handleApiRoute(req, res, urlPath) {
       xp: profile.xp,
       nextLevelXp: profile.nextLevelXp,
       xpPct: profile.xpPct,
+      onlinePoints: profile.onlinePoints,
+      ladderPoints: profile.ladderPoints,
       token,
       isAdmin: isAdminUser(username),
     });
@@ -580,6 +750,8 @@ async function handleApiRoute(req, res, urlPath) {
       xp: profile.xp,
       nextLevelXp: profile.nextLevelXp,
       xpPct: profile.xpPct,
+      onlinePoints: profile.onlinePoints,
+      ladderPoints: profile.ladderPoints,
       token,
       isAdmin: isAdminUser(user.username),
     });
@@ -1283,7 +1455,7 @@ function serializeRoomMembers(room) {
   const list = [];
   for (const [clientWs, info] of room.members.entries()) {
     const acc = store.users?.[normalizeUserKey(info.name)] || null;
-    const profile = buildUserProfile(acc || { level: info.level, xp: 0 });
+    const profile = buildUserProfile(acc || { level: info.level, xp: 0, onlinePoints: 0, ladderPoints: 0 });
     list.push({
       name: info.name,
       uid: acc?.uid ?? null,
@@ -1291,6 +1463,8 @@ function serializeRoomMembers(room) {
       xp: profile.xp,
       nextLevelXp: profile.nextLevelXp,
       xpPct: profile.xpPct,
+      onlinePoints: profile.onlinePoints,
+      ladderPoints: profile.ladderPoints,
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
       hostCode: info.hostCode || null,
@@ -1394,7 +1568,16 @@ function removeFromCurrentRoom(ws) {
 }
 
 wss.on("connection", (ws) => {
-  ws.meta = { roomId: null, username: "بازیکن", isAdmin: false, level: 1, xp: 0, xpPct: 0 };
+  ws.meta = {
+    roomId: null,
+    username: "بازیکن",
+    isAdmin: false,
+    level: 1,
+    xp: 0,
+    xpPct: 0,
+    onlinePoints: 0,
+    ladderPoints: 0,
+  };
   send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
 
   ws.on("error", () => {});
@@ -1414,13 +1597,23 @@ wss.on("connection", (ws) => {
     const adminFlag = isAdminUser(name);
     const store = loadUsersStore();
     const acc = store.users?.[normalizeUserKey(name)] || null;
-    const profile = buildUserProfile(acc || { level: ws.meta.level ?? 1, xp: ws.meta.xp ?? 0 });
+    const profile = buildUserProfile(
+      acc || {
+        level: ws.meta.level ?? 1,
+        xp: ws.meta.xp ?? 0,
+        onlinePoints: ws.meta.onlinePoints ?? 0,
+        ladderPoints: ws.meta.ladderPoints ?? 0,
+      }
+    );
 
     ws.meta.username = name;
     ws.meta.isAdmin = adminFlag;
     ws.meta.level = profile.level;
     ws.meta.xp = profile.xp;
     ws.meta.xpPct = profile.xpPct;
+    ws.meta.onlinePoints = profile.onlinePoints;
+    ws.meta.ladderPoints = profile.ladderPoints;
+    touchOnlineUser(name);
 
     if (msg.type === "PING") {
       return send(ws, { type: "PONG", t: msg.t || Date.now() });
@@ -1480,6 +1673,8 @@ wss.on("connection", (ws) => {
         existingMember.level = profile.level;
         existingMember.xp = profile.xp;
         existingMember.xpPct = profile.xpPct;
+        existingMember.onlinePoints = profile.onlinePoints;
+        existingMember.ladderPoints = profile.ladderPoints;
         ws.meta.roomId = room.id;
         if (existingMember.hostCode) {
           const h = room.hosts.get(existingMember.hostCode);
@@ -1513,6 +1708,8 @@ wss.on("connection", (ws) => {
         level: profile.level,
         xp: profile.xp,
         xpPct: profile.xpPct,
+        onlinePoints: profile.onlinePoints,
+        ladderPoints: profile.ladderPoints,
         ready: false,
         isAdmin: adminFlag,
         hostCode: null,
@@ -2042,9 +2239,14 @@ wss.on("connection", (ws) => {
   });
 
   ws.on("close", () => {
+    flushOnlinePoints(Date.now());
     removeFromCurrentRoom(ws);
   });
 });
+
+setInterval(() => {
+  flushOnlinePoints(Date.now());
+}, ONLINE_TICK_MS);
 
 server.listen(PORT, () => {
   ensureUsersStore();

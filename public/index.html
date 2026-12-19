@@ -253,7 +253,6 @@
       box-shadow:inset 0 0 14px rgba(56,189,248,.18);
     }
 
-    /* بخش گرافیکی و تمیز نوار XP */
     .rmc-xp-panel{
       width:100%;
       background:linear-gradient(180deg,rgba(4,12,26,.92),rgba(8,22,46,.95));
@@ -305,7 +304,9 @@
     .rmc-status.off{color:#fcd34d}
     .rmc-line{display:flex;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .rmc-label{color:var(--cyan-bright);font-weight:800}
-    .rmc-value{color:#f8fbff}
+    .rmc-value{color:#f8fbff;font-weight:700}
+    .rmc-value.ladder{color:#fde68a;font-weight:900}
+    .rmc-value.online{color:#86efac;font-weight:900}
     .room-member-card.is-collapsed .rmc-body .rmc-line:nth-child(n+4),
     .room-member-card.is-collapsed .rmc-xp-panel{display:none}
 
@@ -332,6 +333,7 @@
       <button type="button" class="dark" id="pingBtn">تست پینگ</button>
       <span class="pill" id="userChip">کاربر: ...</span>
       <span class="pill" id="levelChip">لول: 1</span>
+      <span class="pill" id="ladderChip">لدر: 0</span>
       <button type="button" class="warn" id="logoutBtn">خروج</button>
     </div>
   </header>
@@ -527,6 +529,8 @@
       var myXp = Math.max(0, Number(localStorage.getItem("advin_xp") || 0) || 0);
       var myNextLevelXp = Math.max(0, Number(localStorage.getItem("advin_next_xp") || 200) || 200);
       var myXpPct = Math.max(0, Math.min(100, Number(localStorage.getItem("advin_xp_pct") || 0) || 0));
+      var myOnlinePoints = Math.max(0, Number(localStorage.getItem("advin_online_pts") || 0) || 0);
+      var myLadderPoints = Number(localStorage.getItem("advin_ladder_pts") || 0) || 0;
       var currentRoomName = "لیست روم‌ها";
       var currentPingText = "-- ms";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentRoomMinLevel = 1, currentIsAiRoom = false;
@@ -678,6 +682,7 @@
       function applyAdminUI(){
         byId("adminBadge").classList.toggle("show", isAdmin);
         byId("levelChip").textContent = "لول: " + myLevel + (isAdmin ? " (نامحدود)" : "");
+        byId("ladderChip").textContent = "لدر: " + myLadderPoints;
         byId("roomCapCtrl").classList.toggle("locked", !isAdmin);
         byId("roomLvlCtrl").classList.toggle("locked", !isAdmin);
         byId("roomCapVal").textContent = String(currentRoomCap);
@@ -718,7 +723,8 @@
         var uidText = hasUid ? String(opts.uid) : "مهمان";
         var isOff = opts.connected === false;
         var statusText = esc(opts.status || (isOff ? "آفلاین" : "آنلاین"));
-        var pingText = esc(opts.pingText || currentPingText || "-- ms");
+        var onlinePts = Math.max(0, Number(opts.onlinePoints) || 0);
+        var ladderPts = Number(opts.ladderPoints) || 0;
         var levelNum = Math.max(1, Math.min(50, Number(opts.level) || 1));
         var levelText = hasUid ? String(levelNum) : "-";
         var clanText = hasUid ? "ندارد" : "-";
@@ -754,7 +760,8 @@
             '</div>' +
             '<div class="rmc-status ' + (isOff ? "off" : "") + '">وضعیت: ' + statusText + '</div>' +
             '<div class="rmc-line"><span class="rmc-label">شناسه (UID):</span><span class="rmc-value">' + esc(uidText) + '</span></div>' +
-            '<div class="rmc-line"><span class="rmc-label">پینگ:</span><span class="rmc-value">' + pingText + '</span></div>' +
+            '<div class="rmc-line"><span class="rmc-label">امتیاز آنلاین:</span><span class="rmc-value online">' + esc(String(onlinePts)) + '</span></div>' +
+            '<div class="rmc-line"><span class="rmc-label">امتیاز لدر:</span><span class="rmc-value ladder">' + esc(String(ladderPts)) + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">سطح (Level):</span><span class="rmc-value">' + levelText + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">کلن:</span><span class="rmc-value">' + clanText + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">نوع عضویت:</span><span class="rmc-value">' + typeText + '</span></div>' +
@@ -773,9 +780,10 @@
             xp: myXp,
             nextLevelXp: myNextLevelXp,
             xpPct: myXpPct,
+            onlinePoints: myOnlinePoints,
+            ladderPoints: myLadderPoints,
             isAdmin: isAdmin,
             status: "آنلاین",
-            pingText: currentPingText,
             connected: true
           });
           return;
@@ -792,9 +800,10 @@
             xp: isMe ? myXp : (m.xp || 0),
             nextLevelXp: isMe ? myNextLevelXp : (m.nextLevelXp || 200),
             xpPct: isMe ? myXpPct : (m.xpPct || 0),
+            onlinePoints: isMe ? myOnlinePoints : (m.onlinePoints || 0),
+            ladderPoints: isMe ? myLadderPoints : (m.ladderPoints || 0),
             isAdmin: adm,
             status: st,
-            pingText: isMe ? currentPingText : "-- ms",
             connected: m.connected
           });
         }).join("");
@@ -937,10 +946,14 @@
               myXp = Math.max(0, Number(meMember.xp) || 0);
               myNextLevelXp = Math.max(0, Number(meMember.nextLevelXp) || 0);
               myXpPct = Math.max(0, Math.min(100, Number(meMember.xpPct) || 0));
+              myOnlinePoints = Math.max(0, Number(meMember.onlinePoints) || 0);
+              myLadderPoints = Number(meMember.ladderPoints) || 0;
               localStorage.setItem("advin_level", String(myLevel));
               localStorage.setItem("advin_xp", String(myXp));
               localStorage.setItem("advin_next_xp", String(myNextLevelXp));
               localStorage.setItem("advin_xp_pct", String(myXpPct));
+              localStorage.setItem("advin_online_pts", String(myOnlinePoints));
+              localStorage.setItem("advin_ladder_pts", String(myLadderPoints));
             }
             currentRoomCap = Number(msg.maxPlayers) || 12;
             currentRoomMinLevel = getRoomMinLevel(msg);
@@ -994,11 +1007,15 @@
           myXp = Math.max(0, Number(data.xp ?? myXp ?? 0) || 0);
           myNextLevelXp = Math.max(0, Number(data.nextLevelXp ?? myNextLevelXp ?? 200) || 0);
           myXpPct = Math.max(0, Math.min(100, Number(data.xpPct ?? myXpPct ?? 0) || 0));
+          myOnlinePoints = Math.max(0, Number(data.onlinePoints ?? myOnlinePoints ?? 0) || 0);
+          myLadderPoints = Number(data.ladderPoints ?? myLadderPoints ?? 0) || 0;
           localStorage.setItem("advin_username", username);
           localStorage.setItem("advin_level", String(myLevel));
           localStorage.setItem("advin_xp", String(myXp));
           localStorage.setItem("advin_next_xp", String(myNextLevelXp));
           localStorage.setItem("advin_xp_pct", String(myXpPct));
+          localStorage.setItem("advin_online_pts", String(myOnlinePoints));
+          localStorage.setItem("advin_ladder_pts", String(myLadderPoints));
           if(myUid) localStorage.setItem("advin_uid", myUid);
           isAdmin = checkAdmin(username, data.isAdmin);
           byId("userChip").textContent = "کاربر: " + username;
