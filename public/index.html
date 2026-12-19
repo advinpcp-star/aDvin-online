@@ -157,6 +157,8 @@
     .st-open{color:var(--green);font-weight:900}
     .st-full{color:var(--amber);font-weight:900}
     .ai-pill{background:#0e7490;color:#ecfeff;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:900;margin-right:4px}
+    .lvl-pill{background:#0c2246;color:var(--gold-soft);border:1px solid #3969ab;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:900}
+    .lvl-pill.vip{background:#3a2909;border-color:var(--gold);color:#ffe699}
 
     .room-stage{display:none;flex-direction:column;height:100%;padding:8px;gap:8px;background:radial-gradient(circle at top,#132c57,#071124 72%);color:#eef6ff}
     .room-stage.open{display:flex}
@@ -287,6 +289,7 @@
       <span class="pill" id="pingChip">پینگ: -- ms</span>
       <button type="button" class="dark" id="pingBtn">تست پینگ</button>
       <span class="pill" id="userChip">کاربر: ...</span>
+      <span class="pill" id="levelChip">لول: 1</span>
       <button type="button" class="warn" id="logoutBtn">خروج</button>
     </div>
   </header>
@@ -333,6 +336,7 @@
                 <th>نام روم</th>
                 <th>کشور / بخش</th>
                 <th>قاره</th>
+                <th>لول موردنیاز</th>
                 <th>ظرفیت روم</th>
                 <th>هاست‌های فعال</th>
                 <th>وضعیت</th>
@@ -351,6 +355,12 @@
             <div id="roomMeta" style="font-size:11px;color:#c5daf7"></div>
           </div>
           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+            <div class="cap-ctrl locked" id="roomLvlCtrl" title="تغییر حداقل لول روم فقط برای ادمین">
+              <span>لول روم:</span>
+              <button type="button" class="dark" id="roomLvlMinus">−</button>
+              <span class="cap-num" id="roomLvlVal">1</span>
+              <button type="button" class="dark" id="roomLvlPlus">+</button>
+            </div>
             <div class="cap-ctrl locked" id="roomCapCtrl" title="تغییر ظرفیت روم فقط برای ادمین">
               <span>ظرفیت روم:</span>
               <button type="button" class="dark" id="roomCapMinus">−</button>
@@ -471,9 +481,10 @@
       var ws = null, token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || "";
       var myUid = localStorage.getItem("advin_uid") || "";
+      var myLevel = Math.max(1, Number(localStorage.getItem("advin_level") || 1) || 1);
       var currentRoomName = "لیست روم‌ها";
       var currentPingText = "-- ms";
-      var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentIsAiRoom = false;
+      var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentRoomMinLevel = 1, currentIsAiRoom = false;
       var activeHost = null, lobbyRooms = [], lastMembers = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
       var selectedCountry = null, filterLabel = "کشوری انتخاب نشده";
       var urlParams = new URLSearchParams(location.search);
@@ -577,42 +588,59 @@
         });
       }
 
+      function getRoomMinLevel(r){
+        if(r && Number.isFinite(Number(r.minLevel))) return Math.max(1, Number(r.minLevel));
+        if(r && /vip/i.test(String(r.name || ""))) return 2;
+        return 1;
+      }
+
       function renderLobbyRooms(list){
         lobbyRooms = Array.isArray(list) ? list : [];
         renderTree();
 
         if(!selectedCountry){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px">قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.</td></tr>';
+          byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.</td></tr>';
           return;
         }
 
         var rows = lobbyRooms.filter(function(r){ return r.country === selectedCountry; });
         if(!rows.length){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">برای این کشور هنوز رومی ثبت نشده.</td></tr>';
+          byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">برای این کشور هنوز رومی ثبت نشده.</td></tr>';
           return;
         }
 
         byId("roomsTbody").innerHTML = rows.map(function(r){
+          var reqLvl = getRoomMinLevel(r);
+          var lvlOk = isAdmin || myLevel >= reqLvl;
           var full = r.count >= r.maxPlayers;
+          var canEnter = !full && lvlOk;
           var badge = r.isAiRoom ? '<span class="ai-pill">AI</span>' : '';
+          var lvlClass = reqLvl >= 2 ? "lvl-pill vip" : "lvl-pill";
+          var btnLabel = !lvlOk ? ("لول " + reqLvl + "+") : (full ? "پر" : "ورود به روم");
           return '<tr>' +
             '<td style="direction:ltr"><strong>' + esc(r.name) + '</strong>' + badge + '</td>' +
             '<td>' + esc(r.country || "-") + '</td>' +
             '<td>' + esc(r.continent || "-") + '</td>' +
+            '<td><span class="' + lvlClass + '">Lv.' + reqLvl + '</span></td>' +
             '<td>' + r.count + ' / ' + r.maxPlayers + ' نفر</td>' +
             '<td>' + (r.hostsCount || 0) + ' هاست</td>' +
             '<td class="' + (full ? "st-full" : "st-open") + '">' + (full ? "پر" : "باز") + '</td>' +
-            '<td><button type="button" ' + (full ? "disabled" : "") + ' onclick="window.enterRoom(\'' + esc(r.id) + '\')">ورود به روم</button></td>' +
+            '<td><button type="button" ' + (canEnter ? "" : "disabled") + ' onclick="window.enterRoom(\'' + esc(r.id) + '\')">' + esc(btnLabel) + '</button></td>' +
           '</tr>';
         }).join("");
       }
 
       function applyAdminUI(){
         byId("adminBadge").classList.toggle("show", isAdmin);
+        byId("levelChip").textContent = "لول: " + myLevel + (isAdmin ? " (نامحدود)" : "");
         byId("roomCapCtrl").classList.toggle("locked", !isAdmin);
+        byId("roomLvlCtrl").classList.toggle("locked", !isAdmin);
         byId("roomCapVal").textContent = String(currentRoomCap);
+        byId("roomLvlVal").textContent = String(currentRoomMinLevel);
         byId("roomCapMinus").disabled = !isAdmin || currentRoomCap <= 4;
         byId("roomCapPlus").disabled = !isAdmin || currentRoomCap >= 48;
+        byId("roomLvlMinus").disabled = !isAdmin || currentRoomMinLevel <= 1;
+        byId("roomLvlPlus").disabled = !isAdmin || currentRoomMinLevel >= 50;
       }
 
       function showLobby(){
@@ -646,7 +674,7 @@
         var isOff = opts.connected === false;
         var statusText = esc(opts.status || (isOff ? "آفلاین" : "آنلاین"));
         var pingText = esc(opts.pingText || currentPingText || "-- ms");
-        var levelText = hasUid ? "1" : "-";
+        var levelText = hasUid ? String(Math.max(1, Number(opts.level) || 1)) : "-";
         var clanText = hasUid ? "ندارد" : "-";
         var typeText = adm ? "ادمین" : (hasUid ? "عادی" : "مهمان");
         var xpPct = 0;
@@ -681,6 +709,7 @@
           box.innerHTML = renderMemberCardHtml({
             name: username || "شما",
             uid: myUid || null,
+            level: myLevel,
             isAdmin: isAdmin,
             status: "آنلاین",
             pingText: currentPingText,
@@ -696,6 +725,7 @@
           return renderMemberCardHtml({
             name: m.name,
             uid: m.uid,
+            level: isMe ? myLevel : (m.level || 1),
             isAdmin: adm,
             status: st,
             pingText: isMe ? currentPingText : "-- ms",
@@ -777,7 +807,10 @@
         byId("chatBox").scrollTop = byId("chatBox").scrollHeight;
       }
 
-      window.enterRoom = function(roomId){ userRequestedRoom = true; sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username }); };
+      window.enterRoom = function(roomId){
+        userRequestedRoom = true;
+        sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username, level: myLevel });
+      };
       window.joinHost = function(code){
         if(activeHost && activeHost.code === code && currentRoomId){
           openHostRoom(currentRoomId, code);
@@ -808,7 +841,7 @@
             var target = pendingReturnRoom;
             pendingReturnRoom = "";
             userRequestedRoom = true;
-            sendWs({ type: "ENTER_ROOM", roomId: target, name: username });
+            sendWs({ type: "ENTER_ROOM", roomId: target, name: username, level: myLevel });
           }
         };
         ws.onmessage = function(ev){
@@ -831,6 +864,7 @@
             var members = msg.members || [];
             lastMembers = members;
             currentRoomCap = Number(msg.maxPlayers) || 12;
+            currentRoomMinLevel = getRoomMinLevel(msg);
             activeHost = msg.activeHost || null;
             currentRoomName = msg.roomName || currentRoomId;
             applyAdminUI();
@@ -838,7 +872,7 @@
             byId("aiRoomBox").classList.toggle("show", currentIsAiRoom);
             byId("hostCreateBar").style.display = currentIsAiRoom ? "none" : "flex";
             byId("hostsList").style.display = "grid";
-            byId("roomTitle").textContent = msg.roomName + " (" + members.length + "/" + currentRoomCap + " نفر)";
+            byId("roomTitle").textContent = msg.roomName + " (Lv." + currentRoomMinLevel + "+ | " + members.length + "/" + currentRoomCap + " نفر)";
             byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0));
             renderMembers(members); renderHosts(msg.hosts || []); renderActiveHostBanner(); showRoom();
             if(pendingJoinHost){
@@ -877,7 +911,9 @@
           var data = await res.json();
           username = String(data.username || username || "بازیکن").trim();
           myUid = data.uid != null ? String(data.uid) : "";
+          myLevel = Math.max(1, Number(data.level || myLevel || 1) || 1);
           localStorage.setItem("advin_username", username);
+          localStorage.setItem("advin_level", String(myLevel));
           if(myUid) localStorage.setItem("advin_uid", myUid);
           isAdmin = checkAdmin(username, data.isAdmin);
           byId("userChip").textContent = "کاربر: " + username;
@@ -900,6 +936,8 @@
       });
       byId("roomCapMinus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap > 4) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap - 1, name: username }); });
       byId("roomCapPlus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap < 48) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap + 1, name: username }); });
+      byId("roomLvlMinus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomMinLevel > 1) sendWs({ type: "SET_ROOM_LEVEL", roomId: currentRoomId, minLevel: currentRoomMinLevel - 1, name: username }); });
+      byId("roomLvlPlus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomMinLevel < 50) sendWs({ type: "SET_ROOM_LEVEL", roomId: currentRoomId, minLevel: currentRoomMinLevel + 1, name: username }); });
       byId("createHostBtn").addEventListener("click", function(){
         if(!currentRoomId || currentIsAiRoom) return;
         sendWs({ type: "CREATE_HOST", name: username, title: byId("hostTitleInput").value || ("هاست " + username), maxPlayers: Number(byId("hostCapSelect").value) || 4, botCount: 0 });

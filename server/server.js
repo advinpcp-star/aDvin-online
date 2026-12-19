@@ -77,32 +77,32 @@ const MIME_TYPES = {
 };
 
 const DEFAULT_ROOMS = [
-  { id: "Iran Room 01", name: "Iran Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, isAiRoom: false },
-  { id: "Iran Room 02", name: "Iran Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, isAiRoom: false },
-  { id: "Tehran VIP 01", name: "Tehran VIP 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, isAiRoom: false },
-  { id: "Iran AI 01", name: "Iran AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, isAiRoom: true },
+  { id: "Iran Room 01", name: "Iran Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Room 02", name: "Iran Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Tehran VIP 01", name: "Tehran VIP 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 2, isAiRoom: false },
+  { id: "Iran AI 01", name: "Iran AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 
-  { id: "Dubai Hokm 01", name: "Dubai Hokm 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, isAiRoom: false },
-  { id: "UAE AI 01", name: "UAE AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, isAiRoom: true },
+  { id: "Dubai Hokm 01", name: "Dubai Hokm 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UAE AI 01", name: "UAE AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 
-  { id: "Tokyo Room 01", name: "Tokyo Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, isAiRoom: false },
-  { id: "Japan AI 01", name: "Japan AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, isAiRoom: true },
+  { id: "Tokyo Room 01", name: "Tokyo Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Japan AI 01", name: "Japan AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 
-  { id: "Germany Room 01", name: "Germany Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, isAiRoom: false },
-  { id: "Berlin VIP 01", name: "Berlin VIP 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, isAiRoom: false },
-  { id: "Germany AI 01", name: "Germany AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, isAiRoom: true },
+  { id: "Germany Room 01", name: "Germany Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Berlin VIP 01", name: "Berlin VIP 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Germany AI 01", name: "Germany AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 
-  { id: "France Room 01", name: "France Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, isAiRoom: false },
-  { id: "France AI 01", name: "France AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, isAiRoom: true },
+  { id: "France Room 01", name: "France Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "France AI 01", name: "France AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 
-  { id: "London Room 01", name: "London Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, isAiRoom: false },
-  { id: "UK AI 01", name: "UK AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, isAiRoom: true },
+  { id: "London Room 01", name: "London Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UK AI 01", name: "UK AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 
-  { id: "USA Room 01", name: "USA Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, isAiRoom: false },
-  { id: "USA AI 01", name: "USA AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, isAiRoom: true },
+  { id: "USA Room 01", name: "USA Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "USA AI 01", name: "USA AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 
-  { id: "Canada Room 01", name: "Canada Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, isAiRoom: false },
-  { id: "Canada AI 01", name: "Canada AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, isAiRoom: true },
+  { id: "Canada Room 01", name: "Canada Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Canada AI 01", name: "Canada AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
 const rooms = new Map();
@@ -115,6 +115,12 @@ function clampRoomCapacity(val, fallback = 12) {
   return Math.min(48, Math.max(4, Math.round(n)));
 }
 
+function clampRoomLevel(val, fallback = 1) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(50, Math.max(1, Math.round(n)));
+}
+
 function initDefaultRooms() {
   for (const cfg of DEFAULT_ROOMS) {
     if (!rooms.has(cfg.id)) {
@@ -125,6 +131,7 @@ function initDefaultRooms() {
         subregion: cfg.subregion,
         country: cfg.country,
         maxPlayers: cfg.maxPlayers,
+        minLevel: clampRoomLevel(cfg.minLevel, 1),
         isAiRoom: Boolean(cfg.isAiRoom),
         members: new Map(),
         hosts: new Map(),
@@ -205,13 +212,6 @@ function saveUsersStore(store) {
 
 function normalizeUserKey(username) {
   return String(username || "").trim().toLowerCase();
-}
-
-function getUserRecordByName(username, store = null) {
-  const key = normalizeUserKey(username);
-  if (!key) return null;
-  const s = store || loadUsersStore();
-  return s.users?.[key] || null;
 }
 
 function isAdminUser(username) {
@@ -314,6 +314,7 @@ async function handleApiRoute(req, res, urlPath) {
     return sendJson(res, 200, {
       username: sess.username,
       uid: user?.uid ?? null,
+      level: clampRoomLevel(user?.level, 1),
       isAdmin: isAdminUser(sess.username),
     });
   }
@@ -366,6 +367,7 @@ async function handleApiRoute(req, res, urlPath) {
 
     store.users[key] = {
       uid,
+      level: 1,
       username,
       passwordHash: hashSecret(password),
       answerHashes: normAnswers.map(hashSecret),
@@ -376,7 +378,7 @@ async function handleApiRoute(req, res, urlPath) {
     saveUsersStore(store);
 
     const token = issueToken(username);
-    return sendJson(res, 201, { username, uid, token, isAdmin: isAdminUser(username) });
+    return sendJson(res, 201, { username, uid, level: 1, token, isAdmin: isAdminUser(username) });
   }
 
   if (urlPath === "/api/login") {
@@ -394,6 +396,7 @@ async function handleApiRoute(req, res, urlPath) {
     return sendJson(res, 200, {
       username: user.username,
       uid: user.uid ?? null,
+      level: clampRoomLevel(user.level, 1),
       token,
       isAdmin: isAdminUser(user.username),
     });
@@ -1079,6 +1082,7 @@ function serializeRoomMembers(room) {
     list.push({
       name: info.name,
       uid: acc?.uid ?? null,
+      level: clampRoomLevel(acc?.level ?? info.level, 1),
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
       hostCode: info.hostCode || null,
@@ -1099,6 +1103,7 @@ function getLobbyRoomsSummary() {
       country: room.country,
       count: room.members.size,
       maxPlayers: room.maxPlayers,
+      minLevel: clampRoomLevel(room.minLevel, 1),
       hostsCount: room.hosts.size,
       isAiRoom: Boolean(room.isAiRoom),
       status: room.members.size >= room.maxPlayers ? "پر" : "باز",
@@ -1131,6 +1136,7 @@ function broadcastRoomState(room) {
       country: room.country,
       isAiRoom: Boolean(room.isAiRoom),
       maxPlayers: room.maxPlayers,
+      minLevel: clampRoomLevel(room.minLevel, 1),
       members,
       hosts,
       activeHost: activeHost ? serializeHost(activeHost) : null,
@@ -1180,7 +1186,7 @@ function removeFromCurrentRoom(ws) {
 }
 
 wss.on("connection", (ws) => {
-  ws.meta = { roomId: null, username: "بازیکن", isAdmin: false };
+  ws.meta = { roomId: null, username: "بازیکن", isAdmin: false, level: 1 };
   send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
 
   ws.on("error", () => {});
@@ -1198,8 +1204,13 @@ wss.on("connection", (ws) => {
         .trim()
         .slice(0, 20) || "بازیکن";
     const adminFlag = isAdminUser(name);
+    const store = loadUsersStore();
+    const acc = store.users?.[normalizeUserKey(name)] || null;
+    const userLevel = clampRoomLevel(acc?.level ?? ws.meta.level ?? 1, 1);
+
     ws.meta.username = name;
     ws.meta.isAdmin = adminFlag;
+    ws.meta.level = userLevel;
 
     if (msg.type === "PING") {
       return send(ws, { type: "PONG", t: msg.t || Date.now() });
@@ -1225,16 +1236,38 @@ wss.on("connection", (ws) => {
       return;
     }
 
+    if (msg.type === "SET_ROOM_LEVEL") {
+      if (!adminFlag) {
+        return send(ws, { type: "ERROR", message: "فقط ادمین می‌تواند لول روم را تغییر دهد." });
+      }
+      const targetId = String(msg.roomId || ws.meta.roomId || "").trim();
+      const room = rooms.get(targetId);
+      if (!room) {
+        return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
+      }
+      room.minLevel = clampRoomLevel(msg.minLevel, 1);
+      broadcastRoomState(room);
+      broadcastLobbyRooms();
+      return;
+    }
+
     if (msg.type === "ENTER_ROOM" || msg.type === "JOIN_ROOM") {
       const targetId = String(msg.roomId || msg.roomCode || "").trim();
       const room = rooms.get(targetId);
       if (!room) {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
       }
+
+      const reqLvl = clampRoomLevel(room.minLevel, 1);
+      if (!adminFlag && userLevel < reqLvl) {
+        return send(ws, { type: "ERROR", message: `ورود به این روم نیازمند لول ${reqLvl} یا بالاتر است.` });
+      }
+
       if (room.members.has(ws)) {
         const existingMember = room.members.get(ws);
         existingMember.name = name;
         existingMember.isAdmin = adminFlag;
+        existingMember.level = userLevel;
         ws.meta.roomId = room.id;
         if (existingMember.hostCode) {
           const h = room.hosts.get(existingMember.hostCode);
@@ -1265,6 +1298,7 @@ wss.on("connection", (ws) => {
       removeFromCurrentRoom(ws);
       room.members.set(ws, {
         name,
+        level: userLevel,
         ready: false,
         isAdmin: adminFlag,
         hostCode: null,
