@@ -16,6 +16,9 @@
       --muted:#6d5e61;
       --green:#1f9d4c;
       --red:#c92a37;
+      --navy-dark:#071020;
+      --navy-mid:#12284a;
+      --navy-line:#2a528a;
     }
     *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
     html,body{margin:0;padding:0;min-height:100vh;background:var(--bg);color:#fff}
@@ -72,45 +75,57 @@
       gap:3px;background:#0a0304;padding:3px;min-height:calc(100vh - 52px);
     }
 
-    .left-pane,.right-pane{
+    /* Left Pane: Navy Region Tree */
+    .left-pane{
+      background:linear-gradient(180deg,#102342,#071020);
+      border:1px solid var(--navy-line);display:flex;flex-direction:column;min-width:0;
+    }
+    .left-pane .pane-cap{
+      background:linear-gradient(180deg,#1d3d70,#0d1f3d);
+      color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
+      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--navy-line);
+    }
+    .game-box{
+      display:flex;align-items:center;gap:8px;padding:7px;margin:6px;
+      background:#081429;border:1px solid #3968ad;
+    }
+    .game-thumb{
+      width:36px;height:36px;background:#12294f;border:1px solid var(--gold);
+      display:flex;align-items:center;justify-content:center;font-size:18px;color:#ffe494;flex-shrink:0;
+    }
+
+    .region-tree{flex:1;overflow:auto;padding:5px;font-size:11px;user-select:none}
+    .tree-all{
+      padding:6px 8px;margin-bottom:4px;background:#0d1f3e;border:1px solid #2e5691;
+      color:#ffe494;font-weight:900;cursor:pointer;display:flex;justify-content:space-between;
+    }
+    .tree-all.active{background:#1f4887;border-color:var(--gold)}
+    .tree-node{margin:2px 0}
+    .tree-row{
+      display:flex;align-items:center;gap:5px;padding:4px 6px;
+      cursor:pointer;border-radius:2px;color:#dce8ff;
+    }
+    .tree-row:hover{background:#16315e}
+    .tree-row.is-group{color:#b7d1ff;font-weight:700}
+    .tree-row.active{background:#235096;color:#fff;font-weight:900;border:1px solid var(--gold)}
+    .tree-toggle{
+      width:15px;height:15px;line-height:13px;text-align:center;
+      background:#060e1c;border:1px solid #4c7ec4;color:#ffe494;font-size:10px;flex-shrink:0;
+    }
+    .tree-children{margin-right:13px;border-right:1px dotted #3d6bad;padding-right:4px;display:none}
+    .tree-node.open > .tree-children{display:block}
+    .tree-count{margin-right:auto;color:#9bb9eb;font-size:10px;direction:ltr}
+
+    /* Right Pane: Profile & Room Members */
+    .right-pane{
       background:linear-gradient(180deg,#470c10,#240608);
       border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;
     }
-    .pane-cap{
+    .right-pane .pane-cap{
       background:linear-gradient(180deg,#7e1218,#42070b);
       color:#ffe494;padding:6px 8px;font-size:11px;font-weight:900;
       display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #6e2228;
     }
-    .game-box{
-      display:flex;align-items:center;gap:8px;padding:7px;margin:6px;
-      background:#1f0507;border:1px solid #966b22;
-    }
-    .game-thumb{
-      width:36px;height:36px;background:#3a0c10;border:1px solid var(--gold);
-      display:flex;align-items:center;justify-content:center;font-size:18px;color:#ffe494;flex-shrink:0;
-    }
-
-    /* Garena-style Region Tree */
-    .region-tree{flex:1;overflow:auto;padding:5px;font-size:11px;user-select:none}
-    .tree-all{
-      padding:6px 8px;margin-bottom:4px;background:#36090c;border:1px solid #7d3238;
-      color:#ffe494;font-weight:900;cursor:pointer;display:flex;justify-content:space-between;
-    }
-    .tree-all.active{background:#9b1821;border-color:var(--gold)}
-    .tree-node{margin:2px 0}
-    .tree-row{
-      display:flex;align-items:center;gap:5px;padding:4px 6px;
-      cursor:pointer;border-radius:2px;color:#f5e6e8;
-    }
-    .tree-row:hover{background:#5d1218}
-    .tree-row.active{background:#a51b24;color:#fff;font-weight:900;border:1px solid var(--gold)}
-    .tree-toggle{
-      width:15px;height:15px;line-height:13px;text-align:center;
-      background:#220507;border:1px solid #9c6a24;color:#ffe494;font-size:10px;flex-shrink:0;
-    }
-    .tree-children{margin-right:13px;border-right:1px dotted #8a4b50;padding-right:4px;display:none}
-    .tree-node.open > .tree-children{display:block}
-    .tree-count{margin-right:auto;color:#d6b9bd;font-size:10px;direction:ltr}
 
     .center-pane{background:#d8d2d2;border:1px solid #6e2228;display:flex;flex-direction:column;min-width:0;color:var(--ink)}
     .center-head{
@@ -222,7 +237,7 @@
         <div class="game-thumb">♠</div>
         <div>
           <div style="font-size:12px;font-weight:900;color:#ffe494">حکم (Hokm)</div>
-          <div style="font-size:10px;color:#d6b9bd">قاره → کشور → روم</div>
+          <div style="font-size:10px;color:#b7d1ff">قاره → منطقه → کشور</div>
         </div>
       </div>
       <div class="region-tree" id="regionTree"></div>
@@ -232,8 +247,8 @@
       <div id="lobbyView" style="display:flex;flex-direction:column;height:100%">
         <div class="center-head">
           <div>
-            <strong>مسیر انتخاب‌شده:</strong>
-            <span id="selectedPathLabel" style="font-weight:900;color:#5e0b10">همه روم‌ها</span>
+            <strong>کشور انتخاب‌شده:</strong>
+            <span id="selectedPathLabel" style="font-weight:900;color:#5e0b10">کشوری انتخاب نشده</span>
           </div>
           <button type="button" class="dark" id="refreshLobbyBtn">به‌روزرسانی</button>
         </div>
@@ -242,7 +257,7 @@
             <thead>
               <tr>
                 <th>نام روم</th>
-                <th>کشور / منطقه</th>
+                <th>کشور</th>
                 <th>قاره</th>
                 <th>ظرفیت روم</th>
                 <th>هاست‌های فعال</th>
@@ -378,7 +393,7 @@
       var username = localStorage.getItem("advin_username") || "";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12;
       var activeHost = null, lobbyRooms = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
-      var filterType = "ALL", filterValue = "ALL", filterLabel = "همه روم‌ها";
+      var selectedCountry = null, filterLabel = "کشوری انتخاب نشده";
 
       function byId(id){ return document.getElementById(id); }
       function redirectLogin(){ localStorage.removeItem("mode_token"); location.replace("/login.html"); }
@@ -386,14 +401,14 @@
       function checkAdmin(n, flag){ return typeof flag === "boolean" ? flag : ADMIN_USERS.indexOf(String(n||"").trim().toLowerCase()) !== -1; }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
 
-      function countRoomsFor(type, val){
-        if(type === "ALL") return lobbyRooms.length;
-        return lobbyRooms.filter(function(r){
-          if(type === "continent") return r.continent === val;
-          if(type === "subregion") return r.subregion === val;
-          if(type === "country") return r.country === val;
-          return true;
-        }).length;
+      function countRoomsForCountry(countryId){
+        return lobbyRooms.filter(function(r){ return r.country === countryId; }).length;
+      }
+      function countRoomsForSub(sub){
+        return sub.countries.reduce(function(acc, ct){ return acc + countRoomsForCountry(ct.id); }, 0);
+      }
+      function countRoomsForContinent(cont){
+        return cont.children.reduce(function(acc, sub){ return acc + countRoomsForSub(sub); }, 0);
       }
 
       function renderTree(){
@@ -401,32 +416,30 @@
         REGION_TREE.forEach(function(c){ c.children.forEach(function(s){ countryTotal += s.countries.length; }); });
         byId("regionsTotalSide").textContent = String(countryTotal);
 
-        var html = '<div class="tree-all ' + (filterType === "ALL" ? "active" : "") + '" id="treeAllBtn">' +
-          '<span>All Regions (همه روم‌ها)</span><span>' + lobbyRooms.length + '</span></div>';
+        var html = '<div class="tree-all ' + (!selectedCountry ? "active" : "") + '" id="treeAllBtn">' +
+          '<span>انتخاب کشور از لیست زیر</span><span>' + countryTotal + '</span></div>';
 
         REGION_TREE.forEach(function(cont, ci){
-          var cAct = filterType === "continent" && filterValue === cont.id ? "active" : "";
           html += '<div class="tree-node ' + (cont.open ? "open" : "") + '">';
-          html += '<div class="tree-row ' + cAct + '" data-type="continent" data-val="' + esc(cont.id) + '" data-label="' + esc(cont.label) + '" data-ci="' + ci + '">' +
+          html += '<div class="tree-row is-group" data-kind="continent" data-ci="' + ci + '">' +
             '<span class="tree-toggle">' + (cont.open ? "−" : "+") + '</span>' +
             '<span>' + esc(cont.label) + '</span>' +
-            '<span class="tree-count">' + countRoomsFor("continent", cont.id) + '</span></div>';
+            '<span class="tree-count">' + countRoomsForContinent(cont) + '</span></div>';
           html += '<div class="tree-children">';
 
           cont.children.forEach(function(sub, si){
-            var sAct = filterType === "subregion" && filterValue === sub.id ? "active" : "";
             html += '<div class="tree-node ' + (sub.open ? "open" : "") + '">';
-            html += '<div class="tree-row ' + sAct + '" data-type="subregion" data-val="' + esc(sub.id) + '" data-label="' + esc(cont.id + " / " + sub.label) + '" data-ci="' + ci + '" data-si="' + si + '">' +
+            html += '<div class="tree-row is-group" data-kind="subregion" data-ci="' + ci + '" data-si="' + si + '">' +
               '<span class="tree-toggle">' + (sub.open ? "−" : "+") + '</span>' +
               '<span>' + esc(sub.label) + '</span>' +
-              '<span class="tree-count">' + countRoomsFor("subregion", sub.id) + '</span></div>';
+              '<span class="tree-count">' + countRoomsForSub(sub) + '</span></div>';
             html += '<div class="tree-children">';
 
             sub.countries.forEach(function(ct){
-              var kAct = filterType === "country" && filterValue === ct.id ? "active" : "";
-              html += '<div class="tree-row ' + kAct + '" data-type="country" data-val="' + esc(ct.id) + '" data-label="' + esc(cont.id + " / " + sub.id + " / " + ct.label) + '">' +
+              var kAct = selectedCountry === ct.id ? "active" : "";
+              html += '<div class="tree-row ' + kAct + '" data-kind="country" data-country="' + esc(ct.id) + '" data-label="' + esc(cont.id + " / " + sub.id + " / " + ct.label) + '">' +
                 '<span>▸ ' + esc(ct.label) + '</span>' +
-                '<span class="tree-count">' + countRoomsFor("country", ct.id) + '</span></div>';
+                '<span class="tree-count">' + countRoomsForCountry(ct.id) + '</span></div>';
             });
 
             html += '</div></div>';
@@ -438,31 +451,34 @@
         byId("regionTree").innerHTML = html;
 
         byId("treeAllBtn").addEventListener("click", function(){
-          filterType = "ALL"; filterValue = "ALL"; filterLabel = "همه روم‌ها";
+          selectedCountry = null;
+          filterLabel = "کشوری انتخاب نشده";
           byId("selectedPathLabel").textContent = filterLabel;
           renderTree(); renderLobbyRooms(lobbyRooms);
         });
 
         document.querySelectorAll("#regionTree .tree-row").forEach(function(row){
-          row.addEventListener("click", function(e){
-            var t = row.getAttribute("data-type");
-            var v = row.getAttribute("data-val");
-            var lbl = row.getAttribute("data-label");
-            var ci = row.getAttribute("data-ci");
-            var si = row.getAttribute("data-si");
+          row.addEventListener("click", function(){
+            var kind = row.getAttribute("data-kind");
+            var ci = Number(row.getAttribute("data-ci"));
+            var si = Number(row.getAttribute("data-si"));
 
-            if(e.target.classList.contains("tree-toggle")){
-              if(ci !== null && si !== null) REGION_TREE[ci].children[si].open = !REGION_TREE[ci].children[si].open;
-              else if(ci !== null) REGION_TREE[ci].open = !REGION_TREE[ci].open;
+            if(kind === "continent"){
+              REGION_TREE[ci].open = !REGION_TREE[ci].open;
               renderTree();
               return;
             }
-            if(ci !== null && si !== null) REGION_TREE[ci].children[si].open = true;
-            else if(ci !== null) REGION_TREE[ci].open = true;
-
-            filterType = t; filterValue = v; filterLabel = lbl;
-            byId("selectedPathLabel").textContent = filterLabel;
-            renderTree(); renderLobbyRooms(lobbyRooms);
+            if(kind === "subregion"){
+              REGION_TREE[ci].children[si].open = !REGION_TREE[ci].children[si].open;
+              renderTree();
+              return;
+            }
+            if(kind === "country"){
+              selectedCountry = row.getAttribute("data-country");
+              filterLabel = row.getAttribute("data-label");
+              byId("selectedPathLabel").textContent = filterLabel;
+              renderTree(); renderLobbyRooms(lobbyRooms);
+            }
           });
         });
       }
@@ -470,18 +486,18 @@
       function renderLobbyRooms(list){
         lobbyRooms = Array.isArray(list) ? list : [];
         renderTree();
-        var rows = lobbyRooms.filter(function(r){
-          if(filterType === "ALL") return true;
-          if(filterType === "continent") return r.continent === filterValue;
-          if(filterType === "subregion") return r.subregion === filterValue;
-          if(filterType === "country") return r.country === filterValue;
-          return true;
-        });
 
-        if(!rows.length){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">در این بخش رومی ثبت نشده.</td></tr>';
+        if(!selectedCountry){
+          byId("roomsTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px">قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌هایش نمایش داده شوند.</td></tr>';
           return;
         }
+
+        var rows = lobbyRooms.filter(function(r){ return r.country === selectedCountry; });
+        if(!rows.length){
+          byId("roomsTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">برای این کشور هنوز رومی ثبت نشده.</td></tr>';
+          return;
+        }
+
         byId("roomsTbody").innerHTML = rows.map(function(r){
           var full = r.count >= r.maxPlayers;
           return '<tr>' +
