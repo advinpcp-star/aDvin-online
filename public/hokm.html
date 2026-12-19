@@ -129,9 +129,8 @@
     .end-title{margin:8px 0 0;font-size:21px;font-weight:900}
     .end-scores{margin:12px 0 16px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
     .end-score-pill{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;background:rgba(6,22,39,.65);border:1px solid rgba(232,190,90,.35);color:#f8f3e6}
-    .end-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-    .end-actions .full-span{grid-column:1/-1;background:linear-gradient(180deg,#0f766e,#115e59);color:#e6fffa;border:1px solid #5eead4}
-    .btn-close-game{background:rgba(255,255,255,.12);color:#fce7f3;border:1px solid rgba(251,113,133,.55)}
+    .end-actions{display:grid;grid-template-columns:1fr;gap:10px}
+    .end-actions .full-span{background:linear-gradient(180deg,#0f766e,#115e59);color:#e6fffa;border:1px solid #5eead4}
     .confirm-box{max-width:360px}.confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
     .btn-no{background:rgba(255,255,255,.14);color:#f8f3e6;border:1px solid rgba(232,190,90,.45)}
     .btn-yes{background:linear-gradient(180deg,#e11d48,#9f1239);color:#fff;border:1px solid #fda4af}
@@ -193,15 +192,13 @@
   <div class="modal" id="endModal">
     <div class="modal-box end-box" id="endBox">
       <div class="end-icon" id="endIcon">🏆</div>
-      <h3 class="end-title" id="endTitle">شما برنده شدید</h3>
+      <h3 class="end-title" id="endTitle">نتیجه مسابقه</h3>
       <p class="modal-sub" id="endSub">مسابقه به پایان رسید.</p>
       <div class="end-scores">
-        <span class="end-score-pill" id="endScoreUs">ما: ۰ دست</span>
-        <span class="end-score-pill" id="endScoreThem">حریف: ۰ دست</span>
+        <span class="end-score-pill" id="endScoreUs">تیم ۱: ۰ دست</span>
+        <span class="end-score-pill" id="endScoreThem">تیم ۲: ۰ دست</span>
       </div>
       <div class="end-actions">
-        <button type="button" id="newGameBtn">بازی جدید</button>
-        <button type="button" class="btn-close-game" id="closeGameBtn">بستن بازی</button>
         <button type="button" class="full-span" id="endBackRoomBtn">برگشت به روم</button>
       </div>
     </div>
@@ -221,9 +218,8 @@
   <div class="closed-banner" id="closedBanner">
     <div class="modal-box" style="max-width:360px">
       <h3>بازی بسته شد</h3>
-      <p class="modal-sub">می‌تونی به روم برگردی یا بازی جدید شروع کنی.</p>
-      <button type="button" id="reopenGameBtn" style="width:100%;margin-top:14px">بازی جدید</button>
-      <button type="button" class="back-room-btn" id="closedBackRoomBtn" style="width:100%;margin-top:8px;padding:9px 12px;font-size:12px">برگشت به روم</button>
+      <p class="modal-sub">می‌تونی به روم برگردی.</p>
+      <button type="button" class="back-room-btn" id="closedBackRoomBtn" style="width:100%;margin-top:12px;padding:9px 12px;font-size:12px">برگشت به روم</button>
     </div>
   </div>
 
@@ -355,15 +351,14 @@
         return d.slice(0,52);
       }
 
-      function openEndModal(playerWon){
+      function openEndModal(team1Won){
         var box=byId('endBox'),icon=byId('endIcon'),title=byId('endTitle'),sub=byId('endSub');
-        if(box)box.className='modal-box end-box '+(playerWon?'win':'lose');
-        if(icon)icon.textContent=playerWon?'🏆':'😔';
-        if(title)title.textContent=isObserver()?(playerWon?'تیم میزبان برنده شد':'تیم حریف برنده شد'):(playerWon?'شما برنده شدید':'شما این دست بازنده شدی');
+        if(box)box.className='modal-box end-box '+(team1Won?'win':'lose');
+        if(icon)icon.textContent=team1Won?'🏆':'😔';
+        if(title)title.textContent=team1Won?'تیم ۱ برنده شد':'تیم ۲ برنده شد';
         if(sub)sub.textContent='مسابقه به پایان رسید.';
-        byId('endScoreUs').textContent='ما: '+state.teamA+' دست';
-        byId('endScoreThem').textContent='حریف: '+state.teamB+' دست';
-        if(byId('newGameBtn')) byId('newGameBtn').disabled = isObserver();
+        byId('endScoreUs').textContent='تیم ۱: '+state.teamA+' دست';
+        byId('endScoreThem').textContent='تیم ۲: '+state.teamB+' دست';
         setModalOpen('endModal',true);
       }
 
@@ -378,15 +373,15 @@
           var n = s && s.name ? s.name : ('صندلی ' + (idx + 1));
           var hc = (s && typeof s.handCount === 'number') ? s.handCount : 0;
           var tp = (Array.isArray(srv.tricksP) && typeof srv.tricksP[idx] === 'number') ? srv.tricksP[idx] : 0;
-          return '<span class="obs-seat-chip">' + escHtml(n) + ' · ' + hc + ' برگ · ' + tp + ' تریک</span>';
+          return '<span class="obs-seat-chip">' + escHtml(n) + ' · ' + hc + ' برگ · ' + tp + ' دست‌های گرفته شده</span>';
         }).join('');
         byId('handRow').innerHTML =
           '<div class="obs-panel">' +
             '<div class="obs-note">شما ناظر هستید — دست بازیکنان سانسور شده و فقط برگ‌های روی زمین نمایش داده می‌شوند.</div>' +
             '<div class="obs-stats">' +
               '<span class="obs-pill">' + escHtml(ruleText) + '</span>' +
-              '<span class="obs-pill">تیم الف: ' + Number(srv.teamA || 0) + ' دست (این دور: ' + Number(srv.tricksA || 0) + ')</span>' +
-              '<span class="obs-pill">تیم ب: ' + Number(srv.teamB || 0) + ' دست (این دور: ' + Number(srv.tricksB || 0) + ')</span>' +
+              '<span class="obs-pill">تیم ۱: ' + Number(srv.teamA || 0) + ' دست (این دور: ' + Number(srv.tricksA || 0) + ' دست‌های گرفته شده)</span>' +
+              '<span class="obs-pill">تیم ۲: ' + Number(srv.teamB || 0) + ' دست (این دور: ' + Number(srv.tricksB || 0) + ' دست‌های گرفته شده)</span>' +
               '<span class="obs-pill">حاکم: ' + escHtml(hakemName) + '</span>' +
               '<span class="obs-pill">نوبت: ' + escHtml(turnName) + '</span>' +
             '</div>' +
@@ -439,13 +434,12 @@
 
         var relHakem = (Number(srv.hakem || 0) - baseSeat + 4) % 4;
         var relTurn = (Number(srv.turn || 0) - baseSeat + 4) % 4;
-        var myTeamIsA = (baseSeat % 2 === 0);
 
         state = {
-          teamA: myTeamIsA ? Number(srv.teamA || 0) : Number(srv.teamB || 0),
-          teamB: myTeamIsA ? Number(srv.teamB || 0) : Number(srv.teamA || 0),
-          tricksA: myTeamIsA ? Number(srv.tricksA || 0) : Number(srv.tricksB || 0),
-          tricksB: myTeamIsA ? Number(srv.tricksB || 0) : Number(srv.tricksA || 0),
+          teamA: Number(srv.teamA || 0),
+          teamB: Number(srv.teamB || 0),
+          tricksA: Number(srv.tricksA || 0),
+          tricksB: Number(srv.tricksB || 0),
           hakem: relHakem,
           turn: relTurn,
           rule: srv.rule || 'normal',
@@ -492,7 +486,7 @@
         }
 
         if(srv.phase === 'ended'){
-          openEndModal((srv.winnerTeam === 'A' && myTeamIsA) || (srv.winnerTeam === 'B' && !myTeamIsA));
+          openEndModal(srv.winnerTeam === 'A');
         }else{
           setModalOpen('endModal', false);
         }
@@ -666,19 +660,19 @@
         if(!state)return;
         updateModeHud();
         var trumpLabel=state.rule==='saras'?'سرس':state.rule==='nars'?'نرس':state.rule==='tak_nars'?'تک‌نرس':(state.trump?SUIT_NAME[state.trump]:'');
-        var allyHolder=(state.hakem%2===0)?state.hakem:0,enemyHolder=(state.hakem%2===1)?state.hakem:1;
+        var team1Holder=(state.hakem%2===0)?state.hakem:0,team2Holder=(state.hakem%2===1)?state.hakem:1;
         for(var i=0;i<4;i++){
           var node=byId('node'+i),isHakem=state.hakem===i;
           node.className='player-node'+(i===0?' bot-seat':i===2?' top-seat':'')+(isHakem?' hakem':'')+(!state.ended&&!state.dealing&&state.turn===i?' turn':'');
           byId('tb'+i).textContent=state.tricksP[i];
           var tag=byId('tt'+i);if(isHakem&&trumpLabel){tag.textContent=trumpLabel;tag.className='trump-tag show';}else{tag.textContent='';tag.className='trump-tag';}
           var sc=byId('sc'+i);
-          if(i===allyHolder){sc.textContent='ما '+state.teamA+' دست';sc.className='score-chip show';}
-          else if(i===enemyHolder){sc.textContent='حریف '+state.teamB+' دست';sc.className='score-chip show';}
+          if(i===team1Holder){sc.textContent='تیم ۱: '+state.teamA+' دست';sc.className='score-chip show';}
+          else if(i===team2Holder){sc.textContent='تیم ۲: '+state.teamB+' دست';sc.className='score-chip show';}
           else{sc.textContent='';sc.className='score-chip';}
           var tw=byId('tw'+i);
-          if(i===allyHolder&&state.tricksA>0){tw.textContent=state.tricksA+' تریک';tw.className='team-won-text show';}
-          else if(i===enemyHolder&&state.tricksB>0){tw.textContent=state.tricksB+' تریک';tw.className='team-won-text show';}
+          if(i===team1Holder&&state.tricksA>0){tw.textContent=state.tricksA+' دست‌های گرفته شده';tw.className='team-won-text show';}
+          else if(i===team2Holder&&state.tricksB>0){tw.textContent=state.tricksB+' دست‌های گرفته شده';tw.className='team-won-text show';}
           else{tw.textContent='';tw.className='team-won-text';}
           var tagEl=node.querySelector('.name-tag');
           if(tagEl) tagEl.textContent=NAMES[i]+(i===0?' ('+state.hands[0].length+')':'');
@@ -699,15 +693,6 @@
         state={teamA:0,teamB:0,hakem:0,trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
         dealRound();
       });
-      byId('newGameBtn').addEventListener('click',function(){
-        if(isSharedMatch && !isObserver()){
-          sendWs({type:"MATCH_ACTION",hostCode:hostCode,name:playerName,action:{type:"new_match",targetScore:targetScore,specials:enabledSpecials}});
-          return;
-        }
-        setModalOpen('endModal',false);setModalOpen('startModal',true);
-      });
-      byId('reopenGameBtn').addEventListener('click',function(){byId('closedBanner').className='closed-banner';setModalOpen('startModal',true);});
-      byId('closeGameBtn').addEventListener('click',function(){setModalOpen('endModal',false);byId('closedBanner').className='closed-banner open';});
       ['topBackRoomBtn','modalBackRoomBtn','endBackRoomBtn','closedBackRoomBtn'].forEach(function(id){
         byId(id).addEventListener('click',function(){setModalOpen('leaveConfirmModal',true);});
       });
