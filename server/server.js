@@ -761,4 +761,3 @@ server.listen(PORT, () => {
   ensureUsersStore();
   console.log(`Server listening on port ${PORT} (DATA_DIR=${DATA_DIR})`);
 });
-```[cite: 5]
