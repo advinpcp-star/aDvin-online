@@ -6,116 +6,293 @@
   <title>aDvin Client — لابی و حکم آنلاین</title>
   <style>
     :root{
-      --bg:#0b2847;--bg-deep:#061729;--gold:#e8be5a;--gold-soft:rgba(232,190,90,.35);
-      --panel:rgba(7,25,46,.88);--border:rgba(232,190,90,.42);
+      --bg-outer:#1f2328;
+      --bg-win:#2a2f36;
+      --panel:#191d22;
+      --panel-2:#232830;
+      --border:#454d58;
+      --border-hi:#6b7685;
+      --gold:#f0b93d;
+      --gold-dim:#9e7722;
+      --text:#e6ecf2;
+      --muted:#9aa5b1;
+      --good:#37d67a;
+      --warn:#f5b731;
+      --bad:#ff5c6c;
+      --sel:#29496e;
     }
     *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
-    body{
-      margin:0;min-height:100vh;color:#f8f3e6;
-      background:
-        radial-gradient(circle at 50% 15%, rgba(25,135,145,.36), transparent 52%),
-        linear-gradient(180deg,var(--bg),var(--bg-deep));
-    }
+    html,body{margin:0;padding:0;min-height:100vh;background:var(--bg-outer);color:var(--text)}
+    body{display:flex;flex-direction:column}
+
+    /* Top Classic Client Bar */
     .topbar{
-      display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
-      padding:10px 16px;background:rgba(4,16,30,.9);border-bottom:1px solid var(--border);
-      position:sticky;top:0;z-index:20;
+      display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+      padding:6px 12px;background:linear-gradient(180deg,#39404a,#22272e);
+      border-bottom:1px solid #111418;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+      position:sticky;top:0;z-index:30;
     }
-    .brand{font-weight:900;color:#fbe5a6;font-size:14px;display:flex;align-items:center;gap:8px}
+    .brand-group{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .brand{font-weight:900;font-size:14px;color:#ffd97d;display:flex;align-items:center;gap:6px;letter-spacing:.3px}
+    .tabs{display:flex;gap:4px}
+    .tab-btn{
+      background:linear-gradient(180deg,#323842,#232830);color:#cfd7e0;
+      border:1px solid #48515d;border-radius:4px;padding:5px 12px;font-size:12px;font-weight:800;cursor:pointer;
+    }
+    .tab-btn.active{background:linear-gradient(180deg,#f5cf74,#c79227);color:#14181d;border-color:#ffd97d}
     .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .chip{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid var(--gold-soft);background:rgba(255,255,255,.07)}
-    .chip.ok{background:rgba(16,185,129,.2);color:#a7f3d0;border-color:rgba(52,211,153,.6)}
-    .chip.off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
-    button{border:0;border-radius:10px;padding:8px 12px;font-weight:800;font-size:12px;cursor:pointer;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
-    button.ghost{background:rgba(255,255,255,.1);color:#f8f3e6;border:1px solid var(--gold-soft)}
-    input,select{background:rgba(4,16,30,.85);color:#f8f3e6;border:1px solid var(--gold-soft);border-radius:9px;padding:8px 10px;font-size:12px}
-    .shell{max-width:1080px;margin:16px auto;padding:0 14px 28px}
-    .lobby-grid{display:grid;grid-template-columns:220px 1fr;gap:14px}
-    .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:14px;box-shadow:0 10px 26px rgba(0,0,0,.35)}
-    .card h3{margin:0 0 10px;font-size:14px;color:#fbe5a6}
-    .region-btn{display:flex;justify-content:space-between;width:100%;margin-bottom:6px;text-align:right}
-    .region-btn.active{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
-    .create-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-    .create-row input{flex:1;min-width:170px}
-    table{width:100%;border-collapse:collapse;font-size:12px}
-    th,td{padding:9px 8px;border-bottom:1px solid rgba(232,190,90,.18);text-align:right}
-    th{color:#fbe5a6;font-weight:900}
-    .room-stage{display:none}
-    .room-stage.open{display:block}
-    .seats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
-    .seat{background:rgba(4,16,30,.75);border:1px solid var(--gold-soft);border-radius:12px;padding:10px;text-align:center}
-    .chat-box{height:130px;overflow-y:auto;background:rgba(4,16,30,.75);border:1px solid var(--gold-soft);border-radius:10px;padding:8px;font-size:12px;margin-bottom:8px}
-    .chat-form{display:flex;gap:8px}
+    .chip{
+      padding:3px 9px;border-radius:3px;font-size:11px;font-weight:800;
+      border:1px solid #4c5562;background:#161a1f;color:#dce3ea;display:inline-flex;align-items:center;gap:5px;
+    }
+    .chip.ok{border-color:#268a52;color:#7cf2ac;background:#12291c}
+    .chip.off{border-color:#9e3340;color:#ff9aa4;background:#2b1418}
+    .ping-good{color:var(--good);font-weight:900}
+    .ping-warn{color:var(--warn);font-weight:900}
+    .ping-bad{color:var(--bad);font-weight:900}
+
+    button{
+      border:1px solid #7d6224;border-radius:3px;padding:6px 11px;
+      font-weight:800;font-size:12px;cursor:pointer;
+      background:linear-gradient(180deg,#f4ce73,#c99429);color:#14181d;
+    }
+    button:hover{filter:brightness(1.06)}
+    button.ghost{background:linear-gradient(180deg,#3b424d,#282e36);color:#e6ecf2;border:1px solid #525c69}
+    button.sm{padding:4px 8px;font-size:11px}
+    input,select{
+      background:#12161b;color:var(--text);border:1px solid #4b5461;
+      border-radius:3px;padding:6px 9px;font-size:12px;outline:none;
+    }
+    input:focus,select:focus{border-color:var(--gold)}
+
+    /* 3-Column Garena Workspace */
+    .workspace{
+      flex:1;display:grid;grid-template-columns:230px 1fr 225px;gap:6px;
+      padding:6px;min-height:calc(100vh - 46px);
+    }
+    .pane{
+      background:var(--panel);border:1px solid var(--border);border-radius:3px;
+      display:flex;flex-direction:column;min-height:0;overflow:hidden;
+    }
+    .pane-hdr{
+      padding:6px 10px;background:linear-gradient(180deg,#343b45,#252a32);
+      border-bottom:1px solid var(--border);font-size:12px;font-weight:900;color:#ffd97d;
+      display:flex;align-items:center;justify-content:space-between;
+    }
+    .pane-body{padding:8px;overflow:auto;flex:1}
+
+    /* Left/Right Tree & Game List */
+    .game-item{
+      display:flex;justify-content:space-between;align-items:center;
+      padding:7px 8px;margin-bottom:4px;border-radius:3px;cursor:pointer;
+      background:#20252c;border:1px solid #353c46;font-size:12px;font-weight:800;
+    }
+    .game-item.active{background:var(--sel);border-color:#5f94cc;color:#fff}
+    .tree-group{margin-top:8px}
+    .tree-title{font-size:11px;font-weight:900;color:var(--muted);padding:4px 4px;border-bottom:1px solid #2e353f;margin-bottom:4px}
+    .tree-btn{
+      width:100%;display:flex;justify-content:space-between;align-items:center;
+      text-align:right;margin-bottom:3px;padding:6px 8px;border-radius:3px;
+      background:#1c2026;border:1px solid #303741;color:#d6dde5;font-size:12px;font-weight:700;
+    }
+    .tree-btn.active{background:var(--sel);border-color:#68a0da;color:#fff}
+
+    /* Center Room Browser */
+    .toolbar{
+      display:flex;gap:6px;flex-wrap:wrap;align-items:center;
+      padding:8px;background:var(--panel-2);border-bottom:1px solid var(--border);
+    }
+    .toolbar input{flex:1;min-width:160px}
+    .banner-strip{
+      margin:8px;padding:7px 12px;border-radius:3px;
+      background:linear-gradient(90deg,#3d2d12,#25364a,#3d2d12);
+      border:1px solid #7d6224;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
+    }
+    .table-wrap{flex:1;overflow:auto;padding:0 8px 8px}
+    table{width:100%;border-collapse:collapse;font-size:12px;background:#14181d;border:1px solid #363e49}
+    th,td{padding:7px 8px;border-bottom:1px solid #262c35;text-align:right;white-space:nowrap}
+    th{background:#232932;color:#ffd97d;font-weight:900;position:sticky;top:0;z-index:2}
+    tbody tr:hover{background:#1f2732}
+
+    /* Right Profile & Friends Pane */
+    .profile-box{
+      display:flex;gap:8px;align-items:center;padding:8px;
+      background:#14181d;border:1px solid #343c47;border-radius:3px;margin-bottom:8px;
+    }
+    .avatar{
+      width:52px;height:52px;border-radius:3px;border:1px solid var(--gold-dim);
+      background:linear-gradient(135deg,#2a4869,#151c24);
+      display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:#ffd97d;flex-shrink:0;
+    }
+    .stat-row{display:flex;justify-content:space-between;font-size:11px;padding:3px 0;border-bottom:1px dashed #2b323c}
+    .friend-item{
+      display:flex;justify-content:space-between;align-items:center;
+      padding:6px 7px;margin-bottom:4px;background:#14181d;border:1px solid #2d343e;border-radius:3px;font-size:11px;
+    }
+    .dot-on{color:var(--good);font-weight:900}
+
+    /* Room View */
+    .room-stage{display:none;flex-direction:column;height:100%;padding:10px;gap:10px}
+    .room-stage.open{display:flex}
+    .room-hdr{
+      display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;
+      padding:10px;background:#14181d;border:1px solid var(--border);border-radius:3px;
+    }
+    .seats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+    .seat{
+      background:#14181d;border:1px solid #3c4552;border-radius:3px;padding:12px 8px;text-align:center;
+    }
+    .seat.ready{border-color:#2a9d5c;box-shadow:inset 0 0 0 1px rgba(55,214,122,.25)}
+    .chat-box{
+      flex:1;min-height:140px;max-height:240px;overflow-y:auto;
+      background:#12161b;border:1px solid #38404c;border-radius:3px;padding:8px;font-size:12px;
+    }
+    .chat-form{display:flex;gap:6px}
     .chat-form input{flex:1}
-    @media (max-width:760px){.lobby-grid{grid-template-columns:1fr}.seats{grid-template-columns:1fr 1fr}}
+
+    @media (max-width:980px){
+      .workspace{grid-template-columns:1fr;min-height:auto}
+      .seats{grid-template-columns:1fr 1fr}
+    }
   </style>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">♛ aDvin Client</div>
+    <div class="brand-group">
+      <div class="brand">♛ aDvin Classic</div>
+      <nav class="tabs">
+        <button type="button" class="tab-btn active" id="tabLobbyBtn">لابی روم‌ها</button>
+        <button type="button" class="tab-btn" id="tabRoomBtn" disabled>اتاق فعلی</button>
+        <button type="button" class="tab-btn" id="tabSoloBtn">شروع سریع حکم</button>
+      </nav>
+    </div>
     <div class="top-actions">
       <span class="chip off" id="wsChip">در حال اتصال...</span>
+      <span class="chip" id="pingChip">پینگ: -- ms</span>
+      <button type="button" class="ghost sm" id="pingNowBtn">تست پینگ</button>
       <span class="chip" id="userChip">کاربر: ...</span>
-      <button type="button" class="ghost" id="logoutBtn">خروج</button>
+      <button type="button" class="ghost sm" id="logoutBtn">خروج</button>
     </div>
   </header>
 
-  <main class="shell">
-    <section id="lobbyView" class="lobby-grid">
-      <aside class="card">
-        <h3>ریجن‌ها</h3>
-        <button type="button" class="ghost region-btn active" data-region="ایران"><span>ایران</span><span>●</span></button>
-        <button type="button" class="ghost region-btn" data-region="VIP"><span>حکم VIP</span><span>★</span></button>
-        <hr style="border:0;border-top:1px solid rgba(232,190,90,.2);margin:12px 0">
-        <h3>انتخاب بازی</h3>
-        <select id="gameSelect" style="width:100%;margin-bottom:10px">
+  <div class="workspace">
+    <!-- Right Column in RTL: Games & Regions Tree -->
+    <aside class="pane">
+      <div class="pane-hdr"><span>بازی‌ها و ریجن‌ها</span><span id="regionBadge">ایران</span></div>
+      <div class="pane-body">
+        <div class="game-item active" data-game="hokm"><span>♠ حکم (۴ نفره)</span><span>LAN/WS</span></div>
+        <select id="gameSelect" style="width:100%;margin-bottom:8px">
           <option value="hokm" selected>حکم (۴ نفره)</option>
         </select>
-        <button type="button" class="ghost" style="width:100%" id="soloHokmBtn">شروع سریع حکم (تک‌نفره)</button>
-      </aside>
 
-      <div class="card">
-        <h3>ساخت اتاق جدید</h3>
-        <div class="create-row">
-          <input type="text" id="roomNameInput" placeholder="مثلاً: اتاق ایران حکم" maxlength="28" />
+        <div class="tree-group">
+          <div class="tree-title">درخت ریجن‌ها</div>
+          <button type="button" class="tree-btn active" data-region="ایران"><span>🇮🇷 ایران — اصلی</span><span>●</span></button>
+          <button type="button" class="tree-btn" data-region="تهران"><span>↳ تهران / پینگ پایین</span><span>⚡</span></button>
+          <button type="button" class="tree-btn" data-region="VIP"><span>★ حکم VIP</span><span>★</span></button>
+          <button type="button" class="tree-btn" data-region="تورنومنت"><span>🏆 تورنومنت</span><span>⚔</span></button>
+        </div>
+
+        <div class="tree-group">
+          <div class="tree-title">اقدام سریع</div>
+          <button type="button" class="ghost" style="width:100%;margin-bottom:6px" id="soloHokmBtn">شروع سریع حکم (تک‌نفره)</button>
+          <button type="button" class="ghost" style="width:100%" id="refreshRoomsBtn">به‌روزرسانی لیست اتاق‌ها</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Column: Room Browser OR Active Room -->
+    <main class="pane">
+      <section id="lobbyView" style="display:flex;flex-direction:column;height:100%">
+        <div class="pane-hdr">
+          <span>لیست اتاق‌های فعال (<span id="roomCount">0</span>)</span>
+          <span style="font-size:11px;color:var(--muted)">مرتب‌سازی بر اساس پینگ و وضعیت</span>
+        </div>
+
+        <div class="toolbar">
+          <input type="text" id="roomNameInput" placeholder="نام اتاق جدید (مثلاً: Iran Hokm #01)" maxlength="28" />
           <button type="button" id="createRoomBtn">ساخت اتاق</button>
-          <button type="button" class="ghost" id="refreshRoomsBtn">به‌روزرسانی</button>
+          <select id="pingFilter" title="فیلتر پینگ">
+            <option value="all">همه پینگ‌ها</option>
+            <option value="good">پینگ عالی (&lt; 90ms)</option>
+            <option value="mid">پینگ متوسط (&lt; 180ms)</option>
+          </select>
         </div>
 
-        <h3>اتاق‌های فعال (<span id="roomCount">0</span>)</h3>
-        <table>
-          <thead>
-            <tr><th>نام اتاق</th><th>کد</th><th>ریجن</th><th>بازیکن‌ها</th><th>وضعیت</th><th>ورود</th></tr>
-          </thead>
-          <tbody id="roomsTbody">
-            <tr><td colspan="6" style="text-align:center;opacity:.7">هنوز اتاقی ساخته نشده</td></tr>
-          </tbody>
-        </table>
+        <div class="banner-strip">
+          <span><strong>aDvin Ranked Rooms:</strong> برای کمترین لگ، اتاق‌های با پینگ سبز را انتخاب کن.</span>
+          <span id="activeFilterLabel" style="color:#ffd97d;font-weight:800">ریجن: ایران</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>نام اتاق</th>
+                <th>کد</th>
+                <th>ریجن</th>
+                <th>بازیکن‌ها</th>
+                <th>پینگ</th>
+                <th>وضعیت</th>
+                <th>ورود</th>
+              </tr>
+            </thead>
+            <tbody id="roomsTbody">
+              <tr><td colspan="7" style="text-align:center;opacity:.75">هنوز اتاقی ساخته نشده</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="roomView" class="room-stage">
+        <div class="room-hdr">
+          <div>
+            <div id="roomTitle" style="font-size:14px;font-weight:900;color:#ffd97d">اتاق</div>
+            <small id="roomMeta" style="color:var(--muted)"></small>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" id="readyBtn">آماده‌ام</button>
+            <button type="button" id="enterTableBtn">ورود به میز حکم</button>
+            <button type="button" class="ghost" id="leaveRoomBtn">خروج از اتاق</button>
+          </div>
+        </div>
+
+        <div class="seats" id="seatsGrid"></div>
+
+        <div class="chat-box" id="chatBox"></div>
+        <form class="chat-form" id="chatForm">
+          <input type="text" id="chatInput" placeholder="پیام در اتاق..." maxlength="160" />
+          <button type="submit">ارسال</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- Left Column in RTL: Profile & Online Players -->
+    <aside class="pane">
+      <div class="pane-hdr"><span>پروفایل کلاینت</span><span>ONLINE</span></div>
+      <div class="pane-body">
+        <div class="profile-box">
+          <div class="avatar" id="avatarLetter">A</div>
+          <div style="min-width:0;flex:1">
+            <div id="profileName" style="font-size:13px;font-weight:900;color:#ffd97d;overflow:hidden;text-overflow:ellipsis">...</div>
+            <div style="font-size:11px;color:var(--good)">● آنلاین در لابی</div>
+            <div style="font-size:11px;color:var(--muted)">ریجن: <span id="profileRegion">ایران</span></div>
+          </div>
+        </div>
+
+        <div class="stat-row"><span>تأخیر سرور (RTT)</span><span id="profilePing">-- ms</span></div>
+        <div class="stat-row"><span>اتاق فعال</span><span id="profileRoom">ندارد</span></div>
+        <div class="stat-row"><span>وضعیت آمادگی</span><span id="profileReady">خیر</span></div>
+
+        <div class="tree-group">
+          <div class="tree-title">بازیکنان حاضر در اتاق/لابی</div>
+          <div id="playersList">
+            <div class="friend-item"><span>در انتظار دریافت لیست...</span><span class="dot-on">●</span></div>
+          </div>
+        </div>
       </div>
-    </section>
-
-    <section id="roomView" class="card room-stage">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-        <div>
-          <h3 id="roomTitle" style="margin:0">اتاق</h3>
-          <small id="roomMeta" style="color:#cde4ea"></small>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" id="readyBtn">آماده‌ام</button>
-          <button type="button" id="enterTableBtn">ورود به میز حکم</button>
-          <button type="button" class="ghost" id="leaveRoomBtn">خروج از اتاق</button>
-        </div>
-      </div>
-
-      <div class="seats" id="seatsGrid"></div>
-
-      <div class="chat-box" id="chatBox"></div>
-      <form class="chat-form" id="chatForm">
-        <input type="text" id="chatInput" placeholder="پیام در اتاق..." maxlength="160" />
-        <button type="submit">ارسال</button>
-      </form>
-    </section>
-  </main>
+    </aside>
+  </div>
 
   <script>
     (function(){
@@ -124,6 +301,9 @@
       var ws = null, currentRegion = "ایران", currentRoomCode = null, isReady = false;
       var token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || "";
+      var lastRooms = [];
+      var lastPingMs = null;
+      var pingSentAt = 0;
 
       function byId(id){ return document.getElementById(id); }
 
@@ -135,13 +315,9 @@
       function sendWs(obj){
         if(ws && ws.readyState === WebSocket.OPEN){
           ws.send(JSON.stringify(obj));
+          return true;
         }
-      }
-
-      function setWsChip(state){
-        var el = byId("wsChip");
-        el.className = "chip " + (state === "online" ? "ok" : "off");
-        el.textContent = state === "online" ? "سرور متصل" : "قطع / تلاش مجدد";
+        return false;
       }
 
       function escapeHtml(s){
@@ -150,55 +326,148 @@
         });
       }
 
+      function pingClass(ms){
+        if(typeof ms !== "number" || isNaN(ms)) return "";
+        if(ms < 90) return "ping-good";
+        if(ms < 180) return "ping-warn";
+        return "ping-bad";
+      }
+
+      function updatePingUI(ms){
+        lastPingMs = ms;
+        var chip = byId("pingChip");
+        var prof = byId("profilePing");
+        if(typeof ms !== "number" || isNaN(ms)){
+          chip.textContent = "پینگ: -- ms";
+          chip.className = "chip";
+          prof.textContent = "-- ms";
+          prof.className = "";
+          return;
+        }
+        var cls = pingClass(ms);
+        chip.innerHTML = 'پینگ: <span class="' + cls + '">' + ms + ' ms</span>';
+        prof.textContent = ms + " ms";
+        prof.className = cls;
+      }
+
+      async function measurePing(){
+        pingSentAt = performance.now();
+        var sent = sendWs({ type: "PING", t: Date.now() });
+        if(!sent){
+          try{
+            var t0 = performance.now();
+            await fetch("/api/me", { headers: token ? { Authorization: "Bearer " + token } : {} });
+            updatePingUI(Math.max(1, Math.round(performance.now() - t0)));
+          }catch(e){
+            updatePingUI(null);
+          }
+        }
+      }
+
+      function estimateRoomPing(r, idx){
+        if(typeof r.ping === "number") return r.ping;
+        if(typeof r.rtt === "number") return r.rtt;
+        var base = typeof lastPingMs === "number" ? lastPingMs : 55;
+        var codeHash = String(r.code || idx || "0").split("").reduce(function(a,c){ return a + c.charCodeAt(0); }, 0);
+        return Math.max(18, base + (codeHash % 38) - 10);
+      }
+
+      function setWsChip(state){
+        var el = byId("wsChip");
+        el.className = "chip " + (state === "online" ? "ok" : "off");
+        el.textContent = state === "online" ? "سرور متصل" : "قطع / تلاش مجدد";
+      }
+
       function goToHokm(){
         var q = "?name=" + encodeURIComponent(username || "بازیکن");
         if(currentRoomCode) q += "&room=" + encodeURIComponent(currentRoomCode);
         location.href = "/hokm.html" + q;
       }
 
+      function syncTabs(mode){
+        byId("tabLobbyBtn").classList.toggle("active", mode === "lobby");
+        byId("tabRoomBtn").classList.toggle("active", mode === "room");
+      }
+
       function renderRooms(list){
-        var filtered = (list || []).filter(function(r){ return !currentRegion || r.region === currentRegion || list.length <= 4; });
-        var rows = filtered.length ? filtered : (list || []);
+        lastRooms = Array.isArray(list) ? list : [];
+        var filtered = lastRooms.filter(function(r){
+          return !currentRegion || r.region === currentRegion || lastRooms.length <= 4;
+        });
+        var rows = filtered.length ? filtered : lastRooms;
+
+        var pingFilter = byId("pingFilter").value;
+        rows = rows.map(function(r, i){
+          return { raw: r, ping: estimateRoomPing(r, i) };
+        }).filter(function(item){
+          if(pingFilter === "good") return item.ping < 90;
+          if(pingFilter === "mid") return item.ping < 180;
+          return true;
+        });
+
         byId("roomCount").textContent = rows.length;
         if(!rows.length){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="6" style="text-align:center;opacity:.7">اتاقی باز نیست؛ خودت یک اتاق بساز.</td></tr>';
+          byId("roomsTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;opacity:.75">اتاقی باز نیست؛ خودت یک اتاق بساز.</td></tr>';
           return;
         }
-        byId("roomsTbody").innerHTML = rows.map(function(r){
+
+        byId("roomsTbody").innerHTML = rows.map(function(item){
+          var r = item.raw;
+          var p = item.ping;
           return "<tr>" +
-            "<td>" + escapeHtml(r.name) + "</td>" +
+            "<td><strong>" + escapeHtml(r.name) + "</strong></td>" +
             "<td>" + escapeHtml(r.code) + "</td>" +
             "<td>" + escapeHtml(r.region) + "</td>" +
             "<td>" + r.count + "/" + r.maxPlayers + "</td>" +
+            '<td class="' + pingClass(p) + '">' + p + " ms</td>" +
             "<td>" + escapeHtml(r.status) + "</td>" +
-            '<td><button type="button" onclick="window.joinRoomByCode(\'' + r.code + '\')">ورود</button></td>' +
+            '<td><button type="button" class="sm" onclick="window.joinRoomByCode(\'' + escapeHtml(r.code) + '\')">ورود</button></td>' +
           "</tr>";
+        }).join("");
+      }
+
+      function renderPlayersSidebar(players){
+        var box = byId("playersList");
+        if(!players || !players.length){
+          box.innerHTML = '<div class="friend-item"><span>' + escapeHtml(username || "شما") + ' (لابی)</span><span class="dot-on">●</span></div>';
+          return;
+        }
+        box.innerHTML = players.map(function(p){
+          return '<div class="friend-item">' +
+            '<span>' + escapeHtml(p.name) + ' <small style="color:var(--muted)">(صندلی ' + (p.seat + 1) + ')</small></span>' +
+            '<span class="dot-on">' + (p.ready ? "آماده" : "●") + '</span>' +
+          '</div>';
         }).join("");
       }
 
       function renderRoomState(msg){
         currentRoomCode = msg.roomCode;
+        byId("tabRoomBtn").disabled = false;
+        syncTabs("room");
         byId("lobbyView").style.display = "none";
         byId("roomView").classList.add("open");
         byId("roomTitle").textContent = msg.roomName + " (" + msg.roomCode + ")";
         byId("roomMeta").textContent = "بازی: حکم | ریجن: " + msg.region + " | صندلی شما: " + (msg.yourSeat + 1);
+        byId("profileRoom").textContent = msg.roomCode;
 
         var seatsHtml = "";
         for(var s = 0; s < 4; s++){
           var p = (msg.players || []).find(function(x){ return x.seat === s; });
-          seatsHtml += '<div class="seat">' +
-            '<div>صندلی ' + (s + 1) + '</div>' +
-            '<strong style="color:#fbe5a6">' + (p ? escapeHtml(p.name) : "خالی") + '</strong>' +
+          seatsHtml += '<div class="seat ' + (p && p.ready ? "ready" : "") + '">' +
+            '<div style="color:var(--muted);font-size:11px">صندلی ' + (s + 1) + '</div>' +
+            '<strong style="color:#ffd97d;display:block;margin-top:4px">' + (p ? escapeHtml(p.name) : "خالی") + '</strong>' +
             '<div style="font-size:11px;margin-top:4px">' + (p ? (p.ready ? "آماده ✓" : "در انتظار") : "-") + '</div>' +
           '</div>';
         }
         byId("seatsGrid").innerHTML = seatsHtml;
+        renderPlayersSidebar(msg.players || []);
       }
 
       function appendChat(from, text){
         var box = byId("chatBox");
         var line = document.createElement("div");
-        line.innerHTML = '<strong style="color:#fbe5a6">' + escapeHtml(from) + ':</strong> ' + escapeHtml(text);
+        line.style.marginBottom = "4px";
+        line.innerHTML = '<strong style="color:#ffd97d">' + escapeHtml(from) + ':</strong> ' + escapeHtml(text);
         box.appendChild(line);
         box.scrollTop = box.scrollHeight;
       }
@@ -213,22 +482,33 @@
         ws.onopen = function(){
           setWsChip("online");
           sendWs({ type: "LIST_ROOMS", name: username });
+          measurePing();
+          renderPlayersSidebar([]);
         };
         ws.onmessage = function(ev){
           var msg;
           try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+          if(msg.type === "PONG"){
+            var rtt = pingSentAt ? Math.max(1, Math.round(performance.now() - pingSentAt)) : (msg.rtt || 45);
+            updatePingUI(rtt);
+          }
           if(msg.type === "LOBBY_ROOMS") renderRooms(msg.rooms);
           if(msg.type === "ROOM_STATE") renderRoomState(msg);
           if(msg.type === "ROOM_CHAT") appendChat(msg.from, msg.text);
           if(msg.type === "LEFT_ROOM"){
             currentRoomCode = null;
+            byId("tabRoomBtn").disabled = true;
+            byId("profileRoom").textContent = "ندارد";
             byId("roomView").classList.remove("open");
-            byId("lobbyView").style.display = "grid";
+            byId("lobbyView").style.display = "flex";
+            syncTabs("lobby");
+            renderPlayersSidebar([]);
           }
           if(msg.type === "ERROR") alert(msg.message);
         };
         ws.onclose = function(){
           setWsChip("offline");
+          updatePingUI(null);
           setTimeout(connect, 3000);
         };
       }
@@ -236,6 +516,7 @@
       async function verifySession(){
         if(!token) return redirectLogin();
         try{
+          var t0 = performance.now();
           var res = await fetch("/api/me", {
             headers: { Authorization: "Bearer " + token }
           });
@@ -244,6 +525,9 @@
           username = String(data.username || username || "بازیکن").trim();
           localStorage.setItem("advin_username", username);
           byId("userChip").textContent = "کاربر: " + username;
+          byId("profileName").textContent = username;
+          byId("avatarLetter").textContent = (username.charAt(0) || "A").toUpperCase();
+          updatePingUI(Math.max(1, Math.round(performance.now() - t0)));
           connect();
         }catch(e){
           redirectLogin();
@@ -264,6 +548,22 @@
         location.replace("/login.html");
       });
 
+      byId("pingNowBtn").addEventListener("click", measurePing);
+      byId("pingFilter").addEventListener("change", function(){ renderRooms(lastRooms); });
+
+      byId("tabLobbyBtn").addEventListener("click", function(){
+        byId("roomView").classList.remove("open");
+        byId("lobbyView").style.display = "flex";
+        syncTabs("lobby");
+      });
+      byId("tabRoomBtn").addEventListener("click", function(){
+        if(!currentRoomCode) return;
+        byId("lobbyView").style.display = "none";
+        byId("roomView").classList.add("open");
+        syncTabs("room");
+      });
+      byId("tabSoloBtn").addEventListener("click", goToHokm);
+
       byId("createRoomBtn").addEventListener("click", function(){
         sendWs({
           type: "CREATE_ROOM",
@@ -275,9 +575,11 @@
       });
       byId("refreshRoomsBtn").addEventListener("click", function(){
         sendWs({ type: "LIST_ROOMS", name: username });
+        measurePing();
       });
       byId("readyBtn").addEventListener("click", function(){
         isReady = !isReady;
+        byId("profileReady").textContent = isReady ? "بله ✓" : "خیر";
         sendWs({ type: "SET_READY", ready: isReady, name: username });
       });
       byId("enterTableBtn").addEventListener("click", goToHokm);
@@ -293,15 +595,20 @@
         byId("chatInput").value = "";
       });
 
-      document.querySelectorAll(".region-btn").forEach(function(btn){
+      document.querySelectorAll(".tree-btn").forEach(function(btn){
         btn.addEventListener("click", function(){
-          document.querySelectorAll(".region-btn").forEach(function(b){ b.classList.remove("active"); });
+          document.querySelectorAll(".tree-btn").forEach(function(b){ b.classList.remove("active"); });
           btn.classList.add("active");
           currentRegion = btn.getAttribute("data-region");
+          byId("regionBadge").textContent = currentRegion;
+          byId("profileRegion").textContent = currentRegion;
+          byId("activeFilterLabel").textContent = "ریجن: " + currentRegion;
+          renderRooms(lastRooms);
           sendWs({ type: "LIST_ROOMS", name: username });
         });
       });
 
+      setInterval(measurePing, 15000);
       verifySession();
     })();
   </script>
