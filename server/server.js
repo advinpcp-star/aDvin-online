@@ -34,7 +34,8 @@ const BOT_NAME_POOL = [
 ];
 
 function pickRandomBotNames(count = 3, excludeName = "") {
-  const safeCount = Math.max(1, Math.min(3, Number(count) || 3));
+  const safeCount = Math.max(0, Math.min(3, Number(count) || 0));
+  if (safeCount === 0) return [];
   const ex = String(excludeName || "").trim().toLowerCase();
   const pool = BOT_NAME_POOL.filter((n) => n.toLowerCase() !== ex);
   for (let i = pool.length - 1; i > 0; i--) {
@@ -437,6 +438,8 @@ function send(ws, payload) {
 function serializeRoomHosts(room) {
   const out = [];
   for (const h of room.hosts.values()) {
+    const botCount = Number(h.botCount || 0);
+    const humanSlots = Math.max(1, h.maxPlayers - botCount);
     out.push({
       code: h.code,
       title: h.title,
@@ -444,7 +447,10 @@ function serializeRoomHosts(room) {
       hostName: h.hostName,
       count: h.players.length,
       maxPlayers: h.maxPlayers,
-      status: h.players.length >= h.maxPlayers ? "پر" : "در انتظار",
+      humanSlots,
+      botCount,
+      isAiHost: Boolean(h.isAiHost || botCount > 0),
+      status: h.players.length >= humanSlots ? "پر" : "در انتظار",
       botNames: h.botNames || [],
       players: h.players.map((p) => ({
         seat: p.seat,
@@ -505,6 +511,8 @@ function broadcastRoomState(room) {
 
   for (const [clientWs, info] of room.members.entries()) {
     const activeHost = info.hostCode ? room.hosts.get(info.hostCode) : null;
+    const botCount = activeHost ? Number(activeHost.botCount || 0) : 0;
+    const humanSlots = activeHost ? Math.max(1, activeHost.maxPlayers - botCount) : 4;
     send(clientWs, {
       type: "ROOM_STATE",
       roomId: room.id,
@@ -523,6 +531,9 @@ function broadcastRoomState(room) {
             game: activeHost.game,
             hostName: activeHost.hostName,
             maxPlayers: activeHost.maxPlayers,
+            humanSlots,
+            botCount,
+            isAiHost: Boolean(activeHost.isAiHost || botCount > 0),
             botNames: activeHost.botNames || [],
             players: activeHost.players.map((p) => ({
               seat: p.seat,
@@ -673,12 +684,14 @@ wss.on("connection", (ws) => {
       let code = makeCode();
       while (room.hosts.has(code)) code = makeCode();
 
+      const botCount = Math.max(0, Math.min(3, Number(msg.botCount) || 0));
+      const maxPlayers = botCount > 0 ? 4 : clampHostCapacity(msg.maxPlayers, 4);
+      const humanSlots = Math.max(1, maxPlayers - botCount);
       const title =
-        String(msg.title || msg.roomName || `هاست ${name}`)
+        String(msg.title || msg.roomName || (botCount > 0 ? `میز AI (${botCount} بات)` : `هاست ${name}`))
           .trim()
           .slice(0, 28) || `هاست ${name}`;
-      const maxPlayers = clampHostCapacity(msg.maxPlayers, 4);
-      const botNames = pickRandomBotNames(3, name);
+      const botNames = pickRandomBotNames(botCount, name);
 
       const host = {
         code,
@@ -686,6 +699,9 @@ wss.on("connection", (ws) => {
         game: "hokm",
         hostName: name,
         maxPlayers,
+        humanSlots,
+        botCount,
+        isAiHost: botCount > 0,
         botNames,
         players: [{ seat: 0, name, ready: true, ws }],
       };
@@ -708,14 +724,16 @@ wss.on("connection", (ws) => {
         member.hostCode = code;
         return broadcastRoomState(room);
       }
-      if (host.players.length >= host.maxPlayers) {
-        return send(ws, { type: "ERROR", message: "ظرفیت این هاست پر است." });
+      const botCount = Number(host.botCount || 0);
+      const humanSlots = Math.max(1, host.maxPlayers - botCount);
+      if (host.players.length >= humanSlots) {
+        return send(ws, { type: "ERROR", message: "ظرفیت بازیکنان واقعی این هاست پر است." });
       }
 
       removeFromHost(room, ws);
       const taken = new Set(host.players.map((p) => p.seat));
       let seat = -1;
-      for (let s = 0; s < host.maxPlayers; s++) {
+      for (let s = 0; s < humanSlots; s++) {
         if (!taken.has(s)) {
           seat = s;
           break;
@@ -761,4 +779,3 @@ server.listen(PORT, () => {
   ensureUsersStore();
   console.log(`Server listening on port ${PORT} (DATA_DIR=${DATA_DIR})`);
 });
-```[cite: 5]

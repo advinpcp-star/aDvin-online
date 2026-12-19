@@ -317,13 +317,13 @@
         <div class="ai-room-box" id="aiRoomBox">
           <div>
             <strong style="color:#5eead4">روم اختصاصی بازی با هوش مصنوعی این کشور</strong>
-            <div style="font-size:11px;color:#cbf7f2">میز ایزوله مخصوص خودت با ۱ تا ۳ بات ساخته می‌شود؛ هر وقت خواستی می‌تونی برگردی به همین روم.</div>
+            <div style="font-size:11px;color:#cbf7f2">۳ بات = میز ایزوله تک‌نفره؛ ۱ یا ۲ بات = ساخت هاست مشترک در همین روم تا بقیه هم جوین شوند.</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <select id="aiBotsSelect" title="تعداد بات‌ها">
-              <option value="1">۱ بات</option>
-              <option value="2">۲ بات</option>
-              <option value="3" selected>۳ بات</option>
+              <option value="1">۱ بات (هاست مشترک)</option>
+              <option value="2">۲ بات (هاست مشترک)</option>
+              <option value="3" selected>۳ بات (تک‌نفره)</option>
             </select>
             <button type="button" class="ai" id="startAiMatchBtn">استارت بازی با هوش مصنوعی</button>
           </div>
@@ -450,7 +450,8 @@
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
 
       function pickAiNames(count){
-        var safeCount = Math.max(1, Math.min(3, Number(count) || 3));
+        var safeCount = Math.max(0, Math.min(3, Number(count) || 0));
+        if(safeCount === 0) return [];
         var pool = BOT_NAME_POOL.filter(function(n){
           return n.toLowerCase() !== String(username || "").trim().toLowerCase();
         });
@@ -620,19 +621,18 @@
 
       function renderHosts(hosts){
         var box = byId("hostsList");
-        if(currentIsAiRoom){
-          box.innerHTML = '';
-          return;
-        }
         if(!hosts || !hosts.length){
           box.innerHTML = '<div style="grid-column:1/-1;color:#d6b9bd;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز.</div>';
           return;
         }
         box.innerHTML = hosts.map(function(h){
           var isJoined = activeHost && activeHost.code === h.code;
-          var full = h.count >= h.maxPlayers;
+          var botCount = Number(h.botCount || 0);
+          var humanSlots = Number(h.humanSlots || Math.max(1, h.maxPlayers - botCount));
+          var full = h.count >= humanSlots;
+          var botInfo = botCount > 0 ? (" | بات: " + botCount) : "";
           return '<div class="host-card ' + (isJoined ? "joined" : "") + '">' +
-            '<div class="host-top"><span>' + esc(h.title) + '</span><span>' + h.count + '/' + h.maxPlayers + '</span></div>' +
+            '<div class="host-top"><span>' + esc(h.title) + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
             '<div style="color:#d6b9bd">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center">' +
               '<span style="color:#7ef5a8">' + esc(h.status) + '</span>' +
@@ -644,9 +644,12 @@
 
       function renderActiveHostBanner(){
         var banner = byId("activeHostBanner");
-        if(currentIsAiRoom || !activeHost){ banner.classList.remove("show"); return; }
+        if(!activeHost){ banner.classList.remove("show"); return; }
+        var botCount = Number(activeHost.botCount || 0);
+        var humanSlots = Number(activeHost.humanSlots || Math.max(1, activeHost.maxPlayers - botCount));
+        var botInfo = botCount > 0 ? (" + " + botCount + " بات") : "";
         banner.classList.add("show");
-        byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ") — " + activeHost.players.length + "/" + activeHost.maxPlayers + " نفر";
+        byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ") — " + activeHost.players.length + "/" + humanSlots + " نفر" + botInfo;
       }
 
       function clearChat(){ byId("chatBox").innerHTML = ""; }
@@ -699,7 +702,7 @@
             byId("tabRoom").disabled = false;
             byId("aiRoomBox").classList.toggle("show", currentIsAiRoom);
             byId("hostCreateBar").style.display = currentIsAiRoom ? "none" : "flex";
-            byId("hostsList").style.display = currentIsAiRoom ? "none" : "grid";
+            byId("hostsList").style.display = "grid";
             byId("roomTitle").textContent = msg.roomName + " (" + members.length + "/" + currentRoomCap + " نفر)";
             byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0));
             byId("profRoom").textContent = msg.roomName;
@@ -741,31 +744,46 @@
         opts = opts || {};
         var isAi = opts.mode === "ai";
         var bots = isAi
-          ? Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3))
-          : 0;
+          ? 3
+          : (activeHost ? Number(activeHost.botCount || 0) : 0);
         var cap = isAi ? 4 : (activeHost ? activeHost.maxPlayers : 4);
         var aiNames = (activeHost && Array.isArray(activeHost.botNames) && activeHost.botNames.length)
-          ? activeHost.botNames.slice(0, 3)
-          : pickAiNames(isAi ? bots : 3);
+          ? activeHost.botNames.slice(0, bots)
+          : pickAiNames(bots);
         var q = "?name=" + encodeURIComponent(username || "بازیکن") +
           "&admin=" + (isAdmin ? "1" : "0") +
           "&cap=" + encodeURIComponent(cap) +
           "&room=" + encodeURIComponent(currentRoomId || "") +
+          "&bots=" + encodeURIComponent(bots) +
           "&aiNames=" + encodeURIComponent(aiNames.join(","));
         if(isAi){
-          q += "&mode=ai&bots=" + bots;
+          q += "&mode=ai";
         }else if(activeHost){
           q += "&host=" + encodeURIComponent(activeHost.code);
         }
         location.href = "/hokm.html" + q;
       }
 
-      byId("startAiMatchBtn").addEventListener("click", function(){ goHokm({ mode: "ai" }); });
+      byId("startAiMatchBtn").addEventListener("click", function(){
+        var bots = Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3));
+        if(bots === 3){
+          goHokm({ mode: "ai" });
+          return;
+        }
+        if(!currentRoomId) return;
+        sendWs({
+          type: "CREATE_HOST",
+          name: username,
+          title: "میز AI (" + bots + " بات)",
+          maxPlayers: 4,
+          botCount: bots
+        });
+      });
       byId("roomCapMinus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap > 4) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap - 1, name: username }); });
       byId("roomCapPlus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap < 48) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap + 1, name: username }); });
       byId("createHostBtn").addEventListener("click", function(){
         if(!currentRoomId || currentIsAiRoom) return;
-        sendWs({ type: "CREATE_HOST", name: username, title: byId("hostTitleInput").value || ("هاست " + username), maxPlayers: Number(byId("hostCapSelect").value) || 4 });
+        sendWs({ type: "CREATE_HOST", name: username, title: byId("hostTitleInput").value || ("هاست " + username), maxPlayers: Number(byId("hostCapSelect").value) || 4, botCount: 0 });
         byId("hostTitleInput").value = "";
       });
       byId("leaveHostBtn").addEventListener("click", function(){ sendWs({ type: "LEAVE_HOST", name: username }); });
@@ -793,4 +811,3 @@
   </script>
 </body>
 </html>
-```[cite: 6]

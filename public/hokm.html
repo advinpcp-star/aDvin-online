@@ -156,6 +156,10 @@
     .end-actions .full-span{grid-column:1/-1;background:linear-gradient(180deg,#0f766e,#115e59);color:#e6fffa;border:1px solid #5eead4}
     .btn-close-game{background:rgba(255,255,255,.12);color:#fce7f3;border:1px solid rgba(251,113,133,.55)}
     .btn-close-game:hover{background:rgba(251,113,133,.22)}
+    .confirm-box{max-width:360px}
+    .confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+    .btn-no{background:rgba(255,255,255,.14);color:#f8f3e6;border:1px solid rgba(232,190,90,.45)}
+    .btn-yes{background:linear-gradient(180deg,#e11d48,#9f1239);color:#fff;border:1px solid #fda4af}
     .closed-banner{display:none;position:fixed;inset:0;z-index:800;background:rgba(3,10,20,.94);color:#f8f3e6;align-items:center;justify-content:center;padding:20px;text-align:center}
     .closed-banner.open{display:flex}
     @media (max-width:640px){.brand-badge{font-size:11px;padding:5px 9px}.arena{grid-template-columns:98px 1fr 98px;grid-template-rows:auto 220px auto auto}.mid-row{grid-template-columns:98px 1fr 98px}.avatar-wrap,.avatar{width:46px;height:46px;font-size:15px}.table-board{height:215px}.table-board .p-card{width:54px;height:78px}.table-board .p-card .belly{height:44px;font-size:18px}.hand-scroll .p-card{width:54px;height:84px;margin-left:-26px}.end-actions{grid-template-columns:1fr}}
@@ -237,6 +241,17 @@
     </div>
   </div>
 
+  <div class="modal" id="leaveConfirmModal" role="dialog" aria-modal="true" aria-labelledby="leaveConfirmTitle">
+    <div class="modal-box confirm-box">
+      <h3 id="leaveConfirmTitle">خروج از بازی</h3>
+      <p class="modal-sub">مطمئنی می‌خوای از بازی خارج شوی و به روم برگردی؟</p>
+      <div class="confirm-actions">
+        <button type="button" class="btn-yes" id="confirmLeaveYesBtn">بله</button>
+        <button type="button" class="btn-no" id="confirmLeaveNoBtn">نه</button>
+      </div>
+    </div>
+  </div>
+
   <div class="closed-banner" id="closedBanner">
     <div class="modal-box" style="max-width:360px">
       <h3>بازی بسته شد</h3>
@@ -274,8 +289,11 @@
       var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'};
       var NAMES=[playerName,'بازیکن ۲','یار ۲','بازیکن ۳'];
       for(var s = 1; s <= 3; s++){
-        if(s <= botsCount || gameMode === "ai"){
+        if(gameMode === "ai" && botsCount === 3){
           NAMES[s] = aiNamesParam[s - 1] || botPool[s - 1] || ("Bot " + s);
+        }else if(botsCount > 0 && s > (3 - botsCount)){
+          var bIdx = s - (4 - botsCount);
+          NAMES[s] = aiNamesParam[bIdx] || botPool[bIdx] || ("Bot " + s);
         }
       }
 
@@ -297,14 +315,19 @@
         }catch(e){}
       }
 
-      function returnToRoom(){
+      function performReturnToRoom(){
         leavingToRoom = true;
         matchSeq++;
         clearTurnTimers();
         clearTimeout(reconnectTimer);
+        setModalOpen('leaveConfirmModal',false);
         try{ if(ws) ws.close(); }catch(e){}
         var q = roomCode ? ("?room=" + encodeURIComponent(roomCode) + (hostCode ? "&host=" + encodeURIComponent(hostCode) : "")) : "";
         location.href = "/index.html" + q;
+      }
+
+      function returnToRoom(){
+        setModalOpen('leaveConfirmModal',true);
       }
 
       function connectSocket(){
@@ -621,6 +644,12 @@
       var closeGameBtn=byId('closeGameBtn');if(closeGameBtn)closeGameBtn.addEventListener('click',function(e){e.preventDefault();closeGame();});
       var backBtns=[byId('topBackRoomBtn'),byId('modalBackRoomBtn'),byId('endBackRoomBtn'),byId('closedBackRoomBtn')];
       for(var b=0;b<backBtns.length;b++)if(backBtns[b])backBtns[b].addEventListener('click',function(e){e.preventDefault();returnToRoom();});
+      var confirmLeaveYesBtn=byId('confirmLeaveYesBtn');
+      if(confirmLeaveYesBtn)confirmLeaveYesBtn.addEventListener('click',function(e){e.preventDefault();performReturnToRoom();});
+      var confirmLeaveNoBtn=byId('confirmLeaveNoBtn');
+      if(confirmLeaveNoBtn)confirmLeaveNoBtn.addEventListener('click',function(e){e.preventDefault();setModalOpen('leaveConfirmModal',false);});
+      var leaveConfirmModal=byId('leaveConfirmModal');
+      if(leaveConfirmModal)leaveConfirmModal.addEventListener('click',function(e){if(e.target===leaveConfirmModal)setModalOpen('leaveConfirmModal',false);});
       if(gameMode==='ai'&&byId('startModalSub'))byId('startModalSub').textContent='حالت هوش مصنوعی ('+botsCount+' بات) — تنظیمات را انتخاب کن و استارت بزن.';
       var optInputs=document.querySelectorAll('input[name="targetScore"], #optNars, #optTakNars, #optSaras');
       for(var oi=0;oi<optInputs.length;oi++){
@@ -633,4 +662,3 @@
   </script>
 </body>
 </html>
-```[cite: 7]
