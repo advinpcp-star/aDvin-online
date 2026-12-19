@@ -348,14 +348,18 @@
               sendWs({type:"ENTER_ROOM", roomId:roomCode, name:playerName});
             }
             if(isSharedMatch && hostCode){
-              sendWs({type:"JOIN_HOST", code:hostCode, name:playerName});
-              sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
+              setTimeout(function(){
+                if(leavingToRoom || !ws || ws.readyState !== WebSocket.OPEN) return;
+                sendWs({type:"JOIN_HOST", code:hostCode, name:playerName});
+                sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
+              }, 180);
             }
           };
           ws.onmessage = function(ev){
             var msg;
             try{ msg = JSON.parse(ev.data); }catch(e){ return; }
             if(msg && msg.type === "ROOM_STATE" && isSharedMatch && hostCode){
+              sendWs({type:"JOIN_HOST", code:hostCode, name:playerName});
               sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
             }
             if(msg && msg.type === "MATCH_STATE" && isSharedMatch){
@@ -363,7 +367,15 @@
               applyServerMatchState(msg.state);
             }
             if(msg && msg.type === "ERROR" && isSharedMatch){
-              byId('status').textContent = msg.message || 'خطای سرور';
+              var errTxt = msg.message || 'خطای سرور';
+              if(errTxt.indexOf("این هاست در این روم وجود ندارد") !== -1 && !serverMatch){
+                byId('status').textContent = 'در حال همگام‌سازی میز مشترک...';
+                setTimeout(function(){
+                  if(!leavingToRoom && !serverMatch) sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName});
+                }, 600);
+              }else if(!serverMatch){
+                byId('status').textContent = errTxt;
+              }
             }
           };
           ws.onclose = function(){
