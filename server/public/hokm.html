@@ -81,7 +81,7 @@
     }
     @keyframes bubblePop{from{opacity:0;transform:translateX(-50%) translateY(6px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
     .avatar-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
-    .avatar-wrap{position:relative;width:58px;height:58px}
+    .avatar-wrap{position:relative;width:58px;height:58px;z-index:10}
     .avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:18px;color:#102030;border:3px solid var(--gold);box-shadow:0 6px 18px rgba(0,0,0,.42),inset 0 0 0 2px rgba(255,255,255,.35)}
     .player-node.turn .avatar{border-color:#5eead4;box-shadow:0 0 0 4px rgba(94,234,212,.28)}
     .crown{position:absolute;top:-17px;left:50%;transform:translateX(-50%);font-size:18px;color:var(--gold);display:none;text-shadow:0 2px 6px rgba(0,0,0,.6)}
@@ -93,6 +93,18 @@
     .score-chip.show{display:inline-block}
     .team-won-text{display:none;background:rgba(12,59,74,.88);color:#fbe5a6;border:1px solid var(--gold-soft);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;white-space:nowrap}
     .team-won-text.show{display:inline-block}
+    .arena{
+      padding-bottom:28px;
+    }
+    .player-node{
+      transition:transform .22s ease;
+    }
+    .player-node.bot-seat.has-played{
+      transform:translateY(14px);
+    }
+    .player-node.top-seat.has-played{
+      transform:translateY(-10px);
+    }
     .cancel-badge{
       display:none;
       position:relative;
@@ -107,14 +119,18 @@
       white-space:nowrap;
       box-shadow:0 3px 8px rgba(0,0,0,.45);
       pointer-events:none;
+      transition:transform .22s ease;
     }
     .cancel-badge.show{display:inline-block}
     .player-node.bot-seat .cancel-badge.show{
       position:fixed;
-      bottom:136px;
+      top:52px;
       left:50%;
       transform:translateX(-50%);
       z-index:420;
+    }
+    .player-node.bot-seat.has-played .cancel-badge.show{
+      transform:translateX(-50%) translateY(-4px);
     }
     .player-node.top-seat .cancel-badge.show{
       margin-top:2px;
@@ -135,7 +151,7 @@
     .trump-timer-wrap.warn .timer-bar > i{background:#fb7185}
     .name-tag{background:rgba(7,25,46,.75);border:1px solid var(--gold-soft);padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#f7f1e1}
     .table-board{width:100%;height:244px;border-radius:28px;background:radial-gradient(circle at 50% 50%,rgba(20,122,130,.38),rgba(7,28,50,.72) 76%),repeating-conic-gradient(from 0deg,rgba(232,190,90,.06) 0deg 15deg,transparent 15deg 30deg);border:2px solid var(--gold-soft);box-shadow:inset 0 0 0 6px rgba(10,48,74,.45),0 14px 30px rgba(0,0,0,.38);display:grid;grid-template-areas:". top ." "left center right" ". bot .";grid-template-columns:1fr auto 1fr;grid-template-rows:1fr auto 1fr;place-items:center;padding:8px}
-    .slot-top{grid-area:top}.slot-left{grid-area:left}.slot-right{grid-area:right}.slot-bot{grid-area:bot}
+    .slot-top{grid-area:top}.slot-left{grid-area:left}.slot-right{grid-area:right}.slot-bot{grid-area:bot;position:relative;z-index:30;margin-bottom:10px}
     .slot-center{grid-area:center;font-size:12px;font-weight:700;color:#fdf5df;background:rgba(6,22,39,.82);border:1px solid var(--gold-soft);padding:5px 13px;border-radius:999px;text-align:center}
     .p-card{width:70px;height:102px;border-radius:14px 6px 14px 6px;background:#fdf8ec;border:2px solid var(--gold);box-shadow:0 7px 16px rgba(0,0,0,.4),inset 0 0 0 2px rgba(11,40,71,.18);display:flex;flex-direction:column;justify-content:space-between;padding:5px 6px;position:relative;overflow:hidden;user-select:none;transition:transform .14s ease,margin .14s ease}
     .p-card::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 100% 0%,rgba(232,190,90,.28),transparent 45%),repeating-linear-gradient(135deg,rgba(11,40,71,.045) 0 2px,transparent 2px 7px)}
@@ -368,8 +384,18 @@
       var cancelVotedSeats={};
       function syncCancelBadges(){
         var baseSeat = isObserver() ? 0 : Math.max(0, Math.min(3, Number(mySeat || 0)));
+        var playedVis = {};
+        if(state && Array.isArray(state.trick)){
+          for(var ti = 0; ti < state.trick.length; ti++){
+            playedVis[Number(state.trick[ti].player)] = true;
+          }
+        }
         for(var vis = 0; vis < 4; vis++){
           var realSeat = (baseSeat + vis) % 4;
+          var node = byId('node' + vis);
+          if(node){
+            node.classList.toggle('has-played', Boolean(playedVis[vis]));
+          }
           var el = byId('cb' + vis);
           if(!el) continue;
           if(cancelVotedSeats[realSeat]){
