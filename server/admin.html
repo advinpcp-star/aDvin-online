@@ -826,6 +826,7 @@
         await Promise.all([
           loadRooms().catch(() => {}),
           loadUsers().catch(() => {}),
+          loadRoomKicks().catch(() => {}),
         ]);
         showDash();
       } catch (err) {
@@ -894,9 +895,13 @@
         document.getElementById("tabRooms").classList.toggle("hidden", tab !== "rooms");
         document.getElementById("tabRegions").classList.toggle("hidden", tab !== "regions");
         document.getElementById("tabUsers").classList.toggle("hidden", tab !== "users");
+        document.getElementById("tabKicks").classList.toggle("hidden", tab !== "kicks");
         document.getElementById("tabArchives").classList.toggle("hidden", tab !== "archives");
         document.getElementById("viewTitle").textContent = TAB_TITLES[tab] || "پنل مدیریت";
+        if (tab === "kicks") loadRoomKicks();
+        if (tab === "users") { loadUsers(); loadRoomMutes(); }
       });
+    });
     });
 
     document.getElementById("createRoomBtn").addEventListener("click", async () => {
