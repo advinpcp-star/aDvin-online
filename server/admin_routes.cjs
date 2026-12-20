@@ -142,7 +142,8 @@ function createAdminRoutes({
       if (game === "all") {
         return sendJson(res, 400, { error: "لطفاً یک بازی مشخص (مثل hokm) انتخاب کنید." });
       }
-      const resetPointsTo = Math.max(0, Math.min(10000, Number(body?.resetPointsTo) || 1000));
+      const rawPts = Number(body?.resetPointsTo);
+      const resetPointsTo = Number.isFinite(rawPts) ? Math.max(0, Math.min(10000, rawPts)) : 1000;
       const archiveSeason = body?.archiveSeason !== false;
 
       try {
