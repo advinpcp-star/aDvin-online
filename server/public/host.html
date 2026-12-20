@@ -315,9 +315,10 @@
       window.openHostCtxMenu = function(ev, targetName){
         if(ev && ev.preventDefault) ev.preventDefault();
         if(ev && ev.stopPropagation) ev.stopPropagation();
-        var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (currentHost && currentHost.hostName) || (currentHost && currentHost.players && currentHost.players[0] && currentHost.players[0].name) || "";
-        if(!isAdmin && norm(ownerName) !== norm(username)) return;
-        if(norm(targetName) === norm(username)) return;
+        var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (currentHost && currentHost.hostName) || "";
+        var canManage = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
+        if(!canManage) return;
+        if(!targetName || norm(targetName) === norm(username)) return;
         hostCtxTarget = targetName;
         var menu = byId("hostCtxMenu");
         if(!menu) return;
@@ -343,7 +344,7 @@
         menu.innerHTML = html;
         menu.style.left = Math.min(window.innerWidth - 210, ev.clientX) + "px";
         menu.style.top = Math.min(window.innerHeight - 260, ev.clientY) + "px";
-        menu.style.display = "block";
+        menu.style.pointerEvents = "auto"; menu.style.display = "block";
       };
       window.ctxAction = function(action, durationMs){
         var menu = byId("hostCtxMenu");
@@ -549,7 +550,7 @@
         menu.innerHTML = html;
         menu.style.left = Math.min(window.innerWidth - 210, ev.clientX) + "px";
         menu.style.top = Math.min(window.innerHeight - 260, ev.clientY) + "px";
-        menu.style.display = "block";
+        menu.style.pointerEvents = "auto"; menu.style.display = "block";
       };
       window.ctxAction = function(action, durationMs){
         var menu = byId("hostCtxMenu");
@@ -615,6 +616,7 @@
             renderXpSummary(msg.state, username);
           }
           if(msg.type === "HOST_MUTE_UPDATE" && msg.hostCode === hostCode){ if(currentHost){ currentHost.mutedUsers = msg.mutedUsers || []; } appendChat("سیستم", (msg.targetName || "کاربر") + (msg.muted ? " توسط هاست میوت شد." : " توسط هاست آن‌میوت شد.")); render(); }
+          if(msg.type === "ERROR"){ alert(msg.message || "خطا"); }
           if(msg.type === "KICKED_FROM_HOST"){
             leavingPage = true;
             cleanupTimers();

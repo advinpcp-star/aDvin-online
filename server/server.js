@@ -3273,10 +3273,12 @@ function removeFromHost(room, ws) {
   host.observers = (host.observers || []).filter((o) => o.ws !== ws);
 
   if (wasPlayer) {
-    if (host.players.length === 0) {
+    if (host.players.length === 0 && (!host.observers || host.observers.length === 0)) {
       scheduleHostCleanup(room, host);
     } else {
-      host.hostName = host.players[0].name;
+      if (!host.owner) host.owner = host.hostName || "";
+      if (!host.creator) host.creator = host.owner;
+      host.hostName = host.owner || host.creator || host.hostName || (host.players[0] && host.players[0].name) || "";
       if (host.match) {
         host.match.seats = buildSeatsForHost(host);
         broadcastMatchState(room, host);
@@ -3613,7 +3615,7 @@ wss.on("connection", (ws, req) => {
       const host = room.hosts.get(code);
       if (!host) return;
       const actorKey = normalizeUserKey(name);
-      const ownerKey = normalizeUserKey(host.owner || host.creator || "");
+      const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostName || "");
       const isHostOwner =
         (ownerKey && actorKey === ownerKey) ||
         (host.players && host.players[0] && normalizeUserKey(host.players[0].name) === actorKey && host.players[0].ws === ws);
@@ -3775,6 +3777,8 @@ wss.on("connection", (ws, req) => {
         title,
         game: "hokm",
         hostName: name,
+        owner: name,
+        creator: name,
         maxPlayers,
         humanSlots,
         botCount,
