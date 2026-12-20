@@ -186,7 +186,7 @@
                     <div class="card" style="margin-top:10px;background:#23070b">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
               <strong style="font-size:12px">کاربران حاضر در هاست</strong>
-              <span class="muted" style="font-size:10px">کلیک راست (فقط هاست)</span>
+              <span class="muted" style="font-size:10px">کلیک چپ روی کاربر (فقط هاست)</span>
             </div>
             <div id="hostMembersList" class="muted" style="font-size:11px;max-height:190px;overflow-y:auto">در حال بارگذاری...</div>
             <div id="hostBannedList" class="muted" style="font-size:10px;margin-top:6px"></div>
@@ -313,9 +313,10 @@
       var hostCtxTarget = null;
       var fixedHostOwnerByCode = {};
       window.openHostCtxMenu = function(ev, targetName){
-        ev.preventDefault();
-        var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (currentHost && currentHost.players && currentHost.players[0] && currentHost.players[0].name) || "";
-        if(norm(ownerName) !== norm(username)) return;
+        if(ev && ev.preventDefault) ev.preventDefault();
+        if(ev && ev.stopPropagation) ev.stopPropagation();
+        var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (currentHost && currentHost.hostName) || (currentHost && currentHost.players && currentHost.players[0] && currentHost.players[0].name) || "";
+        if(!isAdmin && norm(ownerName) !== norm(username)) return;
         if(norm(targetName) === norm(username)) return;
         hostCtxTarget = targetName;
         var menu = byId("hostCtxMenu");
@@ -368,7 +369,7 @@
 
       function renderHostLobbyMembers(players, observers){
         if(currentHost && currentHost.code && currentHost.hostOwner){ fixedHostOwnerByCode[currentHost.code] = currentHost.hostOwner; }
-        var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (players && players[0] && players[0].name) || "";
+        var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (currentHost && currentHost.hostName) || (players && players[0] && players[0].name) || "";
         var mutedList = (currentHost && Array.isArray(currentHost.mutedUsers)) ? currentHost.mutedUsers.map(norm) : [];
         var merged = [];
         var seen = {};
@@ -397,7 +398,7 @@
           var badge = entry.role === "seated"
             ? ('<span class="tag ' + (entry.ready ? 'ready' : '') + '">صندلی ' + entry.seat + (entry.ready ? ' · آماده' : '') + '</span>')
             : '<span class="tag">ایستاده</span>';
-          return '<div oncontextmenu="window.openHostCtxMenu(event,' + JSON.stringify(entry.name) + ')" style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.06);cursor:context-menu">' +
+          return '<div onclick="window.openHostCtxMenu(event,' + JSON.stringify(entry.name) + ')" style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.06);cursor:context-menu">' +
             '<span>' + esc(entry.name) + ' ' + badge +
             (isOwner ? ' <span class="tag host">هاست</span>' : '') +
             (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[k]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span></div>';
@@ -594,7 +595,9 @@
               clearTimeout(hostMissingTimer);
               currentHost = found;
               if(typeof renderHostLobbyMembers === "function"){ renderHostLobbyMembers(found.players || [], found.observers || []); }
-              byId("hostTitleChip").textContent = found.title;
+              var ownerLabel = found.hostOwner || found.hostName || username;
+              byId("hostTitleChip").textContent = "هاست " + ownerLabel;
+              if(byId("hostCodeChip")){ byId("hostCodeChip").textContent = "شخصی • " + (found.code || ""); }
               byId("hostCodeChip").textContent = "کد: " + found.code;
             } else if(!currentHost && hostCode){
               clearTimeout(hostMissingTimer);

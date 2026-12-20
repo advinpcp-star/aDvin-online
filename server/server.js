@@ -3101,9 +3101,11 @@ function serializeHost(h) {
   const observers = Array.isArray(h.observers) ? h.observers : [];
   return {
     code: h.code,
-    title: h.title,
+    ownerKey: resolveHostOwnerKey(h),
+    isPersonalHost: true,
+    title: `هاست ${h.owner || h.creator || h.hostOwner || h.hostName || ""}`,
     game: h.game,
-    hostName: h.hostName,
+    hostName: h.owner || h.creator || h.hostOwner || h.hostName,
     count: h.players.length,
     maxPlayers: h.maxPlayers,
     humanSlots,
@@ -3933,7 +3935,7 @@ wss.on("connection", (ws, req) => {
 
       const targetKey = normalizeUserKey(msg.targetName);
       if (!targetKey) return;
-      const creatorKey = host.players[0] ? normalizeUserKey(host.players[0].name) : "";
+      const creatorKey = normalizeUserKey(host.owner || host.creator || host.hostName || (host.players[0] && host.players[0].name) || "");
       if (targetKey === creatorKey) {
         return send(ws, { type: "ERROR", message: "نمی‌توانید خودِ هاست را اخراج کنید." });
       }
@@ -3994,6 +3996,8 @@ wss.on("connection", (ws, req) => {
           host.observers.push({ name, ws });
         }
         member.hostCode = code;
+        if (!host.owner) host.owner = host.hostName || name;
+        if (!host.creator) host.creator = host.owner;
         broadcastRoomState(room);
       }
       return;
