@@ -1913,11 +1913,23 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (urlPath.startsWith("/api/admin/")) {
-    const handledLobby = await handleAdminLobbyRoutes(req, res, urlPath);
-    if (handledLobby !== null) return;
     if (!adminRoutes) {
       return sendJson(res, 503, { error: "ماژول امنیتی پنل مدیریت فعال نیست." });
     }
+    const adminAuthPaths = new Set([
+      "/api/admin/login",
+      "/api/admin/logout",
+      "/api/admin/me",
+      "/api/admin/ladder-summary",
+      "/api/admin/ladder-archives",
+      "/api/admin/ladder/reset",
+    ]);
+    if (adminAuthPaths.has(urlPath)) {
+      await adminRoutes.handleAdminApi(req, res, urlPath);
+      return;
+    }
+    const handledLobby = await handleAdminLobbyRoutes(req, res, urlPath);
+    if (handledLobby !== null) return;
     await adminRoutes.handleAdminApi(req, res, urlPath);
     return;
   }

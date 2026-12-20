@@ -3,9 +3,9 @@
   "authenticator": "Aegis Authenticator (compatible with 2FAS / TOTP)",
   "adminPath": "/adm-0f1b86046a3ea6c3",
   "username": "advin_admin",
-  "passwordHash": "scrypt$fc7a3def99f599d551633d65407d144c$73fd7179c587c346c0ab79a674ce8b2189c2d2212395d9dfa623a8f9508ef6e60d95981f8ee7e00fb819a9e8fc1a4a8c031aafd771aa715465e7b41b92d29eaa",
+  "passwordHash": "scrypt$a53872dde4af21fcbcc561cbd4bb7e7e$a21449ad88d438488f25fc999ce5b043c4e3a37aadf4ab968c8c6143d3abee649615f945e6172575eb2f245c7cb98a7bcae655d323848b9c827b77df3f63443a",
   "totp": {
-    "enabled": true,
+    "enabled": false,
     "algorithm": "SHA1",
     "digits": 6,
     "period": 30,
