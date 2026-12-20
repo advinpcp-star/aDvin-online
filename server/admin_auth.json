@@ -3,7 +3,7 @@
   "authenticator": "Aegis Authenticator (compatible with 2FAS / TOTP)",
   "adminPath": "/adm-0f1b86046a3ea6c3",
   "username": "admin_ladder",
-  "passwordHash": "scrypt$b56229710f6e750d95afd8ee5c237687$860cce2c54350ec674d680a9df4d26abdf61163d0ea5fbe936a5c50a72abd5000529d288f31a9144946f6a7d1e5f5d3bf4bf10b294825ee321e7c32a60326c0a",
+  "passwordHash": "scrypt$2effdcbe184e0dabea80530c20abab12$118c8465d044d8f729439431a37721b3e06ec7524a318617ca7cd4309fc57a68be93f64955e8a1a910dc84796f4d92b7a8415bf685a8dde853cadefe2bad79e2",
   "totp": {
     "enabled": true,
     "algorithm": "SHA1",
