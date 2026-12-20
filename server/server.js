@@ -3238,6 +3238,15 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: `${roomKick.reason || "شما از این روم اخراج شده‌اید."}${rem}` });
       }
 
+      const allRoomsBan = !adminFlag ? getActiveAllRoomsBan(name || ws.meta?.username || "") : null;
+      if (allRoomsBan) {
+        const rem = formatRemainingFa(allRoomsBan.expiresAt);
+        return send(ws, {
+          type: "ERROR",
+          message: `${allRoomsBan.reason || "ورود به همه روم‌ها برای شما مسدود شده است."}${rem}`,
+        });
+      }
+
       const reqLvl = clampRoomLevel(room.minLevel, 1);
       if (!adminFlag && profile.level < reqLvl) {
         return send(ws, { type: "ERROR", message: `ورود به این روم نیازمند لول ${reqLvl} یا بالاتر است.` });
