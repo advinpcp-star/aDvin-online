@@ -108,17 +108,7 @@
       background:linear-gradient(180deg,#0a1e3f 0%,#050d1c 100%);
       border:1px solid var(--navy-line);border-radius:4px;display:flex;flex-direction:column;min-width:0;overflow:hidden;
     }
-    .regions-pane .pane-cap{
-      background:linear-gradient(180deg,#133569,#091933);
-      color:var(--cyan-bright);padding:6px 8px;font-size:11px;font-weight:900;
-      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #25528f;
-    }
     .region-tree{flex:1;overflow:auto;padding:5px;font-size:11px;user-select:none;background:#061124}
-    .tree-all{
-      padding:6px 8px;margin-bottom:4px;background:#0d2347;border:1px solid #285391;border-radius:3px;
-      color:var(--gold-soft);font-weight:900;cursor:pointer;display:flex;justify-content:space-between;
-    }
-    .tree-all.active{background:#18407d;border-color:var(--gold)}
     .tree-node{margin:2px 0}
     .tree-row{
       display:flex;align-items:center;gap:5px;padding:4px 6px;
@@ -217,11 +207,6 @@
     .members-pane{
       background:linear-gradient(180deg,#0c2145 0%,#050d1c 100%);
       border:1px solid #244f8c;border-radius:4px;display:flex;flex-direction:column;min-width:0;overflow:hidden;
-    }
-    .members-pane .pane-cap{
-      background:linear-gradient(180deg,#16386e,#0b1d3b);
-      color:var(--gold-soft);padding:6px 8px;font-size:11px;font-weight:900;
-      display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #2c5ba1;
     }
     .members-list{flex:1;overflow:auto;padding:7px;background:#061124;color:#eef6ff;font-size:11px}
 
@@ -400,7 +385,6 @@
     </aside>
 
     <aside class="regions-pane">
-      <div class="pane-cap"><span>قاره‌ها و کشورها</span><span id="regionsTotalSide">0</span></div>
       <div id="rpRoomsPane" style="display:flex;flex-direction:column;flex:1;min-height:0">
         <div class="region-tree" id="regionTree"></div>
       </div>
@@ -510,7 +494,6 @@
     </main>
 
     <aside class="members-pane">
-      <div class="pane-cap"><span>پروفایل من</span><span id="membersCount">1</span></div>
       <div class="members-list" id="membersList"></div>
       <div class="right-actions">
         <button type="button" class="dark" id="sideBackBtn">لیست روم‌ها</button>
@@ -628,6 +611,15 @@
       function checkAdmin(n, flag){ return typeof flag === "boolean" ? flag : ADMIN_USERS.indexOf(String(n||"").trim().toLowerCase()) !== -1; }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
 
+      function setLeftPaneTab(mode){
+        var isMembers = mode === "members";
+        byId("rpTabMembers").classList.toggle("active", isMembers);
+        byId("rpTabRooms").classList.toggle("active", !isMembers);
+        byId("rpMembersPane").style.display = isMembers ? "flex" : "none";
+        byId("rpRoomsPane").style.display = isMembers ? "none" : "flex";
+        if(isMembers) renderRightCompactMembers(lastMembers);
+      }
+
       function openHostRoom(rId, hCode){
         if(!rId || !hCode) return;
         location.href = "/host.html?room=" + encodeURIComponent(rId) + "&host=" + encodeURIComponent(hCode);
@@ -644,12 +636,7 @@
       }
 
       function renderTree(){
-        var countryTotal = 0;
-        REGION_TREE.forEach(function(c){ c.children.forEach(function(s){ countryTotal += s.countries.length; }); });
-        byId("regionsTotalSide").textContent = String(countryTotal);
-
-        var html = '<div class="tree-all ' + (!selectedCountry ? "active" : "") + '" id="treeAllBtn">' +
-          '<span>انتخاب کشور از لیست زیر</span><span>' + countryTotal + '</span></div>';
+        var html = "";
 
         REGION_TREE.forEach(function(cont, ci){
           html += '<div class="tree-node ' + (cont.open ? "open" : "") + '">';
@@ -681,13 +668,6 @@
         });
 
         byId("regionTree").innerHTML = html;
-
-        byId("treeAllBtn").addEventListener("click", function(){
-          selectedCountry = null;
-          filterLabel = "کشوری انتخاب نشده";
-          byId("selectedPathLabel").textContent = filterLabel;
-          renderTree(); renderLobbyRooms(lobbyRooms);
-        });
 
         document.querySelectorAll("#regionTree .tree-row").forEach(function(row){
           row.addEventListener("click", function(){
@@ -775,6 +755,7 @@
         byId("tabLobby").classList.add("active");
         byId("tabRoom").classList.remove("active");
         byId("sideLeaveBtn").disabled = !currentRoomId;
+        setLeftPaneTab("rooms");
       }
 
       function showRoom(){
@@ -784,6 +765,7 @@
         byId("tabLobby").classList.remove("active");
         byId("tabRoom").classList.add("active");
         byId("sideLeaveBtn").disabled = false;
+        setLeftPaneTab("members");
       }
 
       window.toggleMemberCard = function(btn){
@@ -879,7 +861,6 @@
       function renderMembers(members){
         var list = Array.isArray(members) ? members : [];
         var box = byId("membersList");
-        byId("membersCount").textContent = "1";
 
         var meKey = String(username || "").trim().toLowerCase();
         var meMember = list.find(function(m){
@@ -1154,19 +1135,8 @@
         if(!activeHost || !currentRoomId) return;
         openHostRoom(currentRoomId, activeHost.code);
       });
-      byId("rpTabRooms").addEventListener("click", function(){
-        byId("rpTabRooms").classList.add("active");
-        byId("rpTabMembers").classList.remove("active");
-        byId("rpRoomsPane").style.display = "flex";
-        byId("rpMembersPane").style.display = "none";
-      });
-      byId("rpTabMembers").addEventListener("click", function(){
-        byId("rpTabMembers").classList.add("active");
-        byId("rpTabRooms").classList.remove("active");
-        byId("rpMembersPane").style.display = "flex";
-        byId("rpRoomsPane").style.display = "none";
-        renderRightCompactMembers(lastMembers);
-      });
+      byId("rpTabRooms").addEventListener("click", function(){ setLeftPaneTab("rooms"); });
+      byId("rpTabMembers").addEventListener("click", function(){ setLeftPaneTab("members"); });
       document.addEventListener("click", function(){
         var m = byId("memberCtx");
         if(m) m.classList.remove("open");
