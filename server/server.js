@@ -1426,7 +1426,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
   }
 
   if (urlPath === "/api/admin/rooms/create") {
-    const id = String(body?.id || body?.name || "").trim().slice(0, 64);
+    const id = String(body?.id || body?.name || "").trim();
     const name = String(body?.name || id).trim();
     const continent = String(body?.continent || "Asia").trim();
     const subregion = String(body?.subregion || "Middle East").trim();

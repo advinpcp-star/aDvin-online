@@ -394,24 +394,27 @@
 
       <div id="tabUsers" class="hidden">
         <div class="panel">
-          <h3>اخراج سریع کاربر (فقط اخراج / قطع اتصال)</h3>
+          <h3>اخراج و میوت فقط در یک روم مشخص</h3>
           <div class="row" style="margin-bottom:14px;">
-            <input id="kickUserInput" class="mini-input" type="text" placeholder="نام کاربری برای اخراج" style="min-width:200px;height:36px;" />
-            <input id="kickReasonInput" class="mini-input" type="text" placeholder="دلیل اخراج (اختیاری)" style="min-width:220px;height:36px;" />
+            <select id="modRoomSelect" class="mini-input" style="min-width:220px;height:36px;">
+              <option value="">انتخاب روم...</option>
+            </select>
+            <input id="kickUserInput" class="mini-input" type="text" placeholder="نام کاربری برای اخراج از روم" style="min-width:200px;height:36px;" />
+            <input id="kickReasonInput" class="mini-input" type="text" placeholder="دلیل اخراج (اختیاری)" style="min-width:200px;height:36px;" />
             <input id="kickBanSec" type="hidden" value="0" />
-            <button id="kickBtn" class="btn btn-danger" type="button">اخراج کاربر</button>
+            <button id="kickBtn" class="btn btn-danger" type="button">اخراج از روم</button>
           </div>
           <div class="row" style="margin-bottom:14px;padding-top:12px;border-top:1px solid var(--border);">
-            <input id="muteUserInput" class="mini-input" type="text" placeholder="نام کاربری برای میوت چت" style="min-width:200px;height:36px;" />
-            <input id="muteReasonInput" class="mini-input" type="text" placeholder="دلیل میوت (اختیاری)" style="min-width:220px;height:36px;" />
+            <input id="muteUserInput" class="mini-input" type="text" placeholder="نام کاربری برای میوت در روم" style="min-width:200px;height:36px;" />
+            <input id="muteReasonInput" class="mini-input" type="text" placeholder="دلیل میوت (اختیاری)" style="min-width:200px;height:36px;" />
             <select id="muteDurationSec" class="mini-input" style="height:36px;">
               <option value="900">میوت ۱۵ دقیقه</option>
               <option value="3600">میوت ۱ ساعت</option>
               <option value="86400">میوت ۲۴ ساعت</option>
               <option value="0">میوت دائم</option>
             </select>
-            <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت چت</button>
-            <button id="unmuteBtn" class="btn btn-ok" type="button">رفع میوت</button>
+            <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت در روم</button>
+            <button id="unmuteBtn" class="btn btn-ok" type="button">رفع میوت روم</button>
           </div>
           <div class="table-wrap">
             <table>
@@ -575,6 +578,15 @@
       if (!rooms.length) {
         roomsBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">رومی ثبت نشده است.</td></tr>';
         return;
+      }
+      const modRoomSelect = document.getElementById("modRoomSelect");
+      if (modRoomSelect) {
+        const prev = modRoomSelect.value;
+        modRoomSelect.innerHTML = '<option value="">انتخاب روم...</option>' + rooms.map((r) =>
+          `<option value="${esc(r.id)}">${esc(r.name)} (${esc(r.id)})</option>`
+        ).join("");
+        if (prev && rooms.some((r) => String(r.id) === prev)) modRoomSelect.value = prev;
+        else if (rooms.length) modRoomSelect.value = String(rooms[0].id);
       }
       roomsBody.innerHTML = rooms.map((r) => `
         <tr data-room-id="${esc(r.id)}">
@@ -891,26 +903,29 @@
     });
 
     document.getElementById("kickBtn").addEventListener("click", async () => {
+      const roomId = document.getElementById("modRoomSelect")?.value || "";
       const username = document.getElementById("kickUserInput").value.trim();
+      if (!roomId) return setAlert(userMsg, "err", "ابتدا روم مورد نظر را انتخاب کنید.");
       if (!username) return;
       clearAlert(userMsg);
       try {
-        const res = await adminFetch("/api/admin/users/kick", {
+        const res = await adminFetch("/api/admin/rooms/kick", {
           method: "POST",
           body: JSON.stringify({
+            roomId,
             username,
             reason: document.getElementById("kickReasonInput").value.trim(),
-            banDurationSec: Number(document.getElementById("kickBanSec").value || 0),
+            cooldownSec: 300,
           }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(userMsg, "err", data.error || "عملیات انجام نشد.");
+        if (!res.ok) return setAlert(userMsg, "err", data.error || "اخراج از روم انجام نشد.");
         document.getElementById("kickUserInput").value = "";
         document.getElementById("kickReasonInput").value = "";
-        setAlert(userMsg, "ok", `انجام شد (اتصال‌های قطع‌شده: ${data.kickedConnections ?? 0})`);
+        setAlert(userMsg, "ok", `کاربر ${username} از روم اخراج شد (خارج‌شده: ${data.kickedMembers ?? 0})`);
         await loadUsers();
       } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در اخراج/بن کاربر.");
+        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در اخراج کاربر از روم.");
       }
     });
 
@@ -959,42 +974,47 @@
     });
 
     document.getElementById("muteBtn")?.addEventListener("click", async () => {
+      const roomId = document.getElementById("modRoomSelect")?.value || "";
       const username = document.getElementById("muteUserInput").value.trim();
+      if (!roomId) return setAlert(userMsg, "err", "ابتدا روم مورد نظر را انتخاب کنید.");
       if (!username) return;
       clearAlert(userMsg);
       try {
-        const res = await adminFetch("/api/admin/users/mute", {
+        const res = await adminFetch("/api/admin/rooms/mute", {
           method: "POST",
           body: JSON.stringify({
+            roomId,
             username,
             reason: document.getElementById("muteReasonInput").value.trim(),
             durationSec: Number(document.getElementById("muteDurationSec").value || 0),
           }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(userMsg, "err", data.error || "میوت انجام نشد.");
-        setAlert(userMsg, "ok", `کاربر ${username} میوت شد.`);
+        if (!res.ok) return setAlert(userMsg, "err", data.error || "میوت در روم انجام نشد.");
+        setAlert(userMsg, "ok", `کاربر ${username} در روم میوت شد.`);
         await loadUsers();
       } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در میوت کردن کاربر.");
+        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در میوت کردن کاربر در روم.");
       }
     });
 
     document.getElementById("unmuteBtn")?.addEventListener("click", async () => {
+      const roomId = document.getElementById("modRoomSelect")?.value || "";
       const username = document.getElementById("muteUserInput").value.trim();
+      if (!roomId) return setAlert(userMsg, "err", "ابتدا روم مورد نظر را انتخاب کنید.");
       if (!username) return;
       clearAlert(userMsg);
       try {
-        const res = await adminFetch("/api/admin/users/unmute", {
+        const res = await adminFetch("/api/admin/rooms/unmute", {
           method: "POST",
-          body: JSON.stringify({ username }),
+          body: JSON.stringify({ roomId, username }),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع میوت انجام نشد.");
-        setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`);
+        if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع میوت روم انجام نشد.");
+        setAlert(userMsg, "ok", `میوت کاربر ${username} در روم برداشته شد.`);
         await loadUsers();
       } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در رفع میوت.");
+        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در رفع میوت روم.");
       }
     });
 
