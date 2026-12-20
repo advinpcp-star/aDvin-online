@@ -490,7 +490,7 @@
         </div>
 
         <div class="panel">
-          <h3>لیست اخراج دائمی (سراسری همه روم‌ها)</h3>
+          <h3>لیست اخراج از کلاینت</h3>
           <p class="desc">کاربرانی که از کل سیستم / همه روم‌ها اخراج دائم شده‌اند در این جدول نمایش داده می‌شوند و از همین‌جا می‌توانید از اخراج درشان بیاورید.</p>
           <div class="table-wrap">
             <table>
@@ -509,6 +509,28 @@
             </table>
           </div>
           <div id="globalBanMsg" class="alert hidden"></div>
+        </div>
+
+        <div class="panel">
+          <h3>لیست اخراج از همه روم‌ها</h3>
+          <p class="desc">این کاربران از کلاینت اخراج نمی‌شوند اما اجازه ورود به هیچ رومی را ندارند و از همین‌جا می‌توانید از اخراج درشان بیاورید.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>نوع اخراج</th>
+                  <th>دلیل</th>
+                  <th>وضعیت</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="allRoomsBansBody">
+                <tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="allRoomsBanMsg" class="alert hidden"></div>
         </div>
       </div>
 
@@ -738,9 +760,14 @@
 
         const actionButtons = [];
         if (u.banned) {
-          actionButtons.push('<span class="badge badge-danger">اخراج دائم</span>');
+          actionButtons.push('<span class="badge badge-ban">اخراج از کلاینت</span>');
         } else {
-          actionButtons.push('<button class="btn btn-danger btn-sm" type="button" data-user-action="kick">اخراج دائم</button>');
+          actionButtons.push('<button class="btn btn-danger btn-sm" type="button" data-user-action="kick">اخراج از کلاینت</button>');
+        }
+        if (u.allRoomsBanned) {
+          actionButtons.push('<span class="badge badge-ban">همه روم‌ها</span>');
+        } else {
+          actionButtons.push('<button class="btn btn-danger btn-sm" type="button" data-user-action="ban-all-rooms">همه روم‌ها</button>');
         }
         if (!u.muted) {
           actionButtons.push('<button class="btn btn-sm" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button" data-user-action="mute">میوت دائم</button>');
@@ -847,6 +874,14 @@
           const data = await res.json().catch(() => ({}));
           if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع میوت انجام نشد.");
           setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`);
+        } else if (action === "ban-all-rooms") {
+          const res = await adminFetch("/api/admin/users/ban-all-rooms", {
+            method: "POST",
+            body: JSON.stringify({ username, reason: "توسط مدیر ورود به همه روم‌ها برای شما مسدود شد." }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "اخراج از همه روم‌ها انجام نشد.");
+          setAlert(userMsg, "ok", `ورود کاربر ${username} به همه روم‌ها مسدود شد. برای رفع آن از لیست اخراج‌شده‌ها اقدام کنید.`);
         }
         await loadUsers();
         await loadRoomMutes();
@@ -880,6 +915,7 @@
           loadUsers().catch(() => {}),
           loadRoomKicks().catch(() => {}),
           loadGlobalBans().catch(() => {}),
+          loadAllRoomsBans().catch(() => {}),
           loadAllMutes().catch(() => {}),
         ]);
         showDash();
@@ -1247,7 +1283,7 @@
         body.innerHTML = list.map((u) => `
           <tr data-ban-user="${esc(u.username)}">
             <td><strong>${esc(u.username)}</strong></td>
-            <td><span class="badge badge-ban">اخراج دائم همه روم‌ها</span></td>
+            <td><span class="badge badge-ban">اخراج از کلاینت</span></td>
             <td style="color:var(--muted);">${esc(u.banReason || "توسط مدیر")}</td>
             <td><span class="badge badge-ban">دائم</span></td>
             <td><button class="btn btn-ok btn-sm" type="button" data-unban-global-btn="1">خارج کردن از اخراج</button></td>
@@ -1279,11 +1315,61 @@
       }
     });
 
+    async function loadAllRoomsBans() {
+      const body = document.getElementById("allRoomsBansBody");
+      if (!body) return;
+      try {
+        const res = await adminFetch("/api/admin/users/all-rooms-bans", { method: "GET" });
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data.bans) ? data.bans : [];
+        if (!list.length) {
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هیچ کاربری از همه روم‌ها اخراج نشده است.</td></tr>';
+          return;
+        }
+        body.innerHTML = list.map((b) => `
+          <tr data-allrooms-user="${esc(b.username)}">
+            <td><strong>${esc(b.username)}</strong></td>
+            <td><span class="badge badge-ban">همه روم‌ها</span></td>
+            <td style="color:var(--muted);">${esc(b.reason || "توسط مدیر")}</td>
+            <td><span class="badge badge-ban">دائم</span></td>
+            <td><button class="btn btn-ok btn-sm" type="button" data-unban-allrooms-btn="1">خارج کردن از اخراج</button></td>
+          </tr>
+        `).join("");
+      } catch {
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">خطا در دریافت لیست اخراج از همه روم‌ها.</td></tr>';
+      }
+    }
+
+    document.getElementById("allRoomsBansBody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-unban-allrooms-btn]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-allrooms-user]");
+      const username = tr?.dataset.allroomsUser || "";
+      const msgEl = document.getElementById("allRoomsBanMsg");
+      if (!username) return;
+      try {
+        const res = await adminFetch("/api/admin/users/unban-all-rooms", {
+          method: "POST",
+          body: JSON.stringify({ username }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(msgEl, "err", data.error || "خارج کردن از اخراج انجام نشد.");
+        setAlert(msgEl, "ok", `کاربر ${username} از لیست اخراج همه روم‌ها خارج شد.`);
+        await Promise.all([loadAllRoomsBans(), loadUsers()]);
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(msgEl, "err", "خطا در خارج کردن از اخراج.");
+      }
+    });
+
     document.querySelector('[data-tab="kicks"]')?.addEventListener("click", () => {
       loadRoomKicks();
       loadGlobalBans();
+      loadAllRoomsBans();
     });
-    document.getElementById("refreshKicksBtn")?.addEventListener("click", loadGlobalBans);
+    document.getElementById("refreshKicksBtn")?.addEventListener("click", () => {
+      loadGlobalBans();
+      loadAllRoomsBans();
+    });
 
     async function loadAllMutes() {
       const body = document.getElementById("mutesBody");

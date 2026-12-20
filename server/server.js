@@ -357,9 +357,10 @@ async function syncLobbyConfigFromDb() {
 
 let roomKicks = {};
 let roomMutes = {};
+let allRoomsBannedUsers = {};
 
 function saveModerationState() {
-  writeJsonAtomic(MODERATION_FILE, { bannedUsers, mutedUsers, roomKicks, roomMutes });
+  writeJsonAtomic(MODERATION_FILE, { bannedUsers, mutedUsers, roomKicks, roomMutes, allRoomsBannedUsers });
 }
 
 function loadModerationState() {
@@ -368,6 +369,7 @@ function loadModerationState() {
   mutedUsers = data && typeof data.mutedUsers === "object" && data.mutedUsers ? data.mutedUsers : {};
   roomKicks = data && typeof data.roomKicks === "object" && data.roomKicks ? data.roomKicks : {};
   roomMutes = data && typeof data.roomMutes === "object" && data.roomMutes ? data.roomMutes : {};
+  allRoomsBannedUsers = data && typeof data.allRoomsBannedUsers === "object" && data.allRoomsBannedUsers ? data.allRoomsBannedUsers : {};
 }
 
 function formatRemainingFa(expiresAt) {
@@ -550,6 +552,20 @@ function getActiveBan(username) {
   const now = Date.now();
   if (rec.expiresAt && now >= Number(rec.expiresAt)) {
     delete bannedUsers[key];
+    saveModerationState();
+    return null;
+  }
+  return rec;
+}
+
+function getActiveAllRoomsBan(username) {
+  const key = normalizeUserKey(username);
+  if (!key) return null;
+  const rec = allRoomsBannedUsers[key];
+  if (!rec) return null;
+  const now = Date.now();
+  if (rec.expiresAt && now >= Number(rec.expiresAt)) {
+    delete allRoomsBannedUsers[key];
     saveModerationState();
     return null;
   }
@@ -1488,6 +1504,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPoints: Number(u.ladderPoints ?? 1000),
         online: onlineKeys.has(key),
         banned: Boolean(ban),
+        allRoomsBanned: Boolean(getActiveAllRoomsBan(u.username || uname || "")),
+        allRoomsBanReason: getActiveAllRoomsBan(u.username || uname || "")?.reason || "",
         banReason: ban ? ban.reason : "",
         banExpiresAt: ban ? ban.expiresAt : 0,
         muted: Boolean(mute),
@@ -1508,6 +1526,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPoints: 1000,
         online: true,
         banned: Boolean(ban),
+        allRoomsBanned: Boolean(getActiveAllRoomsBan(u.username || uname || "")),
+        allRoomsBanReason: getActiveAllRoomsBan(u.username || uname || "")?.reason || "",
         banReason: ban ? ban.reason : "",
         banExpiresAt: ban ? ban.expiresAt : 0,
         muted: Boolean(mute),
@@ -1741,6 +1761,59 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       saveModerationState();
     }
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (urlPath === "/api/admin/users/ban-all-rooms") {
+    const targetUsername = String(body?.username || "").trim();
+    const reason = String(body?.reason || "توسط مدیر ورود به همه روم‌ها برای شما مسدود شد.").trim();
+    const key = normalizeUserKey(targetUsername);
+    if (!key) return sendJson(res, 400, { error: "نام کاربری الزامی است." });
+    allRoomsBannedUsers[key] = {
+      username: targetUsername,
+      reason,
+      expiresAt: 0,
+      createdAt: Date.now(),
+    };
+    saveModerationState();
+    if (wss && wss.clients) {
+      for (const client of wss.clients) {
+        if (normalizeUserKey(client.meta?.username) === key) {
+          removeFromCurrentRoom(client);
+          send(client, { type: "ERROR", message: reason });
+        }
+      }
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (urlPath === "/api/admin/users/unban-all-rooms") {
+    const targetUsername = String(body?.username || "").trim();
+    const key = normalizeUserKey(targetUsername);
+    if (key && allRoomsBannedUsers[key]) {
+      delete allRoomsBannedUsers[key];
+      saveModerationState();
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (urlPath === "/api/admin/users/all-rooms-bans") {
+    const now = Date.now();
+    const bans = [];
+    for (const [key, rec] of Object.entries(allRoomsBannedUsers)) {
+      if (!rec) continue;
+      if (rec.expiresAt && now >= Number(rec.expiresAt)) {
+        delete allRoomsBannedUsers[key];
+        continue;
+      }
+      bans.push({
+        username: rec.username || key,
+        reason: rec.reason || "توسط مدیر",
+        expiresAt: rec.expiresAt || 0,
+        createdAt: rec.createdAt || 0,
+      });
+    }
+    saveModerationState();
+    return sendJson(res, 200, { bans });
   }
 
   if (urlPath === "/api/admin/rooms/kick") {
@@ -3123,6 +3196,10 @@ wss.on("connection", (ws, req) => {
       const room = rooms.get(targetId);
       if (!room) {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
+      const allRoomsBan = getActiveAllRoomsBan(ws.meta?.username || "");
+      if (allRoomsBan) {
+        return send(ws, { type: "ERROR", message: allRoomsBan.reason || "ورود به همه روم‌ها برای شما مسدود شده است." });
+      }
       }
       const nextCap = clampRoomCapacity(msg.maxPlayers, 12);
       room.maxPlayers = Math.max(nextCap, room.members.size);
