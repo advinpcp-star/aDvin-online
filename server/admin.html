@@ -414,6 +414,9 @@
             <button id="kickBtn" class="btn btn-danger" type="button">اخراج از روم</button>
           </div>
           <div class="row" style="margin-bottom:14px;padding-top:12px;border-top:1px solid var(--border);">
+            <select id="muteRoomSelect" class="mini-input" style="min-width:220px;height:36px;">
+              <option value="">انتخاب روم میوت...</option>
+            </select>
             <input id="muteUserInput" class="mini-input" type="text" placeholder="نام کاربری برای میوت در روم" style="min-width:200px;height:36px;" />
             <input id="muteReasonInput" class="mini-input" type="text" placeholder="دلیل میوت (اختیاری)" style="min-width:200px;height:36px;" />
             <select id="muteDurationSec" class="mini-input" style="height:36px;">
@@ -597,14 +600,24 @@
         roomsBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">رومی ثبت نشده است.</td></tr>';
         return;
       }
+      const roomOptionsHtml = '<option value="">انتخاب روم...</option>' + rooms.map((r) =>
+        `<option value="${esc(r.id)}">${esc(r.name)} (${esc(r.id)})</option>`
+      ).join("");
       const modRoomSelect = document.getElementById("modRoomSelect");
+      const muteRoomSelect = document.getElementById("muteRoomSelect");
       if (modRoomSelect) {
         const prev = modRoomSelect.value;
-        modRoomSelect.innerHTML = '<option value="">انتخاب روم...</option>' + rooms.map((r) =>
-          `<option value="${esc(r.id)}">${esc(r.name)} (${esc(r.id)})</option>`
-        ).join("");
+        modRoomSelect.innerHTML = roomOptionsHtml;
         if (prev && rooms.some((r) => String(r.id) === prev)) modRoomSelect.value = prev;
         else if (rooms.length) modRoomSelect.value = String(rooms[0].id);
+      }
+      if (muteRoomSelect) {
+        const prevMute = muteRoomSelect.value || modRoomSelect?.value || "";
+        muteRoomSelect.innerHTML = '<option value="">انتخاب روم میوت...</option>' + rooms.map((r) =>
+          `<option value="${esc(r.id)}">${esc(r.name)} (${esc(r.id)})</option>`
+        ).join("");
+        if (prevMute && rooms.some((r) => String(r.id) === prevMute)) muteRoomSelect.value = prevMute;
+        else if (rooms.length) muteRoomSelect.value = String(rooms[0].id);
       }
       roomsBody.innerHTML = rooms.map((r) => `
         <tr data-room-id="${esc(r.id)}">
@@ -994,7 +1007,7 @@
     });
 
     document.getElementById("muteBtn")?.addEventListener("click", async () => {
-      const roomId = document.getElementById("modRoomSelect")?.value || "";
+      const roomId = document.getElementById("muteRoomSelect")?.value || document.getElementById("modRoomSelect")?.value || "";
       const username = document.getElementById("muteUserInput").value.trim();
       if (!roomId) return setAlert(userMsg, "err", "ابتدا روم مورد نظر را انتخاب کنید.");
       if (!username) return;
@@ -1025,7 +1038,7 @@
     });
 
     document.getElementById("unmuteBtn")?.addEventListener("click", async () => {
-      const roomId = document.getElementById("modRoomSelect")?.value || "";
+      const roomId = document.getElementById("muteRoomSelect")?.value || document.getElementById("modRoomSelect")?.value || "";
       const username = document.getElementById("muteUserInput").value.trim();
       if (!roomId) return setAlert(userMsg, "err", "ابتدا روم مورد نظر را انتخاب کنید.");
       if (!username) return;
@@ -1047,7 +1060,7 @@
 
 
     async function loadRoomMutes() {
-      const roomId = document.getElementById("modRoomSelect")?.value || "";
+      const roomId = document.getElementById("muteRoomSelect")?.value || document.getElementById("modRoomSelect")?.value || "";
       const els = [
         document.getElementById("userRoomMutesList"),
         document.getElementById("roomMutesList"),
@@ -1078,7 +1091,18 @@
       }
     }
 
-    document.getElementById('modRoomSelect')?.addEventListener('change', loadRoomMutes);
+    document.getElementById('modRoomSelect')?.addEventListener('change', () => {
+      const m = document.getElementById('muteRoomSelect');
+      const k = document.getElementById('modRoomSelect');
+      if (m && k && k.value) m.value = k.value;
+      loadRoomMutes();
+    });
+    document.getElementById('muteRoomSelect')?.addEventListener('change', () => {
+      const m = document.getElementById('muteRoomSelect');
+      const k = document.getElementById('modRoomSelect');
+      if (m && k && m.value) k.value = m.value;
+      loadRoomMutes();
+    });
         if (adminToken) loadDashboard();
     else showAuth();
   </script>
