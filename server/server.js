@@ -4207,7 +4207,8 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
       cancelHostCleanup(room, code);
-      if (!isHostCreator(host, ws, name)) {
+      const creatorBySeat0 = Array.isArray(host.players) && host.players.some((p) => Number(p.seat) === 0 && normalizeUserKey(p.name) === normalizeUserKey(name));
+      if (!isHostCreator(host, ws, name) && !creatorBySeat0) {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
       }
 
@@ -4216,6 +4217,16 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند." });
       }
 
+      if (Array.isArray(host.botSeats)) {
+        host.botSeats = Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3))).sort((a, b) => a - b);
+        host.botCount = host.botSeats.length;
+        host.isAiHost = host.botCount > 0;
+        if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
+          const curNames = Array.isArray(host.botNames) ? host.botNames.slice() : [];
+          const extra = pickRandomBotNames(host.botSeats.length - curNames.length, host.hostName);
+          host.botNames = curNames.concat(extra);
+        }
+      }
       const match = host.match && host.match.phase !== "ended" && !msg.forceNew
         ? host.match
         : createMatchForHost(room, host, {

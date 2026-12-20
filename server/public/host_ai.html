@@ -638,7 +638,7 @@
             var badgeLabel = isHostSeat ? (p.ready ? "هاست · آماده بازی" : "هاست · در انتظار") : stateText;
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></div><div class="seat-actions"><span style="font-size:10px;color:' + (isReadySeat ? '#f3e8ff' : '#d9bfc2') + '">' + (isReadySeat ? 'آماده بازی' : 'صندلی پر است') + '</span></div>';
           } else if(isBot){
-            var bName = botNames[botIdx++] || ("بات " + (s + 1));
+            var bName = (Array.isArray(botNames) && botNames[botIdx] ? botNames[botIdx] : ("بات " + (s + 1))); botIdx++;
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
           } else {
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">خالی</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
@@ -685,7 +685,8 @@
         byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + "/" + maxObs + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
         var hasAnyPlayer = players.length >= 1;
         var allReadyAi = hasAnyPlayer && players.every(function(p){ return Boolean(p.ready); });
-        var aiCanStart = creator || (Boolean(myPlayer) && Number(myPlayer.seat) === 0);
+        var isHostByName = currentHost && norm(currentHost.hostName || currentHost.hostOwner || currentHost.ownerKey || "") === norm(username);
+        var aiCanStart = Boolean(creator || isAdmin || isHostByName || (myPlayer && Number(myPlayer.seat) === 0));
         byId("startBtn").disabled = !(aiCanStart && allReadyAi);
         byId("startBtn").textContent = aiCanStart ? "شروع بازی" : "شروع بازی (فقط هاست)";
       }
@@ -932,7 +933,8 @@
         if(!allReady && !isReady){ alert("ابتدا «آماده‌ام» را بزنید."); return; }
         if(!creator){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
         var cfg = getHostSettings();
-        sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
+        var syncedBots = Array.isArray(currentHost && currentHost.botSeats) ? currentHost.botSeats.length : Number((currentHost && currentHost.botCount) || 0);
+        sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, bots: syncedBots, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
       });
       byId("invitePartnerBtn").addEventListener("click", function(){
         var targetName = byId("memberSelect").value;
