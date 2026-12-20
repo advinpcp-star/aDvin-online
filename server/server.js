@@ -11,6 +11,7 @@ const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(__dirname, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
+const LADDER_ARCHIVE_FILE = path.join(DATA_DIR, "ladder_seasons.json");
 
 const ADMIN_USERS = new Set(
   String(process.env.ADMIN_USERS || "advin,kamyar,admin")
@@ -23,6 +24,7 @@ const MAX_OBSERVERS = 5;
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
+const LADDER_GAMES = ["all", "hokm"];
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -220,6 +222,184 @@ function parseCreatedAtMs(val) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function normalizeLadderGame(game) {
+  const g = String(game || "hokm").trim().toLowerCase();
+  if (g === "all" || g === "global") return "all";
+  if (g === "hokm") return "hokm";
+  return "hokm";
+}
+
+function normalizeLadderSort(sort) {
+  const s = String(sort || "ladder").trim().toLowerCase();
+  if (["ladder", "level", "xp", "online"].includes(s)) return s;
+  return "ladder";
+}
+
+function ensureUserGameLadders(user) {
+  if (!user || typeof user !== "object") {
+    return { hokm: { points: 1000, wins: 0, losses: 0, season: 1 } };
+  }
+  const basePoints = Number.isFinite(Number(user.ladderPoints)) ? Number(user.ladderPoints) : 1000;
+  const baseWins = Math.max(0, Number(user.wins) || 0);
+  const baseLosses = Math.max(0, Number(user.losses) || 0);
+  if (!user.gameLadders || typeof user.gameLadders !== "object") {
+    user.gameLadders = {};
+  }
+  if (!user.gameLadders.hokm) {
+    user.gameLadders.hokm = {
+      points: basePoints,
+      wins: baseWins,
+      losses: baseLosses,
+      season: 1,
+    };
+  } else {
+    user.gameLadders.hokm.points = Number.isFinite(Number(user.gameLadders.hokm.points))
+      ? Number(user.gameLadders.hokm.points)
+      : basePoints;
+    user.gameLadders.hokm.wins = Math.max(0, Number(user.gameLadders.hokm.wins) || 0);
+    user.gameLadders.hokm.losses = Math.max(0, Number(user.gameLadders.hokm.losses) || 0);
+    user.gameLadders.hokm.season = Math.max(1, Number(user.gameLadders.hokm.season) || 1);
+  }
+  return user.gameLadders;
+}
+
+function computeUserScores(user, game = "hokm") {
+  const g = normalizeLadderGame(game);
+  const ladders = ensureUserGameLadders(user);
+  const level = clampRoomLevel(user?.level, 1);
+  const xp = Math.max(0, Number(user?.xp) || 0);
+  const onlineMinutes = Math.max(0, Number(user?.onlinePoints) || 0);
+  const onlineSeconds = onlineMinutes * 60;
+
+  let ladderPoints = 1000;
+  let wins = 0;
+  let losses = 0;
+  let season = 1;
+
+  if (g === "all") {
+    const entries = Object.values(ladders);
+    if (entries.length) {
+      ladderPoints = Math.round(
+        entries.reduce((acc, e) => acc + (Number.isFinite(Number(e.points)) ? Number(e.points) : 1000), 0) /
+          entries.length
+      );
+      wins = entries.reduce((acc, e) => acc + (Number(e.wins) || 0), 0);
+      losses = entries.reduce((acc, e) => acc + (Number(e.losses) || 0), 0);
+      season = Math.max(...entries.map((e) => Number(e.season) || 1));
+    }
+  } else {
+    const entry = ladders[g] || ladders.hokm;
+    ladderPoints = Number.isFinite(Number(entry.points)) ? Number(entry.points) : 1000;
+    wins = Number(entry.wins) || 0;
+    losses = Number(entry.losses) || 0;
+    season = Number(entry.season) || 1;
+  }
+
+  return {
+    game: g,
+    season,
+    ladderPoints,
+    ladder_points: ladderPoints,
+    level,
+    xp,
+    wins,
+    losses,
+    onlineMinutes,
+    onlineSeconds,
+    online_points: onlineMinutes,
+    online_seconds: onlineSeconds,
+    scores: {
+      ladder: ladderPoints,
+      level: level * 100,
+      xp,
+      online: onlineMinutes,
+    },
+  };
+}
+
+function appendLadderArchive(record) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  let list = [];
+  if (fs.existsSync(LADDER_ARCHIVE_FILE)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(LADDER_ARCHIVE_FILE, "utf8"));
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {}
+  }
+  list.unshift(record);
+  const tmp = `${LADDER_ARCHIVE_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(list.slice(0, 100), null, 2), "utf8");
+  fs.renameSync(tmp, LADDER_ARCHIVE_FILE);
+}
+
+// متد داخلی ریست لدر (فقط ادمین؛ به هیچ دکمه یا route عمومی متصل نیست)
+async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsTo = 1000, archiveSeason = true }) {
+  if (!isAdminUser(actorUsername)) {
+    throw new Error("FORBIDDEN_ADMIN_ONLY");
+  }
+  const targetGame = normalizeLadderGame(game);
+  if (targetGame === "all") {
+    throw new Error("SPECIFIC_GAME_REQUIRED");
+  }
+
+  return withUsersLock(async () => {
+    const store = loadUsersStore();
+    const snapshot = [];
+    let affected = 0;
+
+    for (const user of Object.values(store.users || {})) {
+      if (!user) continue;
+      const ladders = ensureUserGameLadders(user);
+      const prev = ladders[targetGame] || { points: 1000, wins: 0, losses: 0, season: 1 };
+      snapshot.push({
+        username: user.username,
+        uid: user.uid ?? null,
+        points: prev.points,
+        wins: prev.wins,
+        losses: prev.losses,
+        season: prev.season,
+      });
+      const nextSeason = (Number(prev.season) || 1) + 1;
+      ladders[targetGame] = {
+        points: Number(resetPointsTo) || 1000,
+        wins: 0,
+        losses: 0,
+        season: nextSeason,
+      };
+      if (targetGame === "hokm") {
+        user.ladderPoints = ladders[targetGame].points;
+        user.wins = 0;
+        user.losses = 0;
+      }
+      affected++;
+      upsertPlayerToPostgres({
+        username: user.username,
+        uid: user.uid ?? null,
+        level: clampRoomLevel(user.level, 1),
+        xp: Math.max(0, Number(user.xp) || 0),
+        ladderPoints: ladders[targetGame].points,
+        wins: 0,
+        losses: 0,
+      }).catch(() => {});
+    }
+
+    saveUsersStore(store);
+
+    if (archiveSeason) {
+      appendLadderArchive({
+        archivedAt: new Date().toISOString(),
+        actor: actorUsername,
+        game: targetGame,
+        resetPointsTo: Number(resetPointsTo) || 1000,
+        playersCount: snapshot.length,
+        snapshot,
+      });
+    }
+
+    return { ok: true, game: targetGame, affected };
+  });
+}
+
 function normalizeUsersStore(parsed) {
   const users = parsed && typeof parsed.users === "object" && parsed.users ? parsed.users : {};
   let nextUid =
@@ -248,6 +428,7 @@ function normalizeUsersStore(parsed) {
     u.ladderPoints = Number.isFinite(Number(u.ladderPoints)) ? Number(u.ladderPoints) : 1000;
     u.wins = Math.max(0, Number(u.wins) || 0);
     u.losses = Math.max(0, Number(u.losses) || 0);
+    ensureUserGameLadders(u);
     if (!Array.isArray(u.matchHistory)) u.matchHistory = [];
   }
 
@@ -576,11 +757,16 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
 
     if (user) {
       const updated = applyXpGain(user.level, user.xp, deltaXp);
+      const ladders = ensureUserGameLadders(user);
+      const hokmLadder = ladders.hokm;
       user.level = updated.level;
       user.xp = updated.xp;
-      user.ladderPoints = (Number(user.ladderPoints) || 1000) + ladderDelta;
-      user.wins = (Number(user.wins) || 0) + (isWinner ? 1 : 0);
-      user.losses = (Number(user.losses) || 0) + (isWinner ? 0 : 1);
+      hokmLadder.points = (Number(hokmLadder.points) || 1000) + ladderDelta;
+      hokmLadder.wins = (Number(hokmLadder.wins) || 0) + (isWinner ? 1 : 0);
+      hokmLadder.losses = (Number(hokmLadder.losses) || 0) + (isWinner ? 0 : 1);
+      user.ladderPoints = hokmLadder.points;
+      user.wins = hokmLadder.wins;
+      user.losses = hokmLadder.losses;
       changed = true;
 
       upsertPlayerToPostgres({
@@ -874,7 +1060,20 @@ async function handleApiRoute(req, res, urlPath) {
   }
 
   if (req.method === "GET" && urlPath === "/api/ladder") {
-    if (dbReady && process.env.DATABASE_URL) {
+    const reqUrl = new URL(req.url, "http://localhost");
+    const game = normalizeLadderGame(reqUrl.searchParams.get("game"));
+    const sort = normalizeLadderSort(reqUrl.searchParams.get("sort"));
+
+    const store = loadUsersStore();
+    const localMap = new Map();
+    for (const u of Object.values(store.users || {})) {
+      if (u && u.username) {
+        localMap.set(normalizeUserKey(u.username), u);
+      }
+    }
+
+    let rows = [];
+    if (dbReady && process.env.DATABASE_URL && game === "hokm" && sort === "ladder") {
       try {
         const result = await pool.query(`
           SELECT username, uid, level, xp, ladder_points, wins, losses, updated_at
@@ -882,27 +1081,60 @@ async function handleApiRoute(req, res, urlPath) {
           ORDER BY ladder_points DESC, wins DESC, xp DESC
           LIMIT 100
         `);
-        return sendJson(res, 200, { players: result.rows });
+        rows = result.rows.map((r) => {
+          const localUser = localMap.get(normalizeUserKey(r.username));
+          const computed = computeUserScores(
+            localUser || {
+              username: r.username,
+              level: r.level,
+              xp: r.xp,
+              onlinePoints: 0,
+              ladderPoints: r.ladder_points,
+              wins: r.wins,
+              losses: r.losses,
+            },
+            game
+          );
+          return {
+            username: r.username,
+            uid: r.uid ?? localUser?.uid ?? null,
+            ...computed,
+            updated_at: Number(r.updated_at || 0),
+          };
+        });
       } catch (err) {
         console.error("GET /api/ladder Postgres error:", err.message);
       }
     }
 
-    const store = loadUsersStore();
-    const players = Object.values(store.users || {})
-      .map((u) => ({
-        username: u.username,
-        uid: u.uid ?? null,
-        level: clampRoomLevel(u.level, 1),
-        xp: Math.max(0, Number(u.xp) || 0),
-        ladder_points: Number.isFinite(Number(u.ladderPoints)) ? Number(u.ladderPoints) : 1000,
-        wins: Math.max(0, Number(u.wins) || 0),
-        losses: Math.max(0, Number(u.losses) || 0),
-        updated_at: parseCreatedAtMs(u.createdAt),
-      }))
-      .sort((a, b) => b.ladder_points - a.ladder_points || b.wins - a.wins || b.xp - a.xp)
-      .slice(0, 100);
-    return sendJson(res, 200, { players });
+    if (!rows.length) {
+      rows = Object.values(store.users || {}).map((u) => {
+        const computed = computeUserScores(u, game);
+        return {
+          username: u.username,
+          uid: u.uid ?? null,
+          ...computed,
+          updated_at: parseCreatedAtMs(u.createdAt),
+        };
+      });
+    }
+
+    rows.sort((a, b) => {
+      const sa = Number(a.scores?.[sort] ?? a.ladderPoints ?? 0);
+      const sb = Number(b.scores?.[sort] ?? b.ladderPoints ?? 0);
+      if (sb !== sa) return sb - sa;
+      if (sort === "online") return b.onlineSeconds - a.onlineSeconds || b.xp - a.xp;
+      if (sort === "xp") return b.level - a.level || b.ladderPoints - a.ladderPoints;
+      if (sort === "level") return b.xp - a.xp || b.ladderPoints - a.ladderPoints;
+      return b.wins - a.wins || b.xp - a.xp;
+    });
+
+    return sendJson(res, 200, {
+      game,
+      sort,
+      games: LADDER_GAMES,
+      players: rows.slice(0, 100),
+    });
   }
 
   if (req.method === "GET" && urlPath === "/api/me") {
@@ -981,6 +1213,9 @@ async function handleApiRoute(req, res, urlPath) {
         ladderPoints: 1000,
         wins: 0,
         losses: 0,
+        gameLadders: {
+          hokm: { points: 1000, wins: 0, losses: 0, season: 1 },
+        },
         matchHistory: [],
         username,
         passwordHash: hashSecret(password),

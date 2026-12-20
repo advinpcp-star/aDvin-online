@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>لدر و رده‌بندی حکم</title>
+  <title>لدر و رده‌بندی چندبازی</title>
   <style>
     :root {
       --bg: #0f131a;
@@ -30,7 +30,7 @@
     }
 
     .container {
-      max-width: 960px;
+      max-width: 1140px;
       margin: 0 auto;
     }
 
@@ -48,6 +48,12 @@
       font-size: 24px;
     }
 
+    .sub {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
     .actions {
       display: flex;
       gap: 10px;
@@ -63,15 +69,49 @@
       border-radius: 10px;
       text-decoration: none;
       cursor: pointer;
-      font-size: 14px;
+      font-size: 13px;
+      font-weight: 700;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
 
     button:hover, a.btn:hover {
       border-color: var(--accent);
     }
 
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .tabs, .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: #bae6fd;
+    }
+
+    .filter-btn.active {
+      background: rgba(250, 204, 21, 0.14);
+      border-color: var(--gold);
+      color: #fef08a;
+    }
+
     .search-box {
-      width: 100%;
       margin-bottom: 14px;
     }
 
@@ -94,19 +134,21 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
-      overflow: hidden;
+      overflow-x: auto;
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
+      min-width: 880px;
     }
 
     th, td {
       padding: 12px 14px;
       text-align: right;
       border-bottom: 1px solid var(--border);
-      font-size: 14px;
+      font-size: 13px;
+      white-space: nowrap;
     }
 
     th {
@@ -133,31 +175,47 @@
       font-weight: bold;
     }
 
+    .score-hi {
+      color: #fef08a;
+      font-weight: 800;
+    }
+
     .win { color: var(--win); }
     .loss { color: var(--loss); }
+    .muted { color: var(--muted); font-size: 12px; }
 
     .status {
       padding: 22px;
       text-align: center;
       color: var(--muted);
     }
-
-    @media (max-width: 680px) {
-      th:nth-child(4), td:nth-child(4),
-      th:nth-child(7), td:nth-child(7) {
-        display: none;
-      }
-    }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <h1>جدول رده‌بندی (لدر) حکم</h1>
+      <div>
+        <h1 id="pageTitle">جدول رده‌بندی (لدر) حکم</h1>
+        <p class="sub">لدر هر بازی مستقل است؛ XP، لول و تایم آنلاین دائمی و بدون ریست هستند.</p>
+      </div>
       <div class="actions">
         <button id="refreshBtn" type="button">به‌روزرسانی</button>
-        <a class="btn" href="/index.html">لابی روم‌ها</a>
+        <a class="btn" href="/">لابی روم‌ها</a>
         <a class="btn" href="/hokm.html">بازگشت به بازی</a>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="tabs" role="tablist" aria-label="تب بازی‌ها">
+        <button class="tab-btn active" type="button" data-game="hokm">حکم</button>
+        <button class="tab-btn" type="button" data-game="all">همه بازی‌ها</button>
+      </div>
+
+      <div class="filters" role="group" aria-label="فیلتر نوع امتیاز">
+        <button class="filter-btn active" type="button" data-sort="ladder">امتیاز لدر</button>
+        <button class="filter-btn" type="button" data-sort="level">امتیاز لول</button>
+        <button class="filter-btn" type="button" data-sort="xp">امتیاز XP</button>
+        <button class="filter-btn" type="button" data-sort="online">امتیاز تایم آنلاین</button>
       </div>
     </div>
 
@@ -172,14 +230,16 @@
             <th>رتبه</th>
             <th>بازیکن</th>
             <th>امتیاز لدر</th>
-            <th>سطح (LVL)</th>
-            <th>XP</th>
+            <th>امتیاز لول</th>
+            <th>امتیاز XP</th>
+            <th>تایم آنلاین</th>
+            <th>امتیاز آنلاین</th>
             <th>برد</th>
             <th>باخت</th>
           </tr>
         </thead>
         <tbody id="ladderBody">
-          <tr><td colspan="7" class="status">در حال دریافت اطلاعات...</td></tr>
+          <tr><td colspan="9" class="status">در حال دریافت اطلاعات...</td></tr>
         </tbody>
       </table>
     </div>
@@ -189,8 +249,20 @@
     const ladderBody = document.getElementById("ladderBody");
     const searchInput = document.getElementById("searchInput");
     const refreshBtn = document.getElementById("refreshBtn");
+    const pageTitle = document.getElementById("pageTitle");
+    const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+    const filterButtons = Array.from(document.querySelectorAll(".filter-btn"));
+
+    const VALID_GAMES = new Set(["hokm", "all"]);
+    const VALID_SORTS = new Set(["ladder", "level", "xp", "online"]);
+
+    const params = new URLSearchParams(location.search);
+    let currentGame = VALID_GAMES.has(params.get("game")) ? params.get("game") : "hokm";
+    let currentSort = VALID_SORTS.has(params.get("sort")) ? params.get("sort") : "ladder";
+
     let allPlayers = [];
-    let isLoading = false;
+    let requestSeq = 0;
+    let activeController = null;
 
     function escapeHtml(value) {
       return String(value ?? "")
@@ -210,19 +282,45 @@
       return Number.isInteger(n) ? String(n) : n.toFixed(1);
     }
 
+    function fmtOnlineDuration(seconds) {
+      const totalMin = Math.max(0, Math.floor(toNum(seconds, 0) / 60));
+      const hours = Math.floor(totalMin / 60);
+      const mins = totalMin % 60;
+      return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+    }
+
+    function syncUrlAndControls() {
+      pageTitle.textContent = currentGame === "all"
+        ? "جدول رده‌بندی (همه بازی‌ها)"
+        : "جدول رده‌بندی (لدر) حکم";
+      tabButtons.forEach((b) => b.classList.toggle("active", b.dataset.game === currentGame));
+      filterButtons.forEach((b) => b.classList.toggle("active", b.dataset.sort === currentSort));
+      const nextUrl = `${location.pathname}?game=${encodeURIComponent(currentGame)}&sort=${encodeURIComponent(currentSort)}`;
+      history.replaceState(null, "", nextUrl);
+    }
+
     function renderPlayers(players) {
       if (!Array.isArray(players) || players.length === 0) {
-        ladderBody.innerHTML = '<tr><td colspan="7" class="status">هنوز امتیازی ثبت نشده است.</td></tr>';
+        ladderBody.innerHTML = '<tr><td colspan="9" class="status">هنوز امتیازی ثبت نشده است.</td></tr>';
         return;
       }
 
       ladderBody.innerHTML = players.map((p, idx) => {
         const rank = idx + 1;
-        const rankClass = rank === 1 ? "rank-1" : rank === 2 ? "rank-2" : rank === 3 ? "rank-3" : "";
+        const rankClass = rank <= 3 ? `rank-${rank}` : "";
         const name = p?.name ?? p?.username ?? "بدون نام";
-        const points = fmtScore(p?.ladderPoints ?? p?.ladder_points, 1000);
         const level = toNum(p?.level, 1);
         const xp = toNum(p?.xp, 0);
+        const onlineSeconds = toNum(
+          p?.onlineSeconds ?? p?.online_seconds,
+          toNum(p?.onlineMinutes ?? p?.online_points, 0) * 60
+        );
+        const scores = p?.scores && typeof p.scores === "object" ? p.scores : {};
+
+        const ladderScore = fmtScore(scores.ladder ?? p?.ladderPoints ?? p?.ladder_points, 1000);
+        const levelScore = fmtScore(scores.level ?? level * 100, 100);
+        const xpScore = fmtScore(scores.xp ?? xp, 0);
+        const onlineScore = fmtScore(scores.online ?? Math.floor(onlineSeconds / 60), 0);
         const wins = toNum(p?.wins, 0);
         const losses = toNum(p?.losses, 0);
 
@@ -230,33 +328,16 @@
           <tr>
             <td class="rank ${rankClass}">#${rank}</td>
             <td>${escapeHtml(name)}</td>
-            <td class="points">${points}</td>
-            <td>${level}</td>
-            <td>${xp}</td>
+            <td class="points ${currentSort === "ladder" ? "score-hi" : ""}">${ladderScore}</td>
+            <td class="${currentSort === "level" ? "score-hi" : ""}">${levelScore} <span class="muted">(Lv.${level})</span></td>
+            <td class="${currentSort === "xp" ? "score-hi" : ""}">${xpScore}</td>
+            <td class="muted">${fmtOnlineDuration(onlineSeconds)}</td>
+            <td class="${currentSort === "online" ? "score-hi" : ""}">${onlineScore}</td>
             <td class="win">${wins}</td>
             <td class="loss">${losses}</td>
           </tr>
         `;
       }).join("");
-    }
-
-    async function loadLadder() {
-      if (isLoading) return;
-      isLoading = true;
-      refreshBtn.disabled = true;
-      ladderBody.innerHTML = '<tr><td colspan="7" class="status">در حال دریافت اطلاعات...</td></tr>';
-      try {
-        const res = await fetch("/api/ladder", { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
-        allPlayers = Array.isArray(data) ? data : (Array.isArray(data?.players) ? data.players : []);
-        applyFilter();
-      } catch (err) {
-        ladderBody.innerHTML = '<tr><td colspan="7" class="status">خطا در دریافت لدر از سرور.</td></tr>';
-      } finally {
-        isLoading = false;
-        refreshBtn.disabled = false;
-      }
     }
 
     function applyFilter() {
@@ -270,6 +351,56 @@
       );
       renderPlayers(filtered);
     }
+
+    async function loadLadder() {
+      const seq = ++requestSeq;
+      if (activeController) {
+        activeController.abort();
+      }
+      activeController = new AbortController();
+
+      syncUrlAndControls();
+      refreshBtn.disabled = true;
+      ladderBody.innerHTML = '<tr><td colspan="9" class="status">در حال دریافت اطلاعات...</td></tr>';
+
+      try {
+        const url = `/api/ladder?game=${encodeURIComponent(currentGame)}&sort=${encodeURIComponent(currentSort)}`;
+        const res = await fetch(url, { cache: "no-store", signal: activeController.signal });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        if (seq !== requestSeq) return;
+
+        allPlayers = Array.isArray(data)
+          ? data
+          : (Array.isArray(data?.players) ? data.players : []);
+        applyFilter();
+      } catch (err) {
+        if (err?.name === "AbortError" || seq !== requestSeq) return;
+        ladderBody.innerHTML = '<tr><td colspan="9" class="status">خطا در دریافت لدر از سرور.</td></tr>';
+      } finally {
+        if (seq === requestSeq) {
+          refreshBtn.disabled = false;
+        }
+      }
+    }
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextGame = btn.dataset.game;
+        if (!VALID_GAMES.has(nextGame) || currentGame === nextGame) return;
+        currentGame = nextGame;
+        loadLadder();
+      });
+    });
+
+    filterButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextSort = btn.dataset.sort;
+        if (!VALID_SORTS.has(nextSort) || currentSort === nextSort) return;
+        currentSort = nextSort;
+        loadLadder();
+      });
+    });
 
     searchInput.addEventListener("input", applyFilter);
     refreshBtn.addEventListener("click", loadLadder);
