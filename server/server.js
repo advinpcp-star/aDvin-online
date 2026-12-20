@@ -546,16 +546,15 @@ function kickUserByUsername(targetUsername, reason = "توسط مدیر از ر�
   const key = normalizeUserKey(targetUsername);
   if (!key) return { ok: false, kickedConnections: 0 };
 
-  if (banDurationSec !== 0) {
-    const expiresAt = banDurationSec > 0 ? Date.now() + banDurationSec * 1000 : 0;
-    bannedUsers[key] = {
-      username: targetUsername,
-      reason: String(reason || "مسدود شده توسط مدیر"),
-      expiresAt,
-      createdAt: Date.now(),
-    };
-    saveModerationState();
-  }
+  const sec = Number(banDurationSec ?? 0);
+  const expiresAt = sec > 0 ? Date.now() + sec * 1000 : 0;
+  bannedUsers[key] = {
+    username: targetUsername,
+    reason: String(reason || "مسدود شده توسط مدیر"),
+    expiresAt,
+    createdAt: Date.now(),
+  };
+  saveModerationState();
 
   let kickedConnections = 0;
   if (wss && wss.clients) {
@@ -1661,6 +1660,49 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       return sendJson(res, 400, { error: "نام کاربری الزامی است." });
     }
     return sendJson(res, 200, unmuteUserByUsername(targetUsername));
+  }
+
+  if (urlPath === "/api/admin/users/mutes") {
+    const now = Date.now();
+    const globalList = [];
+    let changed = false;
+    for (const [k, rec] of Object.entries(mutedUsers || {})) {
+      if (rec?.expiresAt && now >= Number(rec.expiresAt)) {
+        delete mutedUsers[k];
+        changed = true;
+        continue;
+      }
+      globalList.push({
+        scope: "global",
+        roomId: "",
+        username: rec?.username || k,
+        reason: rec?.reason || "",
+        expiresAt: Number(rec?.expiresAt || 0),
+        createdAt: Number(rec?.createdAt || 0),
+        remainingSec: rec?.expiresAt ? Math.max(0, Math.ceil((Number(rec.expiresAt) - now) / 1000)) : 0,
+      });
+    }
+    const roomList = [];
+    for (const [rid, bucket] of Object.entries(roomMutes || {})) {
+      for (const [k, rec] of Object.entries(bucket || {})) {
+        if (rec?.expiresAt && now >= Number(rec.expiresAt)) {
+          delete bucket[k];
+          changed = true;
+          continue;
+        }
+        roomList.push({
+          scope: "room",
+          roomId: rid,
+          username: rec?.username || k,
+          reason: rec?.reason || "",
+          expiresAt: Number(rec?.expiresAt || 0),
+          createdAt: Number(rec?.createdAt || 0),
+          remainingSec: rec?.expiresAt ? Math.max(0, Math.ceil((Number(rec.expiresAt) - now) / 1000)) : 0,
+        });
+      }
+    }
+    if (changed) saveModerationState();
+    return sendJson(res, 200, { ok: true, globalMutes: globalList, roomMutes: roomList, now });
   }
 
   if (urlPath === "/api/admin/users/unban") {

@@ -234,6 +234,7 @@
         <button class="btn nav-btn" type="button" data-tab="regions">کشورها و مناطق</button>
         <button class="btn nav-btn" type="button" data-tab="users">کاربران و بن</button>
         <button class="btn nav-btn" type="button" data-tab="kicks">لیست اخراج‌شده‌ها</button>
+        <button class="btn nav-btn" type="button" data-tab="mutes">لیست میوت‌شده‌ها</button>
         <button class="btn nav-btn" type="button" data-tab="archives">آرشیو فصل‌ها</button>
         <a class="btn nav-btn" href="/ladder.html">مشاهده لدر عمومی</a>
       </nav>
@@ -489,6 +490,34 @@
         </div>
       </div>
 
+      <div id="tabMutes" class="hidden">
+        <div class="panel">
+          <h3>لیست کاربران میوت‌شده (سراسری و روم‌ها)</h3>
+          <p class="desc">کاربرانی که میوت می‌شوند (چه سراسری و چه در روم مشخص) در این لیست قرار می‌گیرند و از همین‌جا می‌توانید میوت آن‌ها را بردارید.</p>
+          <div class="row" style="margin-bottom:14px;">
+            <button id="refreshMutesBtn" class="btn" type="button">به‌روزرسانی لیست میوت‌ها</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>نوع</th>
+                  <th>روم</th>
+                  <th>دلیل</th>
+                  <th>وضعیت / زمان باقیمانده</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="mutesBody">
+                <tr><td colspan="6" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="muteListMsg" class="alert hidden"></div>
+        </div>
+      </div>
+
       <div id="tabArchives" class="hidden">
         <div class="panel">
           <h3>آرشیو فصل‌های ریست‌شده</h3>
@@ -558,6 +587,7 @@
       users: "کاربران و بن",
       archives: "آرشیو فصل‌های ریست‌شده",
       kicks: "لیست اخراج‌شده‌ها",
+      mutes: "لیست میوت‌شده‌ها",
     };
 
     function setAlert(el, type, text) {
@@ -688,11 +718,9 @@
         if (u.banned) {
           actionButtons.push('<button class="btn btn-ok btn-sm" type="button" data-user-action="unban">رفع بن</button>');
         } else {
-          actionButtons.push('<button class="btn btn-danger btn-sm" type="button" data-user-action="kick">اخراج</button>');
+          actionButtons.push('<button class="btn btn-danger btn-sm" type="button" data-user-action="kick">اخراج دائم</button>');
         }
-        if (u.muted) {
-          actionButtons.push('<button class="btn btn-ok btn-sm" type="button" data-user-action="unmute">رفع میوت</button>');
-        } else {
+        if (!u.muted) {
           actionButtons.push('<button class="btn btn-sm" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button" data-user-action="mute">میوت</button>');
         }
 
@@ -896,9 +924,11 @@
         document.getElementById("tabRegions").classList.toggle("hidden", tab !== "regions");
         document.getElementById("tabUsers").classList.toggle("hidden", tab !== "users");
         document.getElementById("tabKicks").classList.toggle("hidden", tab !== "kicks");
+        document.getElementById("tabMutes").classList.toggle("hidden", tab !== "mutes");
         document.getElementById("tabArchives").classList.toggle("hidden", tab !== "archives");
         document.getElementById("viewTitle").textContent = TAB_TITLES[tab] || "پنل مدیریت";
         if (tab === "kicks") loadRoomKicks();
+        if (tab === "mutes") loadAllMutes();
         if (tab === "users") { loadUsers(); loadRoomMutes(); }
       });
     });
@@ -1198,6 +1228,67 @@
     });
 
     document.querySelector('[data-tab="kicks"]')?.addEventListener("click", loadRoomKicks);
+
+    async function loadAllMutes() {
+      const body = document.getElementById("mutesBody");
+      if (!body) return;
+      try {
+        const res = await adminFetch("/api/admin/users/mutes");
+        const data = await res.json().catch(() => ({}));
+        const gList = Array.isArray(data.globalMutes) ? data.globalMutes : [];
+        const rList = Array.isArray(data.roomMutes) ? data.roomMutes : [];
+        const all = [...gList, ...rList];
+        if (!all.length) {
+          body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">هیچ کاربر میوت‌شده فعالی وجود ندارد.</td></tr>';
+          return;
+        }
+        body.innerHTML = all.map((m) => {
+          const isGlobal = m.scope === "global";
+          const remText = m.expiresAt
+            ? `${Math.max(1, Math.ceil((m.remainingSec || 0) / 60))} دقیقه باقی‌مانده`
+            : "دائم";
+          return `
+            <tr data-mute-scope="${esc(m.scope)}" data-mute-room="${esc(m.roomId || "")}" data-mute-user="${esc(m.username)}">
+              <td><strong>${esc(m.username)}</strong></td>
+              <td>${isGlobal ? '<span class="badge badge-mute">سراسری</span>' : '<span class="badge">روم</span>'}</td>
+              <td>${isGlobal ? "همه روم‌ها" : esc(m.roomId)}</td>
+              <td style="color:var(--muted);">${esc(m.reason || "—")}</td>
+              <td><span class="badge badge-mute">${esc(remText)}</span></td>
+              <td><button class="btn btn-ok btn-sm" type="button" data-unmute-btn="1">رفع میوت</button></td>
+            </tr>
+          `;
+        }).join("");
+      } catch {
+        body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">خطا در دریافت لیست میوت‌شده‌ها.</td></tr>';
+      }
+    }
+
+    document.getElementById("refreshMutesBtn")?.addEventListener("click", loadAllMutes);
+    document.getElementById("mutesBody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-unmute-btn]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-mute-scope][data-mute-user]");
+      const scope = tr?.dataset.muteScope || "global";
+      const roomId = tr?.dataset.muteRoom || "";
+      const username = tr?.dataset.muteUser || "";
+      const msgEl = document.getElementById("muteListMsg");
+      if (!username) return;
+      try {
+        const endpoint = scope === "room" ? "/api/admin/rooms/unmute" : "/api/admin/users/unmute";
+        const payload = scope === "room" ? { roomId, username } : { username };
+        const res = await adminFetch(endpoint, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(msgEl, "err", data.error || "رفع میوت انجام نشد.");
+        setAlert(msgEl, "ok", `میوت کاربر ${username} برداشته شد.`);
+        await Promise.all([loadAllMutes(), loadUsers(), loadRoomMutes()]);
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(msgEl, "err", "خطا در رفع میوت.");
+      }
+    });
+
 
         if (adminToken) loadDashboard();
     else showAuth();
