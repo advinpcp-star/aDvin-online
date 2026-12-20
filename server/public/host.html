@@ -168,6 +168,23 @@
       color:#f3e8ff;
     }
 
+  
+    .hokm-row{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      flex-wrap:wrap;padding:8px 10px;border-radius:10px;
+      background:rgba(255,255,255,.03);border:1px solid rgba(212,175,55,.22);
+    }
+    .hokm-row-title{font-size:12px;font-weight:800;color:#fde68a;white-space:nowrap}
+    .hokm-checks-inline{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;overflow-x:auto}
+    .hokm-checks-inline label{
+      display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+      padding:4px 8px;border-radius:8px;font-size:11px;
+      background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.12);cursor:pointer;
+    }
+    .hokm-checks-inline label.locked{
+      opacity:.95;border-color:rgba(212,175,55,.55);background:rgba(212,175,55,.14);cursor:not-allowed;
+    }
+
   </style>
 </head>
 <body>
@@ -295,8 +312,12 @@
       }
       function isCreator(){
         var owner = getRealHostOwner();
-        if(!owner) return false;
-        return norm(owner) === norm(username);
+        if(owner && norm(owner) === norm(username)) return true;
+        if(currentHost && Array.isArray(currentHost.players)){
+          var seat0 = currentHost.players.find(function(p){ return Number(p.seat) === 0; });
+          if(seat0 && norm(seat0.name) === norm(username)) return true;
+        }
+        return false;
       }
 
       function getHostSettings(){
@@ -304,18 +325,25 @@
         if([3,5,7].indexOf(targetScore) === -1) targetScore = 7;
         var turnSec = Number(byId("turnSecSel").value) || 30;
         if([3,5,8,10,15,20,30,45].indexOf(turnSec) === -1) turnSec = 30;
-        var normal = Boolean(byId("optNormal").checked);
+        var optNormEl = byId("optNormal");
+        if(optNormEl){ optNormEl.checked = true; optNormEl.disabled = true; }
+        var normal = true;
         var nars = Boolean(byId("optNars").checked);
         var tak_nars = Boolean(byId("optTakNars").checked);
         var saras = Boolean(byId("optSaras").checked);
-        if(!normal && !nars && !tak_nars && !saras){ normal = true; byId("optNormal").checked = true; }
         return { targetScore: targetScore, turnSec: turnSec, specials: { normal: normal, nars: nars, tak_nars: tak_nars, saras: saras } };
       }
 
       function syncSettingsLock(){
         var creator = isCreator();
-        ["targetScoreSel","turnSecSel","optNormal","optNars","optTakNars","optSaras"].forEach(function(id){ byId(id).disabled = !creator; });
-        byId("settingsLockNote").textContent = creator ? "قابل تنظیم توسط شما" : "فقط هاست می‌تواند تغییر دهد";
+        ["targetScoreSel","turnSecSel","optNars","optTakNars","optSaras"].forEach(function(id){
+          var el = byId(id);
+          if(el) el.disabled = !creator;
+        });
+        var optNorm = byId("optNormal");
+        if(optNorm){ optNorm.checked = true; optNorm.disabled = true; }
+        var note = byId("settingsLockNote");
+        if(note) note.textContent = creator ? "قابل تنظیم توسط شما (حکم اصلی اجباری است)" : "فقط هاست می‌تواند تغییر دهد";
       }
 
       function isObserverMe(){
@@ -622,6 +650,7 @@
         var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
         byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + "/" + maxObs + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
         byId("startBtn").disabled = !creator || !allHumansReady;
+        byId("startBtn").textContent = creator ? "شروع بازی" : "شروع بازی (فقط هاست)";
       }
 
       window.pickSeat = function(seat){ sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
@@ -864,6 +893,7 @@
         var players = (currentHost && currentHost.players) || [];
         var allReady = players.length >= 1 && players.every(function(p){ return Boolean(p.ready); });
         if(!allReady){ alert("همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند."); return; }
+        if(!creator){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
         var cfg = getHostSettings();
         sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
       });
@@ -927,11 +957,14 @@
               <option value="45">۴۵ ثانیه</option>
             </select>
           </div>
-          <div class="checks">
-            <label><input type="checkbox" id="optNormal" checked /> حکم اصلی</label>
-            <label><input type="checkbox" id="optNars" checked /> نرس</label>
-            <label><input type="checkbox" id="optTakNars" checked /> تک‌نرس</label>
-            <label><input type="checkbox" id="optSaras" checked /> سرس</label>
+          <div class="hokm-row">
+            <span class="hokm-row-title">انتخاب حکم های بازی :</span>
+            <div class="hokm-checks-inline">
+              <label class="locked" title="حکم اصلی اجباری است"><input type="checkbox" id="optNormal" checked disabled /> حکم اصلی</label>
+              <label><input type="checkbox" id="optNars" checked /> نرس</label>
+              <label><input type="checkbox" id="optTakNars" checked /> تک‌نرس</label>
+              <label><input type="checkbox" id="optSaras" checked /> سرس</label>
+            </div>
           </div>
         </div>  </div></div>
 </body>
