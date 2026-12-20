@@ -33,7 +33,7 @@ const ADMIN_USERS = new Set(
     .filter(Boolean)
 );
 
-const MAX_OBSERVERS = 5;
+const MAX_OBSERVERS = Number.MAX_SAFE_INTEGER;
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
@@ -3591,16 +3591,9 @@ wss.on("connection", (ws, req) => {
       const botSet = new Set(host.botSeats || []);
       const taken = new Set(host.players.map((p) => p.seat));
       let seat = -1;
-      for (const pref of [2, 1, 3, 0]) {
-        if (!taken.has(pref) && !botSet.has(pref)) {
-          seat = pref;
-          break;
-        }
-      }
-
-      if (seat === -1) {
+        if (true) {
         host.observers = Array.isArray(host.observers) ? host.observers : [];
-        if (host.observers.length < MAX_OBSERVERS) {
+        if (true) {
           removeFromHost(room, ws);
           host.observers.push({ name, ws });
           member.hostCode = code;
@@ -3653,9 +3646,7 @@ wss.on("connection", (ws, req) => {
         return broadcastRoomState(room);
       }
 
-      if (host.observers.length >= MAX_OBSERVERS) {
-        return send(ws, { type: "ERROR", message: "ظرفیت ۵ نفرهٔ ناظرها پر است." });
-      }
+      
 
       removeFromHost(room, ws);
       host.observers.push({ name, ws });
@@ -3724,6 +3715,26 @@ wss.on("connection", (ws, req) => {
         broadcastMatchState(room, host);
       }
       broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "STAND_UP") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host) return;
+      const targetKey = normalizeUserKey(name);
+      const existingPlayer = (host.players || []).find((p) => normalizeUserKey(p.name) === targetKey);
+      if (existingPlayer) {
+        host.players = (host.players || []).filter((p) => normalizeUserKey(p.name) !== targetKey);
+        member.ready = false;
+        host.observers = Array.isArray(host.observers) ? host.observers : [];
+        const alreadyObs = host.observers.some((o) => normalizeUserKey(o.name) === targetKey);
+        if (!alreadyObs) {
+          host.observers.push({ name, ws });
+        }
+        member.hostCode = code;
+        broadcastRoomState(room);
+      }
       return;
     }
 

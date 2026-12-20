@@ -88,7 +88,7 @@
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <span class="pill" id="readyCountChip">آماده: 0 / 0</span>
-          <button type="button" id="readyBtn">آماده‌ام</button>
+          <button type="button" id="readyBtn">آماده‌ام</button> <button type="button" class="dark" id="standUpBtn" onclick="window.standUp()">بلند شدن از صندلی</button>
           <button type="button" id="startBtn" disabled>شروع بازی (فقط هاست)</button>
         </div>
       </div>
@@ -148,7 +148,21 @@
         <div class="obs-list" id="obsList"></div>
       </div>
 
-      <div class="invite-box">
+                <div class="card" style="margin-top:10px;background:#23070b">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <strong id="obsTitle" style="font-size:12px">افراد داخل هاست / ناظرها</strong>
+              <span class="muted" style="font-size:10px">بدون محدودیت ظرفیت • می‌توانند در چت بنویسند یا صندلی انتخاب کنند.</span>
+            </div>
+            <div id="obsList" class="muted" style="font-size:11px">فردی وارد نشده است.</div>
+          </div>
+          <div class="card" style="margin-top:10px;background:#23070b">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <strong style="font-size:12px">لیست کاربران حاضر در هاست</strong>
+              <span class="muted" style="font-size:10px">فقط سازندهٔ هاست می‌تواند اخراج کند.</span>
+            </div>
+            <div id="hostMembersList" class="muted" style="font-size:11px">کاربری ثبت نشده است.</div>
+          </div>
+          <div class="invite-box">
         <strong style="color:#ffe494">هماهنگی یار در همین روم</strong>
         <div class="invite-row">
           <select id="memberSelect" style="flex:1;min-width:180px"></select>
@@ -332,7 +346,21 @@
         }
 
         byId("obsTitle").textContent = "ناظرها / تماشاچی‌ها (" + observers.length + " / " + maxObs + ")";
-        byId("obsList").innerHTML = observers.length ? observers.map(function(o){
+        
+          var memberRows = [];
+          players.forEach(function(p){
+            var isHostCreator = norm(p.name) === norm(hostOwner);
+            memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(p.name) + ' <span class="tag">صندلی ' + p.seat + '</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + '</span>' + (amHostOwner && !isHostCreator ? '<button type="button" class="red" style="padding:2px 8px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(p.name) + ')">اخراج از هاست</button>' : '') + '</div>');
+          });
+          observers.forEach(function(o){
+            var isHostCreator = norm(o.name) === norm(hostOwner);
+            memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(o.name) + ' <span class="tag">ایستاده / ناظر</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + '</span>' + (amHostOwner && !isHostCreator ? '<button type="button" class="red" style="padding:2px 8px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(o.name) + ')">اخراج از هاست</button>' : '') + '</div>');
+          });
+          if(byId("hostMembersList")){
+            byId("hostMembersList").innerHTML = memberRows.length ? memberRows.join("") : "کاربری در هاست نیست.";
+          }
+
+          byId("obsList").innerHTML = observers.length ? observers.map(function(o){
           var isMe = norm(o.name) === norm(username);
           return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' + (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(o.name) + ')">اخراج</button>' : '') + '</span>';
         }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';
@@ -356,6 +384,7 @@
       }
 
       window.pickSeat = function(seat){ sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
+      window.standUp = function(){ sendWs({ type: "STAND_UP", roomId: roomId, hostCode: hostCode, name: username }); };
       window.toggleBot = function(seat){ sendWs({ type: "TOGGLE_BOT_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
       window.kickMember = function(targetName){ if(targetName) sendWs({ type: "KICK_FROM_HOST", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username }); };
 
