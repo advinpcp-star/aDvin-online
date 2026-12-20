@@ -317,58 +317,9 @@
       
       var hostCtxTarget = null;
       var fixedHostOwnerByCode = {};
-      window.openHostCtxMenu = function(ev, targetName){
-        if(ev && ev.preventDefault) ev.preventDefault();
-        if(ev && ev.stopPropagation) ev.stopPropagation();
-        var ownerName = (typeof getRealHostOwner === "function") ? getRealHostOwner() : ((currentHost && (currentHost.hostOwner || currentHost.hostName)) || "");
-        var canManage = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
-        if(!canManage) return;
-        if(!targetName || norm(targetName) === norm(username)) return;
-        hostCtxTarget = targetName;
-        var menu = byId("hostCtxMenu");
-        if(!menu) return;
-        var mutedList = (currentHost && Array.isArray(currentHost.mutedUsers)) ? currentHost.mutedUsers.map(norm) : [];
-        var isMuted = mutedList.indexOf(norm(targetName)) !== -1;
-        var html = '<div style="padding:5px 10px;color:#eab308;font-weight:900;font-size:11px">' + esc(targetName) + '</div><div class="sep"></div>';
-        if(isMuted){
-          html += '<button type="button" onclick="window.ctxAction(\'unmute\')">خارج کردن از میوت</button>';
-        } else {
-          html += '<button type="button" onclick="window.ctxAction(\'mute\',60000)">میوت ۱ دقیقه</button>';
-          html += '<button type="button" onclick="window.ctxAction(\'mute\',300000)">میوت ۵ دقیقه</button>';
-          html += '<button type="button" onclick="window.ctxAction(\'mute\',900000)">میوت ۱۵ دقیقه</button>';
-          html += '<button type="button" onclick="window.ctxAction(\'mute\',3600000)">میوت ۱ ساعت</button>';
-          html += '<button type="button" onclick="window.ctxAction(\'mute\',86400000)">میوت ۱ روز</button>';
-          html += '<button type="button" onclick="window.ctxAction(\'mute\',172800000)">میوت ۲ روز</button>';
-        }
-        html += '<div class="sep"></div>';
-        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',900000)">اخراج ۱۵ دقیقه</button>';
-        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',3600000)">اخراج ۱ ساعت</button>';
-        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',86400000)">اخراج ۱ روز</button>';
-        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',172800000)">اخراج ۲ روز</button>';
-        menu.innerHTML = html;
-        var x = (ev && typeof ev.clientX === "number") ? ev.clientX : 120;
-        var y = (ev && typeof ev.clientY === "number") ? ev.clientY : 120;
-        menu.style.pointerEvents = "auto";
-        menu.style.display = "block";
-        var rect = menu.getBoundingClientRect();
-        var left = Math.max(8, Math.min(x, window.innerWidth - (rect.width || 190) - 8));
-        var top = Math.max(8, Math.min(y, window.innerHeight - (rect.height || 260) - 8));
-        menu.style.left = left + "px";
-        menu.style.top = top + "px";
-      };
-      window.ctxAction = function(action, durationMs){
-        var target = hostCtxTarget;
-        closeHostCtxMenu();
-        if(!target || !currentHost || !currentHost.code) return;
-        var dur = Math.max(60000, Math.min(2 * 24 * 60 * 60 * 1000, Number(durationMs || 900000)));
-        if(action === "mute"){
-          sendWs({ type: "HOST_MUTE", roomId: roomId, hostCode: currentHost.code, targetName: target, durationMs: dur, name: username });
-        } else if(action === "unmute"){
-          sendWs({ type: "HOST_UNMUTE", roomId: roomId, hostCode: currentHost.code, targetName: target, name: username });
-        } else if(action === "kick"){
-          sendWs({ type: "HOST_KICK_TIMED", roomId: roomId, hostCode: currentHost.code, targetName: target, durationMs: dur, name: username });
-        }
-      };
+      
+      function closeHostCtxMenu(){ var m = byId('hostCtxMenu'); if(m) m.style.display = 'none'; }
+      
       document.addEventListener("click", function(e){
         var menu = byId("hostCtxMenu");
         if(menu && !menu.contains(e.target)) menu.style.display = "none";
@@ -409,7 +360,7 @@
           var badge = entry.role === "seated"
             ? ('<span class="tag ' + (entry.ready ? 'ready' : '') + '">صندلی ' + entry.seat + (entry.ready ? ' · آماده' : '') + '</span>')
             : '<span class="tag">ایستاده</span>';
-          return '<div onclick="window.openHostCtxMenu(event,' + JSON.stringify(entry.name) + ')" style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.06);cursor:context-menu">' +
+          return '<div data-host-user="' + esc(entry.name) + '" onclick="window.openHostCtxMenu(event,this.getAttribute(\'data-host-user\'))" style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.06);cursor:context-menu">' +
             '<span>' + esc(entry.name) + ' ' + badge +
             (isOwner ? ' <span class="tag host">هاست</span>' : '') +
             (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[k]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span></div>';
@@ -426,7 +377,7 @@
         if(bBox){
           if(banned.length && norm(ownerName) === norm(username)){
             bBox.innerHTML = "اخراج‌شده‌ها: " + banned.map(function(u){
-              return '<span style="display:inline-flex;align-items:center;gap:4px;margin:2px;padding:2px 6px;border-radius:6px;background:rgba(127,29,29,.45)">' + esc(u) + ' <button type="button" onclick="window.unbanHostUser(' + JSON.stringify(u) + ')" style="padding:1px 5px;font-size:9px">رفع اخراج</button></span>';
+              return '<span style="display:inline-flex;align-items:center;gap:4px;margin:2px;padding:2px 6px;border-radius:6px;background:rgba(127,29,29,.45)">' + esc(u) + ' <button type="button" data-unban-user="' + esc(u) + '" onclick="window.unbanHostUser(this.getAttribute(\'data-unban-user\'))" style="padding:1px 5px;font-size:9px">رفع اخراج</button></span>';
             }).join(" ");
           } else {
             bBox.innerHTML = "";
@@ -502,7 +453,7 @@
 
           byId("obsList").innerHTML = observers.length ? observers.map(function(o){
           var isMe = norm(o.name) === norm(username);
-          return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' + (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(o.name) + ')">اخراج</button>' : '') + '</span>';
+          return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' + (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" data-kick-user="' + esc(o.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">اخراج</button>' : '') + '</span>';
         }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';
 
         var sel = byId("memberSelect");

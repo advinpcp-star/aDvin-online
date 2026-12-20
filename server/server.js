@@ -107,7 +107,6 @@ function resolveHostOwnerKey(host) {
     host?.creator ||
     host?.hostOwner ||
     host?.hostName ||
-    (Array.isArray(host?.players) && host.players[0] && host.players[0].name) ||
     "";
   return normalizeUserKey(raw);
 }
@@ -3308,7 +3307,7 @@ function removeFromHost(room, ws) {
     } else {
       if (!host.owner) host.owner = host.hostName || "";
       if (!host.creator) host.creator = host.owner;
-      host.hostName = host.owner || host.creator || host.hostName || (host.players[0] && host.players[0].name) || "";
+      host.hostName = host.owner || host.creator || host.hostName || "";
       if (host.match) {
         host.match.seats = buildSeatsForHost(host);
         broadcastMatchState(room, host);
@@ -3967,7 +3966,7 @@ wss.on("connection", (ws, req) => {
 
       const targetKey = normalizeUserKey(msg.targetName);
       if (!targetKey) return;
-      const creatorKey = normalizeUserKey(host.owner || host.creator || host.hostName || (host.players[0] && host.players[0].name) || "");
+      const creatorKey = normalizeUserKey(host.owner || host.creator || host.hostName || "");
       if (targetKey === creatorKey) {
         return send(ws, { type: "ERROR", message: "نمی‌توانید خودِ هاست را اخراج کنید." });
       }
