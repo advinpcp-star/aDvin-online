@@ -3017,6 +3017,7 @@ function serializeHost(h) {
       name: o.name,
       isAdmin: isAdminUser(o.name),
     })),
+    mutedUsers: Array.from((h.mutedUsers instanceof Set ? h.mutedUsers : new Set())),
     players: h.players.map((p) => ({
       seat: p.seat,
       name: p.name,
@@ -3470,6 +3471,40 @@ wss.on("connection", (ws, req) => {
     const member = room.members.get(ws);
     if (!member) return;
 
+    if (msg.type === "HOST_MUTE" || msg.type === "HOST_UNMUTE") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host) return;
+      const actorKey = normalizeUserKey(name);
+      const ownerKey = normalizeUserKey(host.owner || host.creator || "");
+      const isHostOwner =
+        (ownerKey && actorKey === ownerKey) ||
+        (host.players && host.players[0] && normalizeUserKey(host.players[0].name) === actorKey && host.players[0].ws === ws);
+      if (!isHostOwner && !isAdminUser(name)) {
+        return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند کاربران را میوت یا آن‌میوت کند." });
+      }
+      const targetKey = normalizeUserKey(msg.targetName || "");
+      if (!targetKey || targetKey === actorKey) return;
+      host.mutedUsers = host.mutedUsers instanceof Set ? host.mutedUsers : new Set();
+      if (msg.type === "HOST_MUTE") {
+        host.mutedUsers.add(targetKey);
+      } else {
+        host.mutedUsers.delete(targetKey);
+      }
+      const mutePayload = {
+        type: "HOST_MUTE_UPDATE",
+        roomId: room.id,
+        hostCode: host.code,
+        targetName: msg.targetName,
+        muted: msg.type === "HOST_MUTE",
+        mutedUsers: Array.from(host.mutedUsers),
+      };
+      for (const p of host.players || []) send(p.ws, mutePayload);
+      for (const obs of host.observers || []) send(obs.ws, mutePayload);
+      broadcastRoomState(room);
+      return;
+    }
+
     if (msg.type === "ROOM_CHAT") {
       const roomMute = !adminFlag ? getActiveRoomMute(room.id, name) : null;
       if (roomMute) {
@@ -3486,6 +3521,11 @@ wss.on("connection", (ws, req) => {
           type: "ERROR",
           message: `${activeMute.reason || "شما در چت روم میوت شده‌اید."}${remText}`,
         });
+      }
+      const hCode = String(msg.hostCode || member.hostCode || "").trim();
+      const hObj = hCode ? room.hosts.get(hCode) : null;
+      if (hObj && hObj.mutedUsers && hObj.mutedUsers.has(normalizeUserKey(name))) {
+        return send(ws, { type: "ERROR", message: "شما توسط سازندهٔ هاست میوت شده‌اید." });
       }
       const text = String(msg.text || "").trim().slice(0, 200);
       if (!text) return;
@@ -3744,14 +3784,15 @@ wss.on("connection", (ws, req) => {
       if (!host) {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
-      if (isObserverOnHost(host, ws, name)) {
-        return send(ws, { type: "ERROR", message: "ناظر نمی‌تواند صندلی انتخاب کند." });
-      }
       const targetSeat = Math.max(0, Math.min(3, Number(msg.seat)));
-      const me = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
-      if (!me) {
-        return send(ws, { type: "ERROR", message: "ابتدا به‌عنوان بازیکن وارد هاست شوید." });
-      }
+      const targetKey = normalizeUserKey(name);
+
+      // Remove user from observers/standing list when taking a seat
+      host.observers = (host.observers || []).filter(
+        (o) => o.ws !== ws && normalizeUserKey(o.name) !== targetKey
+      );
+
+      let me = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === targetKey);
       const occupant = host.players.find((p) => p.seat === targetSeat && p !== me);
       if (occupant) {
         return send(ws, { type: "ERROR", message: "این صندلی در حال حاضر اشغال است." });
@@ -3765,7 +3806,15 @@ wss.on("connection", (ws, req) => {
         host.isAiHost = host.botCount > 0;
       }
 
-      me.seat = targetSeat;
+      if (!me) {
+        me = { seat: targetSeat, name, ws, ready: false };
+        host.players.push(me);
+      } else {
+        me.seat = targetSeat;
+        me.ws = ws;
+      }
+      member.hostCode = code;
+
       if (host.match) {
         host.match.seats = buildSeatsForHost(host);
         broadcastMatchState(room, host);
