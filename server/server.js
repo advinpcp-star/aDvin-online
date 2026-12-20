@@ -355,14 +355,111 @@ async function syncLobbyConfigFromDb() {
   }
 }
 
+let roomKicks = {};
+let roomMutes = {};
+
 function saveModerationState() {
-  writeJsonAtomic(MODERATION_FILE, { bannedUsers, mutedUsers });
+  writeJsonAtomic(MODERATION_FILE, { bannedUsers, mutedUsers, roomKicks, roomMutes });
 }
 
 function loadModerationState() {
   const data = readJsonSafe(MODERATION_FILE, null);
   bannedUsers = data && typeof data.bannedUsers === "object" && data.bannedUsers ? data.bannedUsers : {};
   mutedUsers = data && typeof data.mutedUsers === "object" && data.mutedUsers ? data.mutedUsers : {};
+  roomKicks = data && typeof data.roomKicks === "object" && data.roomKicks ? data.roomKicks : {};
+  roomMutes = data && typeof data.roomMutes === "object" && data.roomMutes ? data.roomMutes : {};
+}
+
+function getActiveRoomKick(roomId, username) {
+  const key = normalizeUserKey(username);
+  const bucket = roomKicks?.[roomId];
+  if (!key || !bucket || !bucket[key]) return null;
+  const rec = bucket[key];
+  if (rec.expiresAt && Date.now() >= Number(rec.expiresAt)) {
+    delete bucket[key];
+    saveModerationState();
+    return null;
+  }
+  return rec;
+}
+
+function getActiveRoomMute(roomId, username) {
+  const key = normalizeUserKey(username);
+  const bucket = roomMutes?.[roomId];
+  if (!key || !bucket || !bucket[key]) return null;
+  const rec = bucket[key];
+  if (rec.expiresAt && Date.now() >= Number(rec.expiresAt)) {
+    delete bucket[key];
+    saveModerationState();
+    return null;
+  }
+  return rec;
+}
+
+function kickUserFromRoom(roomId, targetUsername, reason = "توسط مدیر از این روم اخراج شدید.", cooldownSec = 300) {
+  const room = rooms.get(roomId);
+  const key = normalizeUserKey(targetUsername);
+  if (!room || !key) return { ok: false, error: "روم یا کاربر نامعتبر است.", kickedMembers: 0 };
+
+  const sec = Math.max(0, Number(cooldownSec) || 0);
+  const expiresAt = sec > 0 ? Date.now() + sec * 1000 : 0;
+  roomKicks[roomId] = roomKicks[roomId] || {};
+  roomKicks[roomId][key] = {
+    username: targetUsername,
+    reason: String(reason || "اخراج مدت‌دار از روم توسط مدیر"),
+    expiresAt,
+    createdAt: Date.now(),
+  };
+  saveModerationState();
+
+  let kickedMembers = 0;
+  for (const [clientWs, info] of Array.from(room.members.entries())) {
+    if (normalizeUserKey(info.name) === key || normalizeUserKey(clientWs.meta?.username) === key) {
+      removeFromHost(room, clientWs);
+      room.members.delete(clientWs);
+      if (clientWs.meta) clientWs.meta.roomId = null;
+      send(clientWs, {
+        type: "KICKED_FROM_ROOM",
+        roomId: room.id,
+        expiresAt,
+        reason: roomKicks[roomId][key].reason,
+      });
+      send(clientWs, { type: "LEFT_ROOM" });
+      kickedMembers++;
+    }
+  }
+
+  broadcastRoomState(room);
+  broadcastLobbyRooms();
+  return { ok: true, roomId, kickedMembers, expiresAt };
+}
+
+function muteUserInRoom(roomId, targetUsername, reason = "توسط مدیر در این روم میوت شدید.", durationSec = 900) {
+  const room = rooms.get(roomId);
+  const key = normalizeUserKey(targetUsername);
+  if (!room || !key) return { ok: false, error: "روم یا کاربر نامعتبر است." };
+
+  const sec = Math.max(0, Number(durationSec) || 0);
+  const expiresAt = sec > 0 ? Date.now() + sec * 1000 : 0;
+  roomMutes[roomId] = roomMutes[roomId] || {};
+  roomMutes[roomId][key] = {
+    username: targetUsername,
+    reason: String(reason || "میوت مدت‌دار در روم توسط مدیر"),
+    expiresAt,
+    createdAt: Date.now(),
+  };
+  saveModerationState();
+  return { ok: true, roomId, muted: true, expiresAt };
+}
+
+function unmuteUserInRoom(roomId, targetUsername) {
+  const key = normalizeUserKey(targetUsername);
+  if (!roomId || !key) return { ok: false, error: "روم یا کاربر نامعتبر است." };
+  if (roomMutes[roomId]?.[key]) {
+    delete roomMutes[roomId][key];
+    saveModerationState();
+  }
+  return { ok: true, roomId, muted: false };
 }
 
 function getActiveMute(username) {
@@ -1546,6 +1643,34 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       saveModerationState();
     }
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (urlPath === "/api/admin/rooms/kick") {
+    const roomId = String(body?.roomId || "").trim();
+    const targetUsername = String(body?.username || "").trim();
+    const reason = String(body?.reason || "توسط مدیر از این روم اخراج شدید.").trim();
+    const cooldownSec = Math.max(0, Math.min(86400 * 30, Number(body?.cooldownSec ?? 300) || 0));
+    if (!roomId || !targetUsername) return sendJson(res, 400, { error: "روم و نام کاربری الزامی است." });
+    const out = kickUserFromRoom(roomId, targetUsername, reason, cooldownSec);
+    return sendJson(res, out.ok ? 200 : 400, out);
+  }
+
+  if (urlPath === "/api/admin/rooms/mute") {
+    const roomId = String(body?.roomId || "").trim();
+    const targetUsername = String(body?.username || "").trim();
+    const reason = String(body?.reason || "توسط مدیر در این روم میوت شدید.").trim();
+    const durationSec = Math.max(0, Math.min(86400 * 30, Number(body?.durationSec ?? 900) || 0));
+    if (!roomId || !targetUsername) return sendJson(res, 400, { error: "روم و نام کاربری الزامی است." });
+    const out = muteUserInRoom(roomId, targetUsername, reason, durationSec);
+    return sendJson(res, out.ok ? 200 : 400, out);
+  }
+
+  if (urlPath === "/api/admin/rooms/unmute") {
+    const roomId = String(body?.roomId || "").trim();
+    const targetUsername = String(body?.username || "").trim();
+    if (!roomId || !targetUsername) return sendJson(res, 400, { error: "روم و نام کاربری الزامی است." });
+    const out = unmuteUserInRoom(roomId, targetUsername);
+    return sendJson(res, out.ok ? 200 : 400, out);
   }
 
   return null;
@@ -2861,6 +2986,14 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
       }
 
+      const roomKick = !adminFlag ? getActiveRoomKick(room.id, name) : null;
+      if (roomKick) {
+        const rem = roomKick.expiresAt
+          ? ` تا ${new Date(Number(roomKick.expiresAt)).toLocaleTimeString("fa-IR")}`
+          : " (دائم)";
+        return send(ws, { type: "ERROR", message: `${roomKick.reason || "شما از این روم اخراج شده‌اید."}${rem}` });
+      }
+
       const reqLvl = clampRoomLevel(room.minLevel, 1);
       if (!adminFlag && profile.level < reqLvl) {
         return send(ws, { type: "ERROR", message: `ورود به این روم نیازمند لول ${reqLvl} یا بالاتر است.` });
@@ -2947,6 +3080,16 @@ wss.on("connection", (ws, req) => {
     if (!member) return;
 
     if (msg.type === "ROOM_CHAT") {
+      const roomMute = !adminFlag ? getActiveRoomMute(room.id, name) : null;
+      if (roomMute) {
+        const remText = roomMute.expiresAt
+          ? ` تا ${new Date(Number(roomMute.expiresAt)).toLocaleTimeString("fa-IR")}`
+          : " (دائم)";
+        return send(ws, {
+          type: "ERROR",
+          message: `${roomMute.reason || "شما در این روم میوت شده‌اید."}${remText}`,
+        });
+      }
       const activeMute = !adminFlag ? getActiveMute(name) : null;
       if (activeMute) {
         const remText = activeMute.expiresAt

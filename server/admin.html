@@ -400,8 +400,14 @@
               <option value="">انتخاب روم...</option>
             </select>
             <input id="kickUserInput" class="mini-input" type="text" placeholder="نام کاربری برای اخراج از روم" style="min-width:200px;height:36px;" />
-            <input id="kickReasonInput" class="mini-input" type="text" placeholder="دلیل اخراج (اختیاری)" style="min-width:200px;height:36px;" />
-            <input id="kickBanSec" type="hidden" value="0" />
+            <input id="kickReasonInput" class="mini-input" type="text" placeholder="دلیل اخراج (اختیاری)" style="min-width:190px;height:36px;" />
+            <select id="kickCooldownSec" class="mini-input" style="height:36px;">
+              <option value="300">اخراج ۵ دقیقه</option>
+              <option value="900">اخراج ۱۵ دقیقه</option>
+              <option value="3600">اخراج ۱ ساعت</option>
+              <option value="86400">اخراج ۲۴ ساعت</option>
+              <option value="0">اخراج دائم از روم</option>
+            </select>
             <button id="kickBtn" class="btn btn-danger" type="button">اخراج از روم</button>
           </div>
           <div class="row" style="margin-bottom:14px;padding-top:12px;border-top:1px solid var(--border);">
@@ -413,6 +419,7 @@
               <option value="86400">میوت ۲۴ ساعت</option>
               <option value="0">میوت دائم</option>
             </select>
+            <input id="muteCustomMin" class="mini-input" type="number" min="1" max="43200" placeholder="دقیقه دلخواه" style="width:110px;height:36px;" />
             <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت در روم</button>
             <button id="unmuteBtn" class="btn btn-ok" type="button">رفع میوت روم</button>
           </div>
@@ -915,7 +922,7 @@
             roomId,
             username,
             reason: document.getElementById("kickReasonInput").value.trim(),
-            cooldownSec: 300,
+            cooldownSec: Number(document.getElementById("kickCooldownSec")?.value ?? 300),
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -986,7 +993,11 @@
             roomId,
             username,
             reason: document.getElementById("muteReasonInput").value.trim(),
-            durationSec: Number(document.getElementById("muteDurationSec").value || 0),
+            durationSec: (() => {
+              const customMin = Number(document.getElementById("muteCustomMin")?.value || 0);
+              if (customMin > 0) return Math.round(customMin * 60);
+              return Number(document.getElementById("muteDurationSec").value || 0);
+            })(),
           }),
         });
         const data = await res.json().catch(() => ({}));
