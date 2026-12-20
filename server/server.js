@@ -556,27 +556,39 @@ function getActiveBan(username) {
   return rec;
 }
 
+function formatBanMessageFa(ban) {
+  if (!ban) return "شما توسط مدیر اخراج شدید.";
+  const base = String(ban.reason || "توسط مدیر اخراج شدید.").trim();
+  const exp = Number(ban.expiresAt || 0);
+  if (!exp) {
+    return `${base} (اخراج همیشگی / دائمی)`;
+  }
+  return `${base}${formatRemainingFa(exp)}`;
+}
+
 function kickUserByUsername(targetUsername, reason = "توسط مدیر از روم/سرور اخراج شدید.", banDurationSec = 0) {
   const key = normalizeUserKey(targetUsername);
   if (!key) return { ok: false, kickedConnections: 0 };
 
   const sec = Number(banDurationSec ?? 0);
   const expiresAt = sec > 0 ? Date.now() + sec * 1000 : 0;
+  const defaultReason = sec > 0 ? "توسط مدیر اخراج شدید." : "توسط مدیر به صورت همیشگی اخراج شدید.";
   bannedUsers[key] = {
     username: targetUsername,
-    reason: String(reason || "مسدود شده توسط مدیر"),
+    reason: String(reason || defaultReason),
     expiresAt,
     createdAt: Date.now(),
   };
   saveModerationState();
 
+  const kickMsg = formatBanMessageFa(bannedUsers[key]);
   let kickedConnections = 0;
   if (wss && wss.clients) {
     for (const client of wss.clients) {
       if (normalizeUserKey(client.meta?.username) === key) {
         send(client, {
           type: "ERROR",
-          message: reason || "شما توسط مدیر اخراج شدید.",
+          message: kickMsg,
         });
         removeFromCurrentRoom(client);
         try {
@@ -1982,7 +1994,7 @@ async function handleApiRoute(req, res, urlPath) {
     }
     const ban = getActiveBan(sess.username);
     if (ban) {
-      return sendJson(res, 403, { error: ban.reason || "حساب شما مسدود شده است." });
+      return sendJson(res, 403, { error: formatBanMessageFa(ban) });
     }
     flushOnlinePoints(wss, Date.now());
     const store = loadUsersStore();
@@ -2111,7 +2123,7 @@ async function handleApiRoute(req, res, urlPath) {
     }
     const ban = getActiveBan(user.username);
     if (ban) {
-      return sendJson(res, 403, { error: ban.reason || "حساب شما مسدود شده است." });
+      return sendJson(res, 403, { error: formatBanMessageFa(ban) });
     }
 
     const token = issueToken(user.username);
@@ -3069,7 +3081,7 @@ wss.on("connection", (ws, req) => {
     const adminFlag = ws.meta.isAuthed ? isAdminUser(name) : false;
     const activeBan = !adminFlag ? getActiveBan(name) : null;
     if (activeBan) {
-      send(ws, { type: "ERROR", message: activeBan.reason || "شما مسدود شده‌اید." });
+      send(ws, { type: "ERROR", message: formatBanMessageFa(activeBan) });
       try { ws.close(4003, "Banned"); } catch {}
       return;
     }

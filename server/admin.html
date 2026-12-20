@@ -716,12 +716,14 @@
 
         const actionButtons = [];
         if (u.banned) {
-          actionButtons.push('<button class="btn btn-ok btn-sm" type="button" data-user-action="unban">رفع بن</button>');
+          actionButtons.push('<span class="badge badge-danger">اخراج دائم</span>');
         } else {
           actionButtons.push('<button class="btn btn-danger btn-sm" type="button" data-user-action="kick">اخراج دائم</button>');
         }
         if (!u.muted) {
-          actionButtons.push('<button class="btn btn-sm" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button" data-user-action="mute">میوت</button>');
+          actionButtons.push('<button class="btn btn-sm" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button" data-user-action="mute">میوت دائم</button>');
+        } else {
+          actionButtons.push('<button class="btn btn-ok btn-sm" type="button" data-user-action="unmute">رفع میوت</button>');
         }
 
         return `
@@ -794,11 +796,11 @@
         if (action === "kick") {
           const res = await adminFetch("/api/admin/users/kick", {
             method: "POST",
-            body: JSON.stringify({ username, banDurationSec: 0 }),
+            body: JSON.stringify({ username, banDurationSec: 0, reason: "توسط مدیر به صورت همیشگی اخراج شدید." }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) return setAlert(userMsg, "err", data.error || "اخراج انجام نشد.");
-          setAlert(userMsg, "ok", `کاربر ${username} اخراج شد.`);
+          setAlert(userMsg, "ok", `کاربر ${username} به صورت همیشگی اخراج شد. برای رفع اخراج از لیست اخراج شدگان اقدام کنید.`);
         } else if (action === "unban") {
           const res = await adminFetch("/api/admin/users/unban", {
             method: "POST",
@@ -810,7 +812,7 @@
         } else if (action === "mute") {
           const res = await adminFetch("/api/admin/users/mute", {
             method: "POST",
-            body: JSON.stringify({ username, durationSec: 3600, reason: "توسط مدیر در چت روم میوت شدید." }),
+            body: JSON.stringify({ username, durationSec: 0, reason: "توسط مدیر به صورت همیشگی در چت روم میوت شدید." }),
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) return setAlert(userMsg, "err", data.error || "میوت انجام نشد.");
