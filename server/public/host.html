@@ -353,17 +353,24 @@
           });
         }
         if(username) addEntry(username, (players || []).some(function(p){ return norm(p.name) === norm(username); }) ? "seated" : "standing", -1, isReady);
+        var amHostMgr = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
         var rows = merged.map(function(entry){
           var k = norm(entry.name);
-          var isOwner = norm(entry.name) === norm(ownerName);
+          var isOwner = ownerName && k === norm(ownerName);
+          var isSelf = k === norm(username);
+          var canClickTarget = Boolean(amHostMgr && !isOwner && !isSelf);
           var isMuted = mutedList.indexOf(k) !== -1;
           var badge = entry.role === "seated"
             ? ('<span class="tag ' + (entry.ready ? 'ready' : '') + '">صندلی ' + entry.seat + (entry.ready ? ' · آماده' : '') + '</span>')
             : '<span class="tag">ایستاده</span>';
-          return '<div data-host-user="' + esc(entry.name) + '" onclick="window.openHostCtxMenu(event,this.getAttribute(\'data-host-user\'))" style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.06);cursor:context-menu">' +
-            '<span>' + esc(entry.name) + ' ' + badge +
+          var muteBadge = isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpires && currentHost.muteExpires[k]; if(!exp) return ''; var rem = Math.max(0, Math.ceil((exp - Date.now())/60000)); return rem ? (' ' + rem + 'د') : ''; })() + '</span>') : '';
+          var leftPart = canClickTarget
+            ? ('<button type="button" class="host-user-btn" data-host-user="' + esc(entry.name) + '" onclick="window.openHostCtxMenu(event,this.getAttribute(\'data-host-user\'))" oncontextmenu="event.preventDefault();window.openHostCtxMenu(event,this.getAttribute(\'data-host-user\'));return false;" style="background:rgba(212,175,55,.14);border:1px solid rgba(212,175,55,.45);color:#fef3c7;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:800;cursor:pointer">' + esc(entry.name) + ' ▾</button>')
+            : ('<span style="font-weight:700">' + esc(entry.name) + '</span>');
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.06)">' +
+            '<span style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">' + leftPart + ' ' + badge +
             (isOwner ? ' <span class="tag host">هاست</span>' : '') +
-            (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[k]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span></div>';
+            muteBadge + '</span></div>';
         });
         var box = byId("hostMembersList");
         if(box) box.innerHTML = rows.length ? rows.join("") : "کاربری در هاست نیست.";
