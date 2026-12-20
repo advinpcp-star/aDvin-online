@@ -503,6 +503,46 @@
   <div class="member-ctx" id="memberCtx">
     <button type="button" id="ctxProfileBtn">پروفایل و هیستوری</button>
     <button type="button" id="ctxStatusBtn">وضعیت در روم</button>
+    <button type="button" id="ctxManageBtn" style="display:none;color:#fde68a;border-color:#f3c44b">مدیریت کاربر در روم</button>
+  </div>
+
+  <div class="modal-backdrop" id="modUserModal">
+    <div class="modal-card" style="width:min(460px,100%)">
+      <div class="modal-head">
+        <strong id="modUserTitle" style="color:var(--gold-soft)">مدیریت کاربر در روم</strong>
+        <button type="button" class="dark" id="closeModUserBtn">بستن</button>
+      </div>
+      <div style="font-size:12px;color:#c5daf7;margin-bottom:10px">
+        عملیات فقط روی همین روم اعمال می‌شود و در لیست اخراج/میوت تک‌روم پنل مدیریت ثبت می‌گردد.
+      </div>
+      <div style="display:grid;gap:8px;font-size:12px">
+        <label>نوع عملیات:
+          <select id="modActionSelect" style="width:100%;margin-top:4px">
+            <option value="kick">اخراج تایمی از این روم</option>
+            <option value="mute">میوت تایمی در این روم</option>
+          </select>
+        </label>
+        <div style="display:grid;grid-template-columns:1fr 120px;gap:6px">
+          <label>مدت زمان (دلخواه):
+            <input type="number" id="modDurationVal" min="1" max="43200" value="15" style="width:100%;margin-top:4px" />
+          </label>
+          <label>واحد:
+            <select id="modDurationUnit" style="width:100%;margin-top:4px">
+              <option value="60" selected>دقیقه</option>
+              <option value="3600">ساعت</option>
+              <option value="1">ثانیه</option>
+            </select>
+          </label>
+        </div>
+        <label>دلیل (اختیاری):
+          <input type="text" id="modReasonInput" placeholder="مثلاً: مزاحمت در چت روم" style="width:100%;margin-top:4px" />
+        </label>
+        <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px">
+          <button type="button" class="dark" id="cancelModUserBtn">انصراف</button>
+          <button type="button" class="warn" id="submitModUserBtn">ثبت عملیات در روم</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="modal-backdrop" id="roomPassModal">
@@ -862,6 +902,11 @@
             if(!m) return;
             ctxMember = m;
             var menu = byId("memberCtx");
+            var mgBtn = byId("ctxManageBtn");
+            if(mgBtn){
+              var isSelf = String(m.name || "").trim().toLowerCase() === String(username || "").trim().toLowerCase();
+              mgBtn.style.display = (isAdmin && currentRoomId && !isSelf) ? "block" : "none";
+            }
             menu.style.left = Math.min(ev.clientX, window.innerWidth - 170) + "px";
             menu.style.top = Math.min(ev.clientY, window.innerHeight - 90) + "px";
             menu.classList.add("open");
@@ -1114,6 +1159,13 @@
             byId("tabRoom").disabled = true;
             renderActiveHostBanner(); showLobby(); renderMembers([]);
           }
+          if(msg.type === "ADMIN_MOD_RESULT"){
+            var actLabel = msg.action === "kick" ? "اخراج تایمی از روم" : "میوت تایمی در روم";
+            var mins = Math.max(1, Math.round((Number(msg.durationSec) || 0) / 60));
+            alert(msg.ok
+              ? (actLabel + " برای «" + (msg.username || "") + "» به مدت " + mins + " دقیقه ثبت شد.")
+              : "انجام عملیات مدیریت ناموفق بود.");
+          }
           if(msg.type === "ERROR"){ userRequestedRoom = false; pendingJoinHost = ""; if(msg.message) alert(msg.message); }
         };
         ws.onclose = function(){
@@ -1207,6 +1259,36 @@
       byId("ctxStatusBtn").addEventListener("click", function(){
         if(!ctxMember) return;
         alert("نام: " + ctxMember.name + "\nUID: " + (ctxMember.uid ?? "مهمان") + "\nوضعیت: " + (ctxMember.hostCode ? ("در هاست #" + ctxMember.hostCode) : "در روم"));
+      });
+      byId("ctxManageBtn").addEventListener("click", function(){
+        if(!isAdmin || !ctxMember || !currentRoomId) return;
+        byId("modUserTitle").textContent = "مدیریت «" + ctxMember.name + "» در روم " + currentRoomName;
+        byId("modActionSelect").value = "kick";
+        byId("modDurationVal").value = "15";
+        byId("modDurationUnit").value = "60";
+        byId("modReasonInput").value = "";
+        byId("modUserModal").classList.add("open");
+      });
+      byId("closeModUserBtn").addEventListener("click", function(){ byId("modUserModal").classList.remove("open"); });
+      byId("cancelModUserBtn").addEventListener("click", function(){ byId("modUserModal").classList.remove("open"); });
+      byId("submitModUserBtn").addEventListener("click", function(){
+        if(!isAdmin || !ctxMember || !currentRoomId) return;
+        var act = byId("modActionSelect").value === "mute" ? "mute" : "kick";
+        var val = Math.max(1, Math.min(43200, Number(byId("modDurationVal").value) || 15));
+        var unit = Number(byId("modDurationUnit").value) || 60;
+        var durationSec = Math.max(1, Math.min(86400 * 30, Math.round(val * unit)));
+        var reason = byId("modReasonInput").value.trim();
+        var adminTok = sessionStorage.getItem("admin_panel_token_v1") || "";
+        sendWs({
+          type: act === "mute" ? "ADMIN_ROOM_MUTE" : "ADMIN_ROOM_KICK",
+          roomId: currentRoomId,
+          targetUsername: ctxMember.name,
+          durationSec: durationSec,
+          reason: reason,
+          adminToken: adminTok,
+          name: username
+        });
+        byId("modUserModal").classList.remove("open");
       });
       byId("ctxProfileBtn").addEventListener("click", async function(){
         if(!ctxMember) return;

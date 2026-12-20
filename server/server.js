@@ -3190,6 +3190,57 @@ wss.on("connection", (ws, req) => {
       return send(ws, { type: "PONG", t: msg.t || Date.now() });
     }
 
+    if (msg.type === "ADMIN_ROOM_KICK" || msg.type === "ADMIN_ROOM_MUTE") {
+      (async () => {
+        const hasAdminSession = Boolean(
+          adminGuard && msg.adminToken && await adminGuard.verifyToken(String(msg.adminToken).trim())
+        );
+        if (!adminFlag && !hasAdminSession) {
+          return send(ws, { type: "ERROR", message: "فقط ادمین دسترسی مدیریت روم دارد." });
+        }
+        const targetRoomId = String(msg.roomId || ws.meta.roomId || "").trim();
+        const targetUser = String(msg.targetUsername || "").trim();
+        const reason = String(msg.reason || "").trim();
+        const durationSec = Math.max(1, Math.min(86400 * 30, Number(msg.durationSec) || 300));
+        if (!targetRoomId || !rooms.has(targetRoomId) || !targetUser) {
+          return send(ws, { type: "ERROR", message: "روم یا نام کاربری نامعتبر است." });
+        }
+        if (msg.type === "ADMIN_ROOM_KICK") {
+          const resKick = kickUserFromRoom(
+            targetRoomId,
+            targetUser,
+            reason || "توسط ادمین به‌صورت موقت از این روم اخراج شدید.",
+            durationSec
+          );
+          return send(ws, {
+            type: "ADMIN_MOD_RESULT",
+            action: "kick",
+            roomId: targetRoomId,
+            username: targetUser,
+            durationSec,
+            ok: Boolean(resKick?.ok),
+            kickedMembers: resKick?.kickedMembers ?? 0,
+          });
+        } else {
+          const resMute = muteUserInRoom(
+            targetRoomId,
+            targetUser,
+            reason || "توسط ادمین به‌صورت موقت در این روم میوت شدید.",
+            durationSec
+          );
+          return send(ws, {
+            type: "ADMIN_MOD_RESULT",
+            action: "mute",
+            roomId: targetRoomId,
+            username: targetUser,
+            durationSec,
+            ok: Boolean(resMute?.ok),
+          });
+        }
+      })();
+      return;
+    }
+
     if (msg.type === "LIST_ROOMS") {
       send(ws, { type: "LOBBY_CONFIG", regionTree });
       return send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
