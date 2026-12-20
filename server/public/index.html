@@ -351,7 +351,6 @@
       <div class="logo">aDvin</div>
       <span class="admin-badge" id="adminBadge">ادمین</span>
       <div class="nav-tabs">
-        <button type="button" class="nav-tab active" id="tabLobby">لیست روم‌ها</button>
         <button type="button" class="nav-tab" id="tabRoom" disabled>روم فعلی</button>
       </div>
     </div>
@@ -752,7 +751,6 @@
       function showLobby(){
         byId("roomView").classList.remove("open");
         byId("lobbyView").style.display = "flex";
-        byId("tabLobby").classList.add("active");
         byId("tabRoom").classList.remove("active");
         byId("sideLeaveBtn").disabled = !currentRoomId;
         setLeftPaneTab("rooms");
@@ -762,7 +760,6 @@
         if(!currentRoomId) return;
         byId("lobbyView").style.display = "none";
         byId("roomView").classList.add("open");
-        byId("tabLobby").classList.remove("active");
         byId("tabRoom").classList.add("active");
         byId("sideLeaveBtn").disabled = false;
         setLeftPaneTab("members");
@@ -1207,7 +1204,6 @@
       });
       byId("closeProfileModalBtn").addEventListener("click", function(){ byId("profileModal").classList.remove("open"); });
       byId("closeMatchModalBtn").addEventListener("click", function(){ byId("matchModal").classList.remove("open"); });
-      byId("tabLobby").addEventListener("click", showLobby);
       byId("sideBackBtn").addEventListener("click", showLobby);
       byId("tabRoom").addEventListener("click", showRoom);
       byId("refreshLobbyBtn").addEventListener("click", function(){ sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); });
