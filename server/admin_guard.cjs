@@ -56,13 +56,18 @@ function verifyTotp(secretBase32, token, { period = 30, digits = 6, window = 1 }
 }
 
 function verifyScryptPassword(password, storedHash) {
-  const parts = String(storedHash || "").split("$");
-  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
-  const [, salt, hexExpected] = parts;
-  const derived = crypto.scryptSync(String(password || ""), salt, 64);
-  const expected = Buffer.from(hexExpected, "hex");
-  if (derived.length !== expected.length) return false;
-  return crypto.timingSafeEqual(derived, expected);
+  try {
+    const parts = String(storedHash || "").split("$");
+    if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+    const [, salt, hexExpected] = parts;
+    if (!salt || !hexExpected || hexExpected.length % 2 !== 0) return false;
+    const derived = crypto.scryptSync(String(password || ""), salt, 64);
+    const expected = Buffer.from(hexExpected, "hex");
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
 }
 
 function hashToken(token) {
