@@ -1082,6 +1082,31 @@
             }
           }
           if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId) appendChat(msg.from, msg.text, msg.isAdmin);
+          if(msg.type === "KICKED_FROM_ROOM"){
+            if(!msg.roomId || msg.roomId === currentRoomId){
+              userRequestedRoom = false;
+              currentRoomId = null;
+              currentIsAiRoom = false;
+              activeHost = null;
+              lastMembers = [];
+              isReady = false;
+              pendingJoinHost = "";
+              pendingRoomPassId = null;
+              byId("roomPassModal").classList.remove("open");
+              clearChat();
+              currentRoomName = "لیست روم‌ها";
+              byId("aiRoomBox").classList.remove("show");
+              byId("tabRoom").disabled = true;
+              renderActiveHostBanner();
+              showLobby();
+              renderMembers([]);
+              var expText = msg.expiresAt
+                ? (" تا " + new Date(Number(msg.expiresAt)).toLocaleTimeString("fa-IR"))
+                : " (دائم)";
+              alert((msg.reason || "شما از این روم اخراج شدید.") + expText);
+            }
+            return;
+          }
           if(msg.type === "LEFT_ROOM"){
             currentRoomId = null; currentIsAiRoom = false; activeHost = null; lastMembers = []; isReady = false; pendingJoinHost = ""; clearChat();
             currentRoomName = "لیست روم‌ها";
