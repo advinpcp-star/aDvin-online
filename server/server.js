@@ -20,6 +20,107 @@ const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(__dirname, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
+
+const HOST_MOD_FILE = path.join(DATA_DIR, "host_moderation.json");
+let hostModCache = null;
+
+function loadHostModStore() {
+  if (hostModCache && typeof hostModCache === "object") return hostModCache;
+  try {
+    if (fs.existsSync(HOST_MOD_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(HOST_MOD_FILE, "utf8"));
+      hostModCache = raw && typeof raw === "object" ? raw : {};
+      return hostModCache;
+    }
+  } catch (_) {}
+  hostModCache = {};
+  return hostModCache;
+}
+
+function saveHostModStore() {
+  try {
+    const store = loadHostModStore();
+    writeJsonAtomic(HOST_MOD_FILE, store);
+  } catch (_) {}
+}
+
+function getHostModKey(roomId, hostOwnerOrCode) {
+  const r = String(roomId || "default").trim().toLowerCase();
+  const h = String(hostOwnerOrCode || "").trim().toLowerCase();
+  return `${r}::${h}`;
+}
+
+function pruneExpiredHostMod(entry, now = Date.now()) {
+  if (!entry || typeof entry !== "object") return { mutes: {}, bans: {} };
+  entry.mutes = entry.mutes && typeof entry.mutes === "object" ? entry.mutes : {};
+  entry.bans = entry.bans && typeof entry.bans === "object" ? entry.bans : {};
+  let changed = false;
+  for (const [k, exp] of Object.entries(entry.mutes)) {
+    if (typeof exp === "number" && exp > 0 && exp <= now) {
+      delete entry.mutes[k];
+      changed = true;
+    }
+  }
+  for (const [k, exp] of Object.entries(entry.bans)) {
+    if (typeof exp === "number" && exp > 0 && exp <= now) {
+      delete entry.bans[k];
+      changed = true;
+    }
+  }
+  return { changed, mutes: entry.mutes, bans: entry.bans };
+}
+
+function resolveHostOwnerKey(host) {
+  const raw =
+    host?.owner ||
+    host?.creator ||
+    host?.hostOwner ||
+    host?.hostName ||
+    (Array.isArray(host?.players) && host.players[0] && host.players[0].name) ||
+    "";
+  return normalizeUserKey(raw);
+}
+
+function getHostModEntry(roomId, host, createIfMissing = false) {
+  const store = loadHostModStore();
+  const ownerKey = resolveHostOwnerKey(host);
+  const codeKey = String(host?.code || "").trim().toLowerCase();
+  const fullKey = ownerKey ? `owner:${ownerKey}` : `code:${codeKey}`;
+  if (!store[fullKey] && createIfMissing) {
+    store[fullKey] = { owner: ownerKey || "", mutes: {}, bans: {}, updatedAt: Date.now() };
+  }
+  const entry = store[fullKey];
+  if (!entry) return { mutes: {}, bans: {} };
+  const pruned = pruneExpiredHostMod(entry);
+  if (pruned.changed) saveHostModStore();
+  return entry;
+}
+
+function isUserMutedInHost(roomId, host, username) {
+  const key = normalizeUserKey(username);
+  if (!key) return false;
+  const entry = getHostModEntry(roomId, host, false);
+  const exp = entry.mutes?.[key];
+  if (exp === undefined) return false;
+  if (exp === 0) return true; // until end of match
+  if (Number(exp) > Date.now()) return true;
+  delete entry.mutes[key];
+  saveHostModStore();
+  return false;
+}
+
+function getUserHostBanExpiry(roomId, host, username) {
+  const key = normalizeUserKey(username);
+  if (!key) return 0;
+  const entry = getHostModEntry(roomId, host, false);
+  const exp = Number(entry.bans?.[key] || 0);
+  if (!exp) return 0;
+  if (exp > Date.now()) return exp;
+  delete entry.bans[key];
+  saveHostModStore();
+  return 0;
+}
+
 const LADDER_ARCHIVE_FILE = path.join(DATA_DIR, "ladder_seasons.json");
 const LOBBY_CONFIG_FILE = path.join(DATA_DIR, "lobby_config.json");
 const MODERATION_FILE = path.join(DATA_DIR, "moderation.json");
@@ -3029,10 +3130,42 @@ function serializeHost(h) {
   };
 }
 
+function serializeHostWithRoom(room, h) {
+  const base = serializeHost(h);
+  const membersMap = new Map();
+  for (const p of base.players || []) {
+    if (p && p.name) membersMap.set(normalizeUserKey(p.name), { name: p.name, role: "seated", seat: p.seat, ready: Boolean(p.ready) });
+  }
+  for (const o of base.observers || []) {
+    if (o && o.name) {
+      const k = normalizeUserKey(o.name);
+      if (!membersMap.has(k)) membersMap.set(k, { name: o.name, role: "standing", seat: -1, ready: false });
+    }
+  }
+  if (room && room.members) {
+    for (const [, info] of room.members.entries()) {
+      if (info && info.hostCode === h.code && info.name) {
+        const k = normalizeUserKey(info.name);
+        if (!membersMap.has(k)) {
+          membersMap.set(k, { name: info.name, role: "standing", seat: -1, ready: Boolean(info.ready) });
+        }
+      }
+    }
+  }
+  const modEntry = getHostModEntry(room?.id, h, false);
+  const pruned = pruneExpiredHostMod(modEntry);
+  base.mutedUsers = Object.keys(pruned.mutes);
+  base.muteExpiries = pruned.mutes;
+  base.bannedUsers = Object.keys(pruned.bans);
+  base.banExpiries = pruned.bans;
+  base.hostMembers = Array.from(membersMap.values());
+  return base;
+}
+
 function serializeRoomHosts(room) {
   const out = [];
   for (const h of room.hosts.values()) {
-    out.push(serializeHost(h));
+    out.push(serializeHostWithRoom(room, h));
   }
   return out;
 }
@@ -3487,19 +3620,31 @@ wss.on("connection", (ws, req) => {
       }
       const targetKey = normalizeUserKey(msg.targetName || "");
       if (!targetKey || targetKey === actorKey) return;
+      const modEntry = getHostModEntry(room.id, host, true);
       host.mutedUsers = host.mutedUsers instanceof Set ? host.mutedUsers : new Set();
       if (msg.type === "HOST_MUTE") {
+        const durMs = Number(msg.durationMs || 0);
+        const expiresAt = durMs > 0 ? Date.now() + Math.min(2 * 24 * 60 * 60 * 1000, durMs) : 0;
+        modEntry.mutes[targetKey] = expiresAt;
+        modEntry.updatedAt = Date.now();
+        saveHostModStore();
         host.mutedUsers.add(targetKey);
       } else {
+        delete modEntry.mutes[targetKey];
+        modEntry.updatedAt = Date.now();
+        saveHostModStore();
         host.mutedUsers.delete(targetKey);
       }
+      const activeMutes = Object.keys(pruneExpiredHostMod(modEntry).mutes);
+      host.mutedUsers = new Set(activeMutes);
       const mutePayload = {
         type: "HOST_MUTE_UPDATE",
         roomId: room.id,
         hostCode: host.code,
         targetName: msg.targetName,
         muted: msg.type === "HOST_MUTE",
-        mutedUsers: Array.from(host.mutedUsers),
+        mutedUsers: activeMutes,
+        muteExpiries: modEntry.mutes,
       };
       for (const p of host.players || []) send(p.ws, mutePayload);
       for (const obs of host.observers || []) send(obs.ws, mutePayload);
@@ -3517,6 +3662,12 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند اخراج را لغو کند." });
       }
       const targetKey = normalizeUserKey(msg.targetName || "");
+      const modEntry = getHostModEntry(room.id, host, false);
+      if (modEntry.bans && targetKey in modEntry.bans) {
+        delete modEntry.bans[targetKey];
+        modEntry.updatedAt = Date.now();
+        saveHostModStore();
+      }
       if (host.bannedUsers instanceof Map) host.bannedUsers.delete(targetKey);
       broadcastRoomState(room);
       return;
@@ -3536,6 +3687,10 @@ wss.on("connection", (ws, req) => {
       const maxMs = 2 * 24 * 60 * 60 * 1000; // max 2 days
       const durationMs = Math.max(60 * 1000, Math.min(maxMs, Number(msg.durationMs || 15 * 60 * 1000)));
       const expiresAt = Date.now() + durationMs;
+      const modEntry = getHostModEntry(room.id, host, true);
+      modEntry.bans[targetKey] = expiresAt;
+      modEntry.updatedAt = Date.now();
+      saveHostModStore();
       host.bannedUsers = host.bannedUsers instanceof Map ? host.bannedUsers : new Map();
       host.bannedUsers.set(targetKey, expiresAt);
 
@@ -3581,7 +3736,7 @@ wss.on("connection", (ws, req) => {
       }
       const hCode = String(msg.hostCode || member.hostCode || "").trim();
       const hObj = hCode ? room.hosts.get(hCode) : null;
-      if (hObj && hObj.mutedUsers && hObj.mutedUsers.has(normalizeUserKey(name))) {
+      if (hObj && isUserMutedInHost(room.id, hObj, name)) {
         return send(ws, { type: "ERROR", message: "شما توسط سازندهٔ هاست میوت شده‌اید." });
       }
       const text = String(msg.text || "").trim().slice(0, 200);
@@ -3647,6 +3802,15 @@ wss.on("connection", (ws, req) => {
     }
 
     if (msg.type === "JOIN_HOST") {
+      const preCode = String(msg.code || msg.hostCode || "").trim();
+      const preHost = room.hosts.get(preCode);
+      if (preHost) {
+        const banExp = getUserHostBanExpiry(room.id, preHost, name);
+        if (banExp > 0) {
+          const minsLeft = Math.max(1, Math.ceil((banExp - Date.now()) / 60000));
+          return send(ws, { type: "ERROR", message: `شما توسط سازندهٔ هاست اخراج شده‌اید (${minsLeft} دقیقه باقی‌مانده).` });
+        }
+      }
       const code = String(msg.code || msg.hostCode || "").trim();
       const host = room.hosts.get(code);
       if (!host) {
@@ -3840,6 +4004,11 @@ wss.on("connection", (ws, req) => {
       const host = room.hosts.get(code);
       if (!host) {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
+      }
+      const banExp = getUserHostBanExpiry(room.id, host, name);
+      if (banExp > 0) {
+        const minsLeft = Math.max(1, Math.ceil((banExp - Date.now()) / 60000));
+        return send(ws, { type: "ERROR", message: `شما توسط سازندهٔ هاست اخراج شده‌اید (${minsLeft} دقیقه باقی‌مانده).` });
       }
       const targetSeat = Math.max(0, Math.min(3, Number(msg.seat)));
       const targetKey = normalizeUserKey(name);
