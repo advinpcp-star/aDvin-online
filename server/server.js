@@ -3991,7 +3991,13 @@ wss.on("connection", (ws, req) => {
       if (!hp) return;
 
       host.match.cancelVotes = host.match.cancelVotes || new Set();
-      host.match.cancelVotes.add(normalizeUserKey(name));
+      const voterKey = normalizeUserKey(name);
+      const revoked = host.match.cancelVotes.has(voterKey);
+      if (revoked) {
+        host.match.cancelVotes.delete(voterKey);
+      } else {
+        host.match.cancelVotes.add(voterKey);
+      }
       const votesCount = host.match.cancelVotes.size;
 
       const cancelVotesNames = [];
@@ -4008,6 +4014,7 @@ wss.on("connection", (ws, req) => {
         hostCode: host.code,
         voter: name,
         voterSeat: Number(hp.seat),
+        revoked,
         votesCount,
         required: CANCEL_VOTES_REQUIRED,
         cancelVotes: cancelVotesNames,

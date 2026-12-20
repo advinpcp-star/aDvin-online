@@ -446,8 +446,8 @@
         btn.style.display = 'inline-block';
         var v = Number(votesCount || 0);
         var req = Number(requiredCount || 3);
-        btn.textContent = (hasVotedCancel ? 'لغو شد ✓ (' : 'لغو بازی (') + v + '/' + req + ')';
-        btn.disabled = hasVotedCancel;
+        btn.textContent = (hasVotedCancel ? 'لغو شد ✓ (بازپس‌گیری ' : 'لغو بازی (') + v + '/' + req + ')';
+        btn.disabled = false;
       }
 
       function showNoticeAndExit(title, message){
@@ -787,18 +787,25 @@
               appendGameChat(msg.from || "بازیکن", msg.text || "", msg.seat);
             }
             if(msg && msg.type === "CANCEL_VOTE_UPDATE" && msg.hostCode === hostCode){
-              updateCancelVoteButton(msg.votesCount, msg.required || 3);
+              var isRevoked = Boolean(msg.revoked);
+              if(norm(msg.voter) === norm(playerName)){
+                hasVotedCancel = !isRevoked;
+              }
               cancelVotedSeats = {};
               if(Array.isArray(msg.cancelVotesSeats)){
                 for(var ci = 0; ci < msg.cancelVotesSeats.length; ci++){
                   cancelVotedSeats[Number(msg.cancelVotesSeats[ci])] = true;
                 }
               }
-              if(typeof msg.voterSeat === 'number' && msg.voterSeat >= 0){
+              if(!isRevoked && typeof msg.voterSeat === 'number' && msg.voterSeat >= 0){
                 cancelVotedSeats[Number(msg.voterSeat)] = true;
               }
+              updateCancelVoteButton(msg.votesCount, msg.required || 3);
               syncCancelBadges();
-              appendGameChat("سیستم", (msg.voter || "بازیکن") + " درخواست لغو بازی داد (" + msg.votesCount + "/" + (msg.required || 3) + ").");
+              appendGameChat(
+                "سیستم",
+                (msg.voter || "بازیکن") + (isRevoked ? " درخواست لغو بازی را پس گرفت " : " درخواست لغو بازی داد ") + "(" + msg.votesCount + "/" + (msg.required || 3) + ")."
+              );
             }
             if(msg && msg.type === "MATCH_CANCELLED" && msg.hostCode === hostCode){
               showNoticeAndExit("بازی لغو شد", msg.message || "بازی لغو شد. هیچ جریمه و امتیازی ثبت نشد.");
@@ -1083,8 +1090,7 @@
       });
 
       byId('cancelVoteBtn').addEventListener('click',function(){
-        if(!isSharedMatch || isObserver() || hasVotedCancel) return;
-        hasVotedCancel = true;
+        if(!isSharedMatch || isObserver()) return;
         sendWs({ type:"VOTE_CANCEL_MATCH", roomId:roomCode, hostCode:hostCode, name:playerName });
       });
 
