@@ -67,7 +67,7 @@ function createAdminRoutes({
       } catch (err) {
         return sendJson(res, err.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "درخواست نامعتبر است." });
       }
-      const result = adminGuard.login(
+      const result = await adminGuard.login(
         body?.username,
         body?.password,
         body?.otp,
@@ -83,7 +83,7 @@ function createAdminRoutes({
     }
 
     const token = getBearerToken(req);
-    const session = adminGuard.verifyToken(token);
+    const session = await adminGuard.verifyToken(token);
     if (!session) {
       return sendJson(res, 401, { error: "نشست مدیریت نامعتبر یا منقضی است." });
     }
@@ -93,7 +93,7 @@ function createAdminRoutes({
     }
 
     if (req.method === "POST" && urlPath === "/api/admin/logout") {
-      adminGuard.logout(token);
+      await adminGuard.logout(token);
       return sendJson(res, 200, { ok: true });
     }
 

@@ -65,6 +65,20 @@ async function initDb() {
       updated_at BIGINT NOT NULL DEFAULT 0
     )
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_sessions (
+      token_hash TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      expires_at BIGINT NOT NULL,
+      created_at BIGINT NOT NULL DEFAULT 0
+    )
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires
+    ON admin_sessions (expires_at)
+  `);
 }
 
 async function loadLobbySettings(key = "default") {
@@ -89,4 +103,52 @@ async function saveLobbySettings(key = "default", valueJson = {}) {
   );
 }
 
-module.exports = { pool, initDb, loadLobbySettings, saveLobbySettings };
+async function saveAdminSession(tokenHash, username, expiresAt) {
+  const now = Date.now();
+  await pool.query(
+    `
+    INSERT INTO admin_sessions (token_hash, username, expires_at, created_at)
+    VALUES ($1, $2, $3, $4)
+    ON CONFLICT (token_hash) DO UPDATE SET
+      username = EXCLUDED.username,
+      expires_at = EXCLUDED.expires_at
+    `,
+    [tokenHash, String(username), Number(expiresAt), now]
+  );
+}
+
+async function getAdminSession(tokenHash) {
+  const now = Date.now();
+  const res = await pool.query(
+    `SELECT username, expires_at FROM admin_sessions WHERE token_hash = $1 LIMIT 1`,
+    [tokenHash]
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+  const expiresAt = Number(row.expires_at || 0);
+  if (now > expiresAt) {
+    await pool.query(`DELETE FROM admin_sessions WHERE token_hash = $1`, [tokenHash]);
+    return null;
+  }
+  return { username: row.username, expiresAt };
+}
+
+async function deleteAdminSession(tokenHash) {
+  if (!tokenHash) return;
+  await pool.query(`DELETE FROM admin_sessions WHERE token_hash = $1`, [tokenHash]);
+}
+
+async function pruneExpiredAdminSessions() {
+  await pool.query(`DELETE FROM admin_sessions WHERE expires_at <= $1`, [Date.now()]);
+}
+
+module.exports = {
+  pool,
+  initDb,
+  loadLobbySettings,
+  saveLobbySettings,
+  saveAdminSession,
+  getAdminSession,
+  deleteAdminSession,
+  pruneExpiredAdminSessions,
+};

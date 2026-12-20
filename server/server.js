@@ -1258,7 +1258,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     return sendJson(res, 503, { error: "ماژول امنیتی پنل مدیریت فعال نیست." });
   }
   const token = getBearerToken(req);
-  const sess = adminGuard.verifyToken(token);
+  const sess = await adminGuard.verifyToken(token);
   if (!sess) {
     return sendJson(res, 401, { error: "نشست مدیریت معتبر نیست." });
   }
