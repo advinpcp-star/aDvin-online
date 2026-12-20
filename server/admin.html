@@ -36,7 +36,6 @@
 
     .hidden { display: none !important; }
 
-    /* Auth Gate */
     .auth-wrap {
       min-height: 100vh;
       display: grid;
@@ -112,7 +111,6 @@
     .alert-err { background: var(--danger-soft); color: #fecaca; border: 1px solid rgba(239,68,68,0.35); }
     .alert-ok { background: var(--success-soft); color: #bbf7d0; border: 1px solid rgba(34,197,94,0.35); }
 
-    /* Shell Layout */
     .shell { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
     .sidebar {
       background: var(--surface);
@@ -180,7 +178,6 @@
     .badge-on { background: var(--success-soft); color: #86efac; }
     .badge-ban { background: var(--danger-soft); color: #fca5a5; }
 
-    /* Modal */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: grid; place-items: center; padding: 20px; z-index: 50; }
     .modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid rgba(239, 68, 68, 0.45); border-radius: var(--radius); padding: 24px; }
     .modal h3 { margin: 0 0 8px; color: #fca5a5; }
@@ -194,7 +191,6 @@
   </style>
 </head>
 <body>
-  <!-- صفحه ورود اختصاصی ادمین -->
   <section id="authView" class="auth-wrap">
     <form id="loginForm" class="auth-card" autocomplete="off">
       <div class="auth-badge">دسترسی محدود مدیر سیستم</div>
@@ -221,7 +217,6 @@
     </form>
   </section>
 
-  <!-- داشبورد اصلی ادمین -->
   <section id="dashView" class="shell hidden">
     <aside class="sidebar">
       <div class="brand">
@@ -457,7 +452,6 @@
     </main>
   </section>
 
-  <!-- مودال تایید دومرحله‌ای ریست -->
   <div id="resetModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal">
       <h3>تایید نهایی ریست لدر</h3>

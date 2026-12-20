@@ -114,8 +114,8 @@ function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) 
     return { ok: true, status: 200, token, username: config.username };
   }
 
-  function verifyToken(authHeader) {
-    const token = String(authHeader || "").replace(/^Bearer\s+/i, "").trim();
+  function verifyToken(tokenOrHeader) {
+    const token = String(tokenOrHeader || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return null;
     const sess = sessions.get(token);
     if (!sess) return null;
@@ -126,8 +126,8 @@ function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) 
     return sess;
   }
 
-  function logout(authHeader) {
-    const token = String(authHeader || "").replace(/^Bearer\s+/i, "").trim();
+  function logout(tokenOrHeader) {
+    const token = String(tokenOrHeader || "").replace(/^Bearer\s+/i, "").trim();
     if (token) sessions.delete(token);
   }
 

@@ -82,8 +82,8 @@ function createAdminRoutes({
       return sendJson(res, 200, { token: result.token, username: result.username });
     }
 
-    const authHeader = req.headers.authorization || `Bearer ${getBearerToken(req)}`;
-    const session = adminGuard.verifyToken(authHeader);
+    const token = getBearerToken(req);
+    const session = adminGuard.verifyToken(token);
     if (!session) {
       return sendJson(res, 401, { error: "نشست مدیریت نامعتبر یا منقضی است." });
     }
@@ -93,7 +93,7 @@ function createAdminRoutes({
     }
 
     if (req.method === "POST" && urlPath === "/api/admin/logout") {
-      adminGuard.logout(authHeader);
+      adminGuard.logout(token);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -153,12 +153,11 @@ function createAdminRoutes({
           archiveSeason,
         });
         return sendJson(res, 200, out);
-      } catch (err) {
+      } catch {
         return sendJson(res, 500, { error: "خطا در ریست لدر." });
       }
     }
 
-    // --- مدیریت درخت کشورها و روم‌ها ---
     if (req.method === "GET" && urlPath === "/api/admin/rooms-config") {
       if (!roomsConfigApi) return sendJson(res, 503, { error: "مدیریت روم فعال نیست." });
       return sendJson(res, 200, roomsConfigApi.getAdminSnapshot());
@@ -237,26 +236,6 @@ function createAdminRoutes({
       return sendJson(res, 200, out);
     }
 
-    // --- مودریشن مدت‌دار کاربران ---
-    if (req.method === "GET" && urlPath === "/api/admin/users") {
-      const store = loadUsersStore();
-      const now = Date.now();
-      const users = Object.values(store.users || {})
-        .filter(Boolean)
-        .map((u) => ({
-          username: u.username,
-          uid: u.uid ?? null,
-          level: Number(u.level || 1),
-          ladderPoints: Number(u.ladderPoints ?? 1000),
-          mutedUntil: Number(u.mutedUntil || 0),
-          kickedUntil: Number(u.kickedUntil || 0),
-          moderationReason: String(u.moderationReason || ""),
-          isMuted: Number(u.mutedUntil || 0) > now,
-          isKicked: Number(u.kickedUntil || 0) > now,
-        }));
-      return sendJson(res, 200, { users });
-    }
-
     if (req.method === "POST" && urlPath === "/api/admin/users/moderation") {
       let body;
       try {
@@ -265,7 +244,7 @@ function createAdminRoutes({
         return sendJson(res, err.message === "BODY_TOO_LARGE" ? 413 : 400, { error: "درخواست نامعتبر است." });
       }
       const targetUsername = String(body?.username || "").trim();
-      const action = String(body?.action || "").trim(); // "mute" | "kick" | "clear"
+      const action = String(body?.action || "").trim();
       const durationMinutes = Math.max(0, Math.min(43200, Number(body?.durationMinutes) || 0));
       const reason = String(body?.reason || "").trim().slice(0, 160);
       const key = normalizeUserKey(targetUsername);
