@@ -93,6 +93,19 @@
     .score-chip.show{display:inline-block}
     .team-won-text{display:none;background:rgba(12,59,74,.88);color:#fbe5a6;border:1px solid var(--gold-soft);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;white-space:nowrap}
     .team-won-text.show{display:inline-block}
+    .cancel-badge{
+      display:none;
+      background:rgba(153,27,27,.95);
+      color:#fecaca;
+      border:1px solid #f87171;
+      border-radius:999px;
+      padding:2px 8px;
+      font-size:10px;
+      font-weight:900;
+      white-space:nowrap;
+      box-shadow:0 3px 8px rgba(0,0,0,.38);
+    }
+    .cancel-badge.show{display:inline-block}
     .timer-pill{display:none;align-items:center;gap:5px;background:rgba(6,22,39,.85);border:1px solid var(--gold-soft);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;color:#5eead4}
     .timer-pill.show{display:inline-flex}
     .timer-bar{width:38px;height:5px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden}
@@ -183,22 +196,22 @@
   <main class="arena">
     <div class="player-node top-seat" id="node2">
       <div class="speech-bubble" id="bubble2"></div>
-      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#38bdf8"></div><div class="tricks-badge" id="tb2">0</div></div><span class="trump-tag" id="tt2"></span><span class="score-chip" id="sc2"></span></div><span class="team-won-text" id="tw2"></span><div class="name-tag">یار مقابل</div>
+      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#38bdf8"></div><div class="tricks-badge" id="tb2">0</div></div><span class="trump-tag" id="tt2"></span><span class="score-chip" id="sc2"></span></div><span class="team-won-text" id="tw2"></span><span class="cancel-badge" id="cb2">بازیکن درخواست لغو بازی داده</span><div class="name-tag">یار مقابل</div>
     </div>
     <div class="mid-row">
       <div class="player-node" id="node1">
         <div class="speech-bubble" id="bubble1"></div>
-        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#2dd4bf"></div><div class="tricks-badge" id="tb1">0</div></div><span class="trump-tag" id="tt1"></span><span class="score-chip" id="sc1"></span></div><span class="team-won-text" id="tw1"></span><div class="name-tag">حریف چپ</div>
+        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#2dd4bf"></div><div class="tricks-badge" id="tb1">0</div></div><span class="trump-tag" id="tt1"></span><span class="score-chip" id="sc1"></span></div><span class="team-won-text" id="tw1"></span><span class="cancel-badge" id="cb1">بازیکن درخواست لغو بازی داده</span><div class="name-tag">حریف چپ</div>
       </div>
       <div class="table-board"><div class="slot-top" id="slot2"></div><div class="slot-left" id="slot1"></div><div class="slot-center" id="status">در انتظار شروع</div><div class="slot-right" id="slot3"></div><div class="slot-bot" id="slot0"></div></div>
       <div class="player-node" id="node3">
         <div class="speech-bubble" id="bubble3"></div>
-        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#fb7185"></div><div class="tricks-badge" id="tb3">0</div></div><span class="trump-tag" id="tt3"></span><span class="score-chip" id="sc3"></span></div><span class="team-won-text" id="tw3"></span><div class="name-tag">حریف راست</div>
+        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#fb7185"></div><div class="tricks-badge" id="tb3">0</div></div><span class="trump-tag" id="tt3"></span><span class="score-chip" id="sc3"></span></div><span class="team-won-text" id="tw3"></span><span class="cancel-badge" id="cb3">بازیکن درخواست لغو بازی داده</span><div class="name-tag">حریف راست</div>
       </div>
     </div>
     <div class="player-node bot-seat" id="node0">
       <div class="speech-bubble" id="bubble0"></div>
-      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#f3c65f"></div><div class="tricks-badge" id="tb0">0</div></div><span class="trump-tag" id="tt0"></span><span class="score-chip" id="sc0"></span></div><span class="team-won-text" id="tw0"></span><div class="timer-pill" id="tm0"><span id="tv0">30s</span><span class="timer-bar"><i id="tf0"></i></span></div><div class="name-tag">شما (<span id="handCount">5</span>)</div>
+      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#f3c65f"></div><div class="tricks-badge" id="tb0">0</div></div><span class="trump-tag" id="tt0"></span><span class="score-chip" id="sc0"></span></div><span class="team-won-text" id="tw0"></span><span class="cancel-badge" id="cb0">بازیکن درخواست لغو بازی داده</span><div class="timer-pill" id="tm0"><span id="tv0">30s</span><span class="timer-bar"><i id="tf0"></i></span></div><div class="name-tag">شما (<span id="handCount">5</span>)</div>
     </div>
     <div class="hand-wrap">
       <div class="hand-scroll" id="handRow"></div>
@@ -336,6 +349,21 @@
       var state=null,serverMatch=null,botTimer=null,turnTick=null,turnDeadline=0,trumpTick=null,trumpDeadline=0,matchSeq=0,freshCardIds={};
       var bubbleTimers={};
       var hasVotedCancel=false;
+      var cancelVotedSeats={};
+      function syncCancelBadges(){
+        var baseSeat = isObserver() ? 0 : Math.max(0, Math.min(3, Number(mySeat || 0)));
+        for(var vis = 0; vis < 4; vis++){
+          var realSeat = (baseSeat + vis) % 4;
+          var el = byId('cb' + vis);
+          if(!el) continue;
+          if(cancelVotedSeats[realSeat]){
+            el.textContent = 'بازیکن درخواست لغو بازی داده';
+            el.className = 'cancel-badge show';
+          }else{
+            el.className = 'cancel-badge';
+          }
+        }
+      }
 
       function byId(id){return document.getElementById(id);}
       function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(m){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]);});}
@@ -760,6 +788,16 @@
             }
             if(msg && msg.type === "CANCEL_VOTE_UPDATE" && msg.hostCode === hostCode){
               updateCancelVoteButton(msg.votesCount, msg.required || 3);
+              cancelVotedSeats = {};
+              if(Array.isArray(msg.cancelVotesSeats)){
+                for(var ci = 0; ci < msg.cancelVotesSeats.length; ci++){
+                  cancelVotedSeats[Number(msg.cancelVotesSeats[ci])] = true;
+                }
+              }
+              if(typeof msg.voterSeat === 'number' && msg.voterSeat >= 0){
+                cancelVotedSeats[Number(msg.voterSeat)] = true;
+              }
+              syncCancelBadges();
               appendGameChat("سیستم", (msg.voter || "بازیکن") + " درخواست لغو بازی داد (" + msg.votesCount + "/" + (msg.required || 3) + ").");
             }
             if(msg && msg.type === "MATCH_CANCELLED" && msg.hostCode === hostCode){
@@ -1037,6 +1075,8 @@
         }
         matchSeq++;
         hasVotedCancel=false;
+        cancelVotedSeats={};
+        syncCancelBadges();
         updateCancelVoteButton(0,3);
         state={teamA:0,teamB:0,hakem:Math.floor(Math.random()*4),trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],totalTricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
         dealRound();

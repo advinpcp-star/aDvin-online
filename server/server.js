@@ -2790,6 +2790,8 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
       xpSummary: match.xpSummary || null,
       statusText: match.statusText,
       observersCount: (host.observers || []).length,
+      cancelVotesCount: (match.cancelVotes && match.cancelVotes.size) || 0,
+      cancelVotesRequired: CANCEL_VOTES_REQUIRED,
     },
   };
 }
@@ -3992,13 +3994,24 @@ wss.on("connection", (ws, req) => {
       host.match.cancelVotes.add(normalizeUserKey(name));
       const votesCount = host.match.cancelVotes.size;
 
+      const cancelVotesNames = [];
+      const cancelVotesSeats = [];
+      for (const p of host.players || []) {
+        if (host.match.cancelVotes.has(normalizeUserKey(p.name))) {
+          cancelVotesNames.push(p.name);
+          cancelVotesSeats.push(Number(p.seat));
+        }
+      }
       const updatePayload = {
         type: "CANCEL_VOTE_UPDATE",
         roomId: room.id,
         hostCode: host.code,
         voter: name,
+        voterSeat: Number(hp.seat),
         votesCount,
         required: CANCEL_VOTES_REQUIRED,
+        cancelVotes: cancelVotesNames,
+        cancelVotesSeats,
       };
       for (const p of host.players || []) send(p.ws, updatePayload);
       for (const obs of host.observers || []) send(obs.ws, updatePayload);
