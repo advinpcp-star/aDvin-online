@@ -1027,7 +1027,7 @@
               ' onclick="window.joinObserver(\'' + esc(h.code) + '\')">تماشا (' + obsCount + '/' + maxObs + ')</button>'
             : '';
           return '<div class="host-card ' + (isJoined ? "joined" : "") + '">' +
-            '<div class="host-top"><span>' + esc(h.title) + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
+            '<div class="host-top"><span>' + esc(h.hostName ? ('هاست ' + h.hostName) : h.title) + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
             '<div style="color:#b9d4f8">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + matchBadge + '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">' +
               '<span style="color:#86efac">' + esc(h.status) + '</span>' +

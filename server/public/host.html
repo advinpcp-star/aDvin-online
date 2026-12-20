@@ -599,7 +599,6 @@
               var ownerLabel = found.hostOwner || found.hostName || username;
               byId("hostTitleChip").textContent = "هاست " + ownerLabel;
               if(byId("hostCodeChip")){ byId("hostCodeChip").textContent = "شخصی • " + (found.code || ""); }
-              byId("hostCodeChip").textContent = "کد: " + found.code;
             } else if(!currentHost && hostCode){
               clearTimeout(hostMissingTimer);
               hostMissingTimer = setTimeout(function(){

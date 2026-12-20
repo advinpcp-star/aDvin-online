@@ -41,6 +41,12 @@ function saveHostModStore() {
   try {
     const store = loadHostModStore();
     writeJsonAtomic(HOST_MOD_FILE, store);
+    if (process.env.DATABASE_URL && typeof saveHostModerationDb === "function") {
+      for (const [fullKey, entry] of Object.entries(store)) {
+        const ownerKey = fullKey.startsWith("owner:") ? fullKey.slice(6) : fullKey;
+        saveHostModerationDb(ownerKey, entry).catch(() => {});
+      }
+    }
   } catch (_) {}
 }
 

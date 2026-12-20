@@ -75,6 +75,16 @@ async function initDb() {
     )
   `);
 
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS host_moderation (
+      owner_key TEXT PRIMARY KEY,
+      mutes_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+      bans_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_at BIGINT NOT NULL DEFAULT 0
+    )
+  `);
+
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires
     ON admin_sessions (expires_at)
@@ -142,6 +152,45 @@ async function pruneExpiredAdminSessions() {
   await pool.query(`DELETE FROM admin_sessions WHERE expires_at <= $1`, [Date.now()]);
 }
 
+
+async function loadHostModerationDb(ownerKey) {
+  const key = String(ownerKey || "").trim().toLowerCase();
+  if (!key) return null;
+  const res = await pool.query(
+    `SELECT mutes_json, bans_json, updated_at FROM host_moderation WHERE owner_key = $1 LIMIT 1`,
+    [key]
+  );
+  const row = res.rows[0];
+  if (!row) return null;
+  return {
+    mutes: row.mutes_json && typeof row.mutes_json === "object" ? row.mutes_json : {},
+    bans: row.bans_json && typeof row.bans_json === "object" ? row.bans_json : {},
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+async function saveHostModerationDb(ownerKey, entry) {
+  const key = String(ownerKey || "").trim().toLowerCase();
+  if (!key) return;
+  const now = Date.now();
+  await pool.query(
+    `
+    INSERT INTO host_moderation (owner_key, mutes_json, bans_json, updated_at)
+    VALUES ($1, $2::jsonb, $3::jsonb, $4)
+    ON CONFLICT (owner_key) DO UPDATE SET
+      mutes_json = EXCLUDED.mutes_json,
+      bans_json = EXCLUDED.bans_json,
+      updated_at = EXCLUDED.updated_at
+    `,
+    [
+      key,
+      JSON.stringify(entry?.mutes || {}),
+      JSON.stringify(entry?.bans || {}),
+      now,
+    ]
+  );
+}
+
 module.exports = {
   pool,
   initDb,
@@ -151,4 +200,6 @@ module.exports = {
   getAdminSession,
   deleteAdminSession,
   pruneExpiredAdminSessions,
+  loadHostModerationDb,
+  saveHostModerationDb,
 };
