@@ -229,9 +229,14 @@
         }
       }
 
+      function getRealHostOwner(){
+        if(!currentHost) return "";
+        return currentHost.hostOwner || currentHost.ownerKey || currentHost.hostName || (currentHost.code && fixedHostOwnerByCode[currentHost.code]) || "";
+      }
       function isCreator(){
-        if(!currentHost || !currentHost.players || !currentHost.players.length) return false;
-        return norm(currentHost.players[0].name) === norm(username);
+        var owner = getRealHostOwner();
+        if(!owner) return false;
+        return norm(owner) === norm(username);
       }
 
       function getHostSettings(){
@@ -458,7 +463,7 @@
           var label = (s === 0 || s === 2) ? "تیم الف" : "تیم ب";
           el.className = "seat" + (p && norm(p.name) === norm(username) ? " mine" : "") + (isBot ? " bot" : "");
           if(p){
-            var realOwner = (currentHost && (currentHost.hostOwner || currentHost.ownerKey || currentHost.hostName)) || (players[0] && players[0].name) || "";
+            var realOwner = getRealHostOwner();
             var isHostSeat = realOwner && norm(realOwner) === norm(p.name);
             var stateText = p.ready ? "آماده" : "در انتظار";
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + (isHostSeat ? "هاست · " + stateText : stateText) + '</span></div><div class="seat-actions"><span style="font-size:10px;color:#d9bfc2">اشغال‌شده</span>' + (creator && !isHostSeat ? '<button type="button" class="red" onclick="window.kickMember(' + JSON.stringify(p.name) + ')">اخراج</button>' : '') + '</div>';
@@ -478,7 +483,7 @@
             var isHostCreator = norm(p.name) === norm(hostOwner);
             var isMuted = mutedSet.indexOf(norm(p.name)) !== -1;
             var actions = "";
-            if(amHostOwner && !isHostSeat){
+            if(amHostOwner && !isHostCreator){
               actions += '<button type="button" class="dark" style="padding:2px 8px;font-size:10px;margin-left:4px" onclick="window.toggleHostMute(' + JSON.stringify(p.name) + ',' + (isMuted ? 'false' : 'true') + ')">' + (isMuted ? 'آن‌میوت' : 'میوت') + '</button>';
               actions += '<button type="button" class="red" style="padding:2px 8px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(p.name) + ')">اخراج از هاست</button>';
             }
@@ -488,7 +493,7 @@
             var isHostCreator = norm(o.name) === norm(hostOwner);
             var isMuted = mutedSet.indexOf(norm(o.name)) !== -1;
             var actions = "";
-            if(amHostOwner && !isHostSeat){
+            if(amHostOwner && !isHostCreator){
               actions += '<button type="button" class="dark" style="padding:2px 8px;font-size:10px;margin-left:4px" onclick="window.toggleHostMute(' + JSON.stringify(o.name) + ',' + (isMuted ? 'false' : 'true') + ')">' + (isMuted ? 'آن‌میوت' : 'میوت') + '</button>';
               actions += '<button type="button" class="red" style="padding:2px 8px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(o.name) + ')">اخراج از هاست</button>';
             }
@@ -528,7 +533,7 @@
       var fixedHostOwner = "";
       window.openHostCtxMenu = function(ev, targetName){
         ev.preventDefault();
-        var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (currentHost && currentHost.players && currentHost.players[0] && currentHost.players[0].name) || "";
+        var ownerName = getRealHostOwner();
         if(norm(ownerName) !== norm(username)) return;
         if(norm(targetName) === norm(username)) return;
         hostCtxTarget = targetName;

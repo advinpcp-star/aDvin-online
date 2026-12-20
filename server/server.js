@@ -1506,10 +1506,9 @@ function isObserverOnHost(host, ws, name) {
 
 function isHostCreator(host, ws, name) {
   if (!host || !host.players || !host.players.length) return false;
-  if (isObserverOnHost(host, ws, name)) return false;
-  const creator = host.players[0];
-  if (creator.ws === ws) return true;
-  return Boolean(name && normalizeUserKey(creator.name) === normalizeUserKey(name));
+  const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostOwner || host.hostName || "");
+  if (!ownerKey) return false;
+  return Boolean(name && normalizeUserKey(name) === ownerKey);
 }
 
 function normalizeAnswer(ans) {
@@ -3690,7 +3689,7 @@ wss.on("connection", (ws, req) => {
       const host = room.hosts.get(code);
       if (!host) return;
       const actorKey = normalizeUserKey(name);
-      const ownerKey = normalizeUserKey(host.owner || host.creator || (host.players && host.players[0] && host.players[0].name) || "");
+      const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostOwner || host.hostName || "");
       if (actorKey !== ownerKey && !isAdminUser(name)) {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند اخراج را لغو کند." });
       }
@@ -3711,7 +3710,7 @@ wss.on("connection", (ws, req) => {
       const host = room.hosts.get(code);
       if (!host) return;
       const actorKey = normalizeUserKey(name);
-      const ownerKey = normalizeUserKey(host.owner || host.creator || (host.players && host.players[0] && host.players[0].name) || "");
+      const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostOwner || host.hostName || "");
       if (actorKey !== ownerKey && !isAdminUser(name)) {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند اخراج کند." });
       }
