@@ -314,59 +314,43 @@ function buildUserProfile(user) {
   return { level, xp, nextLevelXp, xpPct, onlinePoints, ladderPoints };
 }
 
-function getMatchResultLadderDelta(targetScore, won, isKot) {
+function getMatchResultLadderDelta(targetScore, won) {
   const t = Number(targetScore) || 7;
-  if (t === 3) {
-    if (won) return 5;
-    return isKot ? -6 : -4;
-  }
-  if (t === 5) {
-    if (won) return 10;
-    return isKot ? -11 : -9;
-  }
-  if (won) return 15;
-  return isKot ? -16 : -14;
+  if (t === 3) return won ? 5 : -4;
+  if (t === 5) return won ? 10 : -9;
+  return won ? 15 : -14;
 }
 
-function computeTricksRankPointsMap(match, winnerTeam) {
-  const RANK_REWARDS = [30, 10, 5, 0];
+function computeTricksRankPointsMap(match) {
+  const RANK_REWARDS = [4, 3, 2, 1];
   const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0, 0, 0];
 
-  const entries = [0, 1, 2, 3].map((seat) => {
-    const team = seat % 2 === 0 ? "A" : "B";
-    const won = winnerTeam === team;
-    return {
-      seat,
-      team,
-      won,
-      tricks: Number(totalTricksP[seat] || 0),
-    };
-  });
+  const entries = [0, 1, 2, 3].map((seat) => ({
+    seat,
+    tricks: Number(totalTricksP[seat] || 0),
+  }));
 
   entries.sort((a, b) => {
     if (b.tricks !== a.tricks) return b.tricks - a.tricks;
-    if (a.won !== b.won) return a.won ? -1 : 1;
     return a.seat - b.seat;
   });
 
   const pointsBySeat = [0, 0, 0, 0];
   let i = 0;
   while (i < entries.length) {
-    const cur = entries[i];
-    if (cur.won) {
-      let j = i + 1;
-      while (j < entries.length && entries[j].won && entries[j].tricks === cur.tricks) {
-        j++;
-      }
-      const sharedReward = RANK_REWARDS[Math.min(i, RANK_REWARDS.length - 1)];
-      for (let k = i; k < j; k++) {
-        pointsBySeat[entries[k].seat] = sharedReward;
-      }
-      i = j;
-    } else {
-      pointsBySeat[cur.seat] = RANK_REWARDS[Math.min(i, RANK_REWARDS.length - 1)];
-      i++;
+    let j = i + 1;
+    while (j < entries.length && entries[j].tricks === entries[i].tricks) {
+      j++;
     }
+    let sum = 0;
+    for (let k = i; k < j; k++) {
+      sum += RANK_REWARDS[Math.min(k, RANK_REWARDS.length - 1)];
+    }
+    const avg = sum / (j - i);
+    for (let k = i; k < j; k++) {
+      pointsBySeat[entries[k].seat] = avg;
+    }
+    i = j;
   }
 
   return pointsBySeat;
@@ -411,13 +395,13 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   const target = Number(match.targetScore) || 7;
   const scale = target === 3 ? 0.5 : target === 5 ? 0.75 : 1;
 
-  const baseWin = isKot ? 200 : 100;
-  const baseLose = isKot ? 10 : 25;
+  const baseWin = 100;
+  const baseLose = 25;
 
   const winnerXp = Math.max(1, Math.round(baseWin * scale));
   const loserXp = Math.max(1, Math.round(baseLose * scale));
 
-  const tricksRankMap = computeTricksRankPointsMap(match, winnerTeam);
+  const tricksRankMap = computeTricksRankPointsMap(match);
 
   match.botProfiles = match.botProfiles || {};
   const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0, 0, 0];
@@ -432,8 +416,9 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
     const deltaXp = isWinner ? winnerXp : loserXp;
     const totalTricks = Number(totalTricksP[s.seat] || 0);
     const tricksRankPoints = Number(tricksRankMap[s.seat] || 0);
-    const matchDelta = getMatchResultLadderDelta(target, isWinner, isKot);
-    const ladderDelta = tricksRankPoints + matchDelta;
+    const matchDelta = getMatchResultLadderDelta(target, isWinner);
+    const matchEarnedScore = tricksRankPoints + matchDelta;
+    const ladderDelta = matchEarnedScore;
 
     if (s.isBot) {
       const botKey = `seat_${s.seat}`;
@@ -457,6 +442,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         deltaXp,
         tricksRankPoints,
         matchDelta,
+        matchEarnedScore,
         ladderDelta,
         ladderPoints: nextBotLadder,
         level: updatedBot.level,
@@ -500,6 +486,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         deltaXp,
         tricksRankPoints,
         matchDelta,
+        matchEarnedScore,
         ladderDelta,
         ladderPoints: user.ladderPoints,
         onlinePoints: Number(user.onlinePoints) || 0,
@@ -521,6 +508,7 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
         deltaXp,
         tricksRankPoints,
         matchDelta,
+        matchEarnedScore,
         ladderDelta,
         ladderPoints: 1000 + ladderDelta,
         onlinePoints: 0,
@@ -537,14 +525,17 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
   }
 
   playersSummary.sort((a, b) => {
+    const scoreA = Number(a.matchEarnedScore ?? a.ladderDelta ?? 0);
+    const scoreB = Number(b.matchEarnedScore ?? b.ladderDelta ?? 0);
+    if (scoreB !== scoreA) return scoreB - scoreA;
     if (b.totalTricks !== a.totalTricks) return b.totalTricks - a.totalTricks;
     if (b.won !== a.won) return (b.won ? 1 : 0) - (a.won ? 0 : 1);
-    return b.ladderDelta - a.ladderDelta;
+    return b.deltaXp - a.deltaXp;
   });
 
   return {
     winnerTeam,
-    isKot: Boolean(isKot),
+    isKot: false,
     targetScore: target,
     winnerXp,
     loserXp,
@@ -1544,9 +1535,9 @@ function applyPlayCard(room, host, seat, cardId) {
       if (match.teamA >= match.targetScore || match.teamB >= match.targetScore) {
         match.phase = "ended";
         match.winnerTeam = match.teamA >= match.targetScore ? "A" : "B";
-        match.isKot = roundKot;
+        match.isKot = false;
         match.turnDeadline = 0;
-        match.xpSummary = awardMatchXpToSeats(match, match.winnerTeam, match.isKot);
+        match.xpSummary = awardMatchXpToSeats(match, match.winnerTeam, false);
         match.statusText = match.winnerTeam === "A" ? "تیم شما برنده شد" : "تیم حریف برنده شد";
         broadcastMatchState(room, host);
         broadcastRoomState(room);

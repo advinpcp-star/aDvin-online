@@ -119,7 +119,7 @@
     .modal{position:fixed;inset:0;background:rgba(3,12,24,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:500}
     .modal.open{display:flex}.modal.trump-dock{background:rgba(3,12,24,.35);align-items:flex-start;padding-top:18px}
     .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:18px;padding:20px;max-width:420px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.55)}
-    .modal-box.end-box{max-width:640px}
+    .modal-box.end-box{max-width:680px}
     .modal-box h3{margin:0;color:#fbe5a6}.modal-sub{margin:6px 0 0;font-size:12px;color:#cde4ea}
     button{border:0;border-radius:11px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
     .target-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.target-opt{position:relative;cursor:pointer}.target-opt input{position:absolute;opacity:0;pointer-events:none}.target-opt span{display:block;padding:10px 8px;border-radius:11px;font-weight:800;font-size:13px;background:rgba(255,255,255,.1);color:#f3ead2;border:1px solid var(--gold-soft)}.target-opt input:checked+span{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
@@ -277,6 +277,7 @@
       function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(m){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]);});}
       function norm(s){return String(s||'').trim().toLowerCase();}
       function fmtSigned(n){var v=Number(n)||0;return v>0?('+'+v):String(v);}
+      function fmtScore(n){var v=Number(n)||0;return Number.isInteger(v)?String(v):v.toFixed(1);}
       function isObserver(){return isSharedMatch && myRole === "observer";}
       function setModalOpen(id,open){
         if(open && isObserver() && (id==='trumpModal' || id==='startModal')) return;
@@ -301,8 +302,10 @@
           return;
         }
         var meKey=norm(playerName || localStorage.getItem('advin_username'));
-        var kotTag=summary.isKot ? ' (کُت / 2x)' : '';
         var sortedPlayers=summary.players.slice().sort(function(a,b){
+          var sa=Number(a.matchEarnedScore != null ? a.matchEarnedScore : (a.ladderDelta || 0));
+          var sb=Number(b.matchEarnedScore != null ? b.matchEarnedScore : (b.ladderDelta || 0));
+          if(sb!==sa)return sb-sa;
           var ta=Number(a.totalTricks || 0);
           var tb=Number(b.totalTricks || 0);
           if(tb!==ta)return tb-ta;
@@ -311,6 +314,7 @@
         });
         var rowsHtml=sortedPlayers.map(function(p, idx){
           var gain=Number(p.deltaXp || 0);
+          var earnedScore=Number(p.matchEarnedScore != null ? p.matchEarnedScore : (p.ladderDelta || 0));
           var ladderDelta=Number(p.ladderDelta || 0);
           var ladderTotal=Number(p.ladderPoints || 0);
           var totalTricks=Number(p.totalTricks || 0);
@@ -329,17 +333,18 @@
             '<td><strong>#' + (idx + 1) + ' ' + escHtml(p.name) + '</strong>' + botTag + '</td>' +
             '<td style="direction:ltr;text-align:right">' + escHtml(uidText) + '</td>' +
             '<td>Lv.' + (p.level || 1) + '</td>' +
-            '<td><strong>' + totalTricks + ' دست</strong></td>' +
+            '<td><strong>' + fmtScore(earnedScore) + '</strong></td>' +
+            '<td>' + totalTricks + ' دست</td>' +
             '<td class="' + (p.won ? 'xp-win' : 'xp-lose') + '">' + (p.won ? 'برد' : 'باخت') + '</td>' +
             '<td><span class="xp-gain ' + (gain===0 ? 'zero' : '') + '">+' + gain + ' XP</span></td>' +
             '<td><span class="ladder-gain ' + (ladderDelta<0 ? 'neg' : '') + '">' + fmtSigned(ladderDelta) + '</span></td>' +
-            '<td><strong>' + ladderTotal + '</strong></td>' +
+            '<td><strong>' + fmtScore(ladderTotal) + '</strong></td>' +
           '</tr>';
         }).join('');
         box.innerHTML=
-          '<div class="xp-summary-title"><span>نتیجه، XP و لدر بازیکنان' + kotTag + '</span><span>رده‌بندی بر اساس کل دست</span></div>' +
+          '<div class="xp-summary-title"><span>نتیجه، XP و لدر بازیکنان</span><span>رده‌بندی بر اساس امتیاز بازی</span></div>' +
           '<table class="xp-table">' +
-            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>کل دست</th><th>نتیجه</th><th>XP</th><th>تغییر لدر</th><th>کل لدر</th></tr></thead>' +
+            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>امتیاز بازی</th><th>کل دست</th><th>نتیجه</th><th>XP</th><th>تغییر لدر</th><th>کل لدر</th></tr></thead>' +
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>';
         box.style.display='block';
@@ -424,7 +429,7 @@
         var box=byId('endBox'),icon=byId('endIcon'),title=byId('endTitle'),sub=byId('endSub');
         if(box)box.className='modal-box end-box '+(team1Won?'win':'lose');
         if(icon)icon.textContent=team1Won?'🏆':'😔';
-        if(title)title.textContent=team1Won?'تیم ۱ برنده شد':'تیم ۲ برنده شد';
+        if(title)title.textContent=team1Won?'برنده شدید':'بازنده شدید';
         if(sub)sub.textContent='مسابقه به پایان رسید.';
         byId('endScoreUs').textContent='تیم ۱: '+state.teamA+' دست';
         byId('endScoreThem').textContent='تیم ۲: '+state.teamB+' دست';
@@ -734,13 +739,30 @@
           if(state.teamA>=targetScore||state.teamB>=targetScore){
             clearTurnTimers();state.ended=true;
             var team1Won=state.teamA>=targetScore;
+            var matchDelta=targetScore===3?(team1Won?5:-4):(targetScore===5?(team1Won?10:-9):(team1Won?15:-14));
+            var rankedSeats=[0,1,2,3].slice().sort(function(a,b){
+              return (state.totalTricksP[b]||0)-(state.totalTricksP[a]||0)||(a-b);
+            });
+            var trickPtsMap={};
+            var rewards=[4,3,2,1];
+            var idx=0;
+            while(idx<rankedSeats.length){
+              var j=idx+1;
+              while(j<rankedSeats.length && (state.totalTricksP[rankedSeats[j]]||0)===(state.totalTricksP[rankedSeats[idx]]||0))j++;
+              var sum=0;
+              for(var k=idx;k<j;k++)sum+=rewards[Math.min(k,rewards.length-1)];
+              var avg=sum/(j-idx);
+              for(var k=idx;k<j;k++)trickPtsMap[rankedSeats[k]]=avg;
+              idx=j;
+            }
             var localSummary={
               winnerTeam:team1Won?'A':'B',
               isKot:false,
               players:[0,1,2,3].map(function(i){
                 var team=i%2===0?'A':'B';
                 var won=team1Won?(team==='A'):(team==='B');
-                return{name:NAMES[i],uid:'-',level:1,won:won,totalTricks:state.totalTricksP[i]||0,deltaXp:won?100:25,ladderDelta:0,ladderPoints:0};
+                var earned=(trickPtsMap[i]||0)+matchDelta;
+                return{name:NAMES[i],uid:'-',level:1,won:won,totalTricks:state.totalTricksP[i]||0,deltaXp:won?100:25,matchEarnedScore:earned,ladderDelta:earned,ladderPoints:0};
               })
             };
             openEndModal(team1Won, localSummary);

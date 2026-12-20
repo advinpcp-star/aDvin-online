@@ -205,6 +205,11 @@
       return Number.isFinite(n) ? n : fallback;
     }
 
+    function fmtScore(val, fallback) {
+      const n = toNum(val, fallback);
+      return Number.isInteger(n) ? String(n) : n.toFixed(1);
+    }
+
     function renderPlayers(players) {
       if (!Array.isArray(players) || players.length === 0) {
         ladderBody.innerHTML = '<tr><td colspan="7" class="status">هنوز امتیازی ثبت نشده است.</td></tr>';
@@ -215,7 +220,7 @@
         const rank = idx + 1;
         const rankClass = rank === 1 ? "rank-1" : rank === 2 ? "rank-2" : rank === 3 ? "rank-3" : "";
         const name = p?.name ?? p?.username ?? "بدون نام";
-        const points = toNum(p?.ladderPoints ?? p?.ladder_points, 1000);
+        const points = fmtScore(p?.ladderPoints ?? p?.ladder_points, 1000);
         const level = toNum(p?.level, 1);
         const xp = toNum(p?.xp, 0);
         const wins = toNum(p?.wins, 0);
