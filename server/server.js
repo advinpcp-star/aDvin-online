@@ -5,6 +5,15 @@ const crypto = require("crypto");
 const WebSocket = require("ws");
 const { pool, initDb } = require("./db");
 
+let createAdminGuard = null;
+let createAdminRoutes = null;
+try {
+  ({ createAdminGuard } = require("./admin_guard.cjs"));
+  ({ createAdminRoutes } = require("./admin_routes.cjs"));
+} catch (err) {
+  console.warn("Admin guard modules not loaded yet:", err.message);
+}
+
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");
 const DATA_DIR = process.env.DATA_DIR
@@ -12,6 +21,8 @@ const DATA_DIR = process.env.DATA_DIR
   : path.join(__dirname, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 const LADDER_ARCHIVE_FILE = path.join(DATA_DIR, "ladder_seasons.json");
+const ADMIN_AUTH_FILE = path.join(__dirname, "admin_auth.json");
+const ADMIN_HTML_FILE = path.join(__dirname, "admin.html");
 
 const ADMIN_USERS = new Set(
   String(process.env.ADMIN_USERS || "advin,kamyar,admin")
@@ -332,7 +343,6 @@ function appendLadderArchive(record) {
   fs.renameSync(tmp, LADDER_ARCHIVE_FILE);
 }
 
-// متد داخلی ریست لدر (فقط ادمین؛ به هیچ دکمه یا route عمومی متصل نیست)
 async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsTo = 1000, archiveSeason = true }) {
   if (!isAdminUser(actorUsername)) {
     throw new Error("FORBIDDEN_ADMIN_ONLY");
@@ -996,6 +1006,25 @@ function getBearerToken(req) {
   return auth.slice(7).trim();
 }
 
+const adminGuard = createAdminGuard && fs.existsSync(ADMIN_AUTH_FILE)
+  ? createAdminGuard(ADMIN_AUTH_FILE)
+  : null;
+
+const adminRoutes = adminGuard && createAdminRoutes
+  ? createAdminRoutes({
+      adminGuard,
+      dataDir: DATA_DIR,
+      ladderArchiveFile: LADDER_ARCHIVE_FILE,
+      loadUsersStore,
+      ensureUserGameLadders,
+      normalizeLadderGame,
+      adminResetGameLadder,
+      sendJson,
+      readJsonBody,
+      getBearerToken,
+    })
+  : null;
+
 async function handleApiRoute(req, res, urlPath) {
   const historyMatch = urlPath.match(/^\/api\/players\/([^/]+)\/history$/);
   if (req.method === "GET" && historyMatch) {
@@ -1414,6 +1443,19 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === "/status") {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("aDvin Online WebSocket Server is running");
+    return;
+  }
+
+  if (adminGuard && adminRoutes && urlPath === adminGuard.config?.adminPath) {
+    adminRoutes.serveAdminHtml(res, ADMIN_HTML_FILE);
+    return;
+  }
+
+  if (urlPath.startsWith("/api/admin/")) {
+    if (!adminRoutes) {
+      return sendJson(res, 503, { error: "ماژول امنیتی پنل مدیریت فعال نیست." });
+    }
+    await adminRoutes.handleAdminApi(req, res, urlPath);
     return;
   }
 
