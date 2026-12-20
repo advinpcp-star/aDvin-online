@@ -3151,7 +3151,7 @@ function serializeHost(h) {
       name: o.name,
       isAdmin: isAdminUser(o.name),
     })),
-    hostOwner: h.owner || h.creator || (h.players && h.players[0] && h.players[0].name) || "",
+    hostOwner: h.owner || h.creator || h.hostName || "",
     mutedUsers: Array.from((h.mutedUsers instanceof Set ? h.mutedUsers : new Set())),
     bannedUsers: Array.from((h.bannedUsers instanceof Map ? h.bannedUsers.keys() : new Set())),
     players: h.players.map((p) => ({
