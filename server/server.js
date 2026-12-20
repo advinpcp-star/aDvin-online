@@ -3647,9 +3647,7 @@ wss.on("connection", (ws, req) => {
       if (!host) return;
       const actorKey = normalizeUserKey(name);
       const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostName || "");
-      const isHostOwner =
-        (ownerKey && actorKey === ownerKey) ||
-        (host.players && host.players[0] && normalizeUserKey(host.players[0].name) === actorKey && host.players[0].ws === ws);
+      const isHostOwner = Boolean(ownerKey && actorKey === ownerKey);
       if (!isHostOwner && !isAdminUser(name)) {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند کاربران را میوت یا آن‌میوت کند." });
       }

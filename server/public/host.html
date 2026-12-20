@@ -186,7 +186,7 @@
                     <div class="card" style="margin-top:10px;background:#23070b">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
               <strong style="font-size:12px">کاربران حاضر در هاست</strong>
-              <span class="muted" style="font-size:10px">کلیک چپ روی کاربر (فقط هاست)</span>
+              <span id="hostModRoleHint" class="muted" style="font-size:10px">کلیک چپ روی کاربر (فقط هاست)</span>
             </div>
             <div id="hostMembersList" class="muted" style="font-size:11px;max-height:190px;overflow-y:auto">در حال بارگذاری...</div>
             <div id="hostBannedList" class="muted" style="font-size:10px;margin-top:6px"></div>
@@ -316,7 +316,7 @@
         if(ev && ev.preventDefault) ev.preventDefault();
         if(ev && ev.stopPropagation) ev.stopPropagation();
         var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (currentHost && currentHost.hostName) || "";
-        var canManage = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
+        var myKey = norm(username); var canManage = Boolean(isAdmin) || (ownerName && norm(ownerName) === myKey) || (currentHost && currentHost.ownerKey && norm(currentHost.ownerKey) === myKey);
         if(!canManage) return;
         if(!targetName || norm(targetName) === norm(username)) return;
         hostCtxTarget = targetName;
@@ -406,6 +406,11 @@
         });
         var box = byId("hostMembersList");
         if(box) box.innerHTML = rows.length ? rows.join("") : "کاربری در هاست نیست.";
+        var hint = byId("hostModRoleHint");
+        if(hint){
+          var amOwnerNow = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
+          hint.textContent = amOwnerNow ? ("شما هاست هستید (" + (ownerName || username) + ") — کلیک چپ برای میوت/اخراج") : ("هاست: " + (ownerName || "-"));
+        }
         var banned = (currentHost && Array.isArray(currentHost.bannedUsers)) ? currentHost.bannedUsers : [];
         var bBox = byId("hostBannedList");
         if(bBox){
