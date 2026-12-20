@@ -3189,6 +3189,7 @@ wss.on("connection", (ws, req) => {
   ws.on("error", () => {});
 
   ws.on("message", (raw) => {
+    try {
     let msg;
     try {
       msg = JSON.parse(raw.toString());
@@ -3416,13 +3417,13 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "ظرفیت این روم پر است؛ روم دیگری را انتخاب کن." });
       }
 
-      if (host && host.match && host.match.phase !== "ended") {
-      const wasPlayer = (host.players || []).some((p) => p.ws === ws);
-      if (wasPlayer) {
-        applyLeaveMatchPenalty(room, host, ws.meta?.username || "بازیکن");
+      const activeHost = room.hosts ? Array.from(room.hosts.values()).find((h) =>
+        (h.players || []).some((p) => p.ws === ws)
+      ) : null;
+      if (activeHost && activeHost.match && activeHost.match.phase !== "ended") {
+        applyLeaveMatchPenalty(room, activeHost, ws.meta?.username || name || "بازیکن");
       }
-    }
-    removeFromCurrentRoom(ws);
+      removeFromCurrentRoom(ws);
       room.members.set(ws, {
         name,
         level: profile.level,
@@ -4061,6 +4062,10 @@ wss.on("connection", (ws, req) => {
           });
         }
       }
+    }
+    } catch (err) {
+      console.error("WS message error:", err);
+      send(ws, { type: "ERROR", message: "خطای داخلی در پردازش پیام." });
     }
   });
 
