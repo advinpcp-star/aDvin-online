@@ -2743,7 +2743,7 @@ function scheduleHostCleanup(room, host) {
       broadcastRoomState(currentRoom);
       broadcastLobbyRooms();
     }
-  }, 10000);
+  }, 3000);
   hostCleanupTimers.set(key, timer);
 }
 
