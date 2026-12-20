@@ -452,6 +452,7 @@ function kickUserFromRoom(roomId, targetUsername, reason = "توسط مدیر ا
     send(clientWs, {
       type: "KICKED_FROM_ROOM",
       roomId: room.id,
+      roomName: room.name || room.id,
       expiresAt,
       reason: roomKicks[roomId][key].reason,
     });
@@ -482,15 +483,20 @@ function muteUserInRoom(roomId, targetUsername, reason = "توسط مدیر در
   roomMutes[roomId][key] = rec;
   saveModerationState();
 
-  for (const [clientWs, info] of room.members.entries()) {
-    if (normalizeUserKey(info.name) === key || normalizeUserKey(clientWs.meta?.username) === key) {
-      send(clientWs, {
-        type: "ROOM_MUTED",
-        roomId: room.id,
-        expiresAt,
-        durationSec: sec,
-        reason: rec.reason,
-      });
+  if (wss && wss.clients) {
+    for (const clientWs of wss.clients) {
+      const mInfo = room.members.get(clientWs);
+      const uKey = normalizeUserKey(mInfo?.name || clientWs.meta?.username);
+      if (uKey === key) {
+        send(clientWs, {
+          type: "ROOM_MUTED",
+          roomId: room.id,
+          roomName: room.name || room.id,
+          expiresAt,
+          durationSec: sec,
+          reason: rec.reason,
+        });
+      }
     }
   }
   return { ok: true, roomId, muted: true, expiresAt, durationSec: sec };

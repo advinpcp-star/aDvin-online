@@ -1128,8 +1128,33 @@
             }
           }
           if(msg.type === "ROOM_CHAT" && msg.roomId === currentRoomId) appendChat(msg.from, msg.text, msg.isAdmin);
-          if(msg.type === "KICKED_FROM_ROOM"){
+          if(msg.type === "ROOM_MUTED" || msg.type === "USER_MUTED"){
             if(!msg.roomId || msg.roomId === currentRoomId){
+              var expText = msg.expiresAt
+                ? (" تا " + new Date(Number(msg.expiresAt)).toLocaleTimeString("fa-IR"))
+                : " (دائم)";
+              var mText = (msg.reason || "شما توسط مدیر در این روم میوت شدید.") + expText;
+              var d = document.createElement("div");
+              d.style.margin = "5px 0";
+              d.style.padding = "6px 8px";
+              d.style.borderRadius = "4px";
+              d.style.background = "rgba(180,83,9,.22)";
+              d.style.border = "1px solid #fbbf24";
+              d.style.color = "#fde68a";
+              d.style.fontWeight = "900";
+              d.textContent = "🔇 " + mText;
+              byId("chatBox").appendChild(d);
+              byId("chatBox").scrollTop = byId("chatBox").scrollHeight;
+              alert(mText);
+            }
+          }
+          if(msg.type === "KICKED_FROM_ROOM"){
+            var kickedRoomLabel = msg.roomName || msg.roomId || currentRoomName || "این روم";
+            var expText = msg.expiresAt
+              ? (" تا ساعت " + new Date(Number(msg.expiresAt)).toLocaleTimeString("fa-IR"))
+              : " (دائم)";
+            var kickMsg = "اخراج از روم «" + kickedRoomLabel + "»: " + (msg.reason || "شما توسط مدیر از این روم اخراج شدید.") + expText;
+            if(!msg.roomId || msg.roomId === currentRoomId || !currentRoomId){
               userRequestedRoom = false;
               currentRoomId = null;
               currentIsAiRoom = false;
@@ -1146,11 +1171,8 @@
               renderActiveHostBanner();
               showLobby();
               renderMembers([]);
-              var expText = msg.expiresAt
-                ? (" تا " + new Date(Number(msg.expiresAt)).toLocaleTimeString("fa-IR"))
-                : " (دائم)";
-              alert((msg.reason || "شما از این روم اخراج شدید.") + expText);
             }
+            alert(kickMsg);
             return;
           }
           if(msg.type === "LEFT_ROOM"){
