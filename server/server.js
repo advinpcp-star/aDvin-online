@@ -2597,4 +2597,3 @@ server.listen(PORT, async () => {
   }
   console.log(`Server listening on port ${PORT} (DATA_DIR=${DATA_DIR})`);
 });
-```
