@@ -370,6 +370,20 @@ function loadModerationState() {
   roomMutes = data && typeof data.roomMutes === "object" && data.roomMutes ? data.roomMutes : {};
 }
 
+function formatRemainingFa(expiresAt) {
+  const exp = Number(expiresAt || 0);
+  if (!exp) return " (دائم)";
+  const remSec = Math.max(1, Math.ceil((exp - Date.now()) / 1000));
+  const hours = Math.floor(remSec / 3600);
+  const mins = Math.floor((remSec % 3600) / 60);
+  const secs = remSec % 60;
+  const parts = [];
+  if (hours > 0) parts.push(`${hours} ساعت`);
+  if (mins > 0) parts.push(`${mins} دقیقه`);
+  if (hours === 0 && secs > 0) parts.push(`${secs} ثانیه`);
+  return ` — ${parts.join(" و ")} از زمانش باقی مانده است`;
+}
+
 function getActiveRoomKick(roomId, username) {
   const key = normalizeUserKey(username);
   const bucket = roomKicks?.[roomId];
@@ -3131,9 +3145,7 @@ wss.on("connection", (ws, req) => {
 
       const roomKick = !adminFlag ? getActiveRoomKick(room.id, name) : null;
       if (roomKick) {
-        const rem = roomKick.expiresAt
-          ? ` تا ${new Date(Number(roomKick.expiresAt)).toLocaleTimeString("fa-IR")}`
-          : " (دائم)";
+        const rem = formatRemainingFa(roomKick.expiresAt);
         return send(ws, { type: "ERROR", message: `${roomKick.reason || "شما از این روم اخراج شده‌اید."}${rem}` });
       }
 
@@ -3237,9 +3249,7 @@ wss.on("connection", (ws, req) => {
     if (msg.type === "ROOM_CHAT") {
       const roomMute = !adminFlag ? getActiveRoomMute(room.id, name) : null;
       if (roomMute) {
-        const remText = roomMute.expiresAt
-          ? ` تا ${new Date(Number(roomMute.expiresAt)).toLocaleTimeString("fa-IR")}`
-          : " (دائم)";
+        const remText = formatRemainingFa(roomMute.expiresAt);
         return send(ws, {
           type: "ERROR",
           message: `${roomMute.reason || "شما در این روم میوت شده‌اید."}${remText}`,
@@ -3247,9 +3257,7 @@ wss.on("connection", (ws, req) => {
       }
       const activeMute = !adminFlag ? getActiveMute(name) : null;
       if (activeMute) {
-        const remText = activeMute.expiresAt
-          ? ` تا ${new Date(Number(activeMute.expiresAt)).toLocaleTimeString("fa-IR")}`
-          : " (دائم)";
+        const remText = formatRemainingFa(activeMute.expiresAt);
         return send(ws, {
           type: "ERROR",
           message: `${activeMute.reason || "شما در چت روم میوت شده‌اید."}${remText}`,
