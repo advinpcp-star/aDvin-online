@@ -148,16 +148,36 @@
       display:inline-block;
       opacity:1;
     }
+    /* Keep self (bot-seat) and partner (top-seat) on the right side of avatar */
     .player-node.bot-seat .cancel-badge.show,
-    .player-node.top-seat .cancel-badge.show,
-    .mid-row .player-node:first-child .cancel-badge.show,
-    .mid-row .player-node:last-child .cancel-badge.show{
+    .player-node.top-seat .cancel-badge.show{
       top:50%;
       left:calc(100% + 10px);
       right:auto;
+      bottom:auto;
       transform:translateY(-50%) translate3d(var(--badge-shift-x), var(--badge-shift-y), 0);
       --badge-shift-x:0px;
       --badge-shift-y:0px;
+    }
+    /* Left opponent (mid-row first-child): place above avatar so it never overlaps played cards on the table */
+    .mid-row .player-node:first-child .cancel-badge.show{
+      top:auto;
+      bottom:calc(100% + 10px);
+      left:50%;
+      right:auto;
+      transform:translateX(-50%) translate3d(var(--badge-shift-x), var(--badge-shift-y), 0);
+      --badge-shift-x:0px;
+      --badge-shift-y:-2px;
+    }
+    /* Right opponent (mid-row last-child): place above avatar for symmetry & zero card overlap */
+    .mid-row .player-node:last-child .cancel-badge.show{
+      top:auto;
+      bottom:calc(100% + 10px);
+      right:50%;
+      left:auto;
+      transform:translateX(50%) translate3d(var(--badge-shift-x), var(--badge-shift-y), 0);
+      --badge-shift-x:0px;
+      --badge-shift-y:-2px;
     }
     .timer-pill{display:none;align-items:center;gap:5px;background:rgba(6,22,39,.85);border:1px solid var(--gold-soft);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;color:#5eead4}
     .timer-pill.show{display:inline-flex}
