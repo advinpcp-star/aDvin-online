@@ -147,7 +147,7 @@ function createAdminRoutes({
 
       try {
         const out = await adminResetGameLadder({
-          actorUsername: "admin",
+          actorUsername: session.username,
           game,
           resetPointsTo,
           archiveSeason,

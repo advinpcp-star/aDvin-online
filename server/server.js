@@ -749,7 +749,6 @@ function loadUsersStore() {
 }
 
 function saveUsersStore(store) {
-  ensureUsersStore();
   const normalized = normalizeUsersStore(store);
   writeJsonAtomic(USERS_FILE, normalized);
 }
@@ -962,7 +961,7 @@ async function saveMatchHistoryRecords(room, host, match, xpSummary) {
   }
 }
 
-function awardMatchXpToSeats(match, winnerTeam, isKot) {
+async function awardMatchXpToSeats(match, winnerTeam, isKot) {
   if (!match || match.xpAwardedOnce) return null;
   match.xpAwardedOnce = true;
 
@@ -979,128 +978,136 @@ function awardMatchXpToSeats(match, winnerTeam, isKot) {
 
   match.botProfiles = match.botProfiles || {};
   const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0, 0, 0];
-  const store = loadUsersStore();
-  let changed = false;
   const playersSummary = [];
+  const pgUpserts = [];
 
-  for (const s of match.seats || []) {
-    if (!s) continue;
-    const team = s.seat % 2 === 0 ? "A" : "B";
-    const isWinner = winnerTeam === team;
-    const deltaXp = isWinner ? winnerXp : loserXp;
-    const totalTricks = Number(totalTricksP[s.seat] || 0);
-    const tricksRankPoints = Number(tricksRankMap[s.seat] || 0);
-    const matchDelta = getMatchResultLadderDelta(target, isWinner);
-    const matchEarnedScore = tricksRankPoints + matchDelta;
-    const ladderDelta = matchEarnedScore;
+  await withUsersLock(() => {
+    const store = loadUsersStore();
+    let changed = false;
 
-    if (s.isBot) {
-      const botKey = `seat_${s.seat}`;
-      const prevBot = match.botProfiles[botKey] || { level: 1, xp: 0, ladderPoints: 1000 };
-      const updatedBot = applyXpGain(prevBot.level, prevBot.xp, deltaXp);
-      const nextBotLadder = (Number(prevBot.ladderPoints) || 1000) + ladderDelta;
-      match.botProfiles[botKey] = {
-        level: updatedBot.level,
-        xp: updatedBot.xp,
-        ladderPoints: nextBotLadder,
-      };
+    for (const s of match.seats || []) {
+      if (!s) continue;
+      const team = s.seat % 2 === 0 ? "A" : "B";
+      const isWinner = winnerTeam === team;
+      const deltaXp = isWinner ? winnerXp : loserXp;
+      const totalTricks = Number(totalTricksP[s.seat] || 0);
+      const tricksRankPoints = Number(tricksRankMap[s.seat] || 0);
+      const matchDelta = getMatchResultLadderDelta(target, isWinner);
+      const matchEarnedScore = tricksRankPoints + matchDelta;
+      const ladderDelta = matchEarnedScore;
 
-      playersSummary.push({
-        name: s.name,
-        uid: `BOT-${s.seat + 1}`,
-        seat: s.seat,
-        team,
-        isBot: true,
-        won: isWinner,
-        totalTricks,
-        deltaXp,
-        tricksRankPoints,
-        matchDelta,
-        matchEarnedScore,
-        ladderDelta,
-        ladderPoints: nextBotLadder,
-        level: updatedBot.level,
-        xp: updatedBot.xp,
-        nextLevelXp: updatedBot.nextLevelXp,
-        xpPct: updatedBot.xpPct,
-      });
-      continue;
+      if (s.isBot) {
+        const botKey = `seat_${s.seat}`;
+        const prevBot = match.botProfiles[botKey] || { level: 1, xp: 0, ladderPoints: 1000 };
+        const updatedBot = applyXpGain(prevBot.level, prevBot.xp, deltaXp);
+        const nextBotLadder = (Number(prevBot.ladderPoints) || 1000) + ladderDelta;
+        match.botProfiles[botKey] = {
+          level: updatedBot.level,
+          xp: updatedBot.xp,
+          ladderPoints: nextBotLadder,
+        };
+
+        playersSummary.push({
+          name: s.name,
+          uid: `BOT-${s.seat + 1}`,
+          seat: s.seat,
+          team,
+          isBot: true,
+          won: isWinner,
+          totalTricks,
+          deltaXp,
+          tricksRankPoints,
+          matchDelta,
+          matchEarnedScore,
+          ladderDelta,
+          ladderPoints: nextBotLadder,
+          level: updatedBot.level,
+          xp: updatedBot.xp,
+          nextLevelXp: updatedBot.nextLevelXp,
+          xpPct: updatedBot.xpPct,
+        });
+        continue;
+      }
+
+      const key = normalizeUserKey(s.name);
+      const user = store.users?.[key];
+
+      if (user) {
+        const updated = applyXpGain(user.level, user.xp, deltaXp);
+        const ladders = ensureUserGameLadders(user);
+        const hokmLadder = ladders.hokm;
+        user.level = updated.level;
+        user.xp = updated.xp;
+        hokmLadder.points = (Number(hokmLadder.points) || 1000) + ladderDelta;
+        hokmLadder.wins = (Number(hokmLadder.wins) || 0) + (isWinner ? 1 : 0);
+        hokmLadder.losses = (Number(hokmLadder.losses) || 0) + (isWinner ? 0 : 1);
+        user.ladderPoints = hokmLadder.points;
+        user.wins = hokmLadder.wins;
+        user.losses = hokmLadder.losses;
+        changed = true;
+
+        pgUpserts.push({
+          username: user.username,
+          uid: user.uid ?? null,
+          level: user.level,
+          xp: user.xp,
+          ladderPoints: user.ladderPoints,
+          wins: user.wins,
+          losses: user.losses,
+        });
+
+        playersSummary.push({
+          name: s.name,
+          uid: user.uid ?? null,
+          seat: s.seat,
+          team,
+          isBot: false,
+          won: isWinner,
+          totalTricks,
+          deltaXp,
+          tricksRankPoints,
+          matchDelta,
+          matchEarnedScore,
+          ladderDelta,
+          ladderPoints: user.ladderPoints,
+          onlinePoints: Number(user.onlinePoints) || 0,
+          level: updated.level,
+          xp: updated.xp,
+          nextLevelXp: updated.nextLevelXp,
+          xpPct: updated.xpPct,
+        });
+      } else {
+        const updatedGuest = applyXpGain(1, 0, deltaXp);
+        playersSummary.push({
+          name: s.name,
+          uid: "مهمان",
+          seat: s.seat,
+          team,
+          isBot: false,
+          won: isWinner,
+          totalTricks,
+          deltaXp,
+          tricksRankPoints,
+          matchDelta,
+          matchEarnedScore,
+          ladderDelta,
+          ladderPoints: 1000 + ladderDelta,
+          onlinePoints: 0,
+          level: updatedGuest.level,
+          xp: updatedGuest.xp,
+          nextLevelXp: updatedGuest.nextLevelXp,
+          xpPct: updatedGuest.xpPct,
+        });
+      }
     }
 
-    const key = normalizeUserKey(s.name);
-    const user = store.users?.[key];
-
-    if (user) {
-      const updated = applyXpGain(user.level, user.xp, deltaXp);
-      const ladders = ensureUserGameLadders(user);
-      const hokmLadder = ladders.hokm;
-      user.level = updated.level;
-      user.xp = updated.xp;
-      hokmLadder.points = (Number(hokmLadder.points) || 1000) + ladderDelta;
-      hokmLadder.wins = (Number(hokmLadder.wins) || 0) + (isWinner ? 1 : 0);
-      hokmLadder.losses = (Number(hokmLadder.losses) || 0) + (isWinner ? 0 : 1);
-      user.ladderPoints = hokmLadder.points;
-      user.wins = hokmLadder.wins;
-      user.losses = hokmLadder.losses;
-      changed = true;
-
-      upsertPlayerToPostgres({
-        username: user.username,
-        uid: user.uid ?? null,
-        level: user.level,
-        xp: user.xp,
-        ladderPoints: user.ladderPoints,
-        wins: user.wins,
-        losses: user.losses,
-      }).catch(() => {});
-
-      playersSummary.push({
-        name: s.name,
-        uid: user.uid ?? null,
-        seat: s.seat,
-        team,
-        isBot: false,
-        won: isWinner,
-        totalTricks,
-        deltaXp,
-        tricksRankPoints,
-        matchDelta,
-        matchEarnedScore,
-        ladderDelta,
-        ladderPoints: user.ladderPoints,
-        onlinePoints: Number(user.onlinePoints) || 0,
-        level: updated.level,
-        xp: updated.xp,
-        nextLevelXp: updated.nextLevelXp,
-        xpPct: updated.xpPct,
-      });
-    } else {
-      const updatedGuest = applyXpGain(1, 0, deltaXp);
-      playersSummary.push({
-        name: s.name,
-        uid: "مهمان",
-        seat: s.seat,
-        team,
-        isBot: false,
-        won: isWinner,
-        totalTricks,
-        deltaXp,
-        tricksRankPoints,
-        matchDelta,
-        matchEarnedScore,
-        ladderDelta,
-        ladderPoints: 1000 + ladderDelta,
-        onlinePoints: 0,
-        level: updatedGuest.level,
-        xp: updatedGuest.xp,
-        nextLevelXp: updatedGuest.nextLevelXp,
-        xpPct: updatedGuest.xpPct,
-      });
+    if (changed) {
+      saveUsersStore(store);
     }
-  }
+  });
 
-  if (changed) {
-    withUsersLock(() => saveUsersStore(store));
+  for (const entry of pgUpserts) {
+    upsertPlayerToPostgres(entry).catch(() => {});
   }
 
   playersSummary.sort((a, b) => {
@@ -1323,6 +1330,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     const list = Object.values(store.users || {}).map((u) => {
       const key = normalizeUserKey(u.username);
       const ban = getActiveBan(u.username);
+      const mute = getActiveMute(u.username);
       return {
         username: u.username,
         uid: u.uid ?? null,
@@ -1332,6 +1340,9 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         banned: Boolean(ban),
         banReason: ban ? ban.reason : "",
         banExpiresAt: ban ? ban.expiresAt : 0,
+        muted: Boolean(mute),
+        muteReason: mute ? mute.reason : "",
+        muteExpiresAt: mute ? mute.expiresAt : 0,
       };
     });
     for (const client of wss?.clients || []) {
@@ -1339,6 +1350,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       const key = normalizeUserKey(uname);
       if (!key || list.some((x) => normalizeUserKey(x.username) === key)) continue;
       const ban = getActiveBan(uname);
+      const mute = getActiveMute(uname);
       list.push({
         username: uname,
         uid: "مهمان",
@@ -1348,6 +1360,9 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         banned: Boolean(ban),
         banReason: ban ? ban.reason : "",
         banExpiresAt: ban ? ban.expiresAt : 0,
+        muted: Boolean(mute),
+        muteReason: mute ? mute.reason : "",
+        muteExpiresAt: mute ? mute.expiresAt : 0,
       });
     }
     list.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || a.username.localeCompare(b.username));
@@ -2493,7 +2508,7 @@ function applyPlayCard(room, host, seat, cardId) {
 
   broadcastMatchState(room, host);
   clearMatchTimer(match);
-  match.botTimer = setTimeout(() => {
+  match.botTimer = setTimeout(async () => {
     if (!host.match || host.match !== match || match.trick.length < 4) return;
     const win = trickWinnerServer(match);
     match.tricksP[win.player]++;
@@ -2528,7 +2543,7 @@ function applyPlayCard(room, host, seat, cardId) {
         match.winnerTeam = match.teamA >= match.targetScore ? "A" : "B";
         match.isKot = false;
         match.turnDeadline = 0;
-        match.xpSummary = awardMatchXpToSeats(match, match.winnerTeam, false);
+        match.xpSummary = await awardMatchXpToSeats(match, match.winnerTeam, false);
         saveMatchHistoryRecords(room, host, match, match.xpSummary).catch(() => {});
         match.statusText = match.winnerTeam === "A" ? "تیم شما برنده شد" : "تیم حریف برنده شد";
         broadcastMatchState(room, host);
@@ -2717,11 +2732,22 @@ function removeFromCurrentRoom(ws) {
   broadcastLobbyRooms();
 }
 
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
+  let authedUsername = "";
+  try {
+    const reqUrl = new URL(req?.url || "/", "http://localhost");
+    const token = String(reqUrl.searchParams.get("token") || "").trim();
+    const sess = token ? sessions.get(token) : null;
+    if (sess && sess.username) {
+      authedUsername = sess.username;
+    }
+  } catch {}
+
   ws.meta = {
     roomId: null,
-    username: "بازیکن",
-    isAdmin: false,
+    username: authedUsername || "بازیکن",
+    isAuthed: Boolean(authedUsername),
+    isAdmin: authedUsername ? isAdminUser(authedUsername) : false,
     level: 1,
     xp: 0,
     xpPct: 0,
@@ -2741,11 +2767,24 @@ wss.on("connection", (ws) => {
       return send(ws, { type: "ERROR", message: "فرمت پیام نامعتبر است" });
     }
 
-    const name =
+    if (msg.type === "AUTH" && msg.token) {
+      const sess = sessions.get(String(msg.token).trim());
+      if (sess && sess.username) {
+        ws.meta.username = sess.username;
+        ws.meta.isAuthed = true;
+        ws.meta.isAdmin = isAdminUser(sess.username);
+        touchOnlineUser(sess.username);
+        return send(ws, { type: "AUTH_OK", username: sess.username, isAdmin: ws.meta.isAdmin });
+      }
+      return send(ws, { type: "ERROR", message: "توکن نامعتبر است." });
+    }
+
+    const requestedName =
       String(msg.name || ws.meta.username || "بازیکن")
         .trim()
         .slice(0, 20) || "بازیکن";
-    const adminFlag = isAdminUser(name);
+    const name = ws.meta.isAuthed ? ws.meta.username : requestedName;
+    const adminFlag = ws.meta.isAuthed ? isAdminUser(name) : false;
     const activeBan = !adminFlag ? getActiveBan(name) : null;
     if (activeBan) {
       send(ws, { type: "ERROR", message: activeBan.reason || "شما مسدود شده‌اید." });

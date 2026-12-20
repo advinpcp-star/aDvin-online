@@ -177,6 +177,7 @@
     .badge-lock { background: rgba(245, 200, 92, 0.16); color: var(--gold); }
     .badge-on { background: var(--success-soft); color: #86efac; }
     .badge-ban { background: var(--danger-soft); color: #fca5a5; }
+    .badge-mute { background: rgba(245, 158, 11, 0.16); color: #fde68a; }
 
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: grid; place-items: center; padding: 20px; z-index: 50; }
     .modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid rgba(239, 68, 68, 0.45); border-radius: var(--radius); padding: 24px; }
@@ -498,6 +499,8 @@
     const userMsg = document.getElementById("userMsg");
     const resetModal = document.getElementById("resetModal");
     const confirmPhrase = document.getElementById("confirmPhrase");
+    const roomsBody = document.getElementById("roomsBody");
+    const usersBody = document.getElementById("usersBody");
 
     const TAB_TITLES = {
       overview: "نمای کلی و ریست لدر",
@@ -572,16 +575,15 @@
     }
 
     async function loadRooms() {
-      const body = document.getElementById("roomsBody");
       const res = await adminFetch("/api/admin/lobby-config");
       const data = await res.json().catch(() => ({}));
       const rooms = Array.isArray(data.rooms) ? data.rooms : [];
       if (!rooms.length) {
-        body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">رومی ثبت نشده است.</td></tr>';
+        roomsBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">رومی ثبت نشده است.</td></tr>';
         return;
       }
-      body.innerHTML = rooms.map((r) => `
-        <tr data-room="${esc(r.id)}">
+      roomsBody.innerHTML = rooms.map((r) => `
+        <tr data-room-id="${esc(r.id)}">
           <td><strong>${esc(r.name)}</strong> ${r.isAiRoom ? '<span class="badge">AI</span>' : ''}</td>
           <td style="color:var(--muted);">${esc(r.continent)} / ${esc(r.subregion)} / ${esc(r.country)}</td>
           <td><input class="mini-input room-cap" type="number" min="4" max="48" value="${Number(r.maxPlayers || 12)}" style="width:70px;" /></td>
@@ -590,9 +592,9 @@
           <td>
             <div class="row">
               <input class="mini-input room-pass" type="password" placeholder="رمز جدید" style="width:96px;" />
-              <button class="btn btn-ok btn-sm" type="button" onclick="window.saveRoom('${esc(r.id)}', false)">ذخیره</button>
-              <button class="btn btn-sm" type="button" onclick="window.saveRoom('${esc(r.id)}', true)">حذف رمز</button>
-              <button class="btn btn-danger btn-sm" type="button" onclick="window.deleteRoom('${esc(r.id)}')">حذف</button>
+              <button class="btn btn-ok btn-sm" type="button" data-room-action="save">ذخیره</button>
+              <button class="btn btn-sm" type="button" data-room-action="clear-pass">حذف رمز</button>
+              <button class="btn btn-danger btn-sm" type="button" data-room-action="delete">حذف</button>
             </div>
           </td>
         </tr>
@@ -600,103 +602,136 @@
     }
 
     async function loadUsers() {
-      const body = document.getElementById("usersBody");
       const res = await adminFetch("/api/admin/users");
       const data = await res.json().catch(() => ({}));
       const users = Array.isArray(data.users) ? data.users : [];
       if (!users.length) {
-        body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">کاربری یافت نشد.</td></tr>';
+        usersBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">کاربری یافت نشد.</td></tr>';
         return;
       }
-      body.innerHTML = users.map((u) => {
-        const statusBadge = u.banned
-          ? `<span class="badge badge-ban">بن (${esc(u.banReason || "بدون دلیل")})</span>`
-          : (u.online ? '<span class="badge badge-on">آنلاین</span>' : '<span style="color:var(--muted);">آفلاین</span>');
-        const actionBtn = u.banned
-          ? `<button class="btn btn-ok btn-sm" type="button" onclick="window.unbanUser('${esc(u.username)}')">رفع بن</button>`
-          : `<button class="btn btn-danger btn-sm" type="button" onclick="window.quickKick('${esc(u.username)}')">اخراج</button>`;
+      usersBody.innerHTML = users.map((u) => {
+        const badges = [];
+        if (u.banned) badges.push(`<span class="badge badge-ban">بن (${esc(u.banReason || "بدون دلیل")})</span>`);
+        if (u.muted) badges.push(`<span class="badge badge-mute">میوت</span>`);
+        badges.push(u.online ? '<span class="badge badge-on">آنلاین</span>' : '<span style="color:var(--muted);">آفلاین</span>');
+
+        const actionButtons = [];
+        if (u.banned) {
+          actionButtons.push('<button class="btn btn-ok btn-sm" type="button" data-user-action="unban">رفع بن</button>');
+        } else {
+          actionButtons.push('<button class="btn btn-danger btn-sm" type="button" data-user-action="kick">اخراج</button>');
+        }
+        if (u.muted) {
+          actionButtons.push('<button class="btn btn-ok btn-sm" type="button" data-user-action="unmute">رفع میوت</button>');
+        } else {
+          actionButtons.push('<button class="btn btn-sm" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button" data-user-action="mute">میوت</button>');
+        }
+
         return `
-          <tr>
+          <tr data-username="${esc(u.username)}">
             <td><strong>${esc(u.username)}</strong></td>
             <td>${esc(u.uid ?? "-")}</td>
             <td>${Number(u.level || 1)}</td>
             <td>${Number(u.ladderPoints ?? 1000)}</td>
-            <td>${statusBadge}</td>
-            <td>${actionBtn}</td>
+            <td><div class="row" style="gap:4px;">${badges.join(" ")}</div></td>
+            <td><div class="row" style="gap:6px;">${actionButtons.join(" ")}</div></td>
           </tr>
         `;
       }).join("");
     }
 
-    window.saveRoom = async function(roomId, clearPassword) {
+    roomsBody.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-room-action]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-room-id]");
+      const roomId = tr?.dataset.roomId;
+      if (!roomId) return;
+      const action = btn.dataset.roomAction;
       clearAlert(roomMsg);
-      const tr = document.querySelector(`tr[data-room="${CSS.escape(roomId)}"]`);
-      const maxPlayers = Number(tr?.querySelector(".room-cap")?.value || 12);
-      const minLevel = Number(tr?.querySelector(".room-lvl")?.value || 1);
-      const password = tr?.querySelector(".room-pass")?.value || "";
-      try {
-        const res = await adminFetch("/api/admin/rooms/update", {
-          method: "POST",
-          body: JSON.stringify({ roomId, maxPlayers, minLevel, password, clearPassword }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(roomMsg, "err", data.error || "خطا در ذخیره روم.");
-        if (tr?.querySelector(".room-pass")) tr.querySelector(".room-pass").value = "";
-        setAlert(roomMsg, "ok", "تنظیمات روم ذخیره شد.");
-        await loadRooms();
-      } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در ذخیره روم.");
-      }
-    };
 
-    window.deleteRoom = async function(roomId) {
-      if (!confirm(`روم «${roomId}» حذف شود؟`)) return;
-      clearAlert(roomMsg);
-      try {
-        const res = await adminFetch("/api/admin/rooms/delete", {
-          method: "POST",
-          body: JSON.stringify({ roomId }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(roomMsg, "err", data.error || "حذف روم انجام نشد.");
-        setAlert(roomMsg, "ok", "روم حذف شد.");
-        await loadRooms();
-      } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در حذف روم.");
+      if (action === "save" || action === "clear-pass") {
+        const maxPlayers = Number(tr.querySelector(".room-cap")?.value || 12);
+        const minLevel = Number(tr.querySelector(".room-lvl")?.value || 1);
+        const password = action === "clear-pass" ? "" : (tr.querySelector(".room-pass")?.value || "");
+        const clearPassword = action === "clear-pass";
+        try {
+          const res = await adminFetch("/api/admin/rooms/update", {
+            method: "POST",
+            body: JSON.stringify({ roomId, maxPlayers, minLevel, password, clearPassword }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(roomMsg, "err", data.error || "خطا در ذخیره روم.");
+          if (tr.querySelector(".room-pass")) tr.querySelector(".room-pass").value = "";
+          setAlert(roomMsg, "ok", "تنظیمات روم ذخیره شد.");
+          await loadRooms();
+        } catch (err) {
+          if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در ذخیره روم.");
+        }
+      } else if (action === "delete") {
+        if (!confirm(`روم «${roomId}» حذف شود؟`)) return;
+        try {
+          const res = await adminFetch("/api/admin/rooms/delete", {
+            method: "POST",
+            body: JSON.stringify({ roomId }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(roomMsg, "err", data.error || "حذف روم انجام نشد.");
+          setAlert(roomMsg, "ok", "روم حذف شد.");
+          await loadRooms();
+        } catch (err) {
+          if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در حذف روم.");
+        }
       }
-    };
+    });
 
-    window.quickKick = async function(username) {
+    usersBody.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-user-action]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-username]");
+      const username = tr?.dataset.username;
+      if (!username) return;
+      const action = btn.dataset.userAction;
       clearAlert(userMsg);
+
       try {
-        const res = await adminFetch("/api/admin/users/kick", {
-          method: "POST",
-          body: JSON.stringify({ username, banDurationSec: 0 }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(userMsg, "err", data.error || "اخراج انجام نشد.");
-        setAlert(userMsg, "ok", `کاربر ${username} اخراج شد.`);
+        if (action === "kick") {
+          const res = await adminFetch("/api/admin/users/kick", {
+            method: "POST",
+            body: JSON.stringify({ username, banDurationSec: 0 }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "اخراج انجام نشد.");
+          setAlert(userMsg, "ok", `کاربر ${username} اخراج شد.`);
+        } else if (action === "unban") {
+          const res = await adminFetch("/api/admin/users/unban", {
+            method: "POST",
+            body: JSON.stringify({ username }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع بن انجام نشد.");
+          setAlert(userMsg, "ok", `بن کاربر ${username} برداشته شد.`);
+        } else if (action === "mute") {
+          const res = await adminFetch("/api/admin/users/mute", {
+            method: "POST",
+            body: JSON.stringify({ username, durationSec: 3600, reason: "توسط مدیر در چت روم میوت شدید." }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "میوت انجام نشد.");
+          setAlert(userMsg, "ok", `کاربر ${username} میوت شد.`);
+        } else if (action === "unmute") {
+          const res = await adminFetch("/api/admin/users/unmute", {
+            method: "POST",
+            body: JSON.stringify({ username }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع میوت انجام نشد.");
+          setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`);
+        }
         await loadUsers();
       } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در اخراج کاربر.");
+        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در انجام عملیات کاربر.");
       }
-    };
-
-    window.unbanUser = async function(username) {
-      clearAlert(userMsg);
-      try {
-        const res = await adminFetch("/api/admin/users/unban", {
-          method: "POST",
-          body: JSON.stringify({ username }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع بن انجام نشد.");
-        setAlert(userMsg, "ok", `بن کاربر ${username} برداشته شد.`);
-        await loadUsers();
-      } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در رفع بن.");
-      }
-    };
+    });
 
     async function loadDashboard() {
       if (!adminToken) return showAuth();
@@ -929,44 +964,44 @@
       }
     });
 
-
-    window.quickMute = async function(username) {
-      clearAlert(userMsg);
-      const res = await adminFetch("/api/admin/users/mute", {
-        method: "POST",
-        body: JSON.stringify({ username, durationSec: 3600, reason: "توسط مدیر در چت روم میوت شدید." }),
-      });
-      if (res.ok) { setAlert(userMsg, "ok", `کاربر ${username} میوت شد.`); await loadUsers(); }
-    };
-    window.quickUnmute = async function(username) {
-      clearAlert(userMsg);
-      const res = await adminFetch("/api/admin/users/unmute", {
-        method: "POST",
-        body: JSON.stringify({ username }),
-      });
-      if (res.ok) { setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`); await loadUsers(); }
-    };
     document.getElementById("muteBtn")?.addEventListener("click", async () => {
       const username = document.getElementById("muteUserInput").value.trim();
       if (!username) return;
-      const res = await adminFetch("/api/admin/users/mute", {
-        method: "POST",
-        body: JSON.stringify({
-          username,
-          reason: document.getElementById("muteReasonInput").value.trim(),
-          durationSec: Number(document.getElementById("muteDurationSec").value || 0),
-        }),
-      });
-      if (res.ok) { setAlert(userMsg, "ok", `کاربر ${username} میوت شد.`); await loadUsers(); }
+      clearAlert(userMsg);
+      try {
+        const res = await adminFetch("/api/admin/users/mute", {
+          method: "POST",
+          body: JSON.stringify({
+            username,
+            reason: document.getElementById("muteReasonInput").value.trim(),
+            durationSec: Number(document.getElementById("muteDurationSec").value || 0),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(userMsg, "err", data.error || "میوت انجام نشد.");
+        setAlert(userMsg, "ok", `کاربر ${username} میوت شد.`);
+        await loadUsers();
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در میوت کردن کاربر.");
+      }
     });
+
     document.getElementById("unmuteBtn")?.addEventListener("click", async () => {
       const username = document.getElementById("muteUserInput").value.trim();
       if (!username) return;
-      const res = await adminFetch("/api/admin/users/unmute", {
-        method: "POST",
-        body: JSON.stringify({ username }),
-      });
-      if (res.ok) { setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`); await loadUsers(); }
+      clearAlert(userMsg);
+      try {
+        const res = await adminFetch("/api/admin/users/unmute", {
+          method: "POST",
+          body: JSON.stringify({ username }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع میوت انجام نشد.");
+        setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`);
+        await loadUsers();
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در رفع میوت.");
+      }
     });
 
     if (adminToken) loadDashboard();
