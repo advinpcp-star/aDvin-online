@@ -1,696 +1,463 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="robots" content="noindex, nofollow" />
-  <title>پنل مدیریت | کنترل لدر، برد و باخت</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>پنل مدیریت لدر و روم‌ها — aDvin</title>
   <style>
-    :root {
-      --bg: #0b0f17;
-      --surface: #121826;
-      --surface-2: #182032;
-      --border: #273249;
-      --text: #eef3fb;
-      --muted: #93a3bd;
-      --accent: #38bdf8;
-      --accent-soft: rgba(56, 189, 248, 0.14);
-      --danger: #ef4444;
-      --danger-soft: rgba(239, 68, 68, 0.14);
-      --success: #22c55e;
-      --success-soft: rgba(34, 197, 94, 0.14);
-      --warn: #f59e0b;
-      --radius: 14px;
+    :root{
+      --bg:#0b0f17; --card:#131b2b; --line:rgba(255,255,255,.12);
+      --text:#eef4ff; --muted:#93a4be; --gold:#f5c85c; --ok:#22c55e; --bad:#ef4444; --accent:#38bdf8;
     }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      font-family: Tahoma, "Vazirmatn", sans-serif;
-      background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.08), transparent 45%), var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-    }
-
-    .hidden { display: none !important; }
-
-    /* Auth Gate */
-    .auth-wrap {
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 20px;
-    }
-
-    .auth-card {
-      width: 100%;
-      max-width: 420px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 28px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-    }
-
-    .auth-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      padding: 5px 10px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: #bae6fd;
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      margin-bottom: 14px;
-    }
-
-    .auth-card h1 {
-      margin: 0 0 6px;
-      font-size: 21px;
-    }
-
-    .auth-card p {
-      margin: 0 0 20px;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 1.7;
-    }
-
-    .field {
-      margin-bottom: 14px;
-    }
-
-    .field label {
-      display: block;
-      font-size: 12.5px;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-
-    .field input, .field select {
-      width: 100%;
-      padding: 11px 13px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 14px;
-      outline: none;
-    }
-
-    .field input:focus, .field select:focus {
-      border-color: var(--accent);
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 10px 16px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 13.5px;
-      font-weight: 700;
-      cursor: pointer;
-      text-decoration: none;
-      transition: 0.15s ease;
-    }
-
-    .btn:hover:not(:disabled) { border-color: var(--accent); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary {
-      width: 100%;
-      background: linear-gradient(135deg, #0284c7, #2563eb);
-      border-color: transparent;
-      color: #fff;
-    }
-    .btn-danger {
-      background: var(--danger-soft);
-      border-color: rgba(239, 68, 68, 0.45);
-      color: #fecaca;
-    }
-    .btn-danger:hover:not(:disabled) {
-      background: rgba(239, 68, 68, 0.25);
-      border-color: var(--danger);
-    }
-
-    .alert {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-size: 12.5px;
-      line-height: 1.6;
-    }
-    .alert-err { background: var(--danger-soft); color: #fecaca; border: 1px solid rgba(239,68,68,0.35); }
-    .alert-ok { background: var(--success-soft); color: #bbf7d0; border: 1px solid rgba(34,197,94,0.35); }
-
-    /* Shell Layout (inspired by src.zip Shell/sidebar structure) */
-    .shell {
-      display: grid;
-      grid-template-columns: 250px 1fr;
-      min-height: 100vh;
-    }
-
-    .sidebar {
-      background: var(--surface);
-      border-left: 1px solid var(--border);
-      padding: 22px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .brand-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: var(--success);
-      box-shadow: 0 0 12px var(--success);
-    }
-
-    .nav-btn {
-      width: 100%;
-      text-align: right;
-      justify-content: flex-start;
-      background: transparent;
-      border-color: transparent;
-    }
-
-    .nav-btn.active {
-      background: var(--accent-soft);
-      border-color: rgba(56, 189, 248, 0.35);
-      color: #bae6fd;
-    }
-
-    .sidebar-footer {
-      margin-top: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .admin-chip {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .main {
-      padding: 26px;
-      max-width: 1220px;
-      width: 100%;
-    }
-
-    .topbar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 22px;
-    }
-
-    .topbar h2 { margin: 0; font-size: 22px; }
-    .topbar .sub { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
-
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 14px;
-      margin-bottom: 20px;
-    }
-
-    .stat-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-    }
-
-    .stat-label { font-size: 12px; color: var(--muted); }
-    .stat-val { font-size: 24px; font-weight: 800; margin-top: 6px; color: var(--accent); }
-
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px;
-      margin-bottom: 18px;
-    }
-
-    .panel h3 { margin: 0 0 10px; font-size: 16px; }
-    .panel p.desc { margin: 0 0 16px; font-size: 13px; color: var(--muted); line-height: 1.7; }
-
-    .reset-form {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 14px;
-      align-items: end;
-    }
-
-    .check-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-    }
-
-    .table-wrap {
-      overflow-x: auto;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 680px;
-    }
-
-    th, td {
-      padding: 11px 14px;
-      text-align: right;
-      border-bottom: 1px solid var(--border);
-      font-size: 13px;
-    }
-
-    th { background: rgba(255,255,255,0.03); color: var(--muted); font-weight: 600; }
-    tr:last-child td { border-bottom: none; }
-
-    /* Modal */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.72);
-      display: grid;
-      place-items: center;
-      padding: 20px;
-      z-index: 50;
-    }
-
-    .modal {
-      width: 100%;
-      max-width: 440px;
-      background: var(--surface);
-      border: 1px solid rgba(239, 68, 68, 0.45);
-      border-radius: var(--radius);
-      padding: 24px;
-    }
-
-    .modal h3 { margin: 0 0 8px; color: #fca5a5; }
-    .modal p { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.7; }
-    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
-
-    @media (max-width: 860px) {
-      .shell { grid-template-columns: 1fr; }
-      .sidebar { border-left: none; border-bottom: 1px solid var(--border); }
-    }
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(circle at top,#17233b,var(--bg) 60%);color:var(--text);font-family:tahoma,sans-serif;min-height:100vh}
+    .wrap{max-width:1180px;margin:24px auto;padding:0 16px 40px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 14px 36px rgba(0,0,0,.35)}
+    h1,h2,h3{margin:0 0 12px}
+    .muted{color:var(--muted);font-size:13px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    @media (max-width:860px){.grid2,.grid3{grid-template-columns:1fr}}
+    input,select,button{height:38px;border-radius:10px;border:1px solid var(--line);background:#0c1320;color:var(--text);padding:0 12px;font-family:inherit;font-size:13px}
+    input[type="checkbox"]{height:auto;width:auto}
+    button{cursor:pointer;font-weight:700;background:linear-gradient(180deg,#ffd56b,#e2a92b);color:#171206;border:0}
+    button.secondary{background:#1c2940;color:var(--text);border:1px solid var(--line)}
+    button.danger{background:linear-gradient(180deg,#f87171,#dc2626);color:#fff}
+    button.okbtn{background:linear-gradient(180deg,#4ade80,#16a34a);color:#06210f}
+    table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px}
+    th,td{border-bottom:1px solid var(--line);padding:9px 8px;text-align:right;vertical-align:middle}
+    th{color:var(--gold)}
+    .msg{margin-top:10px;font-size:13px;min-height:20px}
+    .ok{color:var(--ok)} .bad{color:var(--bad)}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;background:rgba(255,255,255,.08)}
+    .pill.lock{background:rgba(245,200,92,.18);color:var(--gold)}
+    .pill.online{background:rgba(34,197,94,.18);color:#86efac}
+    .pill.ban{background:rgba(239,68,68,.2);color:#fca5a5}
+    .hidden{display:none}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    .inline-form{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+    .inline-form input,.inline-form select{height:32px;padding:0 8px;font-size:12px}
+    .inline-form button{height:32px;padding:0 10px;font-size:12px}
   </style>
 </head>
 <body>
-  <!-- صفحه ورود اختصاصی ادمین -->
-  <section id="authView" class="auth-wrap">
-    <form id="loginForm" class="auth-card" autocomplete="off">
-      <div class="auth-badge">دسترسی محدود مدیر سیستم</div>
-      <h1>ورود به پنل مدیریت</h1>
-      <p>این بخش کاملاً مستقل از حساب کاربری عادی است و برای ریست لدر، برد و باخت استفاده می‌شود.</p>
-
-      <div class="field">
-        <label for="adminUser">نام کاربری مدیر</label>
-        <input id="adminUser" name="username" type="text" required placeholder="نام کاربری ادمین" />
-      </div>
-
-      <div class="field">
-        <label for="adminPass">رمز عبور مدیر</label>
-        <input id="adminPass" name="password" type="password" required placeholder="رمز عبور" />
-      </div>
-
-      <div id="otpField" class="field hidden">
-        <label for="adminOtp">کد تایید دومرحله‌ای (2FA / TOTP)</label>
-        <input id="adminOtp" name="otp" type="text" inputmode="numeric" maxlength="8" placeholder="کد ۶ رقمی" />
-      </div>
-
-      <button id="loginBtn" class="btn btn-primary" type="submit">ورود امن به پنل</button>
-      <div id="authMsg" class="alert hidden" role="alert"></div>
-    </form>
-  </section>
-
-  <!-- داشبورد اصلی ادمین -->
-  <section id="dashView" class="shell hidden">
-    <aside class="sidebar">
-      <div class="brand">
-        <span class="brand-dot"></span>
-        <div>
-          <div style="font-weight:800;font-size:15px;">پنل مدیریت</div>
-          <div style="font-size:11px;color:var(--muted);">فقط لدر، برد و باخت</div>
-        </div>
-      </div>
-
-      <nav style="display:flex;flex-direction:column;gap:6px;">
-        <button class="btn nav-btn active" type="button" data-tab="overview">نمای کلی و ریست</button>
-        <button class="btn nav-btn" type="button" data-tab="archives">آرشیو فصل‌ها</button>
-        <a class="btn nav-btn" href="/ladder.html">مشاهده لدر عمومی</a>
-      </nav>
-
-      <div class="sidebar-footer">
-        <div class="admin-chip" id="adminSessionInfo">مدیر: —</div>
-        <button id="logoutBtn" class="btn" type="button">خروج از پنل</button>
-      </div>
-    </aside>
-
-    <main class="main">
-      <div class="topbar">
-        <div>
-          <h2 id="viewTitle">نمای کلی و ریست لدر</h2>
-          <p class="sub">XP، لول و تایم آنلاین کاربران کاملاً دائمی و بدون تغییر می‌مانند.</p>
-        </div>
-        <button id="refreshBtn" class="btn" type="button">به‌روزرسانی داده‌ها</button>
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-label">تعداد بازیکنان ثبت‌شده</div>
-          <div class="stat-val" id="statPlayers">0</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">فصل فعال حکم</div>
-          <div class="stat-val" id="statSeason">1</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">تعداد آرشیوهای ذخیره‌شده</div>
-          <div class="stat-val" id="statArchives">0</div>
-        </div>
-      </div>
-
-      <div id="tabOverview">
-        <div class="panel">
-          <h3>ریست امتیاز لدر، برد و باخت</h3>
-          <p class="desc">
-            با اجرای این عملیات، امتیاز لدر بازی انتخاب‌شده به مقدار پایه برمی‌گردد، برد و باخت صفر می‌شود و شماره فصل یک واحد افزایش می‌یابد.
-          </p>
-
-          <div class="reset-form">
-            <div class="field" style="margin:0;">
-              <label for="gameSelect">انتخاب بازی</label>
-              <select id="gameSelect">
-                <option value="hokm">حکم (hokm)</option>
-              </select>
-            </div>
-
-            <div class="field" style="margin:0;">
-              <label for="basePointsInput">امتیاز پایه پس از ریست</label>
-              <input id="basePointsInput" type="number" min="0" max="10000" value="1000" />
-            </div>
-
-            <label class="check-row">
-              <input id="archiveCheck" type="checkbox" checked />
-              <span>ثبت بکاپ/آرشیو فصل قبل</span>
-            </label>
-
-            <button id="openResetModalBtn" class="btn btn-danger" type="button">
-              ریست لدر، برد و باخت
-            </button>
-          </div>
-
-          <div id="dashMsg" class="alert hidden"></div>
-        </div>
-      </div>
-
-      <div id="tabArchives" class="hidden">
-        <div class="panel">
-          <h3>آرشیو فصل‌های ریست‌شده</h3>
-          <p class="desc">آخرین اسنپ‌شات‌های ثبت‌شده پیش از ریست لدر.</p>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>تاریخ</th>
-                  <th>بازی</th>
-                  <th>تعداد بازیکن</th>
-                  <th>امتیاز پایه</th>
-                  <th>انجام‌دهنده</th>
-                </tr>
-              </thead>
-              <tbody id="archivesBody">
-                <tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </main>
-  </section>
-
-  <!-- مودال تایید دومرحله‌ای ریست -->
-  <div id="resetModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal">
-      <h3>تایید نهایی ریست لدر</h3>
-      <p>
-        این کار امتیاز لدر، برد و باخت همه بازیکنان در بازی انتخاب‌شده را ریست می‌کند. برای ادامه عبارت
-        <strong style="color:#fff;">RESET</strong> را وارد کنید.
-      </p>
-      <div class="field">
-        <label for="confirmPhrase">عبارت تایید</label>
-        <input id="confirmPhrase" type="text" placeholder="RESET" autocomplete="off" />
-      </div>
-      <div class="modal-actions">
-        <button id="cancelResetBtn" class="btn" type="button">انصراف</button>
-        <button id="confirmResetBtn" class="btn btn-danger" type="button">تایید و اجرا</button>
-      </div>
+<div class="wrap">
+  <div class="card top">
+    <div>
+      <h1>پنل مدیریت لدر و روم‌ها</h1>
+      <div class="muted">مدیریت فصل لدر، کاربران، کشورها، روم‌ها، لول و رمز عبور</div>
+    </div>
+    <div class="row">
+      <a href="/" style="color:var(--gold);text-decoration:none;font-size:13px">بازگشت به لابی</a>
+      <button id="logoutBtn" class="secondary hidden" type="button">خروج</button>
     </div>
   </div>
 
-  <script>
-    const TOKEN_KEY = "admin_panel_token_v1";
-    let adminToken = sessionStorage.getItem(TOKEN_KEY) || "";
-    let archivesCache = [];
+  <div id="loginCard" class="card">
+    <h2>ورود مدیر</h2>
+    <div class="row">
+      <input id="userInput" placeholder="نام کاربری ادمین" autocomplete="username" />
+      <input id="passInput" type="password" placeholder="رمز عبور" autocomplete="current-password" />
+      <input id="otpInput" placeholder="کد 2FA (در صورت فعال بودن)" inputmode="numeric" />
+      <button id="loginBtn" type="button">ورود</button>
+    </div>
+    <div id="loginMsg" class="msg"></div>
+  </div>
 
-    const authView = document.getElementById("authView");
-    const dashView = document.getElementById("dashView");
-    const loginForm = document.getElementById("loginForm");
-    const otpField = document.getElementById("otpField");
-    const authMsg = document.getElementById("authMsg");
-    const dashMsg = document.getElementById("dashMsg");
-    const resetModal = document.getElementById("resetModal");
-    const confirmPhrase = document.getElementById("confirmPhrase");
+  <div id="panelCard" class="hidden">
+    <div class="card">
+      <h2>وضعیت و ریست فصل لدر</h2>
+      <div id="statusBox" class="muted">در حال بارگذاری...</div>
+      <div class="row" style="margin-top:12px">
+        <select id="gameSelect">
+          <option value="hokm">حکم (hokm)</option>
+        </select>
+        <input id="resetPointsInput" type="number" value="1000" min="0" max="10000" style="width:130px" />
+        <label class="row muted"><input id="archiveCheck" type="checkbox" checked /> آرشیو فصل قبل</label>
+        <button id="resetBtn" class="danger" type="button">ریست امتیاز لدر این بازی</button>
+        <button id="refreshBtn" class="secondary" type="button">بروزرسانی همه</button>
+      </div>
+      <div class="muted" style="margin-top:8px">نکته: ریست فقط امتیاز لدر، برد و باخت همان بازی را صفر/ریست می‌کند؛ XP، لول و تایم آنلاین دست‌نخورده می‌مانند.</div>
+      <div id="panelMsg" class="msg"></div>
+    </div>
 
-    function setAlert(el, type, text) {
-      el.className = "alert " + (type === "ok" ? "alert-ok" : "alert-err");
-      el.textContent = text;
-      el.classList.remove("hidden");
-    }
+    <div class="grid2">
+      <div class="card">
+        <h2>اضافه / حذف کشور</h2>
+        <div class="grid3">
+          <input id="contInput" placeholder="قاره (مثلاً Asia)" value="Asia" />
+          <input id="subInput" placeholder="منطقه (مثلاً Middle East)" value="Middle East" />
+          <input id="countryInput" placeholder="کشور (مثلاً Turkey)" />
+        </div>
+        <div class="row" style="margin-top:10px">
+          <input id="countryLabelInput" placeholder="برچسب فارسی/انگلیسی (اختیاری)" style="flex:1" />
+          <button id="addCountryBtn" class="okbtn" type="button">افزودن کشور</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <input id="removeCountryInput" placeholder="نام کشور برای حذف (مثلاً France)" style="flex:1" />
+          <button id="removeCountryBtn" class="danger" type="button">حذف کشور</button>
+        </div>
+        <div id="regionMsg" class="msg"></div>
+      </div>
 
-    function clearAlert(el) {
-      el.classList.add("hidden");
-      el.textContent = "";
-    }
+      <div class="card">
+        <h2>ساخت روم جدید</h2>
+        <div class="grid3">
+          <input id="newRoomName" placeholder="نام روم (مثلاً Iran Room 03)" />
+          <input id="newRoomCont" placeholder="قاره" value="Asia" />
+          <input id="newRoomSub" placeholder="منطقه" value="Middle East" />
+        </div>
+        <div class="grid3" style="margin-top:8px">
+          <input id="newRoomCountry" placeholder="کشور" value="Iran" />
+          <input id="newRoomMinLvl" type="number" min="1" max="50" value="1" placeholder="حداقل لول" />
+          <input id="newRoomCap" type="number" min="4" max="48" value="12" placeholder="ظرفیت" />
+        </div>
+        <div class="row" style="margin-top:8px">
+          <input id="newRoomPass" type="password" placeholder="پسورد روم (اختیاری)" style="flex:1" />
+          <label class="row muted"><input id="newRoomAi" type="checkbox" /> روم AI</label>
+          <button id="createRoomBtn" class="okbtn" type="button">ساخت روم</button>
+        </div>
+        <div id="roomCreateMsg" class="msg"></div>
+      </div>
+    </div>
 
-    function esc(v) {
-      return String(v ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
+    <div class="card">
+      <h2>مدیریت روم‌ها (لول، ظرفیت، پسورد و حذف)</h2>
+      <div style="overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>نام روم</th>
+              <th>مسیر</th>
+              <th>ظرفیت</th>
+              <th>حداقل لول</th>
+              <th>رمز</th>
+              <th>تنظیم سریع</th>
+            </tr>
+          </thead>
+          <tbody id="roomsBody"></tbody>
+        </table>
+      </div>
+    </div>
 
-    async function adminFetch(url, options = {}) {
-      const headers = Object.assign({}, options.headers || {}, {
-        Authorization: "Bearer " + adminToken,
-        "Content-Type": "application/json",
-      });
-      const res = await fetch(url, Object.assign({}, options, { headers, cache: "no-store" }));
-      if (res.status === 401 || res.status === 403) {
-        adminToken = "";
-        sessionStorage.removeItem(TOKEN_KEY);
-        showAuth("نشست مدیریت منقضی شد یا نامعتبر است. دوباره وارد شوید.");
-        throw new Error("UNAUTHORIZED");
-      }
-      return res;
-    }
+    <div class="card">
+      <h2>مدیریت کاربران (اخراج و بن)</h2>
+      <div class="row" style="margin-bottom:8px">
+        <input id="kickUserInput" placeholder="نام کاربری برای اخراج/بن" />
+        <input id="kickReasonInput" placeholder="دلیل (اختیاری)" style="min-width:200px" />
+        <select id="kickBanSec">
+          <option value="0">فقط اخراج (قطع اتصال)</option>
+          <option value="900">بن ۱۵ دقیقه</option>
+          <option value="3600">بن ۱ ساعت</option>
+          <option value="86400">بن ۲۴ ساعت</option>
+          <option value="-1">بن دائم</option>
+        </select>
+        <button id="kickBtn" class="danger" type="button">اعمال اخراج/بن</button>
+      </div>
+      <div style="overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>کاربر</th>
+              <th>UID</th>
+              <th>لول</th>
+              <th>لدر</th>
+              <th>وضعیت</th>
+              <th>عملیات</th>
+            </tr>
+          </thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+    </div>
 
-    function showAuth(msgText = "") {
-      dashView.classList.add("hidden");
-      authView.classList.remove("hidden");
-      if (msgText) setAlert(authMsg, "err", msgText);
-      else clearAlert(authMsg);
-    }
+    <div class="card">
+      <h2>آرشیو فصل‌های قبلی</h2>
+      <div id="archivesBox" class="muted">در حال بارگذاری...</div>
+    </div>
+  </div>
+</div>
 
-    function showDash() {
-      authView.classList.add("hidden");
-      dashView.classList.remove("hidden");
-      clearAlert(dashMsg);
-    }
+<script>
+const TOKEN_KEY = "advin_admin_token_v1";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
-    function renderArchives(list) {
-      const body = document.getElementById("archivesBody");
-      if (!Array.isArray(list) || !list.length) {
-        body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هنوز آرشیوی ثبت نشده است.</td></tr>';
-        return;
-      }
-      body.innerHTML = list.map((item) => `
-        <tr>
-          <td>${esc(item.archivedAt ? new Date(item.archivedAt).toLocaleString("fa-IR") : "—")}</td>
-          <td>${esc(item.game || "hokm")}</td>
-          <td>${Number(item.playersCount || 0)}</td>
-          <td>${Number(item.resetPointsTo || 1000)}</td>
-          <td>${esc(item.actor || "admin")}</td>
-        </tr>
-      `).join("");
-    }
+function getToken(){ return sessionStorage.getItem(TOKEN_KEY) || ""; }
+function setToken(t){ if (t) sessionStorage.setItem(TOKEN_KEY, t); else sessionStorage.removeItem(TOKEN_KEY); }
 
-    async function loadDashboard() {
-      if (!adminToken) return showAuth();
-      try {
-        const [meRes, ladderRes, archRes] = await Promise.all([
-          adminFetch("/api/admin/me"),
-          adminFetch("/api/admin/ladder-summary?game=hokm"),
-          adminFetch("/api/admin/ladder-archives"),
-        ]);
-        if (!meRes.ok || !ladderRes.ok) throw new Error("LOAD_FAILED");
+async function api(path, opts = {}){
+  const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+  const t = getToken();
+  if (t) headers.Authorization = "Bearer " + t;
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
 
-        const me = await meRes.json();
-        const summary = await ladderRes.json();
-        archivesCache = archRes.ok ? await archRes.json() : [];
-        if (!Array.isArray(archivesCache)) archivesCache = archivesCache?.archives || [];
+function showPanel(loggedIn){
+  $("loginCard").classList.toggle("hidden", loggedIn);
+  $("panelCard").classList.toggle("hidden", !loggedIn);
+  $("logoutBtn").classList.toggle("hidden", !loggedIn);
+}
 
-        document.getElementById("adminSessionInfo").textContent = "مدیر: " + (me.username || "ادمین");
-        document.getElementById("statPlayers").textContent = String(summary.playersCount ?? 0);
-        document.getElementById("statSeason").textContent = String(summary.currentSeason ?? 1);
-        document.getElementById("statArchives").textContent = String(archivesCache.length);
-        renderArchives(archivesCache);
-        showDash();
-      } catch (err) {
-        if (err.message !== "UNAUTHORIZED") {
-          setAlert(dashMsg, "err", "خطا در دریافت اطلاعات پنل مدیریت.");
-        }
-      }
-    }
+async function loadStatus(){
+  const data = await api("/api/admin/status");
+  $("statusBox").innerHTML =
+    `ادمین: <b>${esc(data.admin?.username || "-")}</b> | ` +
+    `تعداد کاربران: <b>${data.usersCount ?? 0}</b> | ` +
+    `فصل فعال حکم: <b>${data.seasons?.hokm ?? 1}</b>`;
+}
 
-    loginForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      clearAlert(authMsg);
-      const username = document.getElementById("adminUser").value.trim();
-      const password = document.getElementById("adminPass").value;
-      const otp = document.getElementById("adminOtp").value.trim();
-      const loginBtn = document.getElementById("loginBtn");
-      loginBtn.disabled = true;
+async function loadArchives(){
+  const data = await api("/api/admin/archives");
+  const list = data.archives || [];
+  if (!list.length){
+    $("archivesBox").textContent = "هنوز فصلی آرشیو نشده است.";
+    return;
+  }
+  $("archivesBox").innerHTML = `<table><thead><tr><th>تاریخ</th><th>بازی</th><th>توسط</th><th>تعداد بازیکن</th><th>امتیاز شروع</th></tr></thead><tbody>` +
+    list.map((a) => `<tr><td>${esc(new Date(a.archivedAt).toLocaleString("fa-IR"))}</td><td>${esc(a.game)}</td><td>${esc(a.actor)}</td><td>${esc(a.playersCount)}</td><td>${esc(a.resetPointsTo)}</td></tr>`).join("") +
+    `</tbody></table>`;
+}
 
-      try {
-        const res = await fetch("/api/admin/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password, otp: otp || undefined }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.status === 428 || data.requiresOtp) {
-          otpField.classList.remove("hidden");
-          setAlert(authMsg, "err", data.message || "کد تایید دومرحله‌ای را وارد کنید.");
-          return;
-        }
-        if (!res.ok || !data.token) {
-          setAlert(authMsg, "err", data.error || "ورود ناموفق بود.");
-          return;
-        }
-        adminToken = data.token;
-        sessionStorage.setItem(TOKEN_KEY, adminToken);
-        document.getElementById("adminPass").value = "";
-        document.getElementById("adminOtp").value = "";
-        await loadDashboard();
-      } catch {
-        setAlert(authMsg, "err", "ارتباط با سرور برقرار نشد.");
-      } finally {
-        loginBtn.disabled = false;
-      }
+async function loadRooms(){
+  const data = await api("/api/admin/lobby-config");
+  const rooms = data.rooms || [];
+  $("roomsBody").innerHTML = rooms.map((r) => `
+    <tr data-room="${esc(r.id)}">
+      <td><b>${esc(r.name)}</b> ${r.isAiRoom ? '<span class="pill">AI</span>' : ''}</td>
+      <td class="muted">${esc(r.continent)} / ${esc(r.subregion)} / ${esc(r.country)}</td>
+      <td><input class="room-cap" type="number" min="4" max="48" value="${esc(r.maxPlayers)}" style="width:66px;height:30px" /></td>
+      <td><input class="room-lvl" type="number" min="1" max="50" value="${esc(r.minLevel)}" style="width:62px;height:30px" /></td>
+      <td>${r.hasPassword ? '<span class="pill lock">قفل</span>' : '<span class="muted">باز</span>'}</td>
+      <td>
+        <div class="inline-form">
+          <input class="room-pass" type="password" placeholder="رمز جدید" style="width:92px" />
+          <button class="okbtn" type="button" onclick="saveRoom('${esc(r.id)}', false)">ذخیره</button>
+          <button class="secondary" type="button" onclick="saveRoom('${esc(r.id)}', true)">حذف رمز</button>
+          <button class="danger" type="button" onclick="deleteRoom('${esc(r.id)}')">حذف</button>
+        </div>
+      </td>
+    </tr>
+  `).join("");
+}
+
+async function loadUsers(){
+  const data = await api("/api/admin/users");
+  const users = data.users || [];
+  $("usersBody").innerHTML = users.map((u) => {
+    const statusHtml = u.banned
+      ? `<span class="pill ban">بن (${esc(u.banReason || "بدون دلیل")})</span>`
+      : (u.online ? `<span class="pill online">آنلاین</span>` : `<span class="muted">آفلاین</span>`);
+    const actionHtml = u.banned
+      ? `<button class="okbtn" style="height:30px;padding:0 10px;font-size:12px" type="button" onclick="unbanUser('${esc(u.username)}')">رفع بن</button>`
+      : `<button class="danger" style="height:30px;padding:0 10px;font-size:12px" type="button" onclick="quickKick('${esc(u.username)}')">اخراج</button>`;
+    return `<tr>
+      <td><b>${esc(u.username)}</b></td>
+      <td>${esc(u.uid ?? "-")}</td>
+      <td>${esc(u.level)}</td>
+      <td>${esc(u.ladderPoints)}</td>
+      <td>${statusHtml}</td>
+      <td>${actionHtml}</td>
+    </tr>`;
+  }).join("");
+}
+
+window.saveRoom = async function(roomId, clearPassword){
+  const tr = document.querySelector(`tr[data-room="${CSS.escape(roomId)}"]`);
+  const minLevel = Number(tr?.querySelector(".room-lvl")?.value || 1);
+  const maxPlayers = Number(tr?.querySelector(".room-cap")?.value || 12);
+  const password = tr?.querySelector(".room-pass")?.value || "";
+  try{
+    await api("/api/admin/rooms/update", {
+      method: "POST",
+      body: JSON.stringify({ roomId, minLevel, maxPlayers, password, clearPassword }),
     });
+    if (tr?.querySelector(".room-pass")) tr.querySelector(".room-pass").value = "";
+    await loadRooms();
+  }catch(e){
+    alert(e.message);
+  }
+};
 
-    document.getElementById("logoutBtn").addEventListener("click", async () => {
-      try {
-        if (adminToken) await adminFetch("/api/admin/logout", { method: "POST" });
-      } catch {}
-      adminToken = "";
-      sessionStorage.removeItem(TOKEN_KEY);
-      showAuth();
+window.deleteRoom = async function(roomId){
+  if (!confirm(`روم «${roomId}» حذف شود؟`)) return;
+  try{
+    await api("/api/admin/rooms/delete", { method: "POST", body: JSON.stringify({ roomId }) });
+    await loadRooms();
+  }catch(e){
+    alert(e.message);
+  }
+};
+
+window.quickKick = async function(username){
+  try{
+    await api("/api/admin/users/kick", { method: "POST", body: JSON.stringify({ username, banDurationSec: 0 }) });
+    await loadUsers();
+  }catch(e){
+    alert(e.message);
+  }
+};
+
+window.unbanUser = async function(username){
+  try{
+    await api("/api/admin/users/unban", { method: "POST", body: JSON.stringify({ username }) });
+    await loadUsers();
+  }catch(e){
+    alert(e.message);
+  }
+};
+
+async function refreshAll(){
+  await Promise.all([loadStatus(), loadArchives(), loadRooms(), loadUsers()]);
+}
+
+$("loginBtn").addEventListener("click", async () => {
+  $("loginMsg").textContent = "";
+  $("loginMsg").className = "msg";
+  try{
+    const data = await api("/api/admin/login", {
+      method: "POST",
+      body: JSON.stringify({
+        username: $("userInput").value.trim(),
+        password: $("passInput").value,
+        otp: $("otpInput").value.trim(),
+      }),
     });
+    setToken(data.token);
+    showPanel(true);
+    await refreshAll();
+  }catch(e){
+    $("loginMsg").textContent = e.message;
+    $("loginMsg").className = "msg bad";
+  }
+});
 
-    document.getElementById("refreshBtn").addEventListener("click", loadDashboard);
+$("logoutBtn").addEventListener("click", async () => {
+  try{ await api("/api/admin/logout", { method: "POST", body: "{}" }); }catch{}
+  setToken("");
+  showPanel(false);
+});
 
-    document.querySelectorAll(".nav-btn[data-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const tab = btn.dataset.tab;
-        document.querySelectorAll(".nav-btn[data-tab]").forEach((b) => b.classList.toggle("active", b === btn));
-        document.getElementById("tabOverview").classList.toggle("hidden", tab !== "overview");
-        document.getElementById("tabArchives").classList.toggle("hidden", tab !== "archives");
-        document.getElementById("viewTitle").textContent =
-          tab === "archives" ? "آرشیو فصل‌های ریست‌شده" : "نمای کلی و ریست لدر";
-      });
+$("refreshBtn").addEventListener("click", () => refreshAll().catch((e) => alert(e.message)));
+
+$("resetBtn").addEventListener("click", async () => {
+  const game = $("gameSelect").value;
+  const resetPointsTo = Number($("resetPointsInput").value) || 1000;
+  const archiveSeason = $("archiveCheck").checked;
+  if (!confirm(`آیا مطمئنید امتیاز لدر بازی «${game}» ریست شود؟`)) return;
+  try{
+    const out = await api("/api/admin/reset-ladder", {
+      method: "POST",
+      body: JSON.stringify({ game, resetPointsTo, archiveSeason }),
     });
+    $("panelMsg").textContent = `ریست انجام شد. تعداد کاربران آپدیت‌شده: ${out.affected}`;
+    $("panelMsg").className = "msg ok";
+    await refreshAll();
+  }catch(e){
+    $("panelMsg").textContent = e.message;
+    $("panelMsg").className = "msg bad";
+  }
+});
 
-    document.getElementById("openResetModalBtn").addEventListener("click", () => {
-      confirmPhrase.value = "";
-      resetModal.classList.remove("hidden");
-      confirmPhrase.focus();
+$("addCountryBtn").addEventListener("click", async () => {
+  try{
+    await api("/api/admin/regions/add-country", {
+      method: "POST",
+      body: JSON.stringify({
+        continent: $("contInput").value.trim(),
+        subregion: $("subInput").value.trim(),
+        country: $("countryInput").value.trim(),
+        label: $("countryLabelInput").value.trim(),
+      }),
     });
+    $("regionMsg").textContent = "کشور اضافه شد.";
+    $("regionMsg").className = "msg ok";
+    $("countryInput").value = "";
+    $("countryLabelInput").value = "";
+  }catch(e){
+    $("regionMsg").textContent = e.message;
+    $("regionMsg").className = "msg bad";
+  }
+});
 
-    document.getElementById("cancelResetBtn").addEventListener("click", () => {
-      resetModal.classList.add("hidden");
+$("removeCountryBtn").addEventListener("click", async () => {
+  const country = $("removeCountryInput").value.trim();
+  if (!country) return;
+  try{
+    await api("/api/admin/regions/remove-country", {
+      method: "POST",
+      body: JSON.stringify({ country }),
     });
+    $("regionMsg").textContent = "کشور حذف شد.";
+    $("regionMsg").className = "msg ok";
+    $("removeCountryInput").value = "";
+  }catch(e){
+    $("regionMsg").textContent = e.message;
+    $("regionMsg").className = "msg bad";
+  }
+});
 
-    document.getElementById("confirmResetBtn").addEventListener("click", async () => {
-      if (confirmPhrase.value.trim() !== "RESET") {
-        setAlert(dashMsg, "err", "برای تایید، دقیقاً عبارت RESET را وارد کنید.");
-        return;
-      }
-      const confirmBtn = document.getElementById("confirmResetBtn");
-      confirmBtn.disabled = true;
-      try {
-        const res = await adminFetch("/api/admin/ladder/reset", {
-          method: "POST",
-          body: JSON.stringify({
-            game: document.getElementById("gameSelect").value,
-            resetPointsTo: Number(document.getElementById("basePointsInput").value) || 1000,
-            archiveSeason: document.getElementById("archiveCheck").checked,
-            confirm: "RESET",
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setAlert(dashMsg, "err", data.error || "ریست لدر انجام نشد.");
-          return;
-        }
-        resetModal.classList.add("hidden");
-        setAlert(dashMsg, "ok", `ریست با موفقیت انجام شد. تعداد کاربران به‌روزشده: ${data.affected ?? 0}`);
-        await loadDashboard();
-      } catch (err) {
-        if (err.message !== "UNAUTHORIZED") {
-          setAlert(dashMsg, "err", "خطا در اجرای ریست لدر.");
-        }
-      } finally {
-        confirmBtn.disabled = false;
-      }
+$("createRoomBtn").addEventListener("click", async () => {
+  try{
+    await api("/api/admin/rooms/create", {
+      method: "POST",
+      body: JSON.stringify({
+        name: $("newRoomName").value.trim(),
+        continent: $("newRoomCont").value.trim(),
+        subregion: $("newRoomSub").value.trim(),
+        country: $("newRoomCountry").value.trim(),
+        minLevel: Number($("newRoomMinLvl").value) || 1,
+        maxPlayers: Number($("newRoomCap").value) || 12,
+        password: $("newRoomPass").value,
+        isAiRoom: $("newRoomAi").checked,
+      }),
     });
+    $("roomCreateMsg").textContent = "روم ساخته شد.";
+    $("roomCreateMsg").className = "msg ok";
+    $("newRoomName").value = "";
+    $("newRoomPass").value = "";
+    await loadRooms();
+  }catch(e){
+    $("roomCreateMsg").textContent = e.message;
+    $("roomCreateMsg").className = "msg bad";
+  }
+});
 
-    if (adminToken) loadDashboard();
-    else showAuth();
-  </script>
+$("kickBtn").addEventListener("click", async () => {
+  const username = $("kickUserInput").value.trim();
+  if (!username) return;
+  try{
+    const res = await api("/api/admin/users/kick", {
+      method: "POST",
+      body: JSON.stringify({
+        username,
+        reason: $("kickReasonInput").value.trim(),
+        banDurationSec: Number($("kickBanSec").value || 0),
+      }),
+    });
+    alert(`انجام شد (اتصال‌های قطع‌شده: ${res.kickedConnections ?? 0})`);
+    $("kickUserInput").value = "";
+    $("kickReasonInput").value = "";
+    await loadUsers();
+  }catch(e){
+    alert(e.message);
+  }
+});
+
+(async () => {
+  if (!getToken()) return showPanel(false);
+  try{
+    showPanel(true);
+    await refreshAll();
+  }catch{
+    setToken("");
+    showPanel(false);
+  }
+})();
+</script>
 </body>
 </html>

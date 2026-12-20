@@ -21,6 +21,8 @@ const DATA_DIR = process.env.DATA_DIR
   : path.join(__dirname, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 const LADDER_ARCHIVE_FILE = path.join(DATA_DIR, "ladder_seasons.json");
+const LOBBY_CONFIG_FILE = path.join(DATA_DIR, "lobby_config.json");
+const MODERATION_FILE = path.join(DATA_DIR, "moderation.json");
 const ADMIN_AUTH_FILE = path.join(__dirname, "admin_auth.json");
 const ADMIN_HTML_FILE = path.join(__dirname, "admin.html");
 
@@ -107,6 +109,64 @@ const MIME_TYPES = {
   ".wav": "audio/wav",
 };
 
+const DEFAULT_REGION_TREE = [
+  {
+    id: "Asia",
+    label: "Asia (آسیا)",
+    open: true,
+    children: [
+      {
+        id: "Middle East",
+        label: "Middle East (خاورمیانه)",
+        open: true,
+        countries: [
+          { id: "Iran", label: "Iran (ایران)" },
+          { id: "UAE", label: "UAE (امارات)" },
+        ],
+      },
+      {
+        id: "East Asia",
+        label: "East Asia (شرق آسیا)",
+        open: false,
+        countries: [{ id: "Japan", label: "Japan (ژاپن)" }],
+      },
+    ],
+  },
+  {
+    id: "Europe",
+    label: "Europe (اروپا)",
+    open: true,
+    children: [
+      {
+        id: "Central & West",
+        label: "Central & West",
+        open: true,
+        countries: [
+          { id: "Germany", label: "Germany (آلمان)" },
+          { id: "France", label: "France (فرانسه)" },
+          { id: "UK", label: "UK (بریتانیا)" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "Americas",
+    label: "Americas (آمریکا)",
+    open: false,
+    children: [
+      {
+        id: "North America",
+        label: "North America",
+        open: false,
+        countries: [
+          { id: "USA", label: "USA" },
+          { id: "Canada", label: "Canada" },
+        ],
+      },
+    ],
+  },
+];
+
 const DEFAULT_ROOMS = [
   { id: "Iran Room 01", name: "Iran Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
   { id: "Iran Room 02", name: "Iran Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
@@ -140,6 +200,8 @@ const rooms = new Map();
 const sessions = new Map();
 const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
+let regionTree = JSON.parse(JSON.stringify(DEFAULT_REGION_TREE));
+let bannedUsers = {};
 let dbReady = false;
 let usersWriteQueue = Promise.resolve();
 let wss = null;
@@ -160,6 +222,158 @@ function clampRoomLevel(val, fallback = 1) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(MAX_LEVEL, Math.max(1, Math.round(n)));
+}
+
+function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = `${filePath}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
+  fs.renameSync(tmp, filePath);
+}
+
+function readJsonSafe(filePath, fallback) {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+function hashRoomPassword(password) {
+  const p = String(password || "");
+  if (!p) return "";
+  const salt = crypto.randomBytes(8).toString("hex");
+  const derived = crypto.scryptSync(p, salt, 32).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyRoomPassword(password, storedHash) {
+  if (!storedHash) return true;
+  const p = String(password || "");
+  if (!p || !storedHash.includes(":")) return false;
+  const [salt, expectedHex] = storedHash.split(":");
+  const actualBuf = crypto.scryptSync(p, salt, 32);
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+function saveLobbyConfig() {
+  const serializedRooms = [];
+  for (const room of rooms.values()) {
+    serializedRooms.push({
+      id: room.id,
+      name: room.name,
+      continent: room.continent,
+      subregion: room.subregion,
+      country: room.country,
+      maxPlayers: room.maxPlayers,
+      minLevel: clampRoomLevel(room.minLevel, 1),
+      isAiRoom: Boolean(room.isAiRoom),
+      passwordHash: room.passwordHash || "",
+    });
+  }
+  writeJsonAtomic(LOBBY_CONFIG_FILE, {
+    regionTree,
+    rooms: serializedRooms,
+  });
+}
+
+function loadLobbyConfig() {
+  const cfg = readJsonSafe(LOBBY_CONFIG_FILE, null);
+  if (cfg && Array.isArray(cfg.regionTree) && cfg.regionTree.length) {
+    regionTree = cfg.regionTree;
+  } else {
+    regionTree = JSON.parse(JSON.stringify(DEFAULT_REGION_TREE));
+  }
+
+  rooms.clear();
+  if (cfg && Array.isArray(cfg.rooms) && cfg.rooms.length) {
+    for (const r of cfg.rooms) {
+      if (!r || !r.id) continue;
+      rooms.set(String(r.id), {
+        id: String(r.id),
+        name: String(r.name || r.id),
+        continent: String(r.continent || "Asia"),
+        subregion: String(r.subregion || "Middle East"),
+        country: String(r.country || "Iran"),
+        maxPlayers: clampRoomCapacity(r.maxPlayers, 12),
+        minLevel: clampRoomLevel(r.minLevel, 1),
+        isAiRoom: Boolean(r.isAiRoom),
+        passwordHash: String(r.passwordHash || ""),
+        members: new Map(),
+        hosts: new Map(),
+      });
+    }
+  } else {
+    for (const c of DEFAULT_ROOMS) {
+      rooms.set(c.id, {
+        ...c,
+        passwordHash: "",
+        members: new Map(),
+        hosts: new Map(),
+      });
+    }
+    saveLobbyConfig();
+  }
+}
+
+function saveModerationState() {
+  writeJsonAtomic(MODERATION_FILE, { bannedUsers });
+}
+
+function loadModerationState() {
+  const data = readJsonSafe(MODERATION_FILE, null);
+  bannedUsers = data && typeof data.bannedUsers === "object" && data.bannedUsers ? data.bannedUsers : {};
+}
+
+function getActiveBan(username) {
+  const key = normalizeUserKey(username);
+  if (!key) return null;
+  const rec = bannedUsers[key];
+  if (!rec) return null;
+  const now = Date.now();
+  if (rec.expiresAt && now >= Number(rec.expiresAt)) {
+    delete bannedUsers[key];
+    saveModerationState();
+    return null;
+  }
+  return rec;
+}
+
+function kickUserByUsername(targetUsername, reason = "توسط مدیر از روم/سرور اخراج شدید.", banDurationSec = 0) {
+  const key = normalizeUserKey(targetUsername);
+  if (!key) return { ok: false, kickedConnections: 0 };
+
+  if (banDurationSec !== 0) {
+    const expiresAt = banDurationSec > 0 ? Date.now() + banDurationSec * 1000 : 0;
+    bannedUsers[key] = {
+      username: targetUsername,
+      reason: String(reason || "مسدود شده توسط مدیر"),
+      expiresAt,
+      createdAt: Date.now(),
+    };
+    saveModerationState();
+  }
+
+  let kickedConnections = 0;
+  if (wss && wss.clients) {
+    for (const client of wss.clients) {
+      if (normalizeUserKey(client.meta?.username) === key) {
+        send(client, {
+          type: "ERROR",
+          message: reason || "شما توسط مدیر اخراج شدید.",
+        });
+        removeFromCurrentRoom(client);
+        try {
+          client.close(4003, "Kicked by admin");
+        } catch {}
+        kickedConnections++;
+      }
+    }
+  }
+  return { ok: true, kickedConnections };
 }
 
 function getXpNeededForLevel(level) {
@@ -207,22 +421,8 @@ function applyXpGain(level, xp, deltaXp) {
 }
 
 function initDefaultRooms() {
-  for (const cfg of DEFAULT_ROOMS) {
-    if (!rooms.has(cfg.id)) {
-      rooms.set(cfg.id, {
-        id: cfg.id,
-        name: cfg.name,
-        continent: cfg.continent,
-        subregion: cfg.subregion,
-        country: cfg.country,
-        maxPlayers: cfg.maxPlayers,
-        minLevel: clampRoomLevel(cfg.minLevel, 1),
-        isAiRoom: Boolean(cfg.isAiRoom),
-        members: new Map(),
-        hosts: new Map(),
-      });
-    }
-  }
+  loadLobbyConfig();
+  loadModerationState();
 }
 
 initDefaultRooms();
@@ -329,18 +529,10 @@ function computeUserScores(user, game = "hokm") {
 }
 
 function appendLadderArchive(record) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  let list = [];
-  if (fs.existsSync(LADDER_ARCHIVE_FILE)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(LADDER_ARCHIVE_FILE, "utf8"));
-      if (Array.isArray(parsed)) list = parsed;
-    } catch {}
-  }
+  let list = readJsonSafe(LADDER_ARCHIVE_FILE, []);
+  if (!Array.isArray(list)) list = [];
   list.unshift(record);
-  const tmp = `${LADDER_ARCHIVE_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(list.slice(0, 100), null, 2), "utf8");
-  fs.renameSync(tmp, LADDER_ARCHIVE_FILE);
+  writeJsonAtomic(LADDER_ARCHIVE_FILE, list.slice(0, 100));
 }
 
 async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsTo = 1000, archiveSeason = true }) {
@@ -450,7 +642,7 @@ function ensureUsersStore() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(USERS_FILE)) {
     const initial = { nextUid: 1, users: {} };
-    fs.writeFileSync(USERS_FILE, JSON.stringify(initial, null, 2), "utf8");
+    writeJsonAtomic(USERS_FILE, initial);
     return initial;
   }
   try {
@@ -484,9 +676,7 @@ function loadUsersStore() {
 function saveUsersStore(store) {
   ensureUsersStore();
   const normalized = normalizeUsersStore(store);
-  const tmpFile = `${USERS_FILE}.tmp`;
-  fs.writeFileSync(tmpFile, JSON.stringify(normalized, null, 2), "utf8");
-  fs.renameSync(tmpFile, USERS_FILE);
+  writeJsonAtomic(USERS_FILE, normalized);
 }
 
 function normalizeUserKey(username) {
@@ -1025,6 +1215,231 @@ const adminRoutes = adminGuard && createAdminRoutes
     })
   : null;
 
+async function handleAdminLobbyRoutes(req, res, urlPath) {
+  if (!adminGuard) {
+    return sendJson(res, 503, { error: "ماژول امنیتی پنل مدیریت فعال نیست." });
+  }
+  const token = getBearerToken(req);
+  const sess = adminGuard.verifySession(token);
+  if (!sess) {
+    return sendJson(res, 401, { error: "نشست مدیریت معتبر نیست." });
+  }
+
+  if (req.method === "GET" && urlPath === "/api/admin/lobby-config") {
+    return sendJson(res, 200, {
+      regionTree,
+      rooms: getLobbyRoomsSummary().map((r) => {
+        const room = rooms.get(r.id);
+        return {
+          ...r,
+          hasPassword: Boolean(room && room.passwordHash),
+        };
+      }),
+    });
+  }
+
+  if (req.method === "GET" && urlPath === "/api/admin/users") {
+    const store = loadUsersStore();
+    const onlineKeys = getConnectedUserKeys(wss);
+    const now = Date.now();
+    const list = Object.values(store.users || {}).map((u) => {
+      const key = normalizeUserKey(u.username);
+      const ban = getActiveBan(u.username);
+      return {
+        username: u.username,
+        uid: u.uid ?? null,
+        level: clampRoomLevel(u.level, 1),
+        ladderPoints: Number(u.ladderPoints ?? 1000),
+        online: onlineKeys.has(key),
+        banned: Boolean(ban),
+        banReason: ban ? ban.reason : "",
+        banExpiresAt: ban ? ban.expiresAt : 0,
+      };
+    });
+    for (const client of wss?.clients || []) {
+      const uname = client.meta?.username;
+      const key = normalizeUserKey(uname);
+      if (!key || list.some((x) => normalizeUserKey(x.username) === key)) continue;
+      const ban = getActiveBan(uname);
+      list.push({
+        username: uname,
+        uid: "مهمان",
+        level: 1,
+        ladderPoints: 1000,
+        online: true,
+        banned: Boolean(ban),
+        banReason: ban ? ban.reason : "",
+        banExpiresAt: ban ? ban.expiresAt : 0,
+      });
+    }
+    list.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || a.username.localeCompare(b.username));
+    return sendJson(res, 200, { users: list, now });
+  }
+
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { error: "متد مجاز نیست." });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch {
+    return sendJson(res, 400, { error: "درخواست نامعتبر است." });
+  }
+
+  if (urlPath === "/api/admin/regions/add-country") {
+    const continentId = String(body?.continent || "").trim();
+    const subregionId = String(body?.subregion || "").trim();
+    const countryId = String(body?.country || "").trim();
+    const countryLabel = String(body?.label || countryId).trim();
+
+    if (!continentId || !subregionId || !countryId) {
+      return sendJson(res, 400, { error: "قاره، منطقه و نام کشور الزامی است." });
+    }
+
+    let cont = regionTree.find((c) => c.id === continentId);
+    if (!cont) {
+      cont = { id: continentId, label: continentId, open: true, children: [] };
+      regionTree.push(cont);
+    }
+    let sub = cont.children.find((s) => s.id === subregionId);
+    if (!sub) {
+      sub = { id: subregionId, label: subregionId, open: true, countries: [] };
+      cont.children.push(sub);
+    }
+    if (!sub.countries.some((ct) => ct.id.toLowerCase() === countryId.toLowerCase())) {
+      sub.countries.push({ id: countryId, label: countryLabel || countryId });
+    }
+    saveLobbyConfig();
+    broadcastLobbyConfig();
+    return sendJson(res, 200, { ok: true, regionTree });
+  }
+
+  if (urlPath === "/api/admin/regions/remove-country") {
+    const countryId = String(body?.country || "").trim();
+    if (!countryId) {
+      return sendJson(res, 400, { error: "نام کشور الزامی است." });
+    }
+    for (const cont of regionTree) {
+      for (const sub of cont.children || []) {
+        sub.countries = (sub.countries || []).filter(
+          (ct) => ct.id.toLowerCase() !== countryId.toLowerCase()
+        );
+      }
+    }
+    saveLobbyConfig();
+    broadcastLobbyConfig();
+    return sendJson(res, 200, { ok: true, regionTree });
+  }
+
+  if (urlPath === "/api/admin/rooms/create") {
+    const id = String(body?.id || body?.name || "").trim();
+    const name = String(body?.name || id).trim();
+    const continent = String(body?.continent || "Asia").trim();
+    const subregion = String(body?.subregion || "Middle East").trim();
+    const country = String(body?.country || "Iran").trim();
+    const maxPlayers = clampRoomCapacity(body?.maxPlayers, 12);
+    const minLevel = clampRoomLevel(body?.minLevel, 1);
+    const isAiRoom = Boolean(body?.isAiRoom);
+    const password = String(body?.password || "");
+
+    if (!id || !name) {
+      return sendJson(res, 400, { error: "نام روم الزامی است." });
+    }
+    if (rooms.has(id)) {
+      return sendJson(res, 409, { error: "رومی با این شناسه قبلاً وجود دارد." });
+    }
+
+    rooms.set(id, {
+      id,
+      name,
+      continent,
+      subregion,
+      country,
+      maxPlayers,
+      minLevel,
+      isAiRoom,
+      passwordHash: password ? hashRoomPassword(password) : "",
+      members: new Map(),
+      hosts: new Map(),
+    });
+    saveLobbyConfig();
+    broadcastLobbyRooms();
+    broadcastLobbyConfig();
+    return sendJson(res, 201, { ok: true, id });
+  }
+
+  if (urlPath === "/api/admin/rooms/update") {
+    const roomId = String(body?.roomId || "").trim();
+    const room = rooms.get(roomId);
+    if (!room) {
+      return sendJson(res, 404, { error: "روم پیدا نشد." });
+    }
+    if (body?.minLevel !== undefined) {
+      room.minLevel = clampRoomLevel(body.minLevel, room.minLevel);
+    }
+    if (body?.maxPlayers !== undefined) {
+      room.maxPlayers = Math.max(clampRoomCapacity(body.maxPlayers, room.maxPlayers), room.members.size);
+    }
+    if (body?.clearPassword === true) {
+      room.passwordHash = "";
+    } else if (typeof body?.password === "string" && body.password.trim().length > 0) {
+      room.passwordHash = hashRoomPassword(body.password.trim());
+    }
+    saveLobbyConfig();
+    broadcastRoomState(room);
+    broadcastLobbyRooms();
+    broadcastLobbyConfig();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (urlPath === "/api/admin/rooms/delete") {
+    const roomId = String(body?.roomId || "").trim();
+    const room = rooms.get(roomId);
+    if (!room) {
+      return sendJson(res, 404, { error: "روم پیدا نشد." });
+    }
+    for (const host of room.hosts.values()) {
+      clearMatchTimer(host.match);
+    }
+    for (const [clientWs, info] of Array.from(room.members.entries())) {
+      info.hostCode = null;
+      if (clientWs.meta) clientWs.meta.roomId = null;
+      send(clientWs, { type: "LEFT_ROOM" });
+    }
+    room.members.clear();
+    room.hosts.clear();
+    rooms.delete(roomId);
+    saveLobbyConfig();
+    broadcastLobbyRooms();
+    broadcastLobbyConfig();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (urlPath === "/api/admin/users/kick") {
+    const targetUsername = String(body?.username || "").trim();
+    const reason = String(body?.reason || "توسط مدیر اخراج شدید.").trim();
+    const banDurationSec = Number(body?.banDurationSec ?? 0);
+    if (!targetUsername) {
+      return sendJson(res, 400, { error: "نام کاربری الزامی است." });
+    }
+    const result = kickUserByUsername(targetUsername, reason, banDurationSec);
+    return sendJson(res, 200, result);
+  }
+
+  if (urlPath === "/api/admin/users/unban") {
+    const targetUsername = String(body?.username || "").trim();
+    const key = normalizeUserKey(targetUsername);
+    if (key && bannedUsers[key]) {
+      delete bannedUsers[key];
+      saveModerationState();
+    }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  return null;
+}
+
 async function handleApiRoute(req, res, urlPath) {
   const historyMatch = urlPath.match(/^\/api\/players\/([^/]+)\/history$/);
   if (req.method === "GET" && historyMatch) {
@@ -1172,6 +1587,10 @@ async function handleApiRoute(req, res, urlPath) {
     if (!sess) {
       return sendJson(res, 401, { error: "نشست معتبر نیست." });
     }
+    const ban = getActiveBan(sess.username);
+    if (ban) {
+      return sendJson(res, 403, { error: ban.reason || "حساب شما مسدود شده است." });
+    }
     flushOnlinePoints(wss, Date.now());
     const store = loadUsersStore();
     const user = store.users?.[normalizeUserKey(sess.username)];
@@ -1296,6 +1715,10 @@ async function handleApiRoute(req, res, urlPath) {
     const user = store.users[key];
     if (!user || !verifySecret(password, user.passwordHash)) {
       return sendJson(res, 401, { error: "نام کاربری یا رمز عبور اشتباه است." });
+    }
+    const ban = getActiveBan(user.username);
+    if (ban) {
+      return sendJson(res, 403, { error: ban.reason || "حساب شما مسدود شده است." });
     }
 
     const token = issueToken(user.username);
@@ -1452,6 +1875,8 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (urlPath.startsWith("/api/admin/")) {
+    const handledLobby = await handleAdminLobbyRoutes(req, res, urlPath);
+    if (handledLobby !== null) return;
     if (!adminRoutes) {
       return sendJson(res, 503, { error: "ماژول امنیتی پنل مدیریت فعال نیست." });
     }
@@ -2092,6 +2517,7 @@ function getLobbyRoomsSummary() {
       minLevel: clampRoomLevel(room.minLevel, 1),
       hostsCount: room.hosts.size,
       isAiRoom: Boolean(room.isAiRoom),
+      locked: Boolean(room.passwordHash),
       status: room.members.size >= room.maxPlayers ? "پر" : "باز",
     });
   }
@@ -2101,6 +2527,16 @@ function getLobbyRoomsSummary() {
 function broadcastLobbyRooms() {
   if (!wss) return;
   const payload = JSON.stringify({ type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
+  for (const client of wss.clients) {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(payload);
+    }
+  }
+}
+
+function broadcastLobbyConfig() {
+  if (!wss) return;
+  const payload = JSON.stringify({ type: "LOBBY_CONFIG", regionTree });
   for (const client of wss.clients) {
     if (client.readyState === WebSocket.OPEN) {
       client.send(payload);
@@ -2122,6 +2558,7 @@ function broadcastRoomState(room) {
       subregion: room.subregion,
       country: room.country,
       isAiRoom: Boolean(room.isAiRoom),
+      locked: Boolean(room.passwordHash),
       maxPlayers: room.maxPlayers,
       minLevel: clampRoomLevel(room.minLevel, 1),
       members,
@@ -2160,7 +2597,7 @@ function removeFromHost(room, ws) {
 function removeFromCurrentRoom(ws) {
   const roomId = ws.meta?.roomId;
   if (!roomId || !rooms.has(roomId)) {
-    ws.meta.roomId = null;
+    if (ws.meta) ws.meta.roomId = null;
     return;
   }
   const room = rooms.get(roomId);
@@ -2183,6 +2620,7 @@ wss.on("connection", (ws) => {
     onlinePoints: 0,
     ladderPoints: 1000,
   };
+  send(ws, { type: "LOBBY_CONFIG", regionTree });
   send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
 
   ws.on("error", () => {});
@@ -2200,6 +2638,13 @@ wss.on("connection", (ws) => {
         .trim()
         .slice(0, 20) || "بازیکن";
     const adminFlag = isAdminUser(name);
+    const activeBan = !adminFlag ? getActiveBan(name) : null;
+    if (activeBan) {
+      send(ws, { type: "ERROR", message: activeBan.reason || "شما مسدود شده‌اید." });
+      try { ws.close(4003, "Banned"); } catch {}
+      return;
+    }
+
     const store = loadUsersStore();
     const acc = store.users?.[normalizeUserKey(name)] || null;
     const profile = buildUserProfile(
@@ -2225,6 +2670,7 @@ wss.on("connection", (ws) => {
     }
 
     if (msg.type === "LIST_ROOMS") {
+      send(ws, { type: "LOBBY_CONFIG", regionTree });
       return send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
     }
 
@@ -2239,6 +2685,7 @@ wss.on("connection", (ws) => {
       }
       const nextCap = clampRoomCapacity(msg.maxPlayers, 12);
       room.maxPlayers = Math.max(nextCap, room.members.size);
+      saveLobbyConfig();
       broadcastRoomState(room);
       broadcastLobbyRooms();
       return;
@@ -2254,6 +2701,7 @@ wss.on("connection", (ws) => {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
       }
       room.minLevel = clampRoomLevel(msg.minLevel, 1);
+      saveLobbyConfig();
       broadcastRoomState(room);
       broadcastLobbyRooms();
       return;
@@ -2303,6 +2751,18 @@ wss.on("connection", (ws) => {
         }
         return broadcastRoomState(room);
       }
+
+      if (!adminFlag && room.passwordHash) {
+        const pwd = String(msg.password || "");
+        if (!verifyRoomPassword(pwd, room.passwordHash)) {
+          return send(ws, {
+            type: "ROOM_PASSWORD_REQUIRED",
+            roomId: room.id,
+            message: pwd ? "رمز عبور روم اشتباه است." : "این روم دارای رمز عبور است.",
+          });
+        }
+      }
+
       if (room.members.size >= room.maxPlayers) {
         return send(ws, { type: "ERROR", message: "ظرفیت این روم پر است؛ روم دیگری را انتخاب کن." });
       }

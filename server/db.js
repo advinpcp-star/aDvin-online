@@ -57,6 +57,36 @@ async function initDb() {
     CREATE INDEX IF NOT EXISTS idx_match_history_user_time
     ON match_history (username_key, created_at DESC)
   `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS lobby_settings (
+      key TEXT PRIMARY KEY,
+      value_json JSONB NOT NULL,
+      updated_at BIGINT NOT NULL DEFAULT 0
+    )
+  `);
 }
 
-module.exports = { pool, initDb };
+async function loadLobbySettings(key = "default") {
+  const res = await pool.query(
+    `SELECT value_json FROM lobby_settings WHERE key = $1 LIMIT 1`,
+    [String(key || "default")]
+  );
+  return res.rows[0]?.value_json || null;
+}
+
+async function saveLobbySettings(key = "default", valueJson = {}) {
+  const now = Date.now();
+  await pool.query(
+    `
+    INSERT INTO lobby_settings (key, value_json, updated_at)
+    VALUES ($1, $2::jsonb, $3)
+    ON CONFLICT (key) DO UPDATE SET
+      value_json = EXCLUDED.value_json,
+      updated_at = EXCLUDED.updated_at
+    `,
+    [String(key || "default"), JSON.stringify(valueJson || {}), now]
+  );
+}
+
+module.exports = { pool, initDb, loadLobbySettings, saveLobbySettings };

@@ -155,6 +155,11 @@
       margin-left:10px;border:1px solid rgba(255,255,255,.55);
       box-shadow:0 2px 6px rgba(2,132,199,.3);
     }
+    .lock-pill{
+      display:inline-flex;align-items:center;gap:3px;
+      background:#3a2909;color:#ffe699;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:900;
+      margin-left:6px;border:1px solid var(--gold);
+    }
     .lvl-pill{background:#0c2246;color:var(--gold-soft);border:1px solid #3969ab;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:900}
     .lvl-pill.vip{background:#3a2909;border-color:var(--gold);color:#ffe699}
 
@@ -500,6 +505,20 @@
     <button type="button" id="ctxStatusBtn">وضعیت در روم</button>
   </div>
 
+  <div class="modal-backdrop" id="roomPassModal">
+    <div class="modal-card" style="width:min(420px,100%)">
+      <div class="modal-head">
+        <strong style="color:var(--gold-soft)">رمز عبور روم</strong>
+        <button type="button" class="dark" id="closeRoomPassBtn">بستن</button>
+      </div>
+      <div id="roomPassLabel" style="font-size:12px;margin-bottom:8px;color:#c5daf7">این روم دارای رمز عبور است:</div>
+      <div style="display:flex;gap:6px">
+        <input type="password" id="roomPassInput" placeholder="رمز عبور را وارد کنید..." style="flex:1" />
+        <button type="button" id="submitRoomPassBtn">ورود</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="profileModal">
     <div class="modal-card">
       <div class="modal-head">
@@ -588,6 +607,7 @@
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentRoomMinLevel = 1, currentIsAiRoom = false;
       var activeHost = null, lobbyRooms = [], lastMembers = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
       var selectedCountry = null, filterLabel = "کشوری انتخاب نشده";
+      var pendingRoomPassId = null;
       var urlParams = new URLSearchParams(location.search);
       var pendingReturnRoom = (urlParams.get("room") || "").trim();
       var pendingJoinHost = "";
@@ -639,7 +659,7 @@
             '<span class="tree-count">' + countRoomsForContinent(cont) + '</span></div>';
           html += '<div class="tree-children">';
 
-          cont.children.forEach(function(sub, si){
+          (cont.children || []).forEach(function(sub, si){
             html += '<div class="tree-node ' + (sub.open ? "open" : "") + '">';
             html += '<div class="tree-row is-group" data-kind="subregion" data-ci="' + ci + '" data-si="' + si + '">' +
               '<span class="tree-toggle">' + (sub.open ? "−" : "+") + '</span>' +
@@ -647,7 +667,7 @@
               '<span class="tree-count">' + countRoomsForSub(sub) + '</span></div>';
             html += '<div class="tree-children">';
 
-            sub.countries.forEach(function(ct){
+            (sub.countries || []).forEach(function(ct){
               var kAct = selectedCountry === ct.id ? "active" : "";
               html += '<div class="tree-row ' + kAct + '" data-kind="country" data-country="' + esc(ct.id) + '" data-label="' + esc(cont.id + " / " + sub.id + " / " + ct.label) + '">' +
                 '<span>▸ ' + esc(ct.label) + '</span>' +
@@ -715,10 +735,11 @@
           var full = r.count >= r.maxPlayers;
           var canEnter = !full && lvlOk;
           var badge = r.isAiRoom ? '<span class="ai-pill">✦ AI</span>' : '';
+          var lockBadge = r.locked ? '<span class="lock-pill">🔒 قفل</span>' : '';
           var lvlClass = reqLvl >= 2 ? "lvl-pill vip" : "lvl-pill";
           var btnLabel = !lvlOk ? ("لول " + reqLvl + "+") : (full ? "پر" : "ورود به روم");
           return '<tr>' +
-            '<td><span class="room-name-wrap"><strong>' + esc(r.name) + '</strong>' + badge + '</span></td>' +
+            '<td><span class="room-name-wrap"><strong>' + esc(r.name) + '</strong>' + badge + lockBadge + '</span></td>' +
             '<td>' + esc(r.country || "-") + '</td>' +
             '<td>' + esc(r.continent || "-") + '</td>' +
             '<td><span class="' + lvlClass + '">Lv.' + reqLvl + '</span></td>' +
@@ -946,9 +967,9 @@
         byId("chatBox").scrollTop = byId("chatBox").scrollHeight;
       }
 
-      window.enterRoom = function(roomId){
+      window.enterRoom = function(roomId, password){
         userRequestedRoom = true;
-        sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username, level: myLevel });
+        sendWs({ type: "ENTER_ROOM", roomId: roomId, password: password || "", name: username, level: myLevel });
       };
       window.joinHost = function(code){
         if(activeHost && activeHost.code === code && currentRoomId){
@@ -994,7 +1015,19 @@
             setPing(pingSentAt ? Math.max(1, Math.round(performance.now() - pingSentAt)) : 40);
             renderMembers(lastMembers);
           }
+          if(msg.type === "LOBBY_CONFIG" && Array.isArray(msg.regionTree) && msg.regionTree.length){
+            REGION_TREE = msg.regionTree;
+            renderTree();
+          }
           if(msg.type === "LOBBY_ROOMS") renderLobbyRooms(msg.rooms);
+          if(msg.type === "ROOM_PASSWORD_REQUIRED"){
+            userRequestedRoom = false;
+            pendingRoomPassId = msg.roomId || null;
+            byId("roomPassLabel").textContent = msg.message || ("روم «" + (pendingRoomPassId || "") + "» دارای رمز عبور است:");
+            byId("roomPassInput").value = "";
+            byId("roomPassModal").classList.add("open");
+            byId("roomPassInput").focus();
+          }
           if(msg.type === "HOST_CREATED"){
             openHostRoom(msg.roomId || currentRoomId, msg.hostCode);
             return;
@@ -1093,6 +1126,21 @@
       }
 
       function leaveRoom(){ sendWs({ type: "LEAVE_ROOM", name: username }); }
+
+      byId("closeRoomPassBtn").addEventListener("click", function(){
+        pendingRoomPassId = null;
+        byId("roomPassModal").classList.remove("open");
+      });
+      byId("submitRoomPassBtn").addEventListener("click", function(){
+        var rid = pendingRoomPassId;
+        var pwd = byId("roomPassInput").value;
+        pendingRoomPassId = null;
+        byId("roomPassModal").classList.remove("open");
+        if(rid) window.enterRoom(rid, pwd);
+      });
+      byId("roomPassInput").addEventListener("keydown", function(e){
+        if(e.key === "Enter"){ e.preventDefault(); byId("submitRoomPassBtn").click(); }
+      });
 
       byId("startAiMatchBtn").addEventListener("click", function(){
         var bots = Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3));
