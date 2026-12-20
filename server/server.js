@@ -3017,7 +3017,9 @@ function serializeHost(h) {
       name: o.name,
       isAdmin: isAdminUser(o.name),
     })),
+    hostOwner: h.owner || h.creator || (h.players && h.players[0] && h.players[0].name) || "",
     mutedUsers: Array.from((h.mutedUsers instanceof Set ? h.mutedUsers : new Set())),
+    bannedUsers: Array.from((h.bannedUsers instanceof Map ? h.bannedUsers.keys() : new Set())),
     players: h.players.map((p) => ({
       seat: p.seat,
       name: p.name,
@@ -3501,6 +3503,61 @@ wss.on("connection", (ws, req) => {
       };
       for (const p of host.players || []) send(p.ws, mutePayload);
       for (const obs of host.observers || []) send(obs.ws, mutePayload);
+      broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "HOST_UNBAN") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host) return;
+      const actorKey = normalizeUserKey(name);
+      const ownerKey = normalizeUserKey(host.owner || host.creator || (host.players && host.players[0] && host.players[0].name) || "");
+      if (actorKey !== ownerKey && !isAdminUser(name)) {
+        return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند اخراج را لغو کند." });
+      }
+      const targetKey = normalizeUserKey(msg.targetName || "");
+      if (host.bannedUsers instanceof Map) host.bannedUsers.delete(targetKey);
+      broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "HOST_KICK_TIMED") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host) return;
+      const actorKey = normalizeUserKey(name);
+      const ownerKey = normalizeUserKey(host.owner || host.creator || (host.players && host.players[0] && host.players[0].name) || "");
+      if (actorKey !== ownerKey && !isAdminUser(name)) {
+        return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند اخراج کند." });
+      }
+      const targetKey = normalizeUserKey(msg.targetName || "");
+      if (!targetKey || targetKey === ownerKey) return;
+      const maxMs = 2 * 24 * 60 * 60 * 1000; // max 2 days
+      const durationMs = Math.max(60 * 1000, Math.min(maxMs, Number(msg.durationMs || 15 * 60 * 1000)));
+      const expiresAt = Date.now() + durationMs;
+      host.bannedUsers = host.bannedUsers instanceof Map ? host.bannedUsers : new Map();
+      host.bannedUsers.set(targetKey, expiresAt);
+
+      // Remove target from players & observers and notify
+      const keptPlayers = [];
+      for (const p of host.players || []) {
+        if (normalizeUserKey(p.name) === targetKey) {
+          if (p.ws) send(p.ws, { type: "KICKED_FROM_HOST", roomId: room.id, hostCode: host.code, expiresAt, reason: "توسط سازندهٔ هاست اخراج شدید." });
+        } else {
+          keptPlayers.push(p);
+        }
+      }
+      host.players = keptPlayers;
+      const keptObs = [];
+      for (const o of host.observers || []) {
+        if (normalizeUserKey(o.name) === targetKey) {
+          if (o.ws) send(o.ws, { type: "KICKED_FROM_HOST", roomId: room.id, hostCode: host.code, expiresAt, reason: "توسط سازندهٔ هاست اخراج شدید." });
+        } else {
+          keptObs.push(o);
+        }
+      }
+      host.observers = keptObs;
       broadcastRoomState(room);
       return;
     }
