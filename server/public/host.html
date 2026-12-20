@@ -590,9 +590,9 @@
           renderHostLobbyMembers(players, observers);
 
           if(byId("obsList")){byId("obsList").innerHTML= observers.length ? observers.map(function(o){
-          var isMe = norm(o.name) === norm(username);}
+          var isMe = norm(o.name) === norm(username);
           return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' + (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" data-kick-user="' + esc(o.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">اخراج</button>' : '') + '</span>';
-        }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';
+        }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';}
 
         var sel = byId("memberSelect");
         var candidates = roomMembers.filter(function(m){ return norm(m.name) !== norm(username); });
@@ -666,7 +666,7 @@
           html += '<button type="button" onclick="window.ctxAction(\'mute\',3600000)">۱ ساعت</button>';
           html += '<button type="button" onclick="window.ctxAction(\'mute\',86400000)">۱ روز</button>';
           html += '<button type="button" onclick="window.ctxAction(\'mute\',172800000)">۲ روز</button>';
-          html += '<button type="button" class="ctx-unmute" style="background:rgba(212,175,55,.16);border-color:rgba(212,175,55,.55);color:#fde68a" data-ctx-action="mute" data-ctx-dur="match" onclick="window.ctxAction(this.getAttribute('data-ctx-action'),this.getAttribute('data-ctx-dur'))">میوت تا آخر بازی</button>';
+          html += '<button type="button" class="ctx-unmute" style="background:rgba(212,175,55,.16);border-color:rgba(212,175,55,.55);color:#fde68a" data-ctx-action="mute" data-ctx-dur="match" onclick=\'window.ctxAction(this.getAttribute("data-ctx-action"),this.getAttribute("data-ctx-dur"))\'>میوت تا آخر بازی</button>';
         }
         html += '</div><div class="sep"></div>';
         html += '<div class="ctx-sec">⛔ اخراج زمان‌دار از هاست</div>';
@@ -833,8 +833,6 @@
         }catch(e){}
         connect();
       }
-
-      });
       byId("readyBtn").addEventListener("click", function(){
         isReady = !isReady;
         byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
