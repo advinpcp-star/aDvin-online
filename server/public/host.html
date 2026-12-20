@@ -188,7 +188,7 @@
               <strong style="font-size:12px">کاربران حاضر در هاست</strong>
               <span id="hostModRoleHint" class="muted" style="font-size:10px">کلیک چپ روی کاربر (فقط هاست)</span>
             </div>
-            <div id="hostMembersList" class="muted" style="font-size:11px;max-height:190px;overflow-y:auto">در حال بارگذاری...</div>
+            <div id="hostMembersList" oncontextmenu="event.preventDefault();return false;" class="muted" style="font-size:11px;max-height:190px;overflow-y:auto">در حال بارگذاری...</div>
             <div id="hostBannedList" class="muted" style="font-size:10px;margin-top:6px"></div>
           </div>
     </aside>
@@ -320,8 +320,8 @@
       window.openHostCtxMenu = function(ev, targetName){
         if(ev && ev.preventDefault) ev.preventDefault();
         if(ev && ev.stopPropagation) ev.stopPropagation();
-        var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (currentHost && currentHost.hostName) || "";
-        var myKey = norm(username); var canManage = Boolean(isAdmin) || (ownerName && norm(ownerName) === myKey) || (currentHost && currentHost.ownerKey && norm(currentHost.ownerKey) === myKey);
+        var ownerName = (typeof getRealHostOwner === "function") ? getRealHostOwner() : ((currentHost && (currentHost.hostOwner || currentHost.hostName)) || "");
+        var canManage = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
         if(!canManage) return;
         if(!targetName || norm(targetName) === norm(username)) return;
         hostCtxTarget = targetName;
@@ -329,40 +329,45 @@
         if(!menu) return;
         var mutedList = (currentHost && Array.isArray(currentHost.mutedUsers)) ? currentHost.mutedUsers.map(norm) : [];
         var isMuted = mutedList.indexOf(norm(targetName)) !== -1;
-        var html = '<div style="padding:4px 10px;color:#eab308;font-weight:700">' + esc(targetName) + '</div><div class="sep"></div>';
+        var html = '<div style="padding:5px 10px;color:#eab308;font-weight:900;font-size:11px">' + esc(targetName) + '</div><div class="sep"></div>';
         if(isMuted){
           html += '<button type="button" onclick="window.ctxAction(\'unmute\')">خارج کردن از میوت</button>';
         } else {
           html += '<button type="button" onclick="window.ctxAction(\'mute\',60000)">میوت ۱ دقیقه</button>';
           html += '<button type="button" onclick="window.ctxAction(\'mute\',300000)">میوت ۵ دقیقه</button>';
           html += '<button type="button" onclick="window.ctxAction(\'mute\',900000)">میوت ۱۵ دقیقه</button>';
-          html += '<button type="button" onclick="window.ctxAction(\'mute\',1800000)">میوت ۳۰ دقیقه</button>';
           html += '<button type="button" onclick="window.ctxAction(\'mute\',3600000)">میوت ۱ ساعت</button>';
-          html += '<button type="button" onclick="window.ctxAction(\'mute\',0)">میوت تا پایان بازی</button>';
+          html += '<button type="button" onclick="window.ctxAction(\'mute\',86400000)">میوت ۱ روز</button>';
+          html += '<button type="button" onclick="window.ctxAction(\'mute\',172800000)">میوت ۲ روز</button>';
         }
         html += '<div class="sep"></div>';
-        html += '<button type="button" style="color:#fca5a5" onclick="window.ctxAction(\'kick\',900000)">اخراج ۱۵ دقیقه</button>';
-        html += '<button type="button" style="color:#fca5a5" onclick="window.ctxAction(\'kick\',1800000)">اخراج ۳۰ دقیقه</button>';
-        html += '<button type="button" style="color:#fca5a5" onclick="window.ctxAction(\'kick\',3600000)">اخراج ۱ ساعت</button>';
-        html += '<button type="button" style="color:#fca5a5" onclick="window.ctxAction(\'kick\',86400000)">اخراج ۱ روز</button>';
-        html += '<button type="button" style="color:#fca5a5" onclick="window.ctxAction(\'kick\',172800000)">اخراج ۲ روز (حداکثر)</button>';
+        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',900000)">اخراج ۱۵ دقیقه</button>';
+        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',3600000)">اخراج ۱ ساعت</button>';
+        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',86400000)">اخراج ۱ روز</button>';
+        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',172800000)">اخراج ۲ روز</button>';
         menu.innerHTML = html;
-        menu.style.left = Math.min(window.innerWidth - 210, ev.clientX) + "px";
-        menu.style.top = Math.min(window.innerHeight - 260, ev.clientY) + "px";
-        menu.style.pointerEvents = "auto"; menu.style.display = "block";
+        var x = (ev && typeof ev.clientX === "number") ? ev.clientX : 120;
+        var y = (ev && typeof ev.clientY === "number") ? ev.clientY : 120;
+        menu.style.pointerEvents = "auto";
+        menu.style.display = "block";
+        var rect = menu.getBoundingClientRect();
+        var left = Math.max(8, Math.min(x, window.innerWidth - (rect.width || 190) - 8));
+        var top = Math.max(8, Math.min(y, window.innerHeight - (rect.height || 260) - 8));
+        menu.style.left = left + "px";
+        menu.style.top = top + "px";
       };
       window.ctxAction = function(action, durationMs){
-        var menu = byId("hostCtxMenu");
-        if(menu) menu.style.display = "none";
-        if(!hostCtxTarget) return;
-        if(action === "unmute"){
-          sendWs({ type: "HOST_UNMUTE", roomId: roomId, hostCode: hostCode, targetName: hostCtxTarget, name: username });
-        } else if(action === "mute"){
-          sendWs({ type: "HOST_MUTE", roomId: roomId, hostCode: hostCode, targetName: hostCtxTarget, durationMs: durationMs || 0, name: username });
+        var target = hostCtxTarget;
+        closeHostCtxMenu();
+        if(!target || !currentHost || !currentHost.code) return;
+        var dur = Math.max(60000, Math.min(2 * 24 * 60 * 60 * 1000, Number(durationMs || 900000)));
+        if(action === "mute"){
+          sendWs({ type: "HOST_MUTE", roomId: roomId, hostCode: currentHost.code, targetName: target, durationMs: dur, name: username });
+        } else if(action === "unmute"){
+          sendWs({ type: "HOST_UNMUTE", roomId: roomId, hostCode: currentHost.code, targetName: target, name: username });
         } else if(action === "kick"){
-          sendWs({ type: "HOST_KICK_TIMED", roomId: roomId, hostCode: hostCode, targetName: hostCtxTarget, durationMs: durationMs || 900000, name: username });
+          sendWs({ type: "HOST_KICK_TIMED", roomId: roomId, hostCode: currentHost.code, targetName: target, durationMs: dur, name: username });
         }
-        hostCtxTarget = null;
       };
       document.addEventListener("click", function(e){
         var menu = byId("hostCtxMenu");
@@ -466,7 +471,7 @@
             var realOwner = getRealHostOwner();
             var isHostSeat = realOwner && norm(realOwner) === norm(p.name);
             var stateText = p.ready ? "آماده" : "در انتظار";
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + (isHostSeat ? "هاست · " + stateText : stateText) + '</span></div><div class="seat-actions"><span style="font-size:10px;color:#d9bfc2">اشغال‌شده</span>' + (creator && !isHostSeat ? '<button type="button" class="red" onclick="window.kickMember(' + JSON.stringify(p.name) + ')">اخراج</button>' : '') + '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + (isHostSeat ? "هاست · " + stateText : stateText) + '</span></div><div class="seat-actions"><span style="font-size:10px;color:#d9bfc2">اشغال‌شده</span></div>';
           } else if(isBot){
             var bName = botNames[botIdx++] || ("بات " + (s + 1));
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
@@ -483,20 +488,14 @@
             var isHostCreator = norm(p.name) === norm(hostOwner);
             var isMuted = mutedSet.indexOf(norm(p.name)) !== -1;
             var actions = "";
-            if(amHostOwner && !isHostCreator){
-              actions += '<button type="button" class="dark" style="padding:2px 8px;font-size:10px;margin-left:4px" onclick="window.toggleHostMute(' + JSON.stringify(p.name) + ',' + (isMuted ? 'false' : 'true') + ')">' + (isMuted ? 'آن‌میوت' : 'میوت') + '</button>';
-              actions += '<button type="button" class="red" style="padding:2px 8px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(p.name) + ')">اخراج از هاست</button>';
-            }
+            actions = '';
             memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(p.name) + ' <span class="tag">صندلی ' + p.seat + '</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[k]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span><span>' + actions + '</span></div>');
           });
           observers.forEach(function(o){
             var isHostCreator = norm(o.name) === norm(hostOwner);
             var isMuted = mutedSet.indexOf(norm(o.name)) !== -1;
             var actions = "";
-            if(amHostOwner && !isHostCreator){
-              actions += '<button type="button" class="dark" style="padding:2px 8px;font-size:10px;margin-left:4px" onclick="window.toggleHostMute(' + JSON.stringify(o.name) + ',' + (isMuted ? 'false' : 'true') + ')">' + (isMuted ? 'آن‌میوت' : 'میوت') + '</button>';
-              actions += '<button type="button" class="red" style="padding:2px 8px;font-size:10px" onclick="window.kickMember(' + JSON.stringify(o.name) + ')">اخراج از هاست</button>';
-            }
+            actions = '';
             memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(o.name) + ' <span class="tag">ایستاده / ناظر</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[k]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span><span>' + actions + '</span></div>');
           });
           renderHostLobbyMembers(players, observers);
