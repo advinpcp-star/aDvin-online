@@ -79,7 +79,7 @@
     }
 
     .shell{
-      flex:1;display:grid;grid-template-columns:168px 220px 1fr 294px;
+      flex:1;display:grid;grid-template-columns:168px 220px minmax(0,1fr) 268px;
       gap:4px;background:#030914;padding:4px;min-height:calc(100vh - 52px);
     }
 
@@ -228,7 +228,7 @@
     .room-member-card{
       direction:rtl;
       display:grid;
-      grid-template-columns:82px 1fr;
+      grid-template-columns:minmax(0,1fr) 74px;
       gap:8px;
       background:linear-gradient(165deg,#183f7d 0%,#0d2247 55%,#071329 100%);
       border:1.5px solid #4ea8de;
@@ -243,13 +243,13 @@
       background:linear-gradient(165deg,#1e4b8f 0%,#122b59 55%,#0b1936 100%);
       box-shadow:inset 0 0 0 1px rgba(243,196,75,.25),0 4px 14px rgba(0,0,0,.48);
     }
-    .rmc-avatar-col{display:flex;flex-direction:column;gap:5px;min-width:0}
+    .rmc-avatar-col{order:2;width:74px;display:flex;flex-direction:column;gap:5px;min-width:0}
     .rmc-avatar-box{
-      width:82px;height:74px;
+      width:74px;height:66px;
       background:linear-gradient(180deg,#0b1e3f,#040b1a);
       border:1.5px solid var(--gold);border-radius:6px;
       display:flex;align-items:center;justify-content:center;
-      font-size:26px;font-weight:900;color:var(--gold-soft);overflow:hidden;
+      font-size:24px;font-weight:900;color:var(--gold-soft);overflow:hidden;
       box-shadow:inset 0 0 14px rgba(56,189,248,.18);
     }
 
@@ -293,7 +293,7 @@
       transition:width .35s ease;
     }
 
-    .rmc-body{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:10.5px;line-height:1.34}
+    .rmc-body{order:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:10.5px;line-height:1.34}
     .rmc-top-row{display:flex;align-items:center;justify-content:space-between;gap:4px}
     .rmc-username{font-weight:900;font-size:12px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .rmc-win-btn{
@@ -374,9 +374,6 @@
       <span class="pill off" id="wsChip">در حال اتصال...</span>
       <span class="pill" id="pingChip">پینگ: -- ms</span>
       <button type="button" class="dark" id="pingBtn">تست پینگ</button>
-      <span class="pill" id="userChip">کاربر: ...</span>
-      <span class="pill" id="levelChip">لول: 1</span>
-      <span class="pill" id="ladderChip">لدر: 0</span>
       <button type="button" class="warn" id="logoutBtn">خروج</button>
     </div>
   </header>
@@ -513,7 +510,7 @@
     </main>
 
     <aside class="members-pane">
-      <div class="pane-cap"><span>اعضای روم</span><span id="membersCount">0</span></div>
+      <div class="pane-cap"><span>پروفایل من</span><span id="membersCount">1</span></div>
       <div class="members-list" id="membersList"></div>
       <div class="right-actions">
         <button type="button" class="dark" id="sideBackBtn">لیست روم‌ها</button>
@@ -762,8 +759,6 @@
 
       function applyAdminUI(){
         byId("adminBadge").classList.toggle("show", isAdmin);
-        byId("levelChip").textContent = "لول: " + myLevel + (isAdmin ? " (نامحدود)" : "");
-        byId("ladderChip").textContent = "لدر: " + myLadderPoints;
         byId("roomCapCtrl").classList.toggle("locked", !isAdmin);
         byId("roomLvlCtrl").classList.toggle("locked", !isAdmin);
         byId("roomCapVal").textContent = String(currentRoomCap);
@@ -882,45 +877,29 @@
       }
 
       function renderMembers(members){
+        var list = Array.isArray(members) ? members : [];
         var box = byId("membersList");
-        if(!members || !members.length){
-          byId("membersCount").textContent = "1";
-          box.innerHTML = renderMemberCardHtml({
-            name: username || "شما",
-            uid: myUid || null,
-            level: myLevel,
-            xp: myXp,
-            nextLevelXp: myNextLevelXp,
-            xpPct: myXpPct,
-            onlinePoints: myOnlinePoints,
-            ladderPoints: myLadderPoints,
-            isAdmin: isAdmin,
-            status: "آنلاین",
-            connected: true
-          });
-          renderRightCompactMembers([]);
-          return;
-        }
-        byId("membersCount").textContent = String(members.length);
-        box.innerHTML = members.map(function(m){
-          var adm = checkAdmin(m.name, m.isAdmin);
-          var isMe = String(m.name || "").trim().toLowerCase() === String(username || "").trim().toLowerCase();
-          var st = m.hostCode ? ("هاست #" + m.hostCode) : (m.connected === false ? "آفلاین" : "آنلاین");
-          return renderMemberCardHtml({
-            name: m.name,
-            uid: m.uid,
-            level: isMe ? myLevel : (m.level || 1),
-            xp: isMe ? myXp : (m.xp || 0),
-            nextLevelXp: isMe ? myNextLevelXp : (m.nextLevelXp || 200),
-            xpPct: isMe ? myXpPct : (m.xpPct || 0),
-            onlinePoints: isMe ? myOnlinePoints : (m.onlinePoints || 0),
-            ladderPoints: isMe ? myLadderPoints : (m.ladderPoints || 0),
-            isAdmin: adm,
-            status: st,
-            connected: m.connected
-          });
-        }).join("");
-        renderRightCompactMembers(members);
+        byId("membersCount").textContent = "1";
+
+        var meKey = String(username || "").trim().toLowerCase();
+        var meMember = list.find(function(m){
+          return String(m.name || "").trim().toLowerCase() === meKey;
+        });
+
+        box.innerHTML = renderMemberCardHtml({
+          name: username || "شما",
+          uid: (meMember && meMember.uid != null) ? meMember.uid : (myUid || null),
+          level: myLevel,
+          xp: myXp,
+          nextLevelXp: myNextLevelXp,
+          xpPct: myXpPct,
+          onlinePoints: myOnlinePoints,
+          ladderPoints: myLadderPoints,
+          isAdmin: isAdmin,
+          status: meMember && meMember.hostCode ? ("هاست #" + meMember.hostCode) : "آنلاین",
+          connected: meMember ? meMember.connected !== false : true
+        });
+        renderRightCompactMembers(list);
       }
 
       function renderHosts(hosts){
@@ -1138,7 +1117,6 @@
           localStorage.setItem("advin_ladder_pts", String(myLadderPoints));
           if(myUid) localStorage.setItem("advin_uid", myUid);
           isAdmin = checkAdmin(username, data.isAdmin);
-          byId("userChip").textContent = "کاربر: " + username;
           applyAdminUI(); connect();
         }catch(e){ redirectLogin(); }
       }
