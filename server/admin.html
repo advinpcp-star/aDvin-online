@@ -394,29 +394,23 @@
 
       <div id="tabUsers" class="hidden">
         <div class="panel">
-          <h3>اخراج و بن کاربر</h3>
+          <h3>اخراج سریع کاربر (فقط اخراج / قطع اتصال)</h3>
           <div class="row" style="margin-bottom:14px;">
-            <input id="kickUserInput" class="mini-input" type="text" placeholder="نام کاربری" style="height:36px;" />
-            <input id="kickReasonInput" class="mini-input" type="text" placeholder="دلیل (اختیاری)" style="min-width:200px;height:36px;" />
-            <select id="kickBanSec" class="mini-input" style="height:36px;">
-              <option value="0">فقط اخراج (قطع اتصال)</option>
-              <option value="900">بن ۱۵ دقیقه</option>
-              <option value="3600">بن ۱ ساعت</option>
-              <option value="86400">بن ۲۴ ساعت</option>
-              <option value="-1">بن دائم</option>
-            </select>
-            <button id="kickBtn" class="btn btn-danger" type="button">اعمال اخراج/بن</button>
+            <input id="kickUserInput" class="mini-input" type="text" placeholder="نام کاربری برای اخراج" style="min-width:200px;height:36px;" />
+            <input id="kickReasonInput" class="mini-input" type="text" placeholder="دلیل اخراج (اختیاری)" style="min-width:220px;height:36px;" />
+            <input id="kickBanSec" type="hidden" value="0" />
+            <button id="kickBtn" class="btn btn-danger" type="button">اخراج کاربر</button>
           </div>
           <div class="row" style="margin-bottom:14px;padding-top:12px;border-top:1px solid var(--border);">
-            <input id="muteUserInput" class="mini-input" type="text" placeholder="نام کاربری برای میوت" style="height:36px;" />
-            <input id="muteReasonInput" class="mini-input" type="text" placeholder="دلیل میوت (اختیاری)" style="min-width:200px;height:36px;" />
+            <input id="muteUserInput" class="mini-input" type="text" placeholder="نام کاربری برای میوت چت" style="min-width:200px;height:36px;" />
+            <input id="muteReasonInput" class="mini-input" type="text" placeholder="دلیل میوت (اختیاری)" style="min-width:220px;height:36px;" />
             <select id="muteDurationSec" class="mini-input" style="height:36px;">
               <option value="900">میوت ۱۵ دقیقه</option>
               <option value="3600">میوت ۱ ساعت</option>
               <option value="86400">میوت ۲۴ ساعت</option>
               <option value="0">میوت دائم</option>
             </select>
-            <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت کردن (چت)</button>
+            <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت چت</button>
             <button id="unmuteBtn" class="btn btn-ok" type="button">رفع میوت</button>
           </div>
           <div class="table-wrap">
