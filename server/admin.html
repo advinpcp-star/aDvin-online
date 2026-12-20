@@ -431,6 +431,9 @@
             <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت در روم</button>
             <button id="unmuteBtn" class="btn btn-ok" type="button">رفع میوت روم</button>
           </div>
+          <div id="userRoomMutesBox" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px;color:var(--muted);">
+            میوت‌های فعال این روم: <span id="userRoomMutesList">در حال بررسی...</span>
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -1045,10 +1048,13 @@
 
     async function loadRoomMutes() {
       const roomId = document.getElementById("modRoomSelect")?.value || "";
-      const el = document.getElementById("roomMutesList");
-      if (!el) return;
+      const els = [
+        document.getElementById("userRoomMutesList"),
+        document.getElementById("roomMutesList"),
+      ].filter(Boolean);
+      if (!els.length) return;
       if (!roomId) {
-        el.textContent = "رومی انتخاب نشده است.";
+        els.forEach((el) => { el.textContent = "رومی انتخاب نشده است."; });
         return;
       }
       try {
@@ -1059,15 +1065,16 @@
         const data = await res.json().catch(() => ({}));
         const list = Array.isArray(data.mutes) ? data.mutes : [];
         if (!list.length) {
-          el.textContent = "هیچ کاربر میوت‌شده‌ای در این روم نیست.";
+          els.forEach((el) => { el.textContent = "هیچ کاربر میوت‌شده‌ای در این روم نیست."; });
           return;
         }
-        el.innerHTML = list.map((m) => {
+        const html = list.map((m) => {
           const rem = m.expiresAt ? `${Math.max(1, Math.ceil(m.remainingSec / 60))} دقیقه باقی‌مانده` : "دائم";
           return `<span class="badge badge-mute" style="margin-left:6px;">${esc(m.username)} (${rem})</span>`;
         }).join(" ");
+        els.forEach((el) => { el.innerHTML = html; });
       } catch {
-        el.textContent = "خطا در دریافت لیست میوت‌ها.";
+        els.forEach((el) => { el.textContent = "خطا در دریافت لیست میوت‌ها."; });
       }
     }
 
