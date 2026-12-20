@@ -589,8 +589,8 @@
           });
           renderHostLobbyMembers(players, observers);
 
-          byId("obsList").innerHTML = observers.length ? observers.map(function(o){
-          var isMe = norm(o.name) === norm(username);
+          if(byId("obsList")){byId("obsList").innerHTML= observers.length ? observers.map(function(o){
+          var isMe = norm(o.name) === norm(username);}
           return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' + (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" data-kick-user="' + esc(o.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">اخراج</button>' : '') + '</span>';
         }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';
 
