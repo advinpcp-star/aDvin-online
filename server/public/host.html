@@ -293,8 +293,9 @@
           byId("readyBtn").textContent = amObserver ? "ناظر (نیاز به آماده‌باش نیست)" : "آماده‌ام";
         }
 
-        byId("watchBtn").textContent = amObserver ? "در حال تماشا (" + observers.length + "/" + maxObs + ")" : "تماشا به‌عنوان ناظر (" + observers.length + "/" + maxObs + ")";
-        byId("watchBtn").disabled = amObserver || observers.length >= maxObs;
+        var matchRunning = Boolean(currentHost && currentHost.matchActive);
+        byId("watchBtn").textContent = amObserver ? "ورود به تماشای زنده (" + observers.length + "/" + maxObs + ")" : "تماشا به‌عنوان ناظر (" + observers.length + "/" + maxObs + ")";
+        byId("watchBtn").disabled = !matchRunning && (amObserver || observers.length >= maxObs);
 
         for(var s = 0; s < 4; s++){
           var el = byId("seat" + s);
@@ -431,7 +432,18 @@
         connect();
       }
 
-      byId("watchBtn").addEventListener("click", function(){ sendWs({ type: "JOIN_OBSERVER", roomId: roomId, hostCode: hostCode, name: username }); });
+      byId("watchBtn").addEventListener("click", function(){
+        if(isObserverMe() && currentHost && currentHost.matchActive){
+          leavingPage = true;
+          cleanupTimers();
+          location.href = "/hokm.html?name=" + encodeURIComponent(username) +
+            "&admin=" + (isAdmin ? "1" : "0") +
+            "&role=observer&seat=-1&room=" + encodeURIComponent(roomId) +
+            "&host=" + encodeURIComponent(hostCode) + "&mode=pvp";
+          return;
+        }
+        sendWs({ type: "JOIN_OBSERVER", roomId: roomId, hostCode: hostCode, name: username });
+      });
       byId("readyBtn").addEventListener("click", function(){
         isReady = !isReady;
         byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";

@@ -938,7 +938,7 @@
           var matchBadge = h.matchActive ? ' | <span style="color:var(--gold-soft)">در حال بازی</span>' : '';
           var obsCount = Number((h.observers && h.observers.length) || 0);
           var maxObs = Number(h.maxObservers || 5);
-          var obsBtn = (!isJoined && full)
+          var obsBtn = (!isJoined && (full || h.matchActive))
             ? '<button type="button" class="obs" ' + (obsCount >= maxObs ? "disabled" : "") +
               ' onclick="window.joinObserver(\'' + esc(h.code) + '\')">تماشا (' + obsCount + '/' + maxObs + ')</button>'
             : '';
@@ -1290,4 +1290,3 @@
   </script>
 </body>
 </html>
-```[cite: 3, 4]

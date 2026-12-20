@@ -386,6 +386,7 @@
       }
 
       function startServerCountdown(deadlineMs, isTrumpPhase){
+        if(isObserver()) return;
         clearInterval(turnTick);
         clearTrumpTimer();
         var totalMs = Math.max(1000, (Number(turnSec) || 30) * 1000);
@@ -501,7 +502,7 @@
           setModalOpen('trumpModal', false);
           setModalOpen('endModal', false);
           renderXpSummary(null);
-          byId('status').textContent = srv.statusText || 'در انتظار شروع بازی توسط هاست...';
+          byId('status').textContent = srv.statusText || (obsMode ? 'در انتظار شروع بازی (ناظر)...' : 'در انتظار شروع بازی توسط هاست...');
           if(obsMode) renderObserverPanel(srv);
           setModalOpen('startModal', !obsMode && (mySeat === 0 || isAdminSeat0));
           updateModeHud();
@@ -816,6 +817,7 @@
       function updateUi(){
         if(!state)return;
         updateModeHud();
+        var obsMode=isObserver();
         var trumpLabel=state.rule==='saras'?'سرس':state.rule==='nars'?'نرس':state.rule==='tak_nars'?'تک‌نرس':(state.trump?SUIT_NAME[state.trump]:'');
         var team1Holder=(state.hakem%2===0)?state.hakem:0,team2Holder=(state.hakem%2===1)?state.hakem:1;
         for(var i=0;i<4;i++){
@@ -837,7 +839,10 @@
             else{tw.textContent='';tw.className='team-won-text';}
           }
           var tagEl=node.querySelector('.name-tag');
-          if(tagEl) tagEl.textContent=NAMES[i]+(i===0?' ('+state.hands[0].length+')':'');
+          if(tagEl){
+            if(i===0 && obsMode) tagEl.textContent=NAMES[i]+' (ناظر)';
+            else tagEl.textContent=NAMES[i]+(i===0?' ('+state.hands[0].length+')':'');
+          }
         }
         var slots={0:'',1:'',2:'',3:''};for(var k=0;k<state.trick.length;k++){var x=state.trick[k];slots[x.player]=renderPatternCard(x.card,'normal');}
         byId('slot0').innerHTML=slots[0];byId('slot1').innerHTML=slots[1];byId('slot2').innerHTML=slots[2];byId('slot3').innerHTML=slots[3];
