@@ -4207,8 +4207,10 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
       cancelHostCleanup(room, code);
+      const isAiRoomHost = Boolean(room.isAiRoom) || /\bai\b/i.test(String(room.id || "") + " " + String(room.name || ""));
       const creatorBySeat0 = Array.isArray(host.players) && host.players.some((p) => Number(p.seat) === 0 && normalizeUserKey(p.name) === normalizeUserKey(name));
-      if (!isHostCreator(host, ws, name) && !creatorBySeat0) {
+      const seatedInAi = isAiRoomHost && Array.isArray(host.players) && host.players.some((p) => normalizeUserKey(p.name) === normalizeUserKey(name));
+      if (!isHostCreator(host, ws, name) && !creatorBySeat0 && !seatedInAi) {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
       }
 

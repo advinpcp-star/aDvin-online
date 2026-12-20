@@ -18,6 +18,7 @@
     button{cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e}
     button:hover{filter:brightness(1.07)}
     button:disabled{opacity:.45;cursor:not-allowed}
+    body.ai-host-theme #startBtn:not(:disabled){opacity:1 !important;cursor:pointer !important;pointer-events:auto !important}
     button.dark{color:#fff;background:linear-gradient(180deg,#4b2326,#240d0f);border:1px solid #7d454a}
     button.red{color:#fff;background:linear-gradient(180deg,#c4212c,#640a10);border:1px solid #f2838a}
     button.ai{color:#e6fffa;background:linear-gradient(180deg,#0f766e,#115e59);border:1px solid #5eead4}
@@ -684,10 +685,13 @@
         var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
         byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + "/" + maxObs + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
         var hasAnyPlayer = players.length >= 1;
-        var allReadyAi = hasAnyPlayer && players.every(function(p){ return Boolean(p.ready); });
+        var allReadyAi = (hasAnyPlayer && players.every(function(p){ return Boolean(p.ready); })) || (Boolean(myPlayer) && isReady);
         var isHostByName = currentHost && norm(currentHost.hostName || currentHost.hostOwner || currentHost.ownerKey || "") === norm(username);
-        var aiCanStart = Boolean(creator || isAdmin || isHostByName || (myPlayer && Number(myPlayer.seat) === 0));
-        byId("startBtn").disabled = !(aiCanStart && allReadyAi);
+        var aiCanStart = Boolean(creator || isHostByName || (myPlayer && Number(myPlayer.seat) === 0) || (myPlayer && isReady));
+        var startBtnEl = byId("startBtn");
+        var shouldEnableStart = Boolean(aiCanStart && allReadyAi);
+        startBtnEl.disabled = !shouldEnableStart;
+        if(shouldEnableStart){ startBtnEl.removeAttribute("disabled"); } else { startBtnEl.setAttribute("disabled", "disabled"); }
         byId("startBtn").textContent = aiCanStart ? "شروع بازی" : "شروع بازی (فقط هاست)";
       }
 
@@ -931,10 +935,21 @@
         var players = (currentHost && currentHost.players) || [];
         var allReady = players.length === 0 ? isReady : players.every(function(p){ return Boolean(p.ready); });
         if(!allReady && !isReady){ alert("ابتدا «آماده‌ام» را بزنید."); return; }
-        if(!creator){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
+        var isHostByNameClick = currentHost && norm(currentHost.hostName || currentHost.hostOwner || currentHost.ownerKey || "") === norm(username);
+        var myPlayerClick = players.find(function(p){ return norm(p.name) === norm(username); });
+        var canStartClick = Boolean(creator || isHostByNameClick || (myPlayerClick && Number(myPlayerClick.seat) === 0) || (myPlayerClick && isReady));
+        if(!canStartClick){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
         var cfg = getHostSettings();
         var syncedBots = Array.isArray(currentHost && currentHost.botSeats) ? currentHost.botSeats.length : Number((currentHost && currentHost.botCount) || 0);
+        startBtnEl = byId("startBtn");
+        if(startBtnEl){ startBtnEl.disabled = true; startBtnEl.textContent = "در حال شروع بازی..."; }
         sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, bots: syncedBots, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
+        setTimeout(function(){
+          if(!leavingPage && byId("startBtn")){
+            byId("startBtn").disabled = false;
+            byId("startBtn").textContent = "شروع بازی";
+          }
+        }, 2500);
       });
       byId("invitePartnerBtn").addEventListener("click", function(){
         var targetName = byId("memberSelect").value;
