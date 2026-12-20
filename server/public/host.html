@@ -189,6 +189,22 @@
       function norm(s){ return String(s||"").trim().toLowerCase(); }
       function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
       function cleanupTimers(){ clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer); reconnectTimer = null; hostMissingTimer = null; }
+      function lobbyUrl(rId){ return rId ? ("/?room=" + encodeURIComponent(rId)) : "/"; }
+      function navigateAfterSend(payload, targetUrl){
+        var done = false;
+        function go(){
+          if(done) return;
+          done = true;
+          try{ if(ws) ws.close(); }catch(e){}
+          location.replace(targetUrl);
+        }
+        if(ws && ws.readyState === WebSocket.OPEN){
+          ws.send(JSON.stringify(payload));
+          setTimeout(go, 120);
+        } else {
+          go();
+        }
+      }
 
       function isCreator(){
         if(!currentHost || !currentHost.players || !currentHost.players.length) return false;
@@ -371,7 +387,7 @@
                 if(!currentHost && !leavingPage){
                   leavingPage = true;
                   alert("این هاست بسته شده یا در این روم وجود ندارد.");
-                  location.replace("/index.html?room=" + encodeURIComponent(roomId));
+                  location.replace(lobbyUrl(roomId));
                 }
               }, 8000);
             }
@@ -384,7 +400,7 @@
             leavingPage = true;
             cleanupTimers();
             alert(msg.reason || "شما از هاست اخراج شدید.");
-            location.replace("/index.html?room=" + encodeURIComponent(roomId));
+            location.replace(lobbyUrl(roomId));
           }
           if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text);
           if(msg.type === "MATCH_START"){
@@ -420,7 +436,7 @@
 
       async function init(){
         if(!token){ location.replace("/login.html"); return; }
-        if(!roomId || !hostCode){ location.replace("/index.html"); return; }
+        if(!roomId || !hostCode){ location.replace("/"); return; }
         try{
           var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
           if(res.ok){
@@ -472,12 +488,11 @@
       });
       byId("backLobbyBtn").addEventListener("click", function(){
         leavingPage = true; cleanupTimers();
-        location.href = "/index.html?room=" + encodeURIComponent(roomId);
+        location.replace(lobbyUrl(roomId));
       });
       byId("leaveHostBtn").addEventListener("click", function(){
         leavingPage = true; cleanupTimers();
-        sendWs({ type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username });
-        location.href = "/index.html?room=" + encodeURIComponent(roomId);
+        navigateAfterSend({ type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl(roomId));
       });
       byId("chatForm").addEventListener("submit", function(e){
         e.preventDefault();
@@ -495,3 +510,4 @@
   </script>
 </body>
 </html>
+```[cite: 10]
