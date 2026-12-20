@@ -22,6 +22,7 @@ const ADMIN_USERS = new Set(
 const MAX_OBSERVERS = 5;
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
+const MAX_MATCH_HISTORY_PER_USER = 50;
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -247,6 +248,7 @@ function normalizeUsersStore(parsed) {
     u.ladderPoints = Number.isFinite(Number(u.ladderPoints)) ? Number(u.ladderPoints) : 1000;
     u.wins = Math.max(0, Number(u.wins) || 0);
     u.losses = Math.max(0, Number(u.losses) || 0);
+    if (!Array.isArray(u.matchHistory)) u.matchHistory = [];
   }
 
   nextUid = Math.max(nextUid, maxUid + 1, 1);
@@ -385,6 +387,122 @@ async function upsertPlayerToPostgres(entry) {
     );
   } catch (err) {
     console.error("Postgres upsert failed:", err.message);
+  }
+}
+
+function appendUserMatchHistoryLocal(store, usernameKey, entry) {
+  const user = store.users?.[usernameKey];
+  if (!user) return;
+  const list = Array.isArray(user.matchHistory) ? user.matchHistory : [];
+  const filtered = list.filter((m) => m && m.matchId !== entry.matchId);
+  filtered.unshift(entry);
+  user.matchHistory = filtered.slice(0, MAX_MATCH_HISTORY_PER_USER);
+}
+
+async function saveMatchHistoryRecords(room, host, match, xpSummary) {
+  if (!xpSummary || !Array.isArray(xpSummary.players) || !xpSummary.players.length) return;
+
+  const matchId = `m_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+  const createdAt = Date.now();
+  const summaryPayload = {
+    matchId,
+    createdAt,
+    roomId: room?.id || match.roomId || "",
+    roomName: room?.name || match.roomId || "",
+    hostCode: host?.code || match.hostCode || "",
+    rule: match.rule || "normal",
+    trump: match.trump || null,
+    targetScore: Number(xpSummary.targetScore || match.targetScore || 7),
+    winnerTeam: xpSummary.winnerTeam || match.winnerTeam || "A",
+    teamA: Number(match.teamA || 0),
+    teamB: Number(match.teamB || 0),
+    players: xpSummary.players.map((p) => ({
+      name: p.name,
+      uid: p.uid,
+      seat: p.seat,
+      team: p.team,
+      isBot: Boolean(p.isBot),
+      won: Boolean(p.won),
+      totalTricks: Number(p.totalTricks || 0),
+      matchEarnedScore: Number(p.matchEarnedScore ?? p.ladderDelta ?? 0),
+      deltaXp: Number(p.deltaXp || 0),
+      ladderDelta: Number(p.ladderDelta || 0),
+      ladderPoints: Number(p.ladderPoints ?? 1000),
+      level: Number(p.level || 1),
+    })),
+  };
+
+  const humanEntries = xpSummary.players.filter((p) => !p.isBot && p.uid !== "مهمان");
+  if (!humanEntries.length) return;
+
+  await withUsersLock(() => {
+    const store = loadUsersStore();
+    let changed = false;
+    for (const p of humanEntries) {
+      const key = normalizeUserKey(p.name);
+      if (!store.users?.[key]) continue;
+      appendUserMatchHistoryLocal(store, key, {
+        ...summaryPayload,
+        won: Boolean(p.won),
+        totalTricks: Number(p.totalTricks || 0),
+        matchEarnedScore: Number(p.matchEarnedScore ?? p.ladderDelta ?? 0),
+        deltaXp: Number(p.deltaXp || 0),
+        ladderDelta: Number(p.ladderDelta || 0),
+        ladderPointsAfter: Number(p.ladderPoints ?? 1000),
+      });
+      changed = true;
+    }
+    if (changed) saveUsersStore(store);
+  });
+
+  if (dbReady && process.env.DATABASE_URL) {
+    try {
+      for (const p of humanEntries) {
+        const key = normalizeUserKey(p.name);
+        await pool.query(
+          `
+          INSERT INTO match_history (
+            match_id, username_key, room_id, host_code, target_score,
+            winner_team, won, team_a_score, team_b_score, total_tricks,
+            match_earned_score, delta_xp, ladder_delta, ladder_points_after,
+            summary_json, created_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16)
+          `,
+          [
+            matchId,
+            key,
+            summaryPayload.roomId,
+            summaryPayload.hostCode,
+            summaryPayload.targetScore,
+            summaryPayload.winnerTeam,
+            Boolean(p.won),
+            summaryPayload.teamA,
+            summaryPayload.teamB,
+            Number(p.totalTricks || 0),
+            Number(p.matchEarnedScore ?? p.ladderDelta ?? 0),
+            Number(p.deltaXp || 0),
+            Number(p.ladderDelta || 0),
+            Number(p.ladderPoints ?? 1000),
+            JSON.stringify(summaryPayload),
+            createdAt,
+          ]
+        );
+        await pool.query(
+          `
+          DELETE FROM match_history
+          WHERE id IN (
+            SELECT id FROM match_history
+            WHERE username_key = $1
+            ORDER BY created_at DESC, id DESC
+            OFFSET $2
+          )
+          `,
+          [key, MAX_MATCH_HISTORY_PER_USER]
+        );
+      }
+    } catch (err) {
+      console.error("Postgres match_history insert failed:", err.message);
+    }
   }
 }
 
@@ -693,6 +811,68 @@ function getBearerToken(req) {
 }
 
 async function handleApiRoute(req, res, urlPath) {
+  const historyMatch = urlPath.match(/^\/api\/players\/([^/]+)\/history$/);
+  if (req.method === "GET" && historyMatch) {
+    const rawName = decodeURIComponent(historyMatch[1] || "").trim();
+    const key = normalizeUserKey(rawName);
+    const limit = Math.max(
+      1,
+      Math.min(50, Number(new URL(req.url, "http://localhost").searchParams.get("limit")) || 30)
+    );
+
+    const store = loadUsersStore();
+    const user = store.users?.[key] || null;
+    if (!user) {
+      return sendJson(res, 404, { error: "کاربر پیدا نشد یا مهمان است." });
+    }
+
+    const profile = buildUserProfile(user);
+    let matches = [];
+
+    if (dbReady && process.env.DATABASE_URL) {
+      try {
+        const q = await pool.query(
+          `
+          SELECT summary_json, won, total_tricks, match_earned_score, delta_xp, ladder_delta, ladder_points_after, created_at
+          FROM match_history
+          WHERE username_key = $1
+          ORDER BY created_at DESC, id DESC
+          LIMIT $2
+          `,
+          [key, limit]
+        );
+        matches = q.rows.map((r) => ({
+          ...(r.summary_json || {}),
+          won: Boolean(r.won),
+          totalTricks: Number(r.total_tricks || 0),
+          matchEarnedScore: Number(r.match_earned_score || 0),
+          deltaXp: Number(r.delta_xp || 0),
+          ladderDelta: Number(r.ladder_delta || 0),
+          ladderPointsAfter: Number(r.ladder_points_after || profile.ladderPoints),
+          createdAt: Number(r.created_at || 0),
+        }));
+      } catch (err) {
+        console.error("GET /api/players/:username/history Postgres error:", err.message);
+      }
+    }
+
+    if (!matches.length && Array.isArray(user.matchHistory)) {
+      matches = user.matchHistory.slice(0, limit);
+    }
+
+    return sendJson(res, 200, {
+      player: {
+        username: user.username,
+        uid: user.uid ?? null,
+        isAdmin: isAdminUser(user.username),
+        wins: Number(user.wins || 0),
+        losses: Number(user.losses || 0),
+        ...profile,
+      },
+      matches,
+    });
+  }
+
   if (req.method === "GET" && urlPath === "/api/ladder") {
     if (dbReady && process.env.DATABASE_URL) {
       try {
@@ -801,6 +981,7 @@ async function handleApiRoute(req, res, urlPath) {
         ladderPoints: 1000,
         wins: 0,
         losses: 0,
+        matchHistory: [],
         username,
         passwordHash: hashSecret(password),
         answerHashes: normAnswers.map(hashSecret),
@@ -1538,6 +1719,7 @@ function applyPlayCard(room, host, seat, cardId) {
         match.isKot = false;
         match.turnDeadline = 0;
         match.xpSummary = awardMatchXpToSeats(match, match.winnerTeam, false);
+        saveMatchHistoryRecords(room, host, match, match.xpSummary).catch(() => {});
         match.statusText = match.winnerTeam === "A" ? "تیم شما برنده شد" : "تیم حریف برنده شد";
         broadcastMatchState(room, host);
         broadcastRoomState(room);
@@ -2415,3 +2597,4 @@ server.listen(PORT, async () => {
   }
   console.log(`Server listening on port ${PORT} (DATA_DIR=${DATA_DIR})`);
 });
+```[cite: 4, 5]

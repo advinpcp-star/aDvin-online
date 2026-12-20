@@ -312,6 +312,49 @@
 
     .right-actions{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;background:#071329;border-top:1px solid #22487e}
 
+    .rp-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:5px 6px;background:#071329;border-top:1px solid #22487e}
+    .rp-tab{
+      padding:5px 6px;font-size:10.5px;font-weight:900;border-radius:3px;
+      border:1px solid #2c5794;background:#0b1d3b;color:#b9d4f8;
+    }
+    .rp-tab.active{background:linear-gradient(180deg,#1d4ed8,#102a66);border-color:var(--gold);color:var(--gold-soft)}
+    .rp-compact-list{display:flex;flex-direction:column;gap:5px;padding:6px;overflow:auto;flex:1}
+    .rp-member-row{
+      display:flex;align-items:center;justify-content:space-between;gap:6px;
+      padding:7px 8px;border-radius:5px;background:#0b1d3b;border:1px solid #29528d;
+      cursor:pointer;font-size:11px;
+    }
+    .rp-member-row:hover{border-color:var(--cyan);background:#102952}
+    .member-ctx{
+      position:fixed;z-index:90;display:none;flex-direction:column;gap:3px;
+      min-width:156px;padding:5px;border-radius:6px;
+      background:#071329;border:1px solid var(--gold);box-shadow:0 10px 26px rgba(0,0,0,.6);
+    }
+    .member-ctx.open{display:flex}
+    .member-ctx button{width:100%;text-align:right;background:#0e254d;color:#eef6ff;border:1px solid #2c5794}
+    .member-ctx button:hover{border-color:var(--cyan)}
+    .modal-backdrop{
+      position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;
+      background:rgba(2,6,16,.76);padding:12px;
+    }
+    .modal-backdrop.open{display:flex}
+    .modal-card{
+      width:min(700px,100%);max-height:86vh;overflow:auto;
+      background:linear-gradient(180deg,#0f264d,#061124);
+      border:1.5px solid var(--cyan);border-radius:8px;padding:14px;color:#eef6ff;
+      box-shadow:0 18px 48px rgba(0,0,0,.65);
+    }
+    .modal-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;border-bottom:1px solid #254f88;padding-bottom:8px}
+    .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:6px;margin-bottom:10px}
+    .stat-box{background:#07142b;border:1px solid #244d87;border-radius:5px;padding:7px;font-size:11px}
+    .match-item{
+      display:flex;justify-content:space-between;align-items:center;gap:8px;
+      padding:8px 10px;margin-bottom:6px;border-radius:5px;
+      background:#081833;border:1px solid #244d87;cursor:pointer;font-size:11px;
+    }
+    .match-item:hover{border-color:var(--gold)}
+    .ltr-num{direction:ltr;unicode-bidi:embed;display:inline-block}
+
     @media (max-width:1100px){
       .shell{grid-template-columns:1fr;min-height:auto}
     }
@@ -361,7 +404,16 @@
 
     <aside class="regions-pane">
       <div class="pane-cap"><span>قاره‌ها و کشورها</span><span id="regionsTotalSide">0</span></div>
-      <div class="region-tree" id="regionTree"></div>
+      <div id="rpRoomsPane" style="display:flex;flex-direction:column;flex:1;min-height:0">
+        <div class="region-tree" id="regionTree"></div>
+      </div>
+      <div id="rpMembersPane" style="display:none;flex-direction:column;flex:1;min-height:0">
+        <div class="rp-compact-list" id="rpMembersList"></div>
+      </div>
+      <div class="rp-tabs">
+        <button type="button" class="rp-tab active" id="rpTabRooms">روم‌ها</button>
+        <button type="button" class="rp-tab" id="rpTabMembers">کاربران (<span id="rpMembersCount">0</span>)</button>
+      </div>
     </aside>
 
     <main class="center-pane">
@@ -470,6 +522,33 @@
     </aside>
   </div>
 
+  <div class="member-ctx" id="memberCtx">
+    <button type="button" id="ctxProfileBtn">پروفایل و هیستوری</button>
+    <button type="button" id="ctxStatusBtn">وضعیت در روم</button>
+  </div>
+
+  <div class="modal-backdrop" id="profileModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong id="profileModalTitle" style="color:var(--gold-soft)">پروفایل بازیکن</strong>
+        <button type="button" class="dark" id="closeProfileModalBtn">بستن</button>
+      </div>
+      <div class="stats-grid" id="profileStatsGrid"></div>
+      <div style="font-size:12px;font-weight:900;color:var(--cyan-bright);margin-bottom:6px">تاریخچه بازی‌ها (روی هر بازی کلیک کن)</div>
+      <div id="profileHistoryList"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="matchModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong id="matchModalTitle" style="color:var(--gold-soft)">خلاصه پایان بازی</strong>
+        <button type="button" class="dark" id="closeMatchModalBtn">بستن</button>
+      </div>
+      <div id="matchModalBody"></div>
+    </div>
+  </div>
+
   <script>
     (function(){
       var ADMIN_USERS = ["advin", "kamyar", "admin"];
@@ -539,6 +618,8 @@
       var urlParams = new URLSearchParams(location.search);
       var pendingReturnRoom = (urlParams.get("room") || "").trim();
       var pendingJoinHost = "";
+      var ctxMember = null;
+      var activeHistoryMatches = [];
 
       function byId(id){ return document.getElementById(id); }
       function redirectLogin(){
@@ -769,6 +850,37 @@
         '</div>';
       }
 
+      function renderRightCompactMembers(members){
+        var list = Array.isArray(members) ? members : [];
+        byId("rpMembersCount").textContent = String(list.length);
+        var box = byId("rpMembersList");
+        if(!box) return;
+        if(!list.length){
+          box.innerHTML = '<div style="color:#8ab6f0;padding:8px">کاربری در روم نیست.</div>';
+          return;
+        }
+        box.innerHTML = list.map(function(m, idx){
+          var st = m.hostCode ? ("میز #" + m.hostCode) : (m.connected === false ? "آفلاین" : "آنلاین");
+          return '<div class="rp-member-row" data-m-idx="' + idx + '">' +
+            '<div><strong>' + esc(m.name) + '</strong> <span style="color:#fde68a">Lv.' + (m.level || 1) + '</span></div>' +
+            '<div style="color:#9fd3ff">' + esc(st) + ' · <span class="ltr-num">' + (m.ladderPoints ?? 1000) + '</span></div>' +
+          '</div>';
+        }).join("");
+
+        box.querySelectorAll(".rp-member-row").forEach(function(el){
+          el.addEventListener("click", function(ev){
+            ev.stopPropagation();
+            var m = list[Number(el.getAttribute("data-m-idx"))];
+            if(!m) return;
+            ctxMember = m;
+            var menu = byId("memberCtx");
+            menu.style.left = Math.min(ev.clientX, window.innerWidth - 170) + "px";
+            menu.style.top = Math.min(ev.clientY, window.innerHeight - 90) + "px";
+            menu.classList.add("open");
+          });
+        });
+      }
+
       function renderMembers(members){
         var box = byId("membersList");
         if(!members || !members.length){
@@ -786,6 +898,7 @@
             status: "آنلاین",
             connected: true
           });
+          renderRightCompactMembers([]);
           return;
         }
         byId("membersCount").textContent = String(members.length);
@@ -807,6 +920,7 @@
             connected: m.connected
           });
         }).join("");
+        renderRightCompactMembers(members);
       }
 
       function renderHosts(hosts){
@@ -1062,6 +1176,89 @@
         if(!activeHost || !currentRoomId) return;
         openHostRoom(currentRoomId, activeHost.code);
       });
+      byId("rpTabRooms").addEventListener("click", function(){
+        byId("rpTabRooms").classList.add("active");
+        byId("rpTabMembers").classList.remove("active");
+        byId("rpRoomsPane").style.display = "flex";
+        byId("rpMembersPane").style.display = "none";
+      });
+      byId("rpTabMembers").addEventListener("click", function(){
+        byId("rpTabMembers").classList.add("active");
+        byId("rpTabRooms").classList.remove("active");
+        byId("rpMembersPane").style.display = "flex";
+        byId("rpRoomsPane").style.display = "none";
+        renderRightCompactMembers(lastMembers);
+      });
+      document.addEventListener("click", function(){
+        var m = byId("memberCtx");
+        if(m) m.classList.remove("open");
+      });
+      byId("ctxStatusBtn").addEventListener("click", function(){
+        if(!ctxMember) return;
+        alert("نام: " + ctxMember.name + "\nUID: " + (ctxMember.uid ?? "مهمان") + "\nوضعیت: " + (ctxMember.hostCode ? ("در هاست #" + ctxMember.hostCode) : "در روم"));
+      });
+      byId("ctxProfileBtn").addEventListener("click", async function(){
+        if(!ctxMember) return;
+        var uname = String(ctxMember.name || "").trim();
+        byId("profileModalTitle").textContent = "پروفایل: " + uname;
+        byId("profileStatsGrid").innerHTML = '<div class="stat-box">در حال بارگذاری...</div>';
+        byId("profileHistoryList").innerHTML = "";
+        byId("profileModal").classList.add("open");
+        try{
+          var r = await fetch("/api/players/" + encodeURIComponent(uname) + "/history?limit=30");
+          var d = await r.json();
+          if(!r.ok){
+            byId("profileStatsGrid").innerHTML = '<div class="stat-box">' + esc(d.error || "هیستوری ثبت نشده است.") + '</div>';
+            return;
+          }
+          var p = d.player || {};
+          byId("profileStatsGrid").innerHTML =
+            '<div class="stat-box">UID: <strong>' + esc(p.uid ?? "-") + '</strong></div>' +
+            '<div class="stat-box">لول: <strong>' + (p.level || 1) + '</strong></div>' +
+            '<div class="stat-box">لدر: <strong class="ltr-num">' + (p.ladderPoints ?? 1000) + '</strong></div>' +
+            '<div class="stat-box">برد/باخت: <strong>' + (p.wins || 0) + ' / ' + (p.losses || 0) + '</strong></div>';
+          activeHistoryMatches = Array.isArray(d.matches) ? d.matches : [];
+          if(!activeHistoryMatches.length){
+            byId("profileHistoryList").innerHTML = '<div style="color:#9fd3ff;font-size:11px">هنوز بازی ثبت‌شده‌ای ندارد.</div>';
+            return;
+          }
+          byId("profileHistoryList").innerHTML = activeHistoryMatches.map(function(m, i){
+            var earned = Number(m.matchEarnedScore ?? m.ladderDelta ?? 0);
+            var sign = earned >= 0 ? "+" : "";
+            return '<div class="match-item" data-mi="' + i + '">' +
+              '<div><strong>' + (m.won ? "برد" : "باخت") + '</strong> · ' + esc(m.roomName || m.roomId || "حکم") + ' (' + (m.teamA || 0) + '-' + (m.teamB || 0) + ')</div>' +
+              '<div>دست: <strong>' + (m.totalTricks || 0) + '</strong> · امتیاز بازی: <strong class="ltr-num">' + sign + earned + '</strong></div>' +
+            '</div>';
+          }).join("");
+          byId("profileHistoryList").querySelectorAll(".match-item").forEach(function(item){
+            item.addEventListener("click", function(){
+              var m = activeHistoryMatches[Number(item.getAttribute("data-mi"))];
+              if(!m) return;
+              byId("matchModalTitle").textContent = "خلاصه بازی — " + (m.roomName || m.roomId || "حکم");
+              var rows = (m.players || []).map(function(pl, idx){
+                var sc = Number(pl.matchEarnedScore ?? pl.ladderDelta ?? 0);
+                var sgn = sc >= 0 ? "+" : "";
+                return '<tr>' +
+                  '<td>' + (idx + 1) + '</td>' +
+                  '<td>' + esc(pl.name) + '</td>' +
+                  '<td>' + (pl.won ? "برد" : "باخت") + '</td>' +
+                  '<td>' + (pl.totalTricks || 0) + '</td>' +
+                  '<td><span class="ltr-num">' + sgn + sc + '</span></td>' +
+                  '<td><span class="ltr-num">' + (pl.ladderPoints ?? 1000) + '</span></td>' +
+                '</tr>';
+              }).join("");
+              byId("matchModalBody").innerHTML =
+                '<div style="margin-bottom:8px;font-size:12px">نتیجه تیم‌ها: <strong>A ' + (m.teamA || 0) + ' - ' + (m.teamB || 0) + ' B</strong> | هدف: ' + (m.targetScore || 7) + '</div>' +
+                '<table style="color:#0c192e"><thead><tr><th>#</th><th>بازیکن</th><th>نتیجه</th><th>کل دست</th><th>امتیاز بازی</th><th>لدر</th></tr></thead><tbody>' + rows + '</tbody></table>';
+              byId("matchModal").classList.add("open");
+            });
+          });
+        }catch(e){
+          byId("profileStatsGrid").innerHTML = '<div class="stat-box">خطا در دریافت اطلاعات.</div>';
+        }
+      });
+      byId("closeProfileModalBtn").addEventListener("click", function(){ byId("profileModal").classList.remove("open"); });
+      byId("closeMatchModalBtn").addEventListener("click", function(){ byId("matchModal").classList.remove("open"); });
       byId("tabLobby").addEventListener("click", showLobby);
       byId("sideBackBtn").addEventListener("click", showLobby);
       byId("tabRoom").addEventListener("click", showRoom);
@@ -1093,3 +1290,4 @@
   </script>
 </body>
 </html>
+```[cite: 3, 4]
