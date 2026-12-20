@@ -2792,6 +2792,7 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
       observersCount: (host.observers || []).length,
       cancelVotesCount: (match.cancelVotes && match.cancelVotes.size) || 0,
       cancelVotesRequired: CANCEL_VOTES_REQUIRED,
+      cancelVotesSeats: (host.players || []).filter((p) => match.cancelVotes && match.cancelVotes.has(normalizeUserKey(p.name))).map((p) => Number(p.seat)),
     },
   };
 }

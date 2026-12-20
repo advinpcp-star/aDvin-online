@@ -95,7 +95,9 @@
     .team-won-text.show{display:inline-block}
     .cancel-badge{
       display:none;
-      background:rgba(153,27,27,.95);
+      position:relative;
+      z-index:20;
+      background:rgba(153,27,27,.96);
       color:#fecaca;
       border:1px solid #f87171;
       border-radius:999px;
@@ -103,9 +105,23 @@
       font-size:10px;
       font-weight:900;
       white-space:nowrap;
-      box-shadow:0 3px 8px rgba(0,0,0,.38);
+      box-shadow:0 3px 8px rgba(0,0,0,.45);
+      pointer-events:none;
     }
     .cancel-badge.show{display:inline-block}
+    .player-node.bot-seat .cancel-badge.show{
+      position:fixed;
+      bottom:136px;
+      left:50%;
+      transform:translateX(-50%);
+      z-index:420;
+    }
+    .player-node.top-seat .cancel-badge.show{
+      margin-top:2px;
+    }
+    .mid-row .player-node .cancel-badge.show{
+      margin-top:2px;
+    }
     .timer-pill{display:none;align-items:center;gap:5px;background:rgba(6,22,39,.85);border:1px solid var(--gold-soft);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;color:#5eead4}
     .timer-pill.show{display:inline-flex}
     .timer-bar{width:38px;height:5px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden}
@@ -669,6 +685,13 @@
         if(typeof srv.cancelVotesCount === 'number'){
           updateCancelVoteButton(srv.cancelVotesCount, srv.cancelVotesRequired || 3);
         }
+        if(Array.isArray(srv.cancelVotesSeats)){
+          cancelVotedSeats = {};
+          for(var sci = 0; sci < srv.cancelVotesSeats.length; sci++){
+            cancelVotedSeats[Number(srv.cancelVotesSeats[sci])] = true;
+          }
+          syncCancelBadges();
+        }
 
         if(srv.phase === 'lobby'){
           setModalOpen('trumpModal', false);
@@ -1055,6 +1078,7 @@
         }
         var slots={0:'',1:'',2:'',3:''};for(var k=0;k<state.trick.length;k++){var x=state.trick[k];slots[x.player]=renderPatternCard(x.card,'normal');}
         byId('slot0').innerHTML=slots[0];byId('slot1').innerHTML=slots[1];byId('slot2').innerHTML=slots[2];byId('slot3').innerHTML=slots[3];
+        if(typeof syncCancelBadges==='function')syncCancelBadges();
         if(!isSharedMatch){
           var myTurn=!state.ended&&!state.busy&&state.turn===0,allow=myTurn?allowedCards(0):[],map={};
           for(var j=0;j<allow.length;j++)map[allow[j].id]=1;
