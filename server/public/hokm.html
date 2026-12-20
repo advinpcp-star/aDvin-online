@@ -61,7 +61,7 @@
     .mode-chip.net-ok{background:rgba(16,185,129,.22);color:#a7f3d0;border-color:rgba(52,211,153,.65)}
     .mode-chip.net-wait{background:rgba(245,158,11,.2);color:#fde68a;border-color:rgba(251,191,36,.6)}
     .mode-chip.net-off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
-    .arena{flex:1;max-width:860px;width:100%;margin:0 auto;padding:56px 12px 14px;display:grid;grid-template-columns:138px 1fr 138px;grid-template-rows:auto 250px auto auto;gap:10px;align-items:center;justify-items:center}
+    .arena{flex:1;max-width:860px;width:100%;margin:0 auto;padding:56px 12px 26px;display:grid;grid-template-columns:138px 1fr 138px;grid-template-rows:auto 250px auto auto;gap:14px 10px;align-items:center;justify-items:center}
     .top-seat{grid-column:2;grid-row:1}
     .mid-row{grid-column:1/-1;grid-row:2;width:100%;height:100%;display:grid;grid-template-columns:138px 1fr 138px;align-items:center}
     .bot-seat{grid-column:2;grid-row:3}
@@ -81,7 +81,7 @@
     }
     @keyframes bubblePop{from{opacity:0;transform:translateX(-50%) translateY(6px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
     .avatar-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
-    .avatar-wrap{position:relative;width:58px;height:58px;z-index:10}
+    .avatar-wrap{position:relative;width:58px;height:58px;z-index:10;overflow:visible}
     .avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:18px;color:#102030;border:3px solid var(--gold);box-shadow:0 6px 18px rgba(0,0,0,.42),inset 0 0 0 2px rgba(255,255,255,.35)}
     .player-node.turn .avatar{border-color:#5eead4;box-shadow:0 0 0 4px rgba(94,234,212,.28)}
     .crown{position:absolute;top:-17px;left:50%;transform:translateX(-50%);font-size:18px;color:var(--gold);display:none;text-shadow:0 2px 6px rgba(0,0,0,.6)}
@@ -93,10 +93,7 @@
     .score-chip.show{display:inline-block}
     .team-won-text{display:none;background:rgba(12,59,74,.88);color:#fbe5a6;border:1px solid var(--gold-soft);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;white-space:nowrap}
     .team-won-text.show{display:inline-block}
-    .arena{
-      padding-bottom:28px;
-    }
-    .player-node{
+.player-node{
       transition:transform .22s ease;
     }
     .player-node.bot-seat.has-played{
@@ -105,11 +102,33 @@
     .player-node.top-seat.has-played{
       transform:translateY(-10px);
     }
+    .player-node{
+      --push-x:0px;
+      --push-y:0px;
+      --badge-shift-x:0px;
+      --badge-shift-y:0px;
+      transform:translate3d(var(--push-x), var(--push-y), 0);
+      transition:transform .34s cubic-bezier(.22,.95,.36,1);
+      will-change:transform;
+    }
+    .player-node.bot-seat.has-played{
+      --push-y:24px;
+    }
+    .player-node.top-seat.has-played{
+      --push-y:-18px;
+    }
+    .mid-row .player-node:first-child.has-played{
+      --push-x:-18px;
+    }
+    .mid-row .player-node:last-child.has-played{
+      --push-x:18px;
+    }
     .cancel-badge{
       display:none;
-      position:relative;
-      z-index:20;
-      background:rgba(153,27,27,.96);
+      position:absolute;
+      top:50%;
+      z-index:60;
+      background:rgba(153,27,27,.97);
       color:#fecaca;
       border:1px solid #f87171;
       border-radius:999px;
@@ -117,26 +136,43 @@
       font-size:10px;
       font-weight:900;
       white-space:nowrap;
-      box-shadow:0 3px 8px rgba(0,0,0,.45);
+      box-shadow:0 4px 12px rgba(0,0,0,.52);
       pointer-events:none;
-      transition:transform .22s ease;
+      transform:translateY(-50%) translate3d(var(--badge-shift-x), var(--badge-shift-y), 0);
+      transition:transform .34s cubic-bezier(.22,.95,.36,1), opacity .22s ease;
+      will-change:transform;
     }
-    .cancel-badge.show{display:inline-block}
+    .cancel-badge.show{
+      display:inline-block;
+      opacity:1;
+    }
     .player-node.bot-seat .cancel-badge.show{
-      position:fixed;
-      top:52px;
-      left:50%;
-      transform:translateX(-50%);
-      z-index:420;
-    }
-    .player-node.bot-seat.has-played .cancel-badge.show{
-      transform:translateX(-50%) translateY(-4px);
+      right:calc(100% + 8px);
+      left:auto;
+      --badge-shift-x:-2px;
+      --badge-shift-y:0px;
     }
     .player-node.top-seat .cancel-badge.show{
-      margin-top:2px;
+      left:calc(100% + 8px);
+      right:auto;
+      --badge-shift-x:2px;
+      --badge-shift-y:0px;
     }
-    .mid-row .player-node .cancel-badge.show{
-      margin-top:2px;
+    .mid-row .player-node:first-child .cancel-badge.show{
+      top:calc(100% + 6px);
+      left:50%;
+      right:auto;
+      transform:translateX(-50%) translate3d(var(--badge-shift-x), var(--badge-shift-y), 0);
+      --badge-shift-x:0px;
+      --badge-shift-y:2px;
+    }
+    .mid-row .player-node:last-child .cancel-badge.show{
+      top:calc(100% + 6px);
+      right:50%;
+      left:auto;
+      transform:translateX(50%) translate3d(var(--badge-shift-x), var(--badge-shift-y), 0);
+      --badge-shift-x:0px;
+      --badge-shift-y:2px;
     }
     .timer-pill{display:none;align-items:center;gap:5px;background:rgba(6,22,39,.85);border:1px solid var(--gold-soft);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;color:#5eead4}
     .timer-pill.show{display:inline-flex}
@@ -151,7 +187,7 @@
     .trump-timer-wrap.warn .timer-bar > i{background:#fb7185}
     .name-tag{background:rgba(7,25,46,.75);border:1px solid var(--gold-soft);padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#f7f1e1}
     .table-board{width:100%;height:244px;border-radius:28px;background:radial-gradient(circle at 50% 50%,rgba(20,122,130,.38),rgba(7,28,50,.72) 76%),repeating-conic-gradient(from 0deg,rgba(232,190,90,.06) 0deg 15deg,transparent 15deg 30deg);border:2px solid var(--gold-soft);box-shadow:inset 0 0 0 6px rgba(10,48,74,.45),0 14px 30px rgba(0,0,0,.38);display:grid;grid-template-areas:". top ." "left center right" ". bot .";grid-template-columns:1fr auto 1fr;grid-template-rows:1fr auto 1fr;place-items:center;padding:8px}
-    .slot-top{grid-area:top}.slot-left{grid-area:left}.slot-right{grid-area:right}.slot-bot{grid-area:bot;position:relative;z-index:30;margin-bottom:10px}
+    .slot-top{grid-area:top}.slot-left{grid-area:left}.slot-right{grid-area:right}.slot-bot{grid-area:bot;position:relative;z-index:30;margin-bottom:18px}
     .slot-center{grid-area:center;font-size:12px;font-weight:700;color:#fdf5df;background:rgba(6,22,39,.82);border:1px solid var(--gold-soft);padding:5px 13px;border-radius:999px;text-align:center}
     .p-card{width:70px;height:102px;border-radius:14px 6px 14px 6px;background:#fdf8ec;border:2px solid var(--gold);box-shadow:0 7px 16px rgba(0,0,0,.4),inset 0 0 0 2px rgba(11,40,71,.18);display:flex;flex-direction:column;justify-content:space-between;padding:5px 6px;position:relative;overflow:hidden;user-select:none;transition:transform .14s ease,margin .14s ease}
     .p-card::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 100% 0%,rgba(232,190,90,.28),transparent 45%),repeating-linear-gradient(135deg,rgba(11,40,71,.045) 0 2px,transparent 2px 7px)}
@@ -228,22 +264,22 @@
   <main class="arena">
     <div class="player-node top-seat" id="node2">
       <div class="speech-bubble" id="bubble2"></div>
-      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#38bdf8"></div><div class="tricks-badge" id="tb2">0</div></div><span class="trump-tag" id="tt2"></span><span class="score-chip" id="sc2"></span></div><span class="team-won-text" id="tw2"></span><span class="cancel-badge" id="cb2">بازیکن درخواست لغو بازی داده</span><div class="name-tag">یار مقابل</div>
+      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#38bdf8"></div><div class="tricks-badge" id="tb2">0</div><span class="cancel-badge" id="cb2">بازیکن درخواست لغو بازی داده</span></div><span class="trump-tag" id="tt2"></span><span class="score-chip" id="sc2"></span></div><span class="team-won-text" id="tw2"></span><div class="name-tag">یار مقابل</div>
     </div>
     <div class="mid-row">
       <div class="player-node" id="node1">
         <div class="speech-bubble" id="bubble1"></div>
-        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#2dd4bf"></div><div class="tricks-badge" id="tb1">0</div></div><span class="trump-tag" id="tt1"></span><span class="score-chip" id="sc1"></span></div><span class="team-won-text" id="tw1"></span><span class="cancel-badge" id="cb1">بازیکن درخواست لغو بازی داده</span><div class="name-tag">حریف چپ</div>
+        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#2dd4bf"></div><div class="tricks-badge" id="tb1">0</div><span class="cancel-badge" id="cb1">بازیکن درخواست لغو بازی داده</span></div><span class="trump-tag" id="tt1"></span><span class="score-chip" id="sc1"></span></div><span class="team-won-text" id="tw1"></span><div class="name-tag">حریف چپ</div>
       </div>
       <div class="table-board"><div class="slot-top" id="slot2"></div><div class="slot-left" id="slot1"></div><div class="slot-center" id="status">در انتظار شروع</div><div class="slot-right" id="slot3"></div><div class="slot-bot" id="slot0"></div></div>
       <div class="player-node" id="node3">
         <div class="speech-bubble" id="bubble3"></div>
-        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#fb7185"></div><div class="tricks-badge" id="tb3">0</div></div><span class="trump-tag" id="tt3"></span><span class="score-chip" id="sc3"></span></div><span class="team-won-text" id="tw3"></span><span class="cancel-badge" id="cb3">بازیکن درخواست لغو بازی داده</span><div class="name-tag">حریف راست</div>
+        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#fb7185"></div><div class="tricks-badge" id="tb3">0</div><span class="cancel-badge" id="cb3">بازیکن درخواست لغو بازی داده</span></div><span class="trump-tag" id="tt3"></span><span class="score-chip" id="sc3"></span></div><span class="team-won-text" id="tw3"></span><div class="name-tag">حریف راست</div>
       </div>
     </div>
     <div class="player-node bot-seat" id="node0">
       <div class="speech-bubble" id="bubble0"></div>
-      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#f3c65f"></div><div class="tricks-badge" id="tb0">0</div></div><span class="trump-tag" id="tt0"></span><span class="score-chip" id="sc0"></span></div><span class="team-won-text" id="tw0"></span><span class="cancel-badge" id="cb0">بازیکن درخواست لغو بازی داده</span><div class="timer-pill" id="tm0"><span id="tv0">30s</span><span class="timer-bar"><i id="tf0"></i></span></div><div class="name-tag">شما (<span id="handCount">5</span>)</div>
+      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#f3c65f"></div><div class="tricks-badge" id="tb0">0</div><span class="cancel-badge" id="cb0">بازیکن درخواست لغو بازی داده</span></div><span class="trump-tag" id="tt0"></span><span class="score-chip" id="sc0"></span></div><span class="team-won-text" id="tw0"></span><div class="timer-pill" id="tm0"><span id="tv0">30s</span><span class="timer-bar"><i id="tf0"></i></span></div><div class="name-tag">شما (<span id="handCount">5</span>)</div>
     </div>
     <div class="hand-wrap">
       <div class="hand-scroll" id="handRow"></div>
@@ -392,13 +428,15 @@
         }
         for(var vis = 0; vis < 4; vis++){
           var realSeat = (baseSeat + vis) % 4;
+          var voted = Boolean(cancelVotedSeats[realSeat]);
           var node = byId('node' + vis);
           if(node){
             node.classList.toggle('has-played', Boolean(playedVis[vis]));
+            node.classList.toggle('has-cancel', voted);
           }
           var el = byId('cb' + vis);
           if(!el) continue;
-          if(cancelVotedSeats[realSeat]){
+          if(voted){
             el.textContent = 'بازیکن درخواست لغو بازی داده';
             el.className = 'cancel-badge show';
           }else{
