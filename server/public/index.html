@@ -72,6 +72,20 @@
     button:disabled{opacity:.45;cursor:not-allowed}
     button.dark{color:#e2efff;background:linear-gradient(180deg,#1b3b6e,#0d1f3d);border:1px solid #3969ab}
     button.warn{color:#fff7ed;background:linear-gradient(180deg,#b45309,#6b2f06);border:1px solid #fbbf24}
+    button.ladder-hot,
+    .status-pack button#ladderBtn,
+    header.top-bar button#ladderBtn{
+      color:#ffffff !important;
+      background:linear-gradient(180deg,#ef4444 0%,#b91c1c 65%,#7f1d1d 100%) !important;
+      border:1px solid #fca5a5 !important;
+      box-shadow:0 0 12px rgba(239,68,68,.65) !important;
+    }
+    button.ladder-hot:hover,
+    .status-pack button#ladderBtn:hover,
+    header.top-bar button#ladderBtn:hover{
+      background:linear-gradient(180deg,#f87171 0%,#dc2626 65%,#991b1b 100%) !important;
+      box-shadow:0 0 16px rgba(248,113,113,.9) !important;
+    }
     button.ai{color:#ecfeff;background:linear-gradient(180deg,#0e7490,#155e75);border:1px solid #67e8f9}
     button.obs{color:#eef2ff;background:linear-gradient(180deg,#3730a3,#1e1b4b);border:1px solid #a5b4fc}
     input,select{
@@ -356,7 +370,7 @@
     <div class="status-pack">
       <span class="pill off" id="wsChip">در حال اتصال...</span>
       <span class="pill" id="pingChip">پینگ: -- ms</span>
-      <button type="button" class="dark" id="ladderBtn">امتیاز کاربران (لدر)</button>
+      <button type="button" class="ladder-hot" id="ladderBtn" style="background:linear-gradient(180deg,#ef4444 0%,#b91c1c 65%,#7f1d1d 100%);color:#fff;border-color:#fca5a5">امتیاز کاربران (لدر)</button>
       <button type="button" class="dark" id="pingBtn">تست پینگ</button>
       <button type="button" class="warn" id="logoutBtn">خروج از برنامه</button>
     </div>
