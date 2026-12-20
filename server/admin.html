@@ -59,7 +59,7 @@
     <div class="row">
       <input id="userInput" placeholder="نام کاربری ادمین" autocomplete="username" />
       <input id="passInput" type="password" placeholder="رمز عبور" autocomplete="current-password" />
-      <input id="otpInput" placeholder="کد 2FA (در صورت فعال بودن)" inputmode="numeric" />
+      <input id="otpInput" class="hidden" placeholder="کد ۶ رقمی 2FA" inputmode="numeric" maxlength="6" />
       <button id="loginBtn" type="button">ورود</button>
     </div>
     <div id="loginMsg" class="msg"></div>
@@ -192,8 +192,10 @@ async function api(path, opts = {}){
   const t = getToken();
   if (t) headers.Authorization = "Bearer " + t;
   const res = await fetch(path, Object.assign({}, opts, { headers }));
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  const raw = await res.text();
+  let data = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch {}
+  if (!res.ok) throw new Error(data.error || data.message || (`HTTP ${res.status}`));
   return data;
 }
 
@@ -315,18 +317,35 @@ async function refreshAll(){
   await Promise.all([loadStatus(), loadArchives(), loadRooms(), loadUsers()]);
 }
 
+let otpStep = false;
+
 $("loginBtn").addEventListener("click", async () => {
   $("loginMsg").textContent = "";
   $("loginMsg").className = "msg";
   try{
+    const payload = {
+      username: $("userInput").value.trim(),
+      password: $("passInput").value,
+    };
+    if (otpStep) payload.otp = $("otpInput").value.trim();
+
     const data = await api("/api/admin/login", {
       method: "POST",
-      body: JSON.stringify({
-        username: $("userInput").value.trim(),
-        password: $("passInput").value,
-        otp: $("otpInput").value.trim(),
-      }),
+      body: JSON.stringify(payload),
     });
+
+    if (data.requires2fa || data.step === "2fa"){
+      otpStep = true;
+      $("otpInput").classList.remove("hidden");
+      $("otpInput").focus();
+      $("loginMsg").textContent = "کد ۶ رقمی 2FA را وارد کنید.";
+      $("loginMsg").className = "msg";
+      return;
+    }
+
+    otpStep = false;
+    $("otpInput").classList.add("hidden");
+    $("otpInput").value = "";
     setToken(data.token);
     showPanel(true);
     await refreshAll();
@@ -338,6 +357,9 @@ $("loginBtn").addEventListener("click", async () => {
 
 $("logoutBtn").addEventListener("click", async () => {
   try{ await api("/api/admin/logout", { method: "POST", body: "{}" }); }catch{}
+  otpStep = false;
+  $("otpInput").classList.add("hidden");
+  $("otpInput").value = "";
   setToken("");
   showPanel(false);
 });
@@ -461,3 +483,4 @@ $("kickBtn").addEventListener("click", async () => {
 </script>
 </body>
 </html>
+```[cite: 13]
