@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const WebSocket = require("ws");
-const { pool, initDb } = require("./db");
+const { pool, initDb, loadLobbySettings, saveLobbySettings } = require("./db");
 
 let createAdminGuard = null;
 let createAdminRoutes = null;
@@ -259,7 +259,7 @@ function verifyRoomPassword(password, storedHash) {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-function saveLobbyConfig() {
+function buildLobbyConfigPayload() {
   const serializedRooms = [];
   for (const room of rooms.values()) {
     serializedRooms.push({
@@ -274,14 +274,13 @@ function saveLobbyConfig() {
       passwordHash: room.passwordHash || "",
     });
   }
-  writeJsonAtomic(LOBBY_CONFIG_FILE, {
+  return {
     regionTree,
     rooms: serializedRooms,
-  });
+  };
 }
 
-function loadLobbyConfig() {
-  const cfg = readJsonSafe(LOBBY_CONFIG_FILE, null);
+function applyLobbyConfigPayload(cfg) {
   if (cfg && Array.isArray(cfg.regionTree) && cfg.regionTree.length) {
     regionTree = cfg.regionTree;
   } else {
@@ -306,16 +305,52 @@ function loadLobbyConfig() {
         hosts: new Map(),
       });
     }
-  } else {
-    for (const c of DEFAULT_ROOMS) {
-      rooms.set(c.id, {
-        ...c,
-        passwordHash: "",
-        members: new Map(),
-        hosts: new Map(),
-      });
+    return true;
+  }
+
+  for (const c of DEFAULT_ROOMS) {
+    rooms.set(c.id, {
+      ...c,
+      passwordHash: "",
+      members: new Map(),
+      hosts: new Map(),
+    });
+  }
+  return false;
+}
+
+function saveLobbyConfig() {
+  const payload = buildLobbyConfigPayload();
+  writeJsonAtomic(LOBBY_CONFIG_FILE, payload);
+  if (dbReady && process.env.DATABASE_URL) {
+    saveLobbySettings("default", payload).catch((err) => {
+      console.error("Postgres saveLobbySettings failed:", err.message);
+    });
+  }
+}
+
+function loadLobbyConfig() {
+  const cfg = readJsonSafe(LOBBY_CONFIG_FILE, null);
+  const hadRooms = applyLobbyConfigPayload(cfg);
+  if (!hadRooms) {
+    writeJsonAtomic(LOBBY_CONFIG_FILE, buildLobbyConfigPayload());
+  }
+}
+
+async function syncLobbyConfigFromDb() {
+  if (!dbReady || !process.env.DATABASE_URL) return;
+  try {
+    const dbCfg = await loadLobbySettings("default");
+    if (dbCfg && Array.isArray(dbCfg.rooms) && dbCfg.rooms.length) {
+      applyLobbyConfigPayload(dbCfg);
+      writeJsonAtomic(LOBBY_CONFIG_FILE, buildLobbyConfigPayload());
+      broadcastLobbyConfig();
+      broadcastLobbyRooms();
+    } else {
+      await saveLobbySettings("default", buildLobbyConfigPayload());
     }
-    saveLobbyConfig();
+  } catch (err) {
+    console.error("Postgres loadLobbySettings failed:", err.message);
   }
 }
 
@@ -3327,6 +3362,7 @@ server.listen(PORT, async () => {
       await initDb();
       dbReady = true;
       console.log("PostgreSQL connected & players table ready.");
+      await syncLobbyConfigFromDb();
     } catch (err) {
       dbReady = false;
       console.error("PostgreSQL initDb failed (falling back to users.json):", err.message);
