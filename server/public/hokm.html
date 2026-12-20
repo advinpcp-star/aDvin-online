@@ -35,6 +35,11 @@
       color:#e6fffa;border:1px solid #5eead4;border-radius:10px;
       padding:4px 9px;font-size:11px;font-weight:900;cursor:pointer;
     }
+    .cancel-vote-btn{
+      background:linear-gradient(180deg,#b45309,#78350f);
+      color:#fef3c7;border:1px solid #fbbf24;border-radius:10px;
+      padding:4px 9px;font-size:11px;font-weight:900;cursor:pointer;
+    }
     .mode-hud{
       position:fixed;top:10px;right:12px;z-index:400;
       display:flex;align-items:center;flex-wrap:wrap;gap:5px;
@@ -62,6 +67,19 @@
     .bot-seat{grid-column:2;grid-row:3}
     .hand-wrap{grid-column:1/-1;grid-row:4;width:100%}
     .player-node{display:flex;flex-direction:column;align-items:center;gap:5px;position:relative}
+    .speech-bubble{
+      display:none;position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
+      background:#fff9e6;color:#0b2847;border:2px solid var(--gold);border-radius:12px;
+      padding:5px 10px;font-size:11px;font-weight:900;white-space:nowrap;max-width:220px;
+      overflow:hidden;text-overflow:ellipsis;z-index:450;box-shadow:0 8px 18px rgba(0,0,0,.45);
+      pointer-events:none;
+    }
+    .speech-bubble.show{display:block;animation:bubblePop .2s ease-out}
+    .speech-bubble::after{
+      content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);
+      border:6px solid transparent;border-top-color:var(--gold);
+    }
+    @keyframes bubblePop{from{opacity:0;transform:translateX(-50%) translateY(6px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
     .avatar-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
     .avatar-wrap{position:relative;width:58px;height:58px}
     .avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:18px;color:#102030;border:3px solid var(--gold);box-shadow:0 6px 18px rgba(0,0,0,.42),inset 0 0 0 2px rgba(255,255,255,.35)}
@@ -92,19 +110,23 @@
     .slot-center{grid-area:center;font-size:12px;font-weight:700;color:#fdf5df;background:rgba(6,22,39,.82);border:1px solid var(--gold-soft);padding:5px 13px;border-radius:999px;text-align:center}
     .p-card{width:70px;height:102px;border-radius:14px 6px 14px 6px;background:#fdf8ec;border:2px solid var(--gold);box-shadow:0 7px 16px rgba(0,0,0,.4),inset 0 0 0 2px rgba(11,40,71,.18);display:flex;flex-direction:column;justify-content:space-between;padding:5px 6px;position:relative;overflow:hidden;user-select:none;transition:transform .14s ease,margin .14s ease}
     .p-card::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 100% 0%,rgba(232,190,90,.28),transparent 45%),repeating-linear-gradient(135deg,rgba(11,40,71,.045) 0 2px,transparent 2px 7px)}
-    .p-card.deal-pop{animation:dealPop .26s ease-out}
-    @keyframes dealPop{from{opacity:0;transform:translateY(14px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
     .table-board .p-card{width:68px;height:96px}
     .p-card.s-spade{background:linear-gradient(165deg,#1f9d68,#0f5c3d)}.p-card.s-heart{background:linear-gradient(165deg,#e03a6d,#8e1941)}.p-card.s-diamond{background:linear-gradient(165deg,#eba028,#9d5d09)}.p-card.s-club{background:linear-gradient(165deg,#3b82f6,#1d3f91)}
-    .p-card.rule-nars{border-color:#67e8f9}.p-card.rule-tak_nars{border-color:#f9a8d4}.p-card.rule-saras{border-color:#fde047}
     .p-card .top-rank{color:#fff9e6;font-weight:900;font-size:11px;line-height:1.15;z-index:1;display:flex;justify-content:center;align-items:center;gap:3px;text-shadow:0 1px 3px rgba(0,0,0,.5);white-space:nowrap}
     .p-card .suit-lbl{font-size:9px;opacity:.98}
     .p-card .belly{position:relative;height:64px;background:rgba(253,248,236,.97);border:1px solid rgba(232,190,90,.75);border-radius:999px 999px 14px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:900;font-size:21px;z-index:1}
     .table-board .p-card .belly{height:58px;font-size:19px}
     .p-card .suit-mid{font-size:9px;font-weight:800;line-height:1;padding:1px 5px;border-radius:999px;background:rgba(11,40,71,.08)}
     .p-card.s-spade .belly{color:#126843}.p-card.s-heart .belly{color:#9e1a48}.p-card.s-diamond .belly{color:#a86009}.p-card.s-club .belly{color:#1e3a8a}
-    .hand-wrap{background:linear-gradient(180deg,rgba(252,247,234,.97),rgba(242,231,204,.96));border:1px solid var(--gold);border-radius:18px;padding:10px 14px;box-shadow:0 12px 26px rgba(0,0,0,.42)}
+    .hand-wrap{background:linear-gradient(180deg,rgba(252,247,234,.97),rgba(242,231,204,.96));border:1px solid var(--gold);border-radius:18px;padding:10px 14px;box-shadow:0 12px 26px rgba(0,0,0,.42);display:flex;flex-direction:column;gap:8px}
     .hand-scroll{display:flex;justify-content:center;align-items:center;overflow-x:auto;padding:10px 10px 6px;min-height:112px}
+    .game-chat-bar{display:flex;flex-direction:column;gap:6px;background:rgba(6,22,39,.9);border:1px solid var(--gold-soft);border-radius:12px;padding:8px}
+    .game-chat-log{max-height:76px;overflow-y:auto;font-size:11px;color:#f8f3e6;display:flex;flex-direction:column;gap:2px;text-align:right}
+    .game-chat-form{display:flex;gap:6px;align-items:center}
+    .game-chat-input{flex:1;background:#fff;color:#102030;border:1px solid var(--gold);border-radius:9px;padding:6px 10px;font-size:12px}
+    .quick-chat-row{display:flex;flex-wrap:wrap;gap:5px}
+    .quick-chat-btn{background:rgba(232,190,90,.16);color:#fbe5a6;border:1px solid rgba(232,190,90,.45);border-radius:999px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer}
+    .quick-chat-btn:hover{background:rgba(232,190,90,.3)}
     .obs-panel{width:100%;display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center}
     .obs-note{font-size:12px;font-weight:800;color:#4c1d95;background:#f3e8ff;border:1px solid #a855f7;padding:7px 14px;border-radius:12px;width:100%}
     .obs-stats{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:100%}
@@ -120,7 +142,7 @@
     .modal.open{display:flex}.modal.trump-dock{background:rgba(3,12,24,.35);align-items:flex-start;padding-top:18px}
     .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:18px;padding:20px;max-width:420px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.55)}
     .modal-box.end-box{max-width:680px}
-    .modal-box h3{margin:0;color:#fbe5a6}.modal-sub{margin:6px 0 0;font-size:12px;color:#cde4ea}
+    .modal-box h3{margin:0;color:#fbe5a6}.modal-sub{margin:6px 0 0;font-size:12px;color:#cde4ea;line-height:1.6}
     button{border:0;border-radius:11px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
     .target-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.target-opt{position:relative;cursor:pointer}.target-opt input{position:absolute;opacity:0;pointer-events:none}.target-opt span{display:block;padding:10px 8px;border-radius:11px;font-weight:800;font-size:13px;background:rgba(255,255,255,.1);color:#f3ead2;border:1px solid var(--gold-soft)}.target-opt input:checked+span{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
     .toggles{display:flex;flex-direction:column;gap:8px;margin:12px 0 16px;text-align:right}.toggle-item{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;background:rgba(4,16,30,.55);border:1px solid rgba(232,190,90,.2);padding:10px 12px;border-radius:11px;font-size:13px;font-weight:700;cursor:pointer}.toggle-text{display:flex;flex-direction:column;gap:3px}.toggle-desc{font-size:11px;font-weight:400;color:#b8d6df;line-height:1.45}.toggle-item input{margin-top:3px;width:17px;height:17px;flex-shrink:0;accent-color:var(--gold)}
@@ -130,10 +152,7 @@
     .end-title{margin:8px 0 0;font-size:21px;font-weight:900}
     .end-scores{margin:12px 0 12px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
     .end-score-pill{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;background:rgba(6,22,39,.65);border:1px solid rgba(232,190,90,.35);color:#f8f3e6}
-    .xp-summary-box{
-      margin:0 0 14px;background:rgba(6,22,39,.84);border:1px solid rgba(232,190,90,.65);
-      border-radius:12px;padding:10px;font-size:11px;overflow-x:auto;text-align:right;
-    }
+    .xp-summary-box{margin:0 0 14px;background:rgba(6,22,39,.84);border:1px solid rgba(232,190,90,.65);border-radius:12px;padding:10px;font-size:11px;overflow-x:auto;text-align:right}
     .xp-summary-title{display:flex;justify-content:space-between;font-weight:900;color:#fbe5a6;margin-bottom:6px;gap:8px}
     .xp-table{width:100%;border-collapse:collapse;font-size:11px}
     .xp-table th,.xp-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap;text-align:right}
@@ -157,18 +176,41 @@
   <div class="err-box" id="errBox"></div>
   <div class="brand-badge" id="brandBadge">
     <span>Mode by aDvin v1.2</span>
+    <button type="button" class="cancel-vote-btn" id="cancelVoteBtn" style="display:none">لغو بازی (0/3)</button>
     <button type="button" class="back-room-btn" id="topBackRoomBtn">برگشت به روم</button>
   </div>
   <div class="mode-hud" id="modeHud"></div>
   <main class="arena">
-    <div class="player-node top-seat" id="node2"><div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#38bdf8">ی</div><div class="tricks-badge" id="tb2">0</div></div><span class="trump-tag" id="tt2"></span><span class="score-chip" id="sc2"></span></div><span class="team-won-text" id="tw2"></span><div class="name-tag">یار مقابل</div></div>
-    <div class="mid-row">
-      <div class="player-node" id="node1"><div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#2dd4bf">چ</div><div class="tricks-badge" id="tb1">0</div></div><span class="trump-tag" id="tt1"></span><span class="score-chip" id="sc1"></span></div><span class="team-won-text" id="tw1"></span><div class="name-tag">حریف چپ</div></div>
-      <div class="table-board"><div class="slot-top" id="slot2"></div><div class="slot-left" id="slot1"></div><div class="slot-center" id="status">در انتظار شروع</div><div class="slot-right" id="slot3"></div><div class="slot-bot" id="slot0"></div></div>
-      <div class="player-node" id="node3"><div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#fb7185">ر</div><div class="tricks-badge" id="tb3">0</div></div><span class="trump-tag" id="tt3"></span><span class="score-chip" id="sc3"></span></div><span class="team-won-text" id="tw3"></span><div class="name-tag">حریف راست</div></div>
+    <div class="player-node top-seat" id="node2">
+      <div class="speech-bubble" id="bubble2"></div>
+      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#38bdf8"></div><div class="tricks-badge" id="tb2">0</div></div><span class="trump-tag" id="tt2"></span><span class="score-chip" id="sc2"></span></div><span class="team-won-text" id="tw2"></span><div class="name-tag">یار مقابل</div>
     </div>
-    <div class="player-node bot-seat" id="node0"><div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#f3c65f">م</div><div class="tricks-badge" id="tb0">0</div></div><span class="trump-tag" id="tt0"></span><span class="score-chip" id="sc0"></span></div><span class="team-won-text" id="tw0"></span><div class="timer-pill" id="tm0"><span id="tv0">30s</span><span class="timer-bar"><i id="tf0"></i></span></div><div class="name-tag">شما (<span id="handCount">5</span>)</div></div>
-    <div class="hand-wrap"><div class="hand-scroll" id="handRow"></div></div>
+    <div class="mid-row">
+      <div class="player-node" id="node1">
+        <div class="speech-bubble" id="bubble1"></div>
+        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#2dd4bf"></div><div class="tricks-badge" id="tb1">0</div></div><span class="trump-tag" id="tt1"></span><span class="score-chip" id="sc1"></span></div><span class="team-won-text" id="tw1"></span><div class="name-tag">حریف چپ</div>
+      </div>
+      <div class="table-board"><div class="slot-top" id="slot2"></div><div class="slot-left" id="slot1"></div><div class="slot-center" id="status">در انتظار شروع</div><div class="slot-right" id="slot3"></div><div class="slot-bot" id="slot0"></div></div>
+      <div class="player-node" id="node3">
+        <div class="speech-bubble" id="bubble3"></div>
+        <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#fb7185"></div><div class="tricks-badge" id="tb3">0</div></div><span class="trump-tag" id="tt3"></span><span class="score-chip" id="sc3"></span></div><span class="team-won-text" id="tw3"></span><div class="name-tag">حریف راست</div>
+      </div>
+    </div>
+    <div class="player-node bot-seat" id="node0">
+      <div class="speech-bubble" id="bubble0"></div>
+      <div class="avatar-row"><div class="avatar-wrap"><div class="crown">♛</div><div class="avatar" style="background:#f3c65f"></div><div class="tricks-badge" id="tb0">0</div></div><span class="trump-tag" id="tt0"></span><span class="score-chip" id="sc0"></span></div><span class="team-won-text" id="tw0"></span><div class="timer-pill" id="tm0"><span id="tv0">30s</span><span class="timer-bar"><i id="tf0"></i></span></div><div class="name-tag">شما (<span id="handCount">5</span>)</div>
+    </div>
+    <div class="hand-wrap">
+      <div class="hand-scroll" id="handRow"></div>
+      <div class="game-chat-bar" id="gameChatBar">
+        <div class="game-chat-log" id="gameChatLog"></div>
+        <div class="quick-chat-row" id="quickChatRow"></div>
+        <form class="game-chat-form" id="gameChatForm">
+          <input type="text" class="game-chat-input" id="gameChatInput" placeholder="پیام داخل بازی..." maxlength="120" />
+          <button type="submit">ارسال</button>
+        </form>
+      </div>
+    </div>
   </main>
 
   <div class="modal" id="startModal">
@@ -220,6 +262,16 @@
     </div>
   </div>
 
+  <div class="modal" id="noticeModal">
+    <div class="modal-box">
+      <h3 id="noticeTitle">اطلاعیه بازی</h3>
+      <p class="modal-sub" id="noticeText"></p>
+      <div style="margin-top:14px">
+        <button type="button" class="back-room-btn" id="noticeBackRoomBtn" style="width:100%;padding:9px 12px;font-size:12px">برگشت به روم</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal" id="leaveConfirmModal">
     <div class="modal-box confirm-box">
       <h3>خروج از بازی</h3>
@@ -255,6 +307,16 @@
       var myRole = urlParams.get("role") === "observer" ? "observer" : "player";
       var mySeat = myRole === "observer" ? -1 : Math.max(0, Math.min(3, Number(urlParams.get("seat") || 0)));
 
+      var QUICK_PHRASES = [
+        "سلام",
+        "عالی بودی",
+        "خوب بازی کردی یار",
+        "چقد خوبی تو",
+        "ما بردیم",
+        "بازیت ضعیفه یار",
+        "حریف برا سلامتی فقط بازی میکنه :))"
+      ];
+
       var SUITS=['diamond','heart','spade','club'],SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
       var RULE_NAME={normal:'حکم عادی',nars:'نرس (بدون بریدن)',tak_nars:'تک‌نرس (بدون بریدن)',saras:'سرس (بدون بریدن)'};
       var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'};
@@ -272,6 +334,8 @@
       };
 
       var state=null,serverMatch=null,botTimer=null,turnTick=null,turnDeadline=0,trumpTick=null,trumpDeadline=0,matchSeq=0,freshCardIds={};
+      var bubbleTimers={};
+      var hasVotedCancel=false;
 
       function byId(id){return document.getElementById(id);}
       function escHtml(v){return String(v==null?'':v).replace(/[&<>"']/g,function(m){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]);});}
@@ -292,6 +356,82 @@
       function clearTrumpTimer(){clearInterval(trumpTick);trumpTick=null;trumpDeadline=0;var pill=byId('trumpTimerPill');if(pill)pill.className='trump-timer-wrap';}
       function clearTurnTimers(){clearTimeout(botTimer);clearInterval(turnTick);botTimer=null;turnTick=null;clearTrumpTimer();var pill=byId('tm0');if(pill)pill.className='timer-pill';}
       function targetLabel(n){return n===3?'۳ دست':n===5?'۵ دست':'۷ دست';}
+      function roomReturnUrl(){return '/index.html'+(roomCode?'?room='+encodeURIComponent(roomCode):'');}
+
+      function showBubbleForSeat(realSeat, text){
+        var baseSeat = isObserver() ? 0 : Math.max(0, Math.min(3, Number(mySeat || 0)));
+        var vis = (Number(realSeat || 0) - baseSeat + 4) % 4;
+        var el = byId('bubble' + vis);
+        if(!el) return;
+        el.textContent = text;
+        el.className = 'speech-bubble show';
+        clearTimeout(bubbleTimers[vis]);
+        bubbleTimers[vis] = setTimeout(function(){
+          var cur = byId('bubble' + vis);
+          if(cur) cur.className = 'speech-bubble';
+        }, 4200);
+      }
+
+      function appendGameChat(from, text, realSeat){
+        var log = byId('gameChatLog');
+        if(log){
+          var row = document.createElement('div');
+          row.innerHTML = '<strong style="color:#f3c44b">' + escHtml(from) + ':</strong> ' + escHtml(text);
+          log.appendChild(row);
+          log.scrollTop = log.scrollHeight;
+        }
+        if(typeof realSeat === 'number' && realSeat >= 0 && realSeat <= 3){
+          showBubbleForSeat(realSeat, text);
+        }
+      }
+
+      function sendGameChatText(text){
+        var clean = String(text || '').trim().slice(0, 120);
+        if(!clean) return;
+        if(isSharedMatch && hostCode){
+          sendWs({ type:'GAME_CHAT', roomId:roomCode, hostCode:hostCode, name:playerName, text:clean });
+        }else{
+          appendGameChat(playerName, clean, 0);
+        }
+      }
+
+      function initQuickChat(){
+        var box = byId('quickChatRow');
+        if(!box) return;
+        box.innerHTML = QUICK_PHRASES.map(function(txt){
+          return '<button type="button" class="quick-chat-btn" data-q="' + escHtml(txt) + '">' + escHtml(txt) + '</button>';
+        }).join('');
+        box.addEventListener('click', function(e){
+          var btn = e.target.closest('.quick-chat-btn');
+          if(!btn) return;
+          sendGameChatText(btn.getAttribute('data-q') || '');
+        });
+      }
+
+      function updateCancelVoteButton(votesCount, requiredCount){
+        var btn = byId('cancelVoteBtn');
+        if(!btn) return;
+        if(!isSharedMatch || isObserver()){
+          btn.style.display = 'none';
+          return;
+        }
+        btn.style.display = 'inline-block';
+        var v = Number(votesCount || 0);
+        var req = Number(requiredCount || 3);
+        btn.textContent = (hasVotedCancel ? 'لغو شد ✓ (' : 'لغو بازی (') + v + '/' + req + ')';
+        btn.disabled = hasVotedCancel;
+      }
+
+      function showNoticeAndExit(title, message){
+        clearTurnTimers();
+        setModalOpen('trumpModal', false);
+        setModalOpen('startModal', false);
+        setModalOpen('endModal', false);
+        setModalOpen('leaveConfirmModal', false);
+        byId('noticeTitle').textContent = title;
+        byId('noticeText').textContent = message;
+        setModalOpen('noticeModal', true);
+      }
 
       function renderXpSummary(summary){
         var box=byId('xpSummaryBox');
@@ -498,6 +638,10 @@
         }
         NAMES = rotNames;
 
+        if(typeof srv.cancelVotesCount === 'number'){
+          updateCancelVoteButton(srv.cancelVotesCount, srv.cancelVotesRequired || 3);
+        }
+
         if(srv.phase === 'lobby'){
           setModalOpen('trumpModal', false);
           setModalOpen('endModal', false);
@@ -610,6 +754,24 @@
               if(msg.role === "observer" || msg.role === "player") myRole = msg.role;
               if(typeof msg.mySeat === "number") mySeat = msg.mySeat;
               applyServerMatchState(msg.state);
+            }
+            if(msg && msg.type === "GAME_CHAT" && msg.hostCode === hostCode){
+              appendGameChat(msg.from || "بازیکن", msg.text || "", msg.seat);
+            }
+            if(msg && msg.type === "CANCEL_VOTE_UPDATE" && msg.hostCode === hostCode){
+              updateCancelVoteButton(msg.votesCount, msg.required || 3);
+              appendGameChat("سیستم", (msg.voter || "بازیکن") + " درخواست لغو بازی داد (" + msg.votesCount + "/" + (msg.required || 3) + ").");
+            }
+            if(msg && msg.type === "MATCH_CANCELLED" && msg.hostCode === hostCode){
+              showNoticeAndExit("بازی لغو شد", msg.message || "بازی لغو شد. هیچ جریمه و امتیازی ثبت نشد.");
+            }
+            if(msg && msg.type === "PLAYER_LEFT_PENALTY" && msg.hostCode === hostCode){
+              var leftName = msg.leftPlayer || "یک بازیکن";
+              var penalty = Number(msg.penalty || 50);
+              showNoticeAndExit(
+                "خروج بازیکن از بازی",
+                leftName + " از بازی خارج شد. همه بازیکنان ۰ امتیاز و ۰ XP از این بازی گرفتند و " + penalty + " امتیاز از " + leftName + " کم شد."
+              );
             }
             if(msg && msg.type === "ERROR" && isSharedMatch && !serverMatch && errorRetryCount < 2){
               errorRetryCount++;
@@ -824,6 +986,8 @@
           var node=byId('node'+i),isHakem=state.hakem===i;
           if(!node)continue;
           node.className='player-node'+(i===0?' bot-seat':i===2?' top-seat':'')+(isHakem?' hakem':'')+(!state.ended&&!state.dealing&&state.turn===i?' turn':'');
+          var av=node.querySelector('.avatar');
+          if(av)av.textContent='';
           if(byId('tb'+i))byId('tb'+i).textContent=state.tricksP[i];
           var tag=byId('tt'+i);if(tag){if(isHakem&&trumpLabel){tag.textContent=trumpLabel;tag.className='trump-tag show';}else{tag.textContent='';tag.className='trump-tag';}}
           var sc=byId('sc'+i);
@@ -872,16 +1036,46 @@
           return;
         }
         matchSeq++;
-        state={teamA:0,teamB:0,hakem:0,trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],totalTricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
+        hasVotedCancel=false;
+        updateCancelVoteButton(0,3);
+        state={teamA:0,teamB:0,hakem:Math.floor(Math.random()*4),trump:null,rule:'normal',hands:[[],[],[],[]],deckRest:[],trick:[],lead:null,turn:0,tricksA:0,tricksB:0,tricksP:[0,0,0,0],totalTricksP:[0,0,0,0],busy:false,ended:false,dealing:false};
         dealRound();
       });
-      ['topBackRoomBtn','modalBackRoomBtn','endBackRoomBtn','closedBackRoomBtn'].forEach(function(id){
+
+      byId('cancelVoteBtn').addEventListener('click',function(){
+        if(!isSharedMatch || isObserver() || hasVotedCancel) return;
+        hasVotedCancel = true;
+        sendWs({ type:"VOTE_CANCEL_MATCH", roomId:roomCode, hostCode:hostCode, name:playerName });
+      });
+
+      byId('gameChatForm').addEventListener('submit',function(e){
+        e.preventDefault();
+        var inp = byId('gameChatInput');
+        if(!inp) return;
+        sendGameChatText(inp.value);
+        inp.value = '';
+      });
+
+      ['topBackRoomBtn','modalBackRoomBtn'].forEach(function(id){
         byId(id).addEventListener('click',function(){setModalOpen('leaveConfirmModal',true);});
+      });
+      ['endBackRoomBtn','closedBackRoomBtn','noticeBackRoomBtn'].forEach(function(id){
+        byId(id).addEventListener('click',function(){
+          leavingToRoom=true;clearTurnTimers();clearTimeout(reconnectTimer);
+          try{if(ws)ws.close();}catch(e){}
+          location.href=roomReturnUrl();
+        });
       });
       byId('confirmLeaveNoBtn').addEventListener('click',function(){setModalOpen('leaveConfirmModal',false);});
       byId('confirmLeaveYesBtn').addEventListener('click',function(){
-        leavingToRoom=true;clearTurnTimers();clearTimeout(reconnectTimer);try{if(ws)ws.close();}catch(e){}
-        location.href='/index.html'+(roomCode?'?room='+encodeURIComponent(roomCode):'');
+        leavingToRoom=true;clearTurnTimers();clearTimeout(reconnectTimer);
+        if(isSharedMatch && hostCode && !isObserver()){
+          sendWs({ type:"LEAVE_MATCH_PENALTY", roomId:roomCode, hostCode:hostCode, name:playerName });
+        }
+        setTimeout(function(){
+          try{if(ws)ws.close();}catch(e){}
+          location.href=roomReturnUrl();
+        }, 120);
       });
       window.addEventListener('beforeunload',function(){
         leavingToRoom=true;
@@ -889,9 +1083,11 @@
         clearTimeout(reconnectTimer);
       });
 
+      initQuickChat();
       if(isSharedMatch){
         setModalOpen('startModal',false);
         byId('status').textContent='در حال اتصال به میز مشترک...';
+        updateCancelVoteButton(0,3);
       }else{
         setModalOpen('startModal',true);
       }

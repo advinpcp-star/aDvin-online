@@ -2490,6 +2490,7 @@ function createMatchForHost(room, host, opts = {}) {
     specials.normal = true;
   }
   const seats = buildSeatsForHost(host);
+  const initialHakem = Math.floor(Math.random() * 4);
   const match = {
     roomId: room.id,
     hostCode: host.code,
@@ -2500,7 +2501,7 @@ function createMatchForHost(room, host, opts = {}) {
     seats,
     teamA: 0,
     teamB: 0,
-    hakem: 0,
+    hakem: initialHakem,
     phase: "trump",
     rule: "normal",
     trump: null,
@@ -2524,6 +2525,54 @@ function createMatchForHost(room, host, opts = {}) {
   host.match = match;
   dealMatchRound(room, host, match);
   return match;
+}
+
+const CANCEL_VOTES_REQUIRED = 3;
+const LEAVE_PENALTY_POINTS = 50;
+
+function applyLeaveMatchPenalty(room, host, leaverName) {
+  if (!room || !host || !host.match) return;
+  const match = host.match;
+  if (match.phase === "ended" || match.penaltyAppliedOnce) return;
+  match.penaltyAppliedOnce = true;
+  match.phase = "ended";
+  clearMatchTimer(match);
+
+  const key = normalizeUserKey(leaverName);
+  if (key) {
+    withUsersLock(() => {
+      const store = loadUsersStore();
+      const user = store.users?.[key];
+      if (user) {
+        const ladders = ensureUserGameLadders(user);
+        const hokm = ladders.hokm;
+        hokm.points = (Number(hokm.points) || 1000) - LEAVE_PENALTY_POINTS;
+        user.ladderPoints = hokm.points;
+        saveUsersStore(store);
+      }
+    }).catch(() => {});
+  }
+
+  const payload = {
+    type: "PLAYER_LEFT_PENALTY",
+    roomId: room.id,
+    hostCode: host.code,
+    leftPlayer: leaverName,
+    penalty: LEAVE_PENALTY_POINTS,
+    pointsEarned: 0,
+    xpEarned: 0,
+  };
+
+  for (const s of match.seats || []) {
+    if (s && !s.isBot && s.ws && s.ws.readyState === WebSocket.OPEN) {
+      send(s.ws, payload);
+    }
+  }
+  for (const obs of host.observers || []) {
+    if (obs && obs.ws && obs.ws.readyState === WebSocket.OPEN) {
+      send(obs.ws, payload);
+    }
+  }
 }
 
 function clearMatchTimer(match) {
@@ -2832,7 +2881,7 @@ function dealMatchRound(room, host, match) {
   match.turn = match.hakem;
   match.turnDeadline = 0;
   const hakemName = match.seats[match.hakem]?.name || "حاکم";
-  match.statusText = match.hakem === 0 ? "۵ برگ پخش شد؛ حکم بزنید" : `${hakemName} در حال انتخاب حکم...`;
+  match.statusText = `حاکم این دست: ${hakemName} · ۵ برگ پخش شد؛ حکم بزنید`;
   broadcastMatchState(room, host);
   scheduleMatchBotIfNeeded(room, host);
 }
@@ -3367,7 +3416,13 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "ظرفیت این روم پر است؛ روم دیگری را انتخاب کن." });
       }
 
-      removeFromCurrentRoom(ws);
+      if (host && host.match && host.match.phase !== "ended") {
+      const wasPlayer = (host.players || []).some((p) => p.ws === ws);
+      if (wasPlayer) {
+        applyLeaveMatchPenalty(room, host, ws.meta?.username || "بازیکن");
+      }
+    }
+    removeFromCurrentRoom(ws);
       room.members.set(ws, {
         name,
         level: profile.level,
@@ -3897,6 +3952,84 @@ wss.on("connection", (ws, req) => {
       } else {
         send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
       }
+      return;
+    }
+
+    if (msg.type === "GAME_CHAT") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host) return;
+      const text = String(msg.text || "").trim().slice(0, 120);
+      if (!text) return;
+      const hp = (host.players || []).find(
+        (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+      );
+      const seatIdx = hp ? Number(hp.seat) : -1;
+      const chatPayload = {
+        type: "GAME_CHAT",
+        roomId: room.id,
+        hostCode: host.code,
+        from: name,
+        seat: seatIdx,
+        text,
+      };
+      for (const p of host.players || []) send(p.ws, chatPayload);
+      for (const obs of host.observers || []) send(obs.ws, chatPayload);
+      return;
+    }
+
+    if (msg.type === "VOTE_CANCEL_MATCH") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (!host || !host.match || host.match.phase === "ended") return;
+      const hp = (host.players || []).find(
+        (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+      );
+      if (!hp) return;
+
+      host.match.cancelVotes = host.match.cancelVotes || new Set();
+      host.match.cancelVotes.add(normalizeUserKey(name));
+      const votesCount = host.match.cancelVotes.size;
+
+      const updatePayload = {
+        type: "CANCEL_VOTE_UPDATE",
+        roomId: room.id,
+        hostCode: host.code,
+        voter: name,
+        votesCount,
+        required: CANCEL_VOTES_REQUIRED,
+      };
+      for (const p of host.players || []) send(p.ws, updatePayload);
+      for (const obs of host.observers || []) send(obs.ws, updatePayload);
+
+      if (votesCount >= CANCEL_VOTES_REQUIRED) {
+        host.match.phase = "ended";
+        clearMatchTimer(host.match);
+        const cancelPayload = {
+          type: "MATCH_CANCELLED",
+          roomId: room.id,
+          hostCode: host.code,
+          message: "بازی لغو شد. هیچ جریمه و امتیازی ثبت نشد.",
+        };
+        for (const p of host.players || []) send(p.ws, cancelPayload);
+        for (const obs of host.observers || []) send(obs.ws, cancelPayload);
+      }
+      return;
+    }
+
+    if (msg.type === "LEAVE_MATCH_PENALTY") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = room.hosts.get(code);
+      if (host && host.match && host.match.phase !== "ended") {
+        const wasPlayer = (host.players || []).some(
+          (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+        );
+        if (wasPlayer) {
+          applyLeaveMatchPenalty(room, host, name);
+        }
+      }
+      removeFromHost(room, ws);
+      broadcastRoomState(room);
       return;
     }
 
