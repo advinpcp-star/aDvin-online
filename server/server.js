@@ -1764,6 +1764,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
   }
 
   if (urlPath === "/api/admin/users/ban-all-rooms") {
+    loadModerationState();
     const targetUsername = String(body?.username || "").trim();
     const reason = String(body?.reason || "توسط مدیر ورود به همه روم‌ها برای شما مسدود شد.").trim();
     const key = normalizeUserKey(targetUsername);
@@ -1787,16 +1788,22 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
   }
 
   if (urlPath === "/api/admin/users/unban-all-rooms") {
+    loadModerationState();
     const targetUsername = String(body?.username || "").trim();
     const key = normalizeUserKey(targetUsername);
-    if (key && allRoomsBannedUsers[key]) {
-      delete allRoomsBannedUsers[key];
+    if (key) {
+      for (const k of Object.keys(allRoomsBannedUsers || {})) {
+        if (normalizeUserKey(k) === key || normalizeUserKey(allRoomsBannedUsers[k]?.username) === key) {
+          delete allRoomsBannedUsers[k];
+        }
+      }
       saveModerationState();
     }
     return sendJson(res, 200, { ok: true });
   }
 
   if (urlPath === "/api/admin/users/all-rooms-bans") {
+    loadModerationState();
     const now = Date.now();
     const bans = [];
     for (const [key, rec] of Object.entries(allRoomsBannedUsers)) {

@@ -1321,7 +1321,18 @@
       try {
         const res = await adminFetch("/api/admin/users/all-rooms-bans", { method: "GET" });
         const data = await res.json().catch(() => ({}));
-        const list = Array.isArray(data.bans) ? data.bans : [];
+        let list = Array.isArray(data.bans) ? data.bans : [];
+        if (!list.length) {
+          const uRes = await adminFetch("/api/admin/users", { method: "GET" }).catch(() => null);
+          const uData = uRes ? await uRes.json().catch(() => ({})) : {};
+          list = (Array.isArray(uData.users) ? uData.users : [])
+            .filter((u) => u && u.allRoomsBanned)
+            .map((u) => ({
+              username: u.username,
+              reason: u.allRoomsBanReason || "توسط مدیر",
+              expiresAt: 0,
+            }));
+        }
         if (!list.length) {
           body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هیچ کاربری از همه روم‌ها اخراج نشده است.</td></tr>';
           return;
