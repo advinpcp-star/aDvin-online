@@ -1493,6 +1493,49 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     return sendJson(res, 200, { users: list, now });
   }
 
+  if ((req.method === "GET" || req.method === "POST") && urlPath === "/api/admin/users/mutes") {
+    const now = Date.now();
+    const globalList = [];
+    let changed = false;
+    for (const [k, rec] of Object.entries(mutedUsers || {})) {
+      if (rec?.expiresAt && now >= Number(rec.expiresAt)) {
+        delete mutedUsers[k];
+        changed = true;
+        continue;
+      }
+      globalList.push({
+        scope: "global",
+        roomId: "",
+        username: rec?.username || k,
+        reason: rec?.reason || "",
+        expiresAt: Number(rec?.expiresAt || 0),
+        createdAt: Number(rec?.createdAt || 0),
+        remainingSec: rec?.expiresAt ? Math.max(0, Math.ceil((Number(rec.expiresAt) - now) / 1000)) : 0,
+      });
+    }
+    const roomList = [];
+    for (const [rid, bucket] of Object.entries(roomMutes || {})) {
+      for (const [k, rec] of Object.entries(bucket || {})) {
+        if (rec?.expiresAt && now >= Number(rec.expiresAt)) {
+          delete bucket[k];
+          changed = true;
+          continue;
+        }
+        roomList.push({
+          scope: "room",
+          roomId: rid,
+          username: rec?.username || k,
+          reason: rec?.reason || "",
+          expiresAt: Number(rec?.expiresAt || 0),
+          createdAt: Number(rec?.createdAt || 0),
+          remainingSec: rec?.expiresAt ? Math.max(0, Math.ceil((Number(rec.expiresAt) - now) / 1000)) : 0,
+        });
+      }
+    }
+    if (changed) saveModerationState();
+    return sendJson(res, 200, { ok: true, globalMutes: globalList, roomMutes: roomList, now });
+  }
+
   if (req.method !== "POST") {
     return sendJson(res, 405, { error: "متد مجاز نیست." });
   }
@@ -1662,48 +1705,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     return sendJson(res, 200, unmuteUserByUsername(targetUsername));
   }
 
-  if (urlPath === "/api/admin/users/mutes") {
-    const now = Date.now();
-    const globalList = [];
-    let changed = false;
-    for (const [k, rec] of Object.entries(mutedUsers || {})) {
-      if (rec?.expiresAt && now >= Number(rec.expiresAt)) {
-        delete mutedUsers[k];
-        changed = true;
-        continue;
-      }
-      globalList.push({
-        scope: "global",
-        roomId: "",
-        username: rec?.username || k,
-        reason: rec?.reason || "",
-        expiresAt: Number(rec?.expiresAt || 0),
-        createdAt: Number(rec?.createdAt || 0),
-        remainingSec: rec?.expiresAt ? Math.max(0, Math.ceil((Number(rec.expiresAt) - now) / 1000)) : 0,
-      });
-    }
-    const roomList = [];
-    for (const [rid, bucket] of Object.entries(roomMutes || {})) {
-      for (const [k, rec] of Object.entries(bucket || {})) {
-        if (rec?.expiresAt && now >= Number(rec.expiresAt)) {
-          delete bucket[k];
-          changed = true;
-          continue;
-        }
-        roomList.push({
-          scope: "room",
-          roomId: rid,
-          username: rec?.username || k,
-          reason: rec?.reason || "",
-          expiresAt: Number(rec?.expiresAt || 0),
-          createdAt: Number(rec?.createdAt || 0),
-          remainingSec: rec?.expiresAt ? Math.max(0, Math.ceil((Number(rec.expiresAt) - now) / 1000)) : 0,
-        });
-      }
-    }
-    if (changed) saveModerationState();
-    return sendJson(res, 200, { ok: true, globalMutes: globalList, roomMutes: roomList, now });
-  }
+
 
   if (urlPath === "/api/admin/users/unban") {
     const targetUsername = String(body?.username || "").trim();
