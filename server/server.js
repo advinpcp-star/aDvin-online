@@ -202,6 +202,7 @@ const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
 let regionTree = JSON.parse(JSON.stringify(DEFAULT_REGION_TREE));
 let bannedUsers = {};
+let mutedUsers = {};
 let dbReady = false;
 let usersWriteQueue = Promise.resolve();
 let wss = null;
@@ -355,12 +356,51 @@ async function syncLobbyConfigFromDb() {
 }
 
 function saveModerationState() {
-  writeJsonAtomic(MODERATION_FILE, { bannedUsers });
+  writeJsonAtomic(MODERATION_FILE, { bannedUsers, mutedUsers });
 }
 
 function loadModerationState() {
   const data = readJsonSafe(MODERATION_FILE, null);
   bannedUsers = data && typeof data.bannedUsers === "object" && data.bannedUsers ? data.bannedUsers : {};
+  mutedUsers = data && typeof data.mutedUsers === "object" && data.mutedUsers ? data.mutedUsers : {};
+}
+
+function getActiveMute(username) {
+  const key = normalizeUserKey(username);
+  if (!key) return null;
+  const rec = mutedUsers[key];
+  if (!rec) return null;
+  const now = Date.now();
+  if (rec.expiresAt && now >= Number(rec.expiresAt)) {
+    delete mutedUsers[key];
+    saveModerationState();
+    return null;
+  }
+  return rec;
+}
+
+function muteUserByUsername(targetUsername, reason = "توسط مدیر در چت روم میوت شدید.", durationSec = 0) {
+  const key = normalizeUserKey(targetUsername);
+  if (!key) return { ok: false };
+  const expiresAt = durationSec > 0 ? Date.now() + durationSec * 1000 : 0;
+  mutedUsers[key] = {
+    username: targetUsername,
+    reason: String(reason || "میوت شده توسط مدیر"),
+    expiresAt,
+    createdAt: Date.now(),
+  };
+  saveModerationState();
+  return { ok: true, muted: true, expiresAt };
+}
+
+function unmuteUserByUsername(targetUsername) {
+  const key = normalizeUserKey(targetUsername);
+  if (!key) return { ok: false };
+  if (mutedUsers[key]) {
+    delete mutedUsers[key];
+    saveModerationState();
+  }
+  return { ok: true, muted: false };
 }
 
 function getActiveBan(username) {
@@ -1463,6 +1503,24 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     }
     const result = kickUserByUsername(targetUsername, reason, banDurationSec);
     return sendJson(res, 200, result);
+  }
+
+  if (urlPath === "/api/admin/users/mute") {
+    const targetUsername = String(body?.username || "").trim();
+    const reason = String(body?.reason || "توسط مدیر در چت روم میوت شدید.").trim();
+    const durationSec = Number(body?.durationSec ?? 0);
+    if (!targetUsername) {
+      return sendJson(res, 400, { error: "نام کاربری الزامی است." });
+    }
+    return sendJson(res, 200, muteUserByUsername(targetUsername, reason, durationSec));
+  }
+
+  if (urlPath === "/api/admin/users/unmute") {
+    const targetUsername = String(body?.username || "").trim();
+    if (!targetUsername) {
+      return sendJson(res, 400, { error: "نام کاربری الزامی است." });
+    }
+    return sendJson(res, 200, unmuteUserByUsername(targetUsername));
   }
 
   if (urlPath === "/api/admin/users/unban") {
@@ -2850,6 +2908,16 @@ wss.on("connection", (ws) => {
     if (!member) return;
 
     if (msg.type === "ROOM_CHAT") {
+      const activeMute = !adminFlag ? getActiveMute(name) : null;
+      if (activeMute) {
+        const remText = activeMute.expiresAt
+          ? ` تا ${new Date(Number(activeMute.expiresAt)).toLocaleTimeString("fa-IR")}`
+          : " (دائم)";
+        return send(ws, {
+          type: "ERROR",
+          message: `${activeMute.reason || "شما در چت روم میوت شده‌اید."}${remText}`,
+        });
+      }
       const text = String(msg.text || "").trim().slice(0, 200);
       if (!text) return;
       for (const clientWs of room.members.keys()) {

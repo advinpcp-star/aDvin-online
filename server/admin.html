@@ -406,6 +406,18 @@
             </select>
             <button id="kickBtn" class="btn btn-danger" type="button">اعمال اخراج/بن</button>
           </div>
+          <div class="row" style="margin-bottom:14px;padding-top:12px;border-top:1px solid var(--border);">
+            <input id="muteUserInput" class="mini-input" type="text" placeholder="نام کاربری برای میوت" style="height:36px;" />
+            <input id="muteReasonInput" class="mini-input" type="text" placeholder="دلیل میوت (اختیاری)" style="min-width:200px;height:36px;" />
+            <select id="muteDurationSec" class="mini-input" style="height:36px;">
+              <option value="900">میوت ۱۵ دقیقه</option>
+              <option value="3600">میوت ۱ ساعت</option>
+              <option value="86400">میوت ۲۴ ساعت</option>
+              <option value="0">میوت دائم</option>
+            </select>
+            <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت کردن (چت)</button>
+            <button id="unmuteBtn" class="btn btn-ok" type="button">رفع میوت</button>
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -915,6 +927,46 @@
       } finally {
         confirmBtn.disabled = false;
       }
+    });
+
+
+    window.quickMute = async function(username) {
+      clearAlert(userMsg);
+      const res = await adminFetch("/api/admin/users/mute", {
+        method: "POST",
+        body: JSON.stringify({ username, durationSec: 3600, reason: "توسط مدیر در چت روم میوت شدید." }),
+      });
+      if (res.ok) { setAlert(userMsg, "ok", `کاربر ${username} میوت شد.`); await loadUsers(); }
+    };
+    window.quickUnmute = async function(username) {
+      clearAlert(userMsg);
+      const res = await adminFetch("/api/admin/users/unmute", {
+        method: "POST",
+        body: JSON.stringify({ username }),
+      });
+      if (res.ok) { setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`); await loadUsers(); }
+    };
+    document.getElementById("muteBtn")?.addEventListener("click", async () => {
+      const username = document.getElementById("muteUserInput").value.trim();
+      if (!username) return;
+      const res = await adminFetch("/api/admin/users/mute", {
+        method: "POST",
+        body: JSON.stringify({
+          username,
+          reason: document.getElementById("muteReasonInput").value.trim(),
+          durationSec: Number(document.getElementById("muteDurationSec").value || 0),
+        }),
+      });
+      if (res.ok) { setAlert(userMsg, "ok", `کاربر ${username} میوت شد.`); await loadUsers(); }
+    });
+    document.getElementById("unmuteBtn")?.addEventListener("click", async () => {
+      const username = document.getElementById("muteUserInput").value.trim();
+      if (!username) return;
+      const res = await adminFetch("/api/admin/users/unmute", {
+        method: "POST",
+        body: JSON.stringify({ username }),
+      });
+      if (res.ok) { setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`); await loadUsers(); }
     });
 
     if (adminToken) loadDashboard();
