@@ -1,6 +1,13 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const {
+  pool,
+  saveAdminSession,
+  getAdminSession,
+  deleteAdminSession,
+  pruneExpiredAdminSessions,
+} = require("./db");
 
 function base32Decode(secret) {
   const clean = String(secret || "").trim().replace(/\s+/g, "").toUpperCase();
@@ -58,10 +65,18 @@ function verifyScryptPassword(password, storedHash) {
   return crypto.timingSafeEqual(derived, expected);
 }
 
+function hashToken(token) {
+  return crypto.createHash("sha256").update(String(token || "")).digest("hex");
+}
+
 function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) {
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   const attempts = new Map();
-  const sessions = new Map();
+  const memorySessions = new Map();
+
+  function hasPg() {
+    return Boolean(process.env.DATABASE_URL && pool);
+  }
 
   function setSecurityHeaders(res) {
     const headers = config.security?.headers || {};
@@ -90,7 +105,7 @@ function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) 
     attempts.set(ip, rec);
   }
 
-  function login(username, password, otp, ip = "unknown") {
+  async function login(username, password, otp, ip = "unknown") {
     if (isLocked(ip)) {
       return { ok: false, status: 429, error: "تلاش‌های ناموفق زیاد است؛ کمی بعد دوباره تلاش کنید." };
     }
@@ -110,25 +125,61 @@ function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) 
     attempts.delete(ip);
     const token = crypto.randomBytes(32).toString("hex");
     const ttlMs = (config.security?.sessionTtlHours ?? 8) * 3600 * 1000;
-    sessions.set(token, { username: config.username, expiresAt: Date.now() + ttlMs });
+    const expiresAt = Date.now() + ttlMs;
+    const tokenHash = hashToken(token);
+
+    memorySessions.set(tokenHash, { username: config.username, expiresAt });
+
+    if (hasPg()) {
+      try {
+        await pruneExpiredAdminSessions();
+        await saveAdminSession(tokenHash, config.username, expiresAt);
+      } catch (err) {
+        console.error("PG saveAdminSession failed, keeping memory fallback:", err.message);
+      }
+    }
+
     return { ok: true, status: 200, token, username: config.username };
   }
 
-  function verifyToken(tokenOrHeader) {
+  async function verifyToken(tokenOrHeader) {
     const token = String(tokenOrHeader || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return null;
-    const sess = sessions.get(token);
-    if (!sess) return null;
-    if (Date.now() > sess.expiresAt) {
-      sessions.delete(token);
+    const tokenHash = hashToken(token);
+
+    if (hasPg()) {
+      try {
+        const sess = await getAdminSession(tokenHash);
+        if (sess) {
+          memorySessions.set(tokenHash, sess);
+          return sess;
+        }
+      } catch (err) {
+        console.error("PG getAdminSession failed, checking memory fallback:", err.message);
+      }
+    }
+
+    const mem = memorySessions.get(tokenHash);
+    if (!mem) return null;
+    if (Date.now() > mem.expiresAt) {
+      memorySessions.delete(tokenHash);
       return null;
     }
-    return sess;
+    return mem;
   }
 
-  function logout(tokenOrHeader) {
+  async function logout(tokenOrHeader) {
     const token = String(tokenOrHeader || "").replace(/^Bearer\s+/i, "").trim();
-    if (token) sessions.delete(token);
+    if (!token) return;
+    const tokenHash = hashToken(token);
+    memorySessions.delete(tokenHash);
+    if (hasPg()) {
+      try {
+        await deleteAdminSession(tokenHash);
+      } catch (err) {
+        console.error("PG deleteAdminSession failed:", err.message);
+      }
+    }
   }
 
   return { config, setSecurityHeaders, login, verifyToken, logout };
