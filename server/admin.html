@@ -488,6 +488,28 @@
           </div>
           <div id="kickListMsg" class="alert hidden"></div>
         </div>
+
+        <div class="panel">
+          <h3>لیست اخراج دائمی (سراسری همه روم‌ها)</h3>
+          <p class="desc">کاربرانی که از کل سیستم / همه روم‌ها اخراج دائم شده‌اند در این جدول نمایش داده می‌شوند و از همین‌جا می‌توانید از اخراج درشان بیاورید.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>نوع اخراج</th>
+                  <th>دلیل</th>
+                  <th>وضعیت</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="globalBansBody">
+                <tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="globalBanMsg" class="alert hidden"></div>
+        </div>
       </div>
 
       <div id="tabMutes" class="hidden">
@@ -857,6 +879,7 @@
           loadRooms().catch(() => {}),
           loadUsers().catch(() => {}),
           loadRoomKicks().catch(() => {}),
+          loadGlobalBans().catch(() => {}),
           loadAllMutes().catch(() => {}),
         ]);
         showDash();
@@ -1210,7 +1233,57 @@
       }
     });
 
-    document.querySelector('[data-tab="kicks"]')?.addEventListener("click", loadRoomKicks);
+    async function loadGlobalBans() {
+      const body = document.getElementById("globalBansBody");
+      if (!body) return;
+      try {
+        const res = await adminFetch("/api/admin/users");
+        const data = await res.json().catch(() => ({}));
+        const list = (Array.isArray(data.users) ? data.users : []).filter((u) => u.banned);
+        if (!list.length) {
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هیچ کاربر اخراج دائمی فعالی وجود ندارد.</td></tr>';
+          return;
+        }
+        body.innerHTML = list.map((u) => `
+          <tr data-ban-user="${esc(u.username)}">
+            <td><strong>${esc(u.username)}</strong></td>
+            <td><span class="badge badge-ban">اخراج دائم همه روم‌ها</span></td>
+            <td style="color:var(--muted);">${esc(u.banReason || "توسط مدیر")}</td>
+            <td><span class="badge badge-ban">دائم</span></td>
+            <td><button class="btn btn-ok btn-sm" type="button" data-unban-global-btn="1">خارج کردن از اخراج</button></td>
+          </tr>
+        `).join("");
+      } catch {
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">خطا در دریافت لیست اخراج دائمی.</td></tr>';
+      }
+    }
+
+    document.getElementById("globalBansBody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-unban-global-btn]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-ban-user]");
+      const username = tr?.dataset.banUser || "";
+      const msgEl = document.getElementById("globalBanMsg");
+      if (!username) return;
+      try {
+        const res = await adminFetch("/api/admin/users/unban", {
+          method: "POST",
+          body: JSON.stringify({ username }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(msgEl, "err", data.error || "خارج کردن از اخراج انجام نشد.");
+        setAlert(msgEl, "ok", `کاربر ${username} از لیست اخراج دائمی خارج شد.`);
+        await Promise.all([loadGlobalBans(), loadUsers(), loadRoomKicks()]);
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(msgEl, "err", "خطا در خارج کردن از اخراج.");
+      }
+    });
+
+    document.querySelector('[data-tab="kicks"]')?.addEventListener("click", () => {
+      loadRoomKicks();
+      loadGlobalBans();
+    });
+    document.getElementById("refreshKicksBtn")?.addEventListener("click", loadGlobalBans);
 
     async function loadAllMutes() {
       const body = document.getElementById("mutesBody");
