@@ -3192,10 +3192,17 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "ADMIN_ROOM_KICK" || msg.type === "ADMIN_ROOM_MUTE") {
       (async () => {
+        const userSessToken = String(msg.token || "").trim();
+        const userSess = userSessToken ? sessions.get(userSessToken) : null;
+        const isAuthedAdmin = Boolean(
+          adminFlag ||
+          ws.meta?.isAdmin ||
+          (userSess && isAdminUser(userSess.username))
+        );
         const hasAdminSession = Boolean(
           adminGuard && msg.adminToken && await adminGuard.verifyToken(String(msg.adminToken).trim())
         );
-        if (!adminFlag && !hasAdminSession) {
+        if (!isAuthedAdmin && !hasAdminSession) {
           return send(ws, { type: "ERROR", message: "فقط ادمین دسترسی مدیریت روم دارد." });
         }
         const targetRoomId = String(msg.roomId || ws.meta.roomId || "").trim();

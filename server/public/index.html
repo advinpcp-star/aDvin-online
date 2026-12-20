@@ -630,7 +630,7 @@
         }
       ];
 
-      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
+      var WS_BASE_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
 
       var ws = null, reconnectTimer = null, leavingPage = false;
       var token = localStorage.getItem("mode_token") || "";
@@ -1043,8 +1043,9 @@
         if(ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)){
           try{ ws.close(); }catch(e){}
         }
-        ws = new WebSocket(WS_URL);
+        ws = new WebSocket(WS_BASE_URL + (token ? ("/?token=" + encodeURIComponent(token)) : ""));
         ws.onopen = function(){
+          if(token){ sendWs({ type: "AUTH", token: token, name: username }); }
           byId("wsChip").className = "pill ok"; byId("wsChip").textContent = "● متصل";
           showLobby(); sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); renderMembers(lastMembers);
           if(pendingReturnRoom){
@@ -1285,6 +1286,7 @@
           targetUsername: ctxMember.name,
           durationSec: durationSec,
           reason: reason,
+          token: token,
           adminToken: adminTok,
           name: username
         });
