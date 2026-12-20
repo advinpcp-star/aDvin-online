@@ -413,20 +413,35 @@ function kickUserFromRoom(roomId, targetUsername, reason = "توسط مدیر ا
   saveModerationState();
 
   let kickedMembers = 0;
+  const targetSockets = new Set();
   for (const [clientWs, info] of Array.from(room.members.entries())) {
     if (normalizeUserKey(info.name) === key || normalizeUserKey(clientWs.meta?.username) === key) {
-      removeFromHost(room, clientWs);
-      room.members.delete(clientWs);
-      if (clientWs.meta) clientWs.meta.roomId = null;
-      send(clientWs, {
-        type: "KICKED_FROM_ROOM",
-        roomId: room.id,
-        expiresAt,
-        reason: roomKicks[roomId][key].reason,
-      });
-      send(clientWs, { type: "LEFT_ROOM" });
-      kickedMembers++;
+      targetSockets.add(clientWs);
     }
+  }
+  if (wss && wss.clients) {
+    for (const clientWs of wss.clients) {
+      if (
+        clientWs?.meta?.roomId === room.id &&
+        normalizeUserKey(clientWs.meta?.username) === key
+      ) {
+        targetSockets.add(clientWs);
+      }
+    }
+  }
+  for (const clientWs of targetSockets) {
+    removeFromHost(room, clientWs);
+    room.members.delete(clientWs);
+    if (clientWs.meta) clientWs.meta.roomId = null;
+    send(clientWs, {
+      type: "KICKED_FROM_ROOM",
+      roomId: room.id,
+      expiresAt,
+      reason: roomKicks[roomId][key].reason,
+    });
+    send(clientWs, { type: "LEFT_ROOM", roomId: room.id, forced: true });
+    send(clientWs, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
+    kickedMembers++;
   }
 
   broadcastRoomState(room);
@@ -3159,6 +3174,18 @@ wss.on("connection", (ws, req) => {
 
     const roomId = ws.meta.roomId;
     if (!roomId || !rooms.has(roomId)) return;
+    const activeKick = !adminFlag ? getActiveRoomKick(roomId, name) : null;
+    if (activeKick) {
+      removeFromCurrentRoom(ws);
+      send(ws, {
+        type: "KICKED_FROM_ROOM",
+        roomId,
+        expiresAt: Number(activeKick.expiresAt || 0),
+        reason: activeKick.reason || "شما از این روم اخراج شده‌اید.",
+      });
+      send(ws, { type: "LEFT_ROOM", roomId, forced: true });
+      return;
+    }
     const room = rooms.get(roomId);
     const member = room.members.get(ws);
     if (!member) return;
