@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const WebSocket = require("ws");
-const { pool, initDb, loadLobbySettings, saveLobbySettings } = require("./db");
+const { pool, initDb, loadLobbySettings, saveLobbySettings , loadHostModerationDb, saveHostModerationDb} = require("./db");
 
 let createAdminGuard = null;
 let createAdminRoutes = null;
@@ -37,14 +37,39 @@ function loadHostModStore() {
   return hostModCache;
 }
 
+
+async function hydrateHostModerationFromDb() {
+  if (!process.env.DATABASE_URL || typeof pool === "undefined") return;
+  try {
+    const res = await pool.query(`SELECT owner_key, mutes_json, bans_json, updated_at FROM host_moderation`);
+    const store = loadHostModStore();
+    for (const row of res.rows || []) {
+      const key = String(row.owner_key || "").trim().toLowerCase();
+      if (!key) continue;
+      const existing = store[key] || { mutes: {}, bans: {}, updatedAt: 0 };
+      const dbMutes = row.mutes_json && typeof row.mutes_json === "object" ? row.mutes_json : {};
+      const dbBans = row.bans_json && typeof row.bans_json === "object" ? row.bans_json : {};
+      store[key] = {
+        owner: existing.owner || (key.startsWith("owner:") ? key.slice(6) : ""),
+        mutes: { ...dbMutes, ...(existing.mutes || {}) },
+        bans: { ...dbBans, ...(existing.bans || {}) },
+        updatedAt: Math.max(Number(row.updated_at || 0), Number(existing.updatedAt || 0)),
+      };
+      pruneExpiredHostMod(store[key]);
+    }
+    writeJsonAtomic(HOST_MOD_FILE, store);
+  } catch (err) {
+    console.warn("[host_moderation] hydrate failed:", err?.message || err);
+  }
+}
+
 function saveHostModStore() {
   try {
     const store = loadHostModStore();
     writeJsonAtomic(HOST_MOD_FILE, store);
     if (process.env.DATABASE_URL && typeof saveHostModerationDb === "function") {
       for (const [fullKey, entry] of Object.entries(store)) {
-        const ownerKey = fullKey.startsWith("owner:") ? fullKey.slice(6) : fullKey;
-        saveHostModerationDb(ownerKey, entry).catch(() => {});
+        saveHostModerationDb(fullKey, entry).catch(() => {});
       }
     }
   } catch (_) {}
@@ -4412,6 +4437,7 @@ server.listen(PORT, async () => {
   if (process.env.DATABASE_URL) {
     try {
       await initDb();
+  await hydrateHostModerationFromDb();
       dbReady = true;
       console.log("PostgreSQL connected & players table ready.");
       await syncLobbyConfigFromDb();
