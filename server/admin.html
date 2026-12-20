@@ -434,7 +434,7 @@
               <option value="1">ثانیه</option>
             </select>
             <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت در روم</button>
-            <button id="unmuteBtn" class="btn btn-ok" type="button">رفع میوت روم</button>
+            
           </div>
           <div id="userRoomMutesBox" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px;color:var(--muted);">
             میوت‌های فعال این روم: <span id="userRoomMutesList">در حال بررسی...</span>
@@ -855,6 +855,7 @@
           loadRooms().catch(() => {}),
           loadUsers().catch(() => {}),
           loadRoomKicks().catch(() => {}),
+          loadAllMutes().catch(() => {}),
         ]);
         showDash();
       } catch (err) {
@@ -1096,33 +1097,13 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return setAlert(userMsg, "err", data.error || "میوت در روم انجام نشد.");
         setAlert(userMsg, "ok", `کاربر ${username} در روم میوت شد.`);
-        await loadUsers();
-        await loadRoomMutes();
+        await Promise.all([loadUsers(), loadRoomMutes(), loadAllMutes()]);
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در میوت کردن کاربر در روم.");
       }
     });
 
-    document.getElementById("unmuteBtn")?.addEventListener("click", async () => {
-      const roomId = document.getElementById("muteRoomSelect")?.value || document.getElementById("modRoomSelect")?.value || "";
-      const username = document.getElementById("muteUserInput").value.trim();
-      if (!roomId) return setAlert(userMsg, "err", "ابتدا روم مورد نظر را انتخاب کنید.");
-      if (!username) return;
-      clearAlert(userMsg);
-      try {
-        const res = await adminFetch("/api/admin/rooms/unmute", {
-          method: "POST",
-          body: JSON.stringify({ roomId, username }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع میوت روم انجام نشد.");
-        setAlert(userMsg, "ok", `میوت کاربر ${username} در روم برداشته شد.`);
-        await loadUsers();
-        await loadRoomMutes();
-      } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در رفع میوت روم.");
-      }
-    });
+
 
 
     async function loadRoomMutes() {
