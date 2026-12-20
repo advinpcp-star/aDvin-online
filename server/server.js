@@ -2712,6 +2712,31 @@ function clearMatchTimer(match) {
   }
 }
 
+function closeHostNow(room, host) {
+  if (!room || !host) return;
+  const key = `${room.id}:${host.code}`;
+  if (hostCleanupTimers.has(key)) {
+    clearTimeout(hostCleanupTimers.get(key));
+    hostCleanupTimers.delete(key);
+  }
+  clearMatchTimer(host.match);
+  for (const obs of host.observers || []) {
+    const obsMember = room.members.get(obs.ws);
+    if (obsMember && obsMember.hostCode === host.code) {
+      obsMember.hostCode = null;
+    }
+    send(obs.ws, {
+      type: "KICKED_FROM_HOST",
+      roomId: room.id,
+      hostCode: host.code,
+      reason: "هاست بسته شد.",
+    });
+  }
+  room.hosts.delete(host.code);
+  broadcastRoomState(room);
+  broadcastLobbyRooms();
+}
+
 function scheduleHostCleanup(room, host) {
   const key = `${room.id}:${host.code}`;
   if (hostCleanupTimers.has(key)) {
@@ -2722,26 +2747,22 @@ function scheduleHostCleanup(room, host) {
     const currentRoom = rooms.get(room.id);
     const currentHost = currentRoom && currentRoom.hosts.get(host.code);
     if (!currentHost) return;
-    const hasConnectedPlayer = currentHost.players.some(
-      (p) => p.ws && p.ws.readyState === WebSocket.OPEN
+    const hasConnectedPlayer = (currentHost.players || []).some(
+      (p) => p && p.ws && p.ws.readyState === WebSocket.OPEN
     );
-    if (currentHost.players.length === 0 || !hasConnectedPlayer) {
-      clearMatchTimer(currentHost.match);
-      for (const obs of currentHost.observers || []) {
-        const obsMember = currentRoom.members.get(obs.ws);
-        if (obsMember && obsMember.hostCode === currentHost.code) {
-          obsMember.hostCode = null;
-        }
-        send(obs.ws, {
-          type: "KICKED_FROM_HOST",
-          roomId: currentRoom.id,
-          hostCode: currentHost.code,
-          reason: "هاست بسته شد.",
-        });
-      }
-      currentRoom.hosts.delete(currentHost.code);
-      broadcastRoomState(currentRoom);
-      broadcastLobbyRooms();
+    const hasConnectedHuman = (currentHost.players || []).some(
+      (p) => p && !p.isBot && p.ws && p.ws.readyState === WebSocket.OPEN
+    );
+    const ownerName = resolveHostOwnerKey(currentHost);
+    const ownerStillSeated = ownerName && (currentHost.players || []).some(
+      (p) => p && normalizeUserKey(p.name) === ownerName && p.ws && p.ws.readyState === WebSocket.OPEN
+    );
+    if (
+      (currentHost.players || []).length === 0 ||
+      !hasConnectedPlayer ||
+      (!hasConnectedHuman && !ownerStillSeated)
+    ) {
+      closeHostNow(currentRoom, currentHost);
     }
   }, 3000);
   hostCleanupTimers.set(key, timer);
@@ -4130,6 +4151,31 @@ wss.on("connection", (ws, req) => {
       member.ready = false;
       broadcastRoomState(room);
       broadcastLobbyRooms();
+      return;
+    }
+
+    if (msg.type === "HOST_DELETE_CHAT") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = code ? room.hosts.get(code) : null;
+      if (!host) return;
+      const actorKey = normalizeUserKey(name);
+      const ownerKey = resolveHostOwnerKey(host);
+      if (!adminFlag && (!ownerKey || actorKey !== ownerKey)) {
+        return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند پیام‌های چت را پاک کند." });
+      }
+      const mode = msg.mode === "all" ? "all" : "one";
+      const msgId = String(msg.msgId || "").trim();
+      const targetName = String(msg.targetName || "").trim();
+      for (const clientWs of room.members.keys()) {
+        send(clientWs, {
+          type: "HOST_CHAT_DELETED",
+          roomId: room.id,
+          hostCode: code,
+          mode,
+          msgId,
+          targetName,
+        });
+      }
       return;
     }
 

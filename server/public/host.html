@@ -94,6 +94,16 @@
     .ctx-menu .sep{height:1px;background:rgba(255,255,255,.08);margin:6px 0}
     .seat-card.ready{border-color:#22c55e!important;box-shadow:0 0 0 1px rgba(34,197,94,.45),0 0 14px rgba(34,197,94,.22)}
 
+  
+    .chat-sender-btn{
+      background:rgba(212,175,55,.12);border:1px solid rgba(212,175,55,.35);
+      color:#fde68a;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:800;
+      cursor:pointer;display:inline-flex;align-items:center;gap:3px;transition:all .14s ease
+    }
+    .chat-sender-btn:hover{background:rgba(212,175,55,.26);border-color:rgba(212,175,55,.7);color:#fff}
+    .chat-msg-row{margin-bottom:5px;padding:3px 5px;border-radius:6px;transition:background .12s ease}
+    .chat-msg-row:hover{background:rgba(255,255,255,.04)}
+
   </style>
 </head>
 <body>
@@ -289,12 +299,91 @@
         return obs.some(function(o){ return norm(o.name) === norm(username); });
       }
 
-      function appendChat(from, text){
+      var chatSeq = 0;
+      var chatCtxTarget = null;
+      function closeChatCtxMenu(){ var m = byId("chatCtxMenu"); if(m) m.style.display = "none"; }
+      function canModerateHostChat(){
+        var ownerName = (typeof getRealHostOwner === "function") ? getRealHostOwner() : ((currentHost && (currentHost.hostOwner || currentHost.hostName)) || "");
+        return Boolean(isAdmin) || Boolean(ownerName && norm(ownerName) === norm(username));
+      }
+      window.openChatCtxMenu = function(ev, msgId, senderName){
+        if(ev && ev.preventDefault) ev.preventDefault();
+        if(ev && ev.stopPropagation) ev.stopPropagation();
+        closeHostCtxMenu();
+        if(!canModerateHostChat()) return;
+        if(!senderName || norm(senderName) === norm(username)) return;
+        chatCtxTarget = { msgId: msgId || "", sender: senderName };
+        var menu = byId("chatCtxMenu");
+        if(!menu) return;
+        var html = '<div class="ctx-head">' +
+            '<span class="ctx-title">' + esc(senderName) + '</span>' +
+            '<span class="ctx-sub">مدیریت چت</span>' +
+          '</div>';
+        html += '<div class="ctx-sec">🧹 پاک‌سازی پیام‌ها</div>';
+        if(msgId){
+          html += '<button type="button" class="danger" style="margin-bottom:4px" onclick="window.chatModAction(\'one\')">پاک کردن فقط همین پیام</button>';
+        }
+        html += '<button type="button" class="danger" onclick="window.chatModAction(\'all\')">پاک کردن تمام پیام‌های این کاربر</button>';
+        menu.innerHTML = html;
+        var x = (ev && typeof ev.clientX === "number" && ev.clientX > 0) ? ev.clientX : 120;
+        var y = (ev && typeof ev.clientY === "number" && ev.clientY > 0) ? ev.clientY : 120;
+        if(ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect && (!ev.clientX && !ev.clientY)){
+          var r = ev.currentTarget.getBoundingClientRect();
+          x = r.left; y = r.bottom + 6;
+        }
+        menu.style.pointerEvents = "auto";
+        menu.style.display = "block";
+        var rect = menu.getBoundingClientRect();
+        menu.style.left = Math.max(8, Math.min(x, window.innerWidth - (rect.width || 228) - 8)) + "px";
+        menu.style.top = Math.max(8, Math.min(y, window.innerHeight - (rect.height || 150) - 8)) + "px";
+      };
+      window.chatModAction = function(mode){
+        var ctx = chatCtxTarget;
+        closeChatCtxMenu();
+        if(!ctx || !currentHost || !currentHost.code) return;
+        sendWs({
+          type: "HOST_DELETE_CHAT",
+          roomId: roomId,
+          hostCode: currentHost.code,
+          mode: mode === "all" ? "all" : "one",
+          msgId: ctx.msgId || "",
+          targetName: ctx.sender || "",
+          name: username
+        });
+      };
+      window.removeChatMessagesUI = function(mode, msgId, targetName){
+        var box = byId("chatBox");
+        if(!box) return;
+        var tKey = norm(targetName || "");
+        Array.prototype.slice.call(box.querySelectorAll(".chat-msg-row")).forEach(function(row){
+          var rId = row.getAttribute("data-msg-id") || "";
+          var rSender = norm(row.getAttribute("data-sender") || "");
+          if(mode === "one" && msgId && rId === msgId){
+            row.remove();
+          } else if(mode === "all" && tKey && rSender === tKey){
+            row.remove();
+          }
+        });
+      };
+      function appendChat(from, text, msgId){
+        var box = byId("chatBox");
+        if(!box) return;
+        var id = msgId || ("m_" + Date.now() + "_" + (++chatSeq));
         var d = document.createElement("div");
-        d.style.marginBottom = "4px";
-        d.innerHTML = '<strong style="color:#f3c44b">' + esc(from) + ':</strong> ' + esc(text);
-        byId("chatBox").appendChild(d);
-        byId("chatBox").scrollTop = byId("chatBox").scrollHeight;
+        d.className = "chat-msg-row";
+        d.setAttribute("data-msg-id", id);
+        d.setAttribute("data-sender", from || "");
+        var isSystem = norm(from) === norm("سیستم");
+        var isSelf = norm(from) === norm(username);
+        var senderHtml;
+        if(!isSystem && !isSelf && canModerateHostChat()){
+          senderHtml = '<button type="button" class="chat-sender-btn" data-msg-id="' + esc(id) + '" data-sender="' + esc(from) + '" onclick="window.openChatCtxMenu(event,this.getAttribute(\'data-msg-id\'),this.getAttribute(\'data-sender\'))" oncontextmenu="event.preventDefault();return false;">' + esc(from) + ' ▾</button>';
+        } else {
+          senderHtml = '<strong style="color:#f3c44b">' + esc(from) + '</strong>';
+        }
+        d.innerHTML = senderHtml + ': ' + esc(text);
+        box.appendChild(d);
+        box.scrollTop = box.scrollHeight;
       }
 
       function renderXpSummary(state, myName){
@@ -348,7 +437,7 @@
       
       document.addEventListener("click", function(e){
         var menu = byId("hostCtxMenu");
-        if(menu && !menu.contains(e.target)) menu.style.display = "none";
+        if(menu && !menu.contains(e.target)) menu.style.display = "none"; var cMenu = byId("chatCtxMenu"); if(cMenu && !cMenu.contains(e.target)) cMenu.style.display = "none";
       });
       window.unbanHostUser = function(targetName){
         sendWs({ type: "HOST_UNBAN", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username });
@@ -388,7 +477,7 @@
           var isMuted = mutedList.indexOf(k) !== -1;
           var badge = entry.role === "seated"
             ? ('<span class="tag ' + (entry.ready ? 'ready' : '') + '">صندلی ' + entry.seat + (entry.ready ? ' · آماده' : '') + '</span>')
-            : '<span class="tag">ایستاده</span>';
+            : '<span class="tag">تماشاچی</span>';
           var muteBadge = isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpires && currentHost.muteExpires[k]; if(!exp) return ''; var rem = Math.max(0, Math.ceil((exp - Date.now())/60000)); return rem ? (' ' + rem + 'د') : ''; })() + '</span>') : '';
           var leftPart = canClickTarget
             ? ('<button type="button" class="host-user-btn" data-host-user="' + esc(entry.name) + '" onclick="window.openHostCtxMenu(event,this.getAttribute(\'data-host-user\'))" oncontextmenu="event.preventDefault();window.openHostCtxMenu(event,this.getAttribute(\'data-host-user\'));return false;" style="background:rgba(212,175,55,.14);border:1px solid rgba(212,175,55,.45);color:#fef3c7;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:800;cursor:pointer">' + esc(entry.name) + ' ▾</button>')
@@ -581,7 +670,7 @@
       };
       document.addEventListener("click", function(e){
         var menu = byId("hostCtxMenu");
-        if(menu && !menu.contains(e.target)) menu.style.display = "none";
+        if(menu && !menu.contains(e.target)) menu.style.display = "none"; var cMenu = byId("chatCtxMenu"); if(cMenu && !cMenu.contains(e.target)) cMenu.style.display = "none";
       });
       window.unbanHostUser = function(targetName){
         sendWs({ type: "HOST_UNBAN", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username });
@@ -630,13 +719,14 @@
           }
           if(msg.type === "HOST_MUTE_UPDATE" && msg.hostCode === hostCode){ if(currentHost){ currentHost.mutedUsers = msg.mutedUsers || []; } appendChat("سیستم", (msg.targetName || "کاربر") + (msg.muted ? " توسط هاست میوت شد." : " توسط هاست آن‌میوت شد.")); render(); }
           if(msg.type === "ERROR"){ alert(msg.message || "خطا"); }
+          if(msg.type === "HOST_CHAT_DELETED" && msg.roomId === roomId){ window.removeChatMessagesUI(msg.mode, msg.msgId, msg.targetName); }
           if(msg.type === "KICKED_FROM_HOST"){
             leavingPage = true;
             cleanupTimers();
             alert(msg.reason || "شما از هاست اخراج شدید.");
             location.replace(lobbyUrl(roomId));
           }
-          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text);
+          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text, msg.msgId);
           if(msg.type === "MATCH_START"){
             leavingPage = true;
             cleanupTimers();
@@ -744,6 +834,7 @@
   </script>
 
   <div class="ctx-menu" id="hostCtxMenu"></div>
+    <div class="ctx-menu" id="chatCtxMenu"></div>
 
 </body>
 </html>
