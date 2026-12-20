@@ -3675,8 +3675,9 @@ wss.on("connection", (ws, req) => {
       const modEntry = getHostModEntry(room.id, host, true);
       host.mutedUsers = host.mutedUsers instanceof Set ? host.mutedUsers : new Set();
       if (msg.type === "HOST_MUTE") {
+        const untilMatch = Boolean(msg.untilMatch) || String(msg.durationMs) === "match";
         const durMs = Number(msg.durationMs || 0);
-        const expiresAt = durMs > 0 ? Date.now() + Math.min(2 * 24 * 60 * 60 * 1000, durMs) : 0;
+        const expiresAt = untilMatch ? "until_match" : (durMs > 0 ? Date.now() + Math.min(2 * 24 * 60 * 60 * 1000, durMs) : 0);
         modEntry.mutes[targetKey] = expiresAt;
         modEntry.updatedAt = Date.now();
         saveHostModStore();

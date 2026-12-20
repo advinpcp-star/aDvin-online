@@ -104,6 +104,52 @@
     .chat-msg-row{margin-bottom:5px;padding:3px 5px;border-radius:6px;transition:background .12s ease}
     .chat-msg-row:hover{background:rgba(255,255,255,.04)}
 
+  
+    :root{
+      --bg-a:#120406;--bg-b:#24080d;--card-bg:rgba(29,8,13,.86);
+      --gold:#d4af37;--gold-soft:rgba(212,175,55,.28);--text:#f8f3e8;
+    }
+    body{
+      background:radial-gradient(circle at 18% 12%, rgba(212,175,55,.11), transparent 42%),
+                 radial-gradient(circle at 85% 80%, rgba(153,27,27,.18), transparent 48%),
+                 linear-gradient(155deg, var(--bg-a), var(--bg-b));
+      color:var(--text);
+    }
+    .card,.obs-box,.invite-box,.chat-panel{
+      background:var(--card-bg);backdrop-filter:blur(10px);
+      border:1px solid var(--gold-soft);border-radius:16px;
+      box-shadow:0 14px 36px rgba(0,0,0,.45);
+    }
+    .seat-card{
+      background:linear-gradient(160deg,rgba(45,12,18,.9),rgba(20,5,8,.96))!important;
+      border:1px solid rgba(212,175,55,.32)!important;border-radius:14px!important;
+      transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease!important;
+    }
+    .seat-card:hover{transform:translateY(-2px);border-color:rgba(212,175,55,.72)!important;box-shadow:0 10px 24px rgba(0,0,0,.5)}
+    .chat-ts{
+      font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+      font-size:10px;color:#cbd5e1;background:rgba(255,255,255,.06);
+      border:1px solid rgba(255,255,255,.08);border-radius:5px;padding:1px 5px;
+      margin-left:4px;vertical-align:middle;
+    }
+    .settings-modal-backdrop{
+      position:fixed;inset:0;z-index:10050;display:none;align-items:center;justify-content:center;
+      background:rgba(0,0,0,.72);backdrop-filter:blur(6px);padding:16px;
+    }
+    .settings-modal-backdrop.open{display:flex}
+    .settings-modal{
+      width:min(540px,96vw);background:linear-gradient(165deg,#25090e,#130407);
+      border:1px solid rgba(212,175,55,.6);border-radius:18px;padding:18px;
+      box-shadow:0 24px 60px rgba(0,0,0,.8);direction:rtl;
+    }
+    .settings-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid rgba(212,175,55,.22)}
+    .settings-open-btn{
+      background:linear-gradient(135deg,rgba(212,175,55,.22),rgba(212,175,55,.08));
+      border:1px solid rgba(212,175,55,.58);color:#fde68a;border-radius:10px;
+      padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;transition:all .15s ease;
+    }
+    .settings-open-btn:hover{background:rgba(212,175,55,.32);transform:translateY(-1px)}
+
   </style>
 </head>
 <body>
@@ -191,13 +237,6 @@
         <div class="obs-list" id="obsList"></div>
       </div>
 
-                <div class="card" style="margin-top:10px;background:#23070b">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-              <strong id="obsTitle" style="font-size:12px">افراد داخل هاست / ناظرها</strong>
-              <span class="muted" style="font-size:10px">بدون محدودیت ظرفیت • می‌توانند در چت بنویسند یا صندلی انتخاب کنند.</span>
-            </div>
-            <div id="obsList" class="muted" style="font-size:11px">فردی وارد نشده است.</div>
-          </div>
           
           <div class="invite-box">
         <strong style="color:#ffe494">هماهنگی یار در همین روم</strong>
@@ -381,7 +420,10 @@
         } else {
           senderHtml = '<strong style="color:#f3c44b">' + esc(from) + '</strong>';
         }
-        d.innerHTML = senderHtml + ': ' + esc(text);
+        var nowT = new Date();
+        var pad2 = function(n){ return n < 10 ? "0" + n : "" + n; };
+        var ts = pad2(nowT.getHours()) + ":" + pad2(nowT.getMinutes()) + ":" + pad2(nowT.getSeconds());
+        d.innerHTML = '<span class="chat-ts" dir="ltr">' + ts + '</span> ' + senderHtml + ': ' + esc(text);
         box.appendChild(d);
         box.scrollTop = box.scrollHeight;
       }
@@ -603,6 +645,16 @@
       
       var hostCtxTarget = null;
       var fixedHostOwner = "";
+      
+      window.openHostSettingsModal = function(){
+        var m = byId("hostSettingsModal");
+        if(m) m.classList.add("open");
+      };
+      window.closeHostSettingsModal = function(){
+        var m = byId("hostSettingsModal");
+        if(m) m.classList.remove("open");
+      };
+
       window.openHostCtxMenu = function(ev, targetName){
         if(ev && ev.preventDefault) ev.preventDefault();
         if(ev && ev.stopPropagation) ev.stopPropagation();
@@ -630,6 +682,7 @@
           html += '<button type="button" onclick="window.ctxAction(\'mute\',3600000)">۱ ساعت</button>';
           html += '<button type="button" onclick="window.ctxAction(\'mute\',86400000)">۱ روز</button>';
           html += '<button type="button" onclick="window.ctxAction(\'mute\',172800000)">۲ روز</button>';
+          html += '<button type="button" class="ctx-unmute" style="background:rgba(212,175,55,.16);border-color:rgba(212,175,55,.55);color:#fde68a" onclick="window.ctxAction(\'mute\',\'match\')">میوت تا آخر بازی</button>';
         }
         html += '</div><div class="sep"></div>';
         html += '<div class="ctx-sec">⛔ اخراج زمان‌دار از هاست</div>';
