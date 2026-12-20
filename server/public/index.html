@@ -356,8 +356,9 @@
     <div class="status-pack">
       <span class="pill off" id="wsChip">در حال اتصال...</span>
       <span class="pill" id="pingChip">پینگ: -- ms</span>
+      <button type="button" class="dark" id="ladderBtn">امتیاز کاربران (لدر)</button>
       <button type="button" class="dark" id="pingBtn">تست پینگ</button>
-      <button type="button" class="warn" id="logoutBtn">خروج</button>
+      <button type="button" class="warn" id="logoutBtn">خروج از برنامه</button>
     </div>
   </header>
 
@@ -541,6 +542,59 @@
           <button type="button" class="dark" id="cancelModUserBtn">انصراف</button>
           <button type="button" class="warn" id="submitModUserBtn">ثبت عملیات در روم</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+
+  <div class="modal-backdrop" id="confirmModal">
+    <div class="modal-card" style="width:min(410px,100%)">
+      <div class="modal-head">
+        <strong id="confirmTitle" style="color:var(--gold-soft)">تایید عملیات</strong>
+        <button type="button" class="dark" id="closeConfirmBtn">✕</button>
+      </div>
+      <div id="confirmMessage" style="font-size:13px;line-height:1.7;color:#eef6ff;margin-bottom:14px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="dark" id="confirmNoBtn">نه</button>
+        <button type="button" class="warn" id="confirmYesBtn">بله</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="ladderModal">
+    <div class="modal-card" style="width:min(760px,100%)">
+      <div class="modal-head">
+        <strong style="color:var(--gold-soft)">امتیاز کاربران (لدر)</strong>
+        <div style="display:flex;gap:6px;align-items:center">
+          <select id="ladderGameSelect">
+            <option value="hokm">حکم (Hokm)</option>
+            <option value="all">همه بازی‌ها</option>
+          </select>
+          <select id="ladderSortSelect">
+            <option value="ladder">امتیاز لدر</option>
+            <option value="level">سطح (Level)</option>
+            <option value="xp">XP</option>
+            <option value="online">امتیاز آنلاین</option>
+          </select>
+          <button type="button" class="dark" id="refreshLadderBtn">به‌روزرسانی</button>
+          <button type="button" class="dark" id="closeLadderModalBtn">بستن</button>
+        </div>
+      </div>
+      <div style="overflow:auto;max-height:62vh">
+        <table style="color:#0c192e">
+          <thead>
+            <tr>
+              <th>رتبه</th>
+              <th>کاربر</th>
+              <th>UID</th>
+              <th>لول</th>
+              <th>لدر</th>
+              <th>برد / باخت</th>
+              <th>آنلاین (دقیقه)</th>
+            </tr>
+          </thead>
+          <tbody id="ladderTbody"></tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -1225,7 +1279,60 @@
         }catch(e){ redirectLogin(); }
       }
 
-      function leaveRoom(){ sendWs({ type: "LEAVE_ROOM", name: username }); }
+      var pendingConfirmCallback = null;
+      function openConfirmModal(title, message, onYes){
+        byId("confirmTitle").textContent = title || "تایید عملیات";
+        byId("confirmMessage").textContent = message || "مطمئن هستید؟";
+        pendingConfirmCallback = typeof onYes === "function" ? onYes : null;
+        byId("confirmModal").classList.add("open");
+      }
+      function closeConfirmModal(){
+        pendingConfirmCallback = null;
+        byId("confirmModal").classList.remove("open");
+      }
+      byId("closeConfirmBtn").addEventListener("click", closeConfirmModal);
+      byId("confirmNoBtn").addEventListener("click", closeConfirmModal);
+      byId("confirmYesBtn").addEventListener("click", function(){
+        var cb = pendingConfirmCallback;
+        closeConfirmModal();
+        if(cb) cb();
+      });
+
+      function leaveRoom(){
+        openConfirmModal(
+          "خروج از روم",
+          "مطمئن هستید می‌خواهید از روم خارج شوید؟",
+          function(){ sendWs({ type: "LEAVE_ROOM", name: username }); }
+        );
+      }
+
+      async function loadLadderModal(){
+        var game = (byId("ladderGameSelect") && byId("ladderGameSelect").value) || "hokm";
+        var sort = (byId("ladderSortSelect") && byId("ladderSortSelect").value) || "ladder";
+        byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">در حال بارگذاری...</td></tr>';
+        try{
+          var res = await fetch("/api/ladder?game=" + encodeURIComponent(game) + "&sort=" + encodeURIComponent(sort));
+          var data = await res.json();
+          var list = Array.isArray(data.players) ? data.players : [];
+          if(!list.length){
+            byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">هنوز کاربری در لدر ثبت نشده است.</td></tr>';
+            return;
+          }
+          byId("ladderTbody").innerHTML = list.map(function(p, idx){
+            return '<tr>' +
+              '<td><strong>#' + (idx + 1) + '</strong></td>' +
+              '<td><strong>' + esc(p.username || "-") + '</strong></td>' +
+              '<td>' + esc(p.uid ?? "-") + '</td>' +
+              '<td>Lv.' + (p.level || 1) + '</td>' +
+              '<td><span class="ltr-num"><strong>' + (p.ladderPoints ?? 1000) + '</strong></span></td>' +
+              '<td>' + (p.wins || 0) + ' / ' + (p.losses || 0) + '</td>' +
+              '<td>' + (p.onlineMinutes ?? p.onlinePoints ?? 0) + '</td>' +
+            '</tr>';
+          }).join("");
+        }catch(e){
+          byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">خطا در دریافت لیست لدر.</td></tr>';
+        }
+      }
 
       byId("closeRoomPassBtn").addEventListener("click", function(){
         pendingRoomPassId = null;
@@ -1386,13 +1493,28 @@
         if(!txt || !currentRoomId) return;
         sendWs({ type: "ROOM_CHAT", name: username, text: txt }); byId("chatInput").value = "";
       });
-      byId("logoutBtn").addEventListener("click", async function(){
-        leavingPage = true;
-        clearTimeout(reconnectTimer);
-        try{ if(token) await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + token } }); }catch(e){}
-        localStorage.removeItem("mode_token");
-        localStorage.removeItem("advin_uid");
-        location.replace("/login.html");
+      byId("ladderBtn").addEventListener("click", function(){
+        byId("ladderModal").classList.add("open");
+        loadLadderModal();
+      });
+      byId("closeLadderModalBtn").addEventListener("click", function(){ byId("ladderModal").classList.remove("open"); });
+      byId("refreshLadderBtn").addEventListener("click", loadLadderModal);
+      byId("ladderGameSelect").addEventListener("change", loadLadderModal);
+      byId("ladderSortSelect").addEventListener("change", loadLadderModal);
+
+      byId("logoutBtn").addEventListener("click", function(){
+        openConfirmModal(
+          "خروج از برنامه",
+          "مطمئنید از برنامه می‌خواهید خارج شوید؟",
+          async function(){
+            leavingPage = true;
+            clearTimeout(reconnectTimer);
+            try{ if(token) await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + token } }); }catch(e){}
+            localStorage.removeItem("mode_token");
+            localStorage.removeItem("advin_uid");
+            location.replace("/login.html");
+          }
+        );
       });
       window.addEventListener("beforeunload", function(){
         leavingPage = true;

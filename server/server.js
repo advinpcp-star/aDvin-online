@@ -1503,6 +1503,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       const key = normalizeUserKey(u.username);
       const ban = getActiveBan(u.username);
       const mute = getActiveMute(u.username);
+      const allRoomsBan = getActiveAllRoomsBan(u.username);
       return {
         username: u.username,
         uid: u.uid ?? null,
@@ -1510,8 +1511,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPoints: Number(u.ladderPoints ?? 1000),
         online: onlineKeys.has(key),
         banned: Boolean(ban),
-        allRoomsBanned: Boolean(getActiveAllRoomsBan(u.username || uname || "")),
-        allRoomsBanReason: getActiveAllRoomsBan(u.username || uname || "")?.reason || "",
+        allRoomsBanned: Boolean(allRoomsBan),
+        allRoomsBanReason: allRoomsBan?.reason || "",
         banReason: ban ? ban.reason : "",
         banExpiresAt: ban ? ban.expiresAt : 0,
         muted: Boolean(mute),
@@ -1525,6 +1526,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       if (!key || list.some((x) => normalizeUserKey(x.username) === key)) continue;
       const ban = getActiveBan(uname);
       const mute = getActiveMute(uname);
+      const allRoomsBan = getActiveAllRoomsBan(uname);
       list.push({
         username: uname,
         uid: "مهمان",
@@ -1532,8 +1534,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPoints: 1000,
         online: true,
         banned: Boolean(ban),
-        allRoomsBanned: Boolean(getActiveAllRoomsBan(u.username || uname || "")),
-        allRoomsBanReason: getActiveAllRoomsBan(u.username || uname || "")?.reason || "",
+        allRoomsBanned: Boolean(allRoomsBan),
+        allRoomsBanReason: allRoomsBan?.reason || "",
         banReason: ban ? ban.reason : "",
         banExpiresAt: ban ? ban.expiresAt : 0,
         muted: Boolean(mute),
@@ -1756,8 +1758,6 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     }
     return sendJson(res, 200, unmuteUserByUsername(targetUsername));
   }
-
-
 
   if (urlPath === "/api/admin/users/unban") {
     const targetUsername = String(body?.username || "").trim();
@@ -3267,10 +3267,6 @@ wss.on("connection", (ws, req) => {
       const room = rooms.get(targetId);
       if (!room) {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
-      const allRoomsBan = getActiveAllRoomsBan(ws.meta?.username || "");
-      if (allRoomsBan) {
-        return send(ws, { type: "ERROR", message: allRoomsBan.reason || "ورود به همه روم‌ها برای شما مسدود شده است." });
-      }
       }
       const nextCap = clampRoomCapacity(msg.maxPlayers, 12);
       room.maxPlayers = Math.max(nextCap, room.members.size);
