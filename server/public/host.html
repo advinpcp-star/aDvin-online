@@ -649,7 +649,8 @@
         var partnerPlayer = players.find(function(item){ return Number(item.seat) === partnerSeat; });
         var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
         byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + "/" + maxObs + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
-        byId("startBtn").disabled = !creator || !allHumansReady;
+        var canStart = creator || (currentRoomIsAi && currentHost && Array.isArray(currentHost.players) && currentHost.players.some(function(p){ return norm(p.name) === norm(username); }));
+        byId("startBtn").disabled = !canStart || !allHumansReady;
         byId("startBtn").textContent = creator ? "شروع بازی" : "شروع بازی (فقط هاست)";
       }
 
