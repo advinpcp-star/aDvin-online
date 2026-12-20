@@ -1712,6 +1712,51 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     return sendJson(res, out.ok ? 200 : 400, out);
   }
 
+  if (urlPath === "/api/admin/rooms/kicks") {
+    const roomId = String(body?.roomId || "").trim();
+    const now = Date.now();
+    const out = [];
+    const targetRooms = roomId ? [roomId] : Object.keys(roomKicks || {});
+    for (const rid of targetRooms) {
+      const bucket = roomKicks?.[rid];
+      if (!bucket || typeof bucket !== "object") continue;
+      let changed = false;
+      for (const [key, rec] of Object.entries(bucket)) {
+        const exp = Number(rec?.expiresAt || 0);
+        if (exp > 0 && exp <= now) {
+          delete bucket[key];
+          changed = true;
+          continue;
+        }
+        out.push({
+          roomId: rid,
+          username: rec?.username || key,
+          reason: rec?.reason || "",
+          expiresAt: exp,
+          remainingSec: exp > 0 ? Math.max(1, Math.ceil((exp - now) / 1000)) : 0,
+        });
+      }
+      if (changed && !Object.keys(bucket).length) delete roomKicks[rid];
+    }
+    saveModerationState();
+    return sendJson(res, 200, { ok: true, kicks: out, now });
+  }
+
+  if (urlPath === "/api/admin/rooms/unkick") {
+    const roomId = String(body?.roomId || "").trim();
+    const targetUsername = String(body?.username || "").trim();
+    const key = normalizeUserKey(targetUsername);
+    if (!roomId || !key) return sendJson(res, 400, { ok: false, error: "roomId و username الزامی است." });
+    let removed = false;
+    if (roomKicks?.[roomId] && Object.prototype.hasOwnProperty.call(roomKicks[roomId], key)) {
+      delete roomKicks[roomId][key];
+      if (!Object.keys(roomKicks[roomId]).length) delete roomKicks[roomId];
+      removed = true;
+    }
+    saveModerationState();
+    return sendJson(res, 200, { ok: true, removed });
+  }
+
   return null;
 }
 

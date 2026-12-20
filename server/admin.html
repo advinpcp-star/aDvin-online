@@ -233,6 +233,7 @@
         <button class="btn nav-btn" type="button" data-tab="rooms">مدیریت روم‌ها</button>
         <button class="btn nav-btn" type="button" data-tab="regions">کشورها و مناطق</button>
         <button class="btn nav-btn" type="button" data-tab="users">کاربران و بن</button>
+        <button class="btn nav-btn" type="button" data-tab="kicks">لیست اخراج‌شده‌ها</button>
         <button class="btn nav-btn" type="button" data-tab="archives">آرشیو فصل‌ها</button>
         <a class="btn nav-btn" href="/ladder.html">مشاهده لدر عمومی</a>
       </nav>
@@ -458,6 +459,36 @@
         </div>
       </div>
 
+      <div id="tabKicks" class="hidden">
+        <div class="panel">
+          <h3>لیست کاربران اخراج‌شده از روم‌ها</h3>
+          <p class="desc">در این بخش می‌توانید اخراج موقت یا دائم یک کاربر را از روم مشخص بردارید تا دوباره بتواند وارد همان روم شود.</p>
+          <div class="row" style="margin-bottom:14px;">
+            <select id="kicksFilterRoom" class="mini-input" style="min-width:240px;height:36px;">
+              <option value="">همه روم‌ها</option>
+            </select>
+            <button id="refreshKicksBtn" class="btn" type="button">به‌روزرسانی لیست اخراج‌ها</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>روم</th>
+                  <th>دلیل</th>
+                  <th>وضعیت / زمان باقیمانده</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="kicksBody">
+                <tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="kickListMsg" class="alert hidden"></div>
+        </div>
+      </div>
+
       <div id="tabArchives" class="hidden">
         <div class="panel">
           <h3>آرشیو فصل‌های ریست‌شده</h3>
@@ -526,6 +557,7 @@
       regions: "کشورها و مناطق",
       users: "کاربران و بن",
       archives: "آرشیو فصل‌های ریست‌شده",
+      kicks: "لیست اخراج‌شده‌ها",
     };
 
     function setAlert(el, type, text) {
@@ -1103,6 +1135,66 @@
       if (m && k && m.value) k.value = m.value;
       loadRoomMutes();
     });
+    async function loadRoomKicks() {
+      const body = document.getElementById("kicksBody");
+      const roomId = document.getElementById("kicksFilterRoom")?.value || "";
+      if (!body) return;
+      try {
+        const res = await adminFetch("/api/admin/rooms/kicks", {
+          method: "POST",
+          body: JSON.stringify({ roomId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data.kicks) ? data.kicks : [];
+        if (!list.length) {
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هیچ کاربر اخراج‌شده فعالی وجود ندارد.</td></tr>';
+          return;
+        }
+        body.innerHTML = list.map((k) => {
+          const remText = k.expiresAt
+            ? `${Math.max(1, Math.ceil((k.remainingSec || 0) / 60))} دقیقه باقی‌مانده`
+            : "دائم";
+          return `
+            <tr data-kick-room="${esc(k.roomId)}" data-kick-user="${esc(k.username)}">
+              <td><strong>${esc(k.username)}</strong></td>
+              <td>${esc(k.roomId)}</td>
+              <td style="color:var(--muted);">${esc(k.reason || "—")}</td>
+              <td><span class="badge badge-ban">${esc(remText)}</span></td>
+              <td><button class="btn btn-ok btn-sm" type="button" data-unkick-btn="1">رفع اخراج</button></td>
+            </tr>
+          `;
+        }).join("");
+      } catch {
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">خطا در دریافت لیست اخراج‌شده‌ها.</td></tr>';
+      }
+    }
+
+    document.getElementById("refreshKicksBtn")?.addEventListener("click", loadRoomKicks);
+    document.getElementById("kicksFilterRoom")?.addEventListener("change", loadRoomKicks);
+    document.getElementById("kicksBody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-unkick-btn]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-kick-room][data-kick-user]");
+      const roomId = tr?.dataset.kickRoom || "";
+      const username = tr?.dataset.kickUser || "";
+      const msgEl = document.getElementById("kickListMsg");
+      if (!roomId || !username) return;
+      try {
+        const res = await adminFetch("/api/admin/rooms/unkick", {
+          method: "POST",
+          body: JSON.stringify({ roomId, username }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(msgEl, "err", data.error || "رفع اخراج انجام نشد.");
+        setAlert(msgEl, "ok", `اخراج کاربر ${username} از روم ${roomId} برداشته شد.`);
+        await loadRoomKicks();
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(msgEl, "err", "خطا در رفع اخراج.");
+      }
+    });
+
+    document.querySelector('[data-tab="kicks"]')?.addEventListener("click", loadRoomKicks);
+
         if (adminToken) loadDashboard();
     else showAuth();
   </script>
