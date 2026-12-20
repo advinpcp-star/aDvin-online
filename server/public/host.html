@@ -782,7 +782,15 @@
           if(msg.type === "ROOM_STATE"){
             if(roomId && msg.roomId && msg.roomId !== roomId) return;
             roomMembers = msg.members || [];
+            
             currentRoomIsAi = Boolean(msg.isAiRoom) || /\bai\b/i.test(String(msg.roomName || msg.roomId || roomId || ""));
+            if(currentRoomIsAi && !leavingPage){
+              leavingPage = true;
+              cleanupTimers();
+              location.replace("/host_ai.html?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode));
+              return;
+            }
+
             byId("roomChip").textContent = "روم: " + (msg.roomName || roomId);
             var found = (msg.hosts || []).find(function(h){ return h.code === hostCode; });
             if(found){

@@ -743,7 +743,7 @@
 
       function openHostRoom(rId, hCode){
         if(!rId || !hCode) return;
-        location.href = "/host.html?room=" + encodeURIComponent(rId) + "&host=" + encodeURIComponent(hCode);
+        location.href = window.advinHostPageUrl(rId, hCode, (typeof currentRoomIsAi !== "undefined" ? currentRoomIsAi : (typeof isAiRoom !== "undefined" ? isAiRoom : false)));
       }
 
       function countRoomsForCountry(countryId){
@@ -1538,6 +1538,13 @@
 
       renderTree(); applyAdminUI(); setInterval(measurePing, 15000); verify();
     })();
-  </script>
+  
+      window.advinHostPageUrl = function(roomId, hostCode, isAi){
+        var flag = Boolean(isAi) || /\bai\b/i.test(String(roomId || ""));
+        var page = flag ? "/host_ai.html" : "/host.html";
+        return page + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "");
+      };
+    
+</script>
 </body>
 </html>
