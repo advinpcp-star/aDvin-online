@@ -347,13 +347,7 @@
 </head>
 <body>
   <header class="top-bar">
-    <div class="brand-pack">
-      <div class="logo">aDvin</div>
-      <span class="admin-badge" id="adminBadge">ادمین</span>
-      <div class="nav-tabs">
-        <button type="button" class="nav-tab" id="tabRoom" disabled>روم فعلی</button>
-      </div>
-    </div>
+    <div class="brand-pack"></div>
     <div class="status-pack">
       <span class="pill off" id="wsChip">در حال اتصال...</span>
       <span class="pill" id="pingChip">پینگ: -- ms</span>
@@ -496,7 +490,7 @@
       <div class="members-list" id="membersList"></div>
       <div class="right-actions">
         <button type="button" class="dark" id="sideBackBtn">لیست روم‌ها</button>
-        <button type="button" class="dark" id="sideLeaveBtn" disabled>خروج از روم</button>
+        <button type="button" class="nav-tab" id="tabRoom" disabled>روم فعلی</button>
       </div>
     </aside>
   </div>
@@ -737,7 +731,8 @@
       }
 
       function applyAdminUI(){
-        byId("adminBadge").classList.toggle("show", isAdmin);
+        var badge = byId("adminBadge");
+        if(badge) badge.classList.toggle("show", isAdmin);
         byId("roomCapCtrl").classList.toggle("locked", !isAdmin);
         byId("roomLvlCtrl").classList.toggle("locked", !isAdmin);
         byId("roomCapVal").textContent = String(currentRoomCap);
@@ -752,7 +747,6 @@
         byId("roomView").classList.remove("open");
         byId("lobbyView").style.display = "flex";
         byId("tabRoom").classList.remove("active");
-        byId("sideLeaveBtn").disabled = !currentRoomId;
         setLeftPaneTab("rooms");
       }
 
@@ -761,7 +755,6 @@
         byId("lobbyView").style.display = "none";
         byId("roomView").classList.add("open");
         byId("tabRoom").classList.add("active");
-        byId("sideLeaveBtn").disabled = false;
         setLeftPaneTab("members");
       }
 
@@ -1209,7 +1202,6 @@
       byId("refreshLobbyBtn").addEventListener("click", function(){ sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); });
       byId("pingBtn").addEventListener("click", measurePing);
       byId("leaveRoomBtn").addEventListener("click", leaveRoom);
-      byId("sideLeaveBtn").addEventListener("click", leaveRoom);
       byId("chatForm").addEventListener("submit", function(e){
         e.preventDefault(); var txt = byId("chatInput").value.trim();
         if(!txt || !currentRoomId) return;
