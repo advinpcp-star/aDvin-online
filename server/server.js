@@ -4115,6 +4115,10 @@ wss.on("connection", (ws, req) => {
       if (!isHostCreator(host, ws, name)) {
         return send(ws, { type: "ERROR", message: "فقط و فقط سازندهٔ هاست می‌تواند بات اضافه یا حذف کند." });
       }
+      const isAiRoom = Boolean(room.isAiRoom) || /\bai\b/i.test(String(room.id || "") + " " + String(room.name || ""));
+      if (!isAiRoom) {
+        return send(ws, { type: "ERROR", message: "قرار دادن یا حذف بات فقط در اتاق‌های AI مجاز است." });
+      }
       const targetSeat = Math.max(1, Math.min(3, Number(msg.seat)));
       const occupant = host.players.find((p) => p.seat === targetSeat);
       if (occupant) {

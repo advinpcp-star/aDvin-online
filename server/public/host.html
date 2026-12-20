@@ -150,6 +150,12 @@
     }
     .settings-open-btn:hover{background:rgba(212,175,55,.32);transform:translateY(-1px)}
 
+  
+    .settings-modal .settings-row{display:flex;flex-direction:column;gap:14px}
+    .settings-modal .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+    .settings-modal .checks label{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(212,175,55,.22);cursor:pointer;font-size:12px}
+    .settings-modal select{background:#1b060a;color:#fef3c7;border:1px solid rgba(212,175,55,.45);border-radius:8px;padding:6px 10px;font-size:12px}
+
   </style>
 </head>
 <body>
@@ -162,7 +168,7 @@
     </div>
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       <span class="pill" id="wsChip">در حال اتصال...</span>
-      <button type="button" class="obs" id="watchBtn">تماشا به‌عنوان ناظر (0/5)</button>
+      
       <button type="button" class="dark" id="backLobbyBtn">بازگشت به روم</button>
       <button type="button" class="red" id="leaveHostBtn">خروج از هاست</button>
     </div>
@@ -178,43 +184,11 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <span class="pill" id="readyCountChip">آماده: 0 / 0</span>
           <button type="button" id="readyBtn">آماده‌ام</button> <button type="button" class="dark" id="standUpBtn" onclick="window.standUp()">بلند شدن از صندلی</button>
-          <button type="button" id="startBtn" disabled>شروع بازی (فقط هاست)</button>
+          <button type="button" id="startBtn" disabled>شروع بازی (فقط هاست)</button> <button type="button" class="settings-open-btn" id="openHostSettingsBtn" style="display:none" onclick="window.openHostSettingsModal()">⚙️ تنظیمات هاست</button>
         </div>
       </div>
 
-      <div class="settings-box" id="hostSettingsBox">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <strong style="color:#ffe494">تنظیمات بازی (فقط هاست)</strong>
-          <span id="settingsLockNote" style="color:#d9bfc2">در حال بررسی...</span>
-        </div>
-        <div class="settings-row">
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <label for="targetScoreSel" style="color:#ffe494;font-weight:800">تعداد دست:</label>
-            <select id="targetScoreSel">
-              <option value="3">۳ دست</option>
-              <option value="5">۵ دست</option>
-              <option value="7" selected>۷ دست</option>
-            </select>
-            <label for="turnSecSel" style="color:#ffe494;font-weight:800">تایمر نوبت انسان:</label>
-            <select id="turnSecSel">
-              <option value="3">۳ ثانیه</option>
-              <option value="5">۵ ثانیه</option>
-              <option value="8">۸ ثانیه</option>
-              <option value="10">۱۰ ثانیه</option>
-              <option value="15">۱۵ ثانیه</option>
-              <option value="20">۲۰ ثانیه</option>
-              <option value="30" selected>۳۰ ثانیه</option>
-              <option value="45">۴۵ ثانیه</option>
-            </select>
-          </div>
-          <div class="checks">
-            <label><input type="checkbox" id="optNormal" checked /> حکم اصلی</label>
-            <label><input type="checkbox" id="optNars" checked /> نرس</label>
-            <label><input type="checkbox" id="optTakNars" checked /> تک‌نرس</label>
-            <label><input type="checkbox" id="optSaras" checked /> سرس</label>
-          </div>
-        </div>
-      </div>
+      
 
       <div class="teams-grid">
         <div class="team-box ally">
@@ -276,7 +250,7 @@
       var hostCode = (params.get("host") || "").trim();
       var token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
-      var isAdmin = false, isReady = false, currentHost = null, roomMembers = [];
+      var isAdmin = false, isReady = false, currentHost = null, roomMembers = [], currentRoomIsAi = false;
       var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
 
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
@@ -573,8 +547,8 @@
         }
 
         var matchRunning = Boolean(currentHost && currentHost.matchActive);
-        byId("watchBtn").textContent = amObserver ? "ورود به تماشای زنده (" + observers.length + "/" + maxObs + ")" : "تماشا به‌عنوان ناظر (" + observers.length + "/" + maxObs + ")";
-        byId("watchBtn").disabled = !matchRunning && (amObserver || observers.length >= maxObs);
+        
+        
 
         for(var s = 0; s < 4; s++){
           var el = byId("seat" + s);
@@ -589,9 +563,9 @@
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + (isHostSeat ? "هاست · " + stateText : stateText) + '</span></div><div class="seat-actions"><span style="font-size:10px;color:#d9bfc2">اشغال‌شده</span></div>';
           } else if(isBot){
             var bName = botNames[botIdx++] || ("بات " + (s + 1));
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
           } else {
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">آزاد</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">آزاد</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
           }
         }
 
@@ -640,12 +614,22 @@
 
       window.pickSeat = function(seat){ sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
       window.standUp = function(){ sendWs({ type: "STAND_UP", roomId: roomId, hostCode: hostCode, name: username }); };
-      window.toggleBot = function(seat){ sendWs({ type: "TOGGLE_BOT_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
+      window.toggleBot = function(seat){
+        if(!currentRoomIsAi){
+          alert("قرار دادن بات فقط در اتاق‌های AI مجاز است.");
+          return;
+        } sendWs({ type: "TOGGLE_BOT_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
       window.toggleHostMute = function(targetName, mute){ if(!targetName) return; sendWs({ type: mute ? "HOST_MUTE" : "HOST_UNMUTE", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username }); };
       
       var hostCtxTarget = null;
       var fixedHostOwner = "";
       
+      
+      window.syncHostSettingsBtn = function(isCreator){
+        var btn = byId("openHostSettingsBtn");
+        if(btn) btn.style.display = isCreator ? "inline-flex" : "none";
+      };
+
       window.openHostSettingsModal = function(){
         var m = byId("hostSettingsModal");
         if(m) m.classList.add("open");
@@ -746,6 +730,7 @@
           if(msg.type === "ROOM_STATE"){
             if(roomId && msg.roomId && msg.roomId !== roomId) return;
             roomMembers = msg.members || [];
+            currentRoomIsAi = Boolean(msg.isAiRoom) || /\bai\b/i.test(String(msg.roomName || msg.roomId || roomId || ""));
             byId("roomChip").textContent = "روم: " + (msg.roomName || roomId);
             var found = (msg.hosts || []).find(function(h){ return h.code === hostCode; });
             if(found){
@@ -755,6 +740,30 @@
               var ownerLabel = found.hostOwner || found.hostName || username;
               byId("hostTitleChip").textContent = "هاست " + ownerLabel;
               if(byId("hostCodeChip")){ byId("hostCodeChip").textContent = "شخصی • " + (found.code || ""); }
+              if(found.matchActive && !leavingPage){
+                leavingPage = true;
+                cleanupTimers();
+                var myPlayer = (found.players || []).find(function(p){ return norm(p.name) === norm(username); });
+                var role = myPlayer ? "player" : "observer";
+                var seat = myPlayer ? Number(myPlayer.seat ?? 0) : -1;
+                var bots = Number(found.botCount || (found.botSeats && found.botSeats.length) || 0);
+                var sp = found.specials || {};
+                var q = "?name=" + encodeURIComponent(username) +
+                  "&admin=" + (isAdmin ? "1" : "0") +
+                  "&role=" + encodeURIComponent(role) +
+                  "&seat=" + encodeURIComponent(seat) +
+                  "&room=" + encodeURIComponent(roomId) +
+                  "&host=" + encodeURIComponent(hostCode) +
+                  "&bots=" + encodeURIComponent(bots) +
+                  "&targetScore=" + encodeURIComponent(Number(found.targetScore || 7)) +
+                  "&turnSec=" + encodeURIComponent(Number(found.turnSec || 30)) +
+                  "&normal=" + (sp.normal === false ? "0" : "1") +
+                  "&nars=" + (sp.nars === false ? "0" : "1") +
+                  "&takNars=" + (sp.takNars === false ? "0" : "1") +
+                  "&saras=" + (sp.saras === false ? "0" : "1") +
+                  "&live=1";
+                location.replace("hokm.html" + q);
+              }
             } else if(!currentHost && hostCode){
               clearTimeout(hostMissingTimer);
               hostMissingTimer = setTimeout(function(){
@@ -825,17 +834,6 @@
         connect();
       }
 
-      byId("watchBtn").addEventListener("click", function(){
-        if(isObserverMe() && currentHost && currentHost.matchActive){
-          leavingPage = true;
-          cleanupTimers();
-          location.href = "/hokm.html?name=" + encodeURIComponent(username) +
-            "&admin=" + (isAdmin ? "1" : "0") +
-            "&role=observer&seat=-1&room=" + encodeURIComponent(roomId) +
-            "&host=" + encodeURIComponent(hostCode) + "&mode=pvp";
-          return;
-        }
-        sendWs({ type: "JOIN_OBSERVER", roomId: roomId, hostCode: hostCode, name: username });
       });
       byId("readyBtn").addEventListener("click", function(){
         isReady = !isReady;
@@ -889,5 +887,32 @@
   <div class="ctx-menu" id="hostCtxMenu"></div>
     <div class="ctx-menu" id="chatCtxMenu"></div>
 
+<div class="settings-modal-backdrop" id="hostSettingsModal" onclick="if(event.target===this)window.closeHostSettingsModal()">  <div class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="hostSettingsModalTitle">    <div class="settings-modal-head">      <div>        <strong id="hostSettingsModalTitle" style="color:#fde68a;font-size:14px">⚙️ تنظیمات هاست</strong>        <div id="settingsLockNote" style="color:#d9bfc2;font-size:11px;margin-top:2px">در حال بررسی...</div>      </div>      <button type="button" onclick="window.closeHostSettingsModal()" style="background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:5px 12px;cursor:pointer;font-weight:700">بستن ✕</button>    </div>    <div class="settings-row">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label for="targetScoreSel" style="color:#ffe494;font-weight:800">تعداد دست:</label>
+            <select id="targetScoreSel">
+              <option value="3">۳ دست</option>
+              <option value="5">۵ دست</option>
+              <option value="7" selected>۷ دست</option>
+            </select>
+            <label for="turnSecSel" style="color:#ffe494;font-weight:800">تایمر نوبت انسان:</label>
+            <select id="turnSecSel">
+              <option value="3">۳ ثانیه</option>
+              <option value="5">۵ ثانیه</option>
+              <option value="8">۸ ثانیه</option>
+              <option value="10">۱۰ ثانیه</option>
+              <option value="15">۱۵ ثانیه</option>
+              <option value="20">۲۰ ثانیه</option>
+              <option value="30" selected>۳۰ ثانیه</option>
+              <option value="45">۴۵ ثانیه</option>
+            </select>
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" id="optNormal" checked /> حکم اصلی</label>
+            <label><input type="checkbox" id="optNars" checked /> نرس</label>
+            <label><input type="checkbox" id="optTakNars" checked /> تک‌نرس</label>
+            <label><input type="checkbox" id="optSaras" checked /> سرس</label>
+          </div>
+        </div>  </div></div>
 </body>
 </html>
