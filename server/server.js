@@ -442,14 +442,27 @@ function muteUserInRoom(roomId, targetUsername, reason = "توسط مدیر در
   const sec = Math.max(0, Number(durationSec) || 0);
   const expiresAt = sec > 0 ? Date.now() + sec * 1000 : 0;
   roomMutes[roomId] = roomMutes[roomId] || {};
-  roomMutes[roomId][key] = {
+  const rec = {
     username: targetUsername,
     reason: String(reason || "میوت مدت‌دار در روم توسط مدیر"),
     expiresAt,
     createdAt: Date.now(),
   };
+  roomMutes[roomId][key] = rec;
   saveModerationState();
-  return { ok: true, roomId, muted: true, expiresAt };
+
+  for (const [clientWs, info] of room.members.entries()) {
+    if (normalizeUserKey(info.name) === key || normalizeUserKey(clientWs.meta?.username) === key) {
+      send(clientWs, {
+        type: "ROOM_MUTED",
+        roomId: room.id,
+        expiresAt,
+        durationSec: sec,
+        reason: rec.reason,
+      });
+    }
+  }
+  return { ok: true, roomId, muted: true, expiresAt, durationSec: sec };
 }
 
 function unmuteUserInRoom(roomId, targetUsername) {
@@ -1663,6 +1676,32 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     if (!roomId || !targetUsername) return sendJson(res, 400, { error: "روم و نام کاربری الزامی است." });
     const out = muteUserInRoom(roomId, targetUsername, reason, durationSec);
     return sendJson(res, out.ok ? 200 : 400, out);
+  }
+
+  if (urlPath === "/api/admin/rooms/mutes") {
+    const roomId = String(body?.roomId || "").trim();
+    const now = Date.now();
+    const out = [];
+    const targetRooms = roomId ? [roomId] : Object.keys(roomMutes || {});
+    for (const rid of targetRooms) {
+      const bucket = roomMutes?.[rid] || {};
+      for (const [k, rec] of Object.entries(bucket)) {
+        if (rec.expiresAt && now >= Number(rec.expiresAt)) {
+          delete bucket[k];
+          continue;
+        }
+        out.push({
+          roomId: rid,
+          username: rec.username || k,
+          reason: rec.reason || "",
+          expiresAt: Number(rec.expiresAt || 0),
+          createdAt: Number(rec.createdAt || 0),
+          remainingSec: rec.expiresAt ? Math.max(0, Math.ceil((Number(rec.expiresAt) - now) / 1000)) : 0,
+        });
+      }
+    }
+    saveModerationState();
+    return sendJson(res, 200, { ok: true, mutes: out, now });
   }
 
   if (urlPath === "/api/admin/rooms/unmute") {

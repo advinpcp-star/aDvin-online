@@ -343,6 +343,9 @@
 
         <div class="panel">
           <h3>لیست روم‌ها (لول، ظرفیت، پسورد و حذف)</h3>
+          <div id="roomMutesBox" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px;color:var(--muted);">
+            میوت‌های فعال این روم: <span id="roomMutesList">در حال بررسی...</span>
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -419,7 +422,12 @@
               <option value="86400">میوت ۲۴ ساعت</option>
               <option value="0">میوت دائم</option>
             </select>
-            <input id="muteCustomMin" class="mini-input" type="number" min="1" max="43200" placeholder="دقیقه دلخواه" style="width:110px;height:36px;" />
+            <input id="muteCustomVal" class="mini-input" type="number" min="1" max="43200" placeholder="تایم دلخواه" style="width:110px;height:36px;" />
+            <select id="muteCustomUnit" class="mini-input" style="height:36px;">
+              <option value="60">دقیقه</option>
+              <option value="3600">ساعت</option>
+              <option value="1">ثانیه</option>
+            </select>
             <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت در روم</button>
             <button id="unmuteBtn" class="btn btn-ok" type="button">رفع میوت روم</button>
           </div>
@@ -741,6 +749,7 @@
           setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`);
         }
         await loadUsers();
+        await loadRoomMutes();
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در انجام عملیات کاربر.");
       }
@@ -931,6 +940,7 @@
         document.getElementById("kickReasonInput").value = "";
         setAlert(userMsg, "ok", `کاربر ${username} از روم اخراج شد (خارج‌شده: ${data.kickedMembers ?? 0})`);
         await loadUsers();
+        await loadRoomMutes();
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در اخراج کاربر از روم.");
       }
@@ -994,8 +1004,9 @@
             username,
             reason: document.getElementById("muteReasonInput").value.trim(),
             durationSec: (() => {
-              const customMin = Number(document.getElementById("muteCustomMin")?.value || 0);
-              if (customMin > 0) return Math.round(customMin * 60);
+              const customVal = Number(document.getElementById("muteCustomVal")?.value || 0);
+              const unitSec = Number(document.getElementById("muteCustomUnit")?.value || 60);
+              if (customVal > 0) return Math.round(customVal * unitSec);
               return Number(document.getElementById("muteDurationSec").value || 0);
             })(),
           }),
@@ -1004,6 +1015,7 @@
         if (!res.ok) return setAlert(userMsg, "err", data.error || "میوت در روم انجام نشد.");
         setAlert(userMsg, "ok", `کاربر ${username} در روم میوت شد.`);
         await loadUsers();
+        await loadRoomMutes();
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در میوت کردن کاربر در روم.");
       }
@@ -1024,12 +1036,43 @@
         if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع میوت روم انجام نشد.");
         setAlert(userMsg, "ok", `میوت کاربر ${username} در روم برداشته شد.`);
         await loadUsers();
+        await loadRoomMutes();
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در رفع میوت روم.");
       }
     });
 
-    if (adminToken) loadDashboard();
+
+    async function loadRoomMutes() {
+      const roomId = document.getElementById("modRoomSelect")?.value || "";
+      const el = document.getElementById("roomMutesList");
+      if (!el) return;
+      if (!roomId) {
+        el.textContent = "رومی انتخاب نشده است.";
+        return;
+      }
+      try {
+        const res = await adminFetch("/api/admin/rooms/mutes", {
+          method: "POST",
+          body: JSON.stringify({ roomId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data.mutes) ? data.mutes : [];
+        if (!list.length) {
+          el.textContent = "هیچ کاربر میوت‌شده‌ای در این روم نیست.";
+          return;
+        }
+        el.innerHTML = list.map((m) => {
+          const rem = m.expiresAt ? `${Math.max(1, Math.ceil(m.remainingSec / 60))} دقیقه باقی‌مانده` : "دائم";
+          return `<span class="badge badge-mute" style="margin-left:6px;">${esc(m.username)} (${rem})</span>`;
+        }).join(" ");
+      } catch {
+        el.textContent = "خطا در دریافت لیست میوت‌ها.";
+      }
+    }
+
+    document.getElementById('modRoomSelect')?.addEventListener('change', loadRoomMutes);
+        if (adminToken) loadDashboard();
     else showAuth();
   </script>
 </body>
