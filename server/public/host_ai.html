@@ -185,9 +185,43 @@
       opacity:.95;border-color:rgba(212,175,55,.55);background:rgba(212,175,55,.14);cursor:not-allowed;
     }
 
+  
+    body.ai-host-theme{
+      background:radial-gradient(circle at top,#132a38 0%,#0b1520 55%,#060b12 100%) !important;
+      color:#e2f1f8 !important;
+    }
+    body.ai-host-theme .card,
+    body.ai-host-theme .panel,
+    body.ai-host-theme .box,
+    body.ai-host-theme .topbar{
+      background:linear-gradient(160deg,rgba(19,42,56,.92),rgba(10,22,33,.96)) !important;
+      border-color:rgba(56,189,248,.35) !important;
+    }
+    body.ai-host-theme .seat{
+      background:linear-gradient(150deg,rgba(20,52,68,.85),rgba(11,27,38,.95)) !important;
+      border-color:rgba(94,234,212,.32) !important;
+    }
+    body.ai-host-theme .seat.mine{
+      border-color:rgba(56,189,248,.85) !important;
+      box-shadow:0 0 0 1px rgba(56,189,248,.35);
+    }
+    body.ai-host-theme .seat.ready-seat{
+      background:linear-gradient(145deg,rgba(109,40,217,.52),rgba(55,48,163,.72)) !important;
+      border-color:rgba(196,181,253,.9) !important;
+    }
+    body.ai-host-theme button{
+      border-color:rgba(56,189,248,.45);
+    }
+    body.ai-host-theme #startBtn:not(:disabled){
+      background:linear-gradient(135deg,#0ea5e9,#0284c7) !important;
+      color:#f8fafc !important;
+      border-color:#7dd3fc !important;
+      box-shadow:0 0 18px rgba(14,165,233,.45);
+    }
+
   </style>
 </head>
-<body>
+<body class="ai-host-theme">
   <header>
     <div class="brand">
       <div class="logo">aDvin</div>
@@ -565,7 +599,7 @@
       function renderSeats(){
         var players = (currentHost && currentHost.players) || [];
         var observers = (currentHost && currentHost.observers) || [];
-        var maxObs = Number((currentHost && currentHost.maxObservers) || 5);
+        var rawMaxObs = Number(currentHost && currentHost.maxObservers); var maxObs = (Number.isFinite(rawMaxObs) && rawMaxObs > 0 && rawMaxObs <= 50) ? rawMaxObs : 5;
         var botSeats = (currentHost && currentHost.botSeats) || [];
         var botNames = (currentHost && currentHost.botNames) || [];
         var myPlayer = players.find(function(p){ return norm(p.name) === norm(username); });
@@ -649,8 +683,10 @@
         var partnerPlayer = players.find(function(item){ return Number(item.seat) === partnerSeat; });
         var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
         byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + "/" + maxObs + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
-        byId("startBtn").disabled = !creator || !allHumansReady;
-        byId("startBtn").textContent = creator ? "شروع بازی" : "شروع بازی (فقط هاست)";
+        var aiReadyOk = allHumansReady || (Boolean(myPlayer) && isReady);
+        var aiCanStart = creator || Boolean(myPlayer);
+        byId("startBtn").disabled = !aiCanStart || !aiReadyOk;
+        byId("startBtn").textContent = aiCanStart ? "شروع بازی" : "شروع بازی (فقط هاست)";
       }
 
       window.pickSeat = function(seat){ sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
@@ -891,8 +927,8 @@
       });
       byId("startBtn").addEventListener("click", function(){
         var players = (currentHost && currentHost.players) || [];
-        var allReady = players.length >= 1 && players.every(function(p){ return Boolean(p.ready); });
-        if(!allReady){ alert("همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند."); return; }
+        var allReady = players.length === 0 ? isReady : players.every(function(p){ return Boolean(p.ready); });
+        if(!allReady && !isReady){ alert("ابتدا «آماده‌ام» را بزنید."); return; }
         if(!creator){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
         var cfg = getHostSettings();
         sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
