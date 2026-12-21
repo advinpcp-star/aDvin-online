@@ -3116,7 +3116,14 @@ function dealMatchRound(room, host, match) {
 
 function applyTrumpPick(room, host, seat, rule, suit) {
   const match = host.match;
-  if (!match || match.phase !== "trump" || match.hakem !== seat) return;
+  if (!match || match.phase !== "trump") return;
+  if (match.hakem !== seat) {
+    if (match.isAiMatch && seat === 0 && match.seats && match.seats[0] && !match.seats[0].isBot) {
+      match.hakem = 0;
+    } else {
+      return;
+    }
+  }
 
   const validRule = ["normal", "nars", "tak_nars", "saras"].includes(rule) ? rule : "normal";
   if (validRule === "normal" && !match.specials.normal) return;
@@ -4570,7 +4577,11 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "ناظر اجازهٔ حکم دادن یا بازی کردن ندارد." });
       }
 
-      const hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
+      let hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
+      if (!hp && (isRoomAiMode(room) || host.isAiHost)) {
+        hp = { seat: 0, name: name || host.owner || "بازیکن", ready: true, ws };
+        host.players.unshift(hp);
+      }
       if (!hp) return;
       hp.ws = ws;
 

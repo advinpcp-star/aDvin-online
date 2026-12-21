@@ -1,13 +1,16 @@
 {
-  "name": "advin-online-server",
+  "name": "advin-hokm-suite",
   "version": "1.0.0",
   "private": true,
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "start:ai": "node ai_server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   },
   "dependencies": {
-    "pg": "^8.13.1",
     "ws": "^8.18.0"
   }
 }

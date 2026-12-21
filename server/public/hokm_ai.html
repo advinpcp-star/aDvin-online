@@ -1015,7 +1015,7 @@
         if(isObserver()) return;
         if(isSharedMatch){
           setModalOpen('trumpModal',false);
-          sendWs({ type:"MATCH_ACTION", hostCode:hostCode, name:playerName, action:{ type:"pick_trump", rule:rule, suit:suit } });
+          sendWs({ type:"MATCH_ACTION", roomId:roomCode, hostCode:hostCode, name:playerName, action:{ type:"pick_trump", rule:rule, suit:suit } });
           return;
         }
         clearTurnTimers();setModalOpen('trumpModal',false);
@@ -1231,7 +1231,7 @@
         }
       }
 
-      window.pickHokmTrump=function(rule,suit){if(!isObserver())finalizeRound(rule,suit);};
+      window.pickHokmTrump=function(rule,suit){if(isObserver())return;try{finalizeRound(rule,suit);}catch(e){console.error(e);}};
       window.playHokmCard=function(id){if(!isObserver())playCard(0,id);};
       byId('startBtn').addEventListener('click',function(){
         syncSelectionsFromUi();
