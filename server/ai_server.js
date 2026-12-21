@@ -361,7 +361,7 @@ function scheduleAiBotTurn(room, host) {
 
   if (m.phase === "trump") {
     const hakemSeat = m.seats[m.hakem];
-    if (hakemSeat && hakemSeat.isBot) {
+    if (hakemSeat && hakemSeat.isBot === true && !hakemSeat.isHuman && m.hakem !== 0) {
       const t = setTimeout(() => {
         const suit = SUITS[Math.floor(Math.random() * SUITS.length)];
         applyAiTrumpPick(room, host, m.hakem, "normal", suit);
@@ -373,7 +373,7 @@ function scheduleAiBotTurn(room, host) {
 
   if (m.phase === "playing") {
     const curSeat = m.seats[m.turn];
-    if (curSeat && curSeat.isBot) {
+    if (curSeat && curSeat.isBot === true && !curSeat.isHuman && m.turn !== 0) {
       const t = setTimeout(() => {
         const playable = computePlayableIds(m, m.turn);
         const cardId = playable[0];

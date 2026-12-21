@@ -16,6 +16,8 @@ function buildAiSeats(host, creatorName, creatorWs, botNames, defaultBotSeats) {
     seat: 0,
     name: ownerName,
     isBot: false,
+    isHuman: true,
+    isAi: false,
     isAdmin: false,
     ws: creatorWs || null,
   };
