@@ -7,9 +7,6 @@
   <style>
     :root{
       --bg-void:#030812;
-      --navy-deep:#061124;
-      --navy-mid:#0c2246;
-      --navy-royal:#153a70;
       --cyan:#38bdf8;
       --cyan-bright:#7dd3fc;
       --gold:#f3c44b;
@@ -20,7 +17,6 @@
       --muted:#526887;
       --green:#16a34a;
       --amber:#d97706;
-      --navy-dark:#050d1c;
       --navy-line:#1d4278;
     }
     *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
@@ -36,18 +32,6 @@
       display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
     }
     .brand-pack{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .logo{
-      background:linear-gradient(135deg,#0284c7 0%,#1d4ed8 55%,#0f295e 100%);
-      border:1px solid #7dd3fc;border-radius:4px;
-      padding:4px 13px;font-weight:900;font-size:15px;color:#fff;
-      box-shadow:0 0 14px rgba(56,189,248,.28);
-    }
-    .admin-badge{
-      display:none;background:linear-gradient(180deg,#3a2909,#1d1404);border:1px solid var(--gold);color:var(--gold-soft);
-      font-size:10px;font-weight:900;padding:2px 7px;border-radius:3px;
-    }
-    .admin-badge.show{display:inline-block}
-    .nav-tabs{display:flex;gap:4px;flex-wrap:wrap}
     .nav-tab{
       background:linear-gradient(180deg,#132c57,#09162e);
       border:1px solid #2b548f;border-radius:3px;
@@ -901,8 +885,6 @@
       }
 
       function applyAdminUI(){
-        var badge = byId("adminBadge");
-        if(badge) badge.classList.toggle("show", isAdmin);
         byId("roomCapCtrl").classList.toggle("locked", !isAdmin);
         byId("roomLvlCtrl").classList.toggle("locked", !isAdmin);
         byId("roomCapVal").textContent = String(currentRoomCap);

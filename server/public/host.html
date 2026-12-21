@@ -24,10 +24,7 @@
     button.obs{color:#f3e8ff;background:linear-gradient(180deg,#6b21a8,#3b0764);border:1px solid #d8b4fe}
     .wrap{flex:1;max-width:1060px;width:100%;margin:0 auto;padding:14px;display:grid;grid-template-columns:1fr 300px;gap:12px}
     .card{background:var(--panel);border:1px solid #6e282d;border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:10px}
-    .settings-box{background:#1a0709;border:1px solid #9a6b22;border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:11px}
     .settings-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-    .checks{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-    .checks label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#ffe494;font-weight:800}
     .teams-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
     .team-box{background:var(--panel2);border:1px solid #7c3339;border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:8px}
     .team-box.ally{border-color:var(--gold)}
@@ -91,7 +88,6 @@
     .ctx-menu button.danger{background:rgba(153,27,27,.2);border-color:rgba(248,113,113,.3);color:#fecaca}
     .ctx-menu button.danger:hover{background:rgba(185,28,28,.45);border-color:rgba(248,113,113,.75);color:#fff}
     .ctx-menu .sep{height:1px;background:rgba(255,255,255,.08);margin:6px 0}
-    .seat-card.ready{border-color:#22c55e!important;box-shadow:0 0 0 1px rgba(34,197,94,.45),0 0 14px rgba(34,197,94,.22)}
 
   
     .chat-sender-btn{
@@ -105,7 +101,7 @@
 
   
     :root{
-      --bg-a:#120406;--bg-b:#24080d;--card-bg:rgba(29,8,13,.86);
+      --bg-a:#120406;--bg-b:#24080d;
       --gold:#d4af37;--gold-soft:rgba(212,175,55,.28);--text:#f8f3e8;
     }
     body{
@@ -114,17 +110,11 @@
                  linear-gradient(155deg, var(--bg-a), var(--bg-b));
       color:var(--text);
     }
-    .card,.obs-box,.invite-box,.chat-panel{
+    .card,.obs-box,.invite-box{
       background:rgba(29,8,13,.94);
       border:1px solid var(--gold-soft);border-radius:16px;
       box-shadow:0 14px 36px rgba(0,0,0,.45);
     }
-    .seat-card{
-      background:linear-gradient(160deg,rgba(45,12,18,.9),rgba(20,5,8,.96))!important;
-      border:1px solid rgba(212,175,55,.32)!important;border-radius:14px!important;
-      transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease!important;
-    }
-    .seat-card:hover{transform:translateY(-2px);border-color:rgba(212,175,55,.72)!important;box-shadow:0 10px 24px rgba(0,0,0,.5)}
     .chat-ts{
       font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
       font-size:10px;color:#cbd5e1;background:rgba(255,255,255,.06);
@@ -151,8 +141,6 @@
 
   
     .settings-modal .settings-row{display:flex;flex-direction:column;gap:14px}
-    .settings-modal .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
-    .settings-modal .checks label{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(212,175,55,.22);cursor:pointer;font-size:12px}
     .settings-modal select{background:#1b060a;color:#fef3c7;border:1px solid rgba(212,175,55,.45);border-radius:8px;padding:6px 10px;font-size:12px}
 
   
@@ -624,10 +612,6 @@
           byId("readyBtn").textContent = amObserver ? "ناظر (نیاز به آماده‌باش نیست)" : "آماده‌ام";
         }
 
-        var matchRunning = Boolean(currentHost && currentHost.matchActive);
-        
-        
-
         for(var s = 0; s < 4; s++){
           var el = byId("seat" + s);
           var p = players.find(function(item){ return Number(item.seat) === s; });
@@ -681,7 +665,6 @@
         var totalHumans = players.length;
         var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
         var allHumansReady = totalHumans >= 1 && readyHumans === totalHumans;
-        var readyChip = byId("readyCountChip"); if(readyChip){ readyChip.textContent = "آماده: " + readyHumans + " / " + totalHumans; readyChip.className = "pill" + (allHumansReady ? " ok" : ""); }
 
         var partnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
         var partnerPlayer = players.find(function(item){ return Number(item.seat) === partnerSeat; });
@@ -702,7 +685,6 @@
       window.toggleHostMute = function(targetName, mute){ if(!targetName) return; sendWs({ type: mute ? "HOST_MUTE" : "HOST_UNMUTE", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username }); };
       
       var hostCtxTarget = null;
-      var fixedHostOwner = "";
       
       
       window.syncHostSettingsBtn = function(isCreator){

@@ -6,7 +6,7 @@
   <title>بازی انلاین Mode by aDvin ورژن 1.2</title>
   <style>
     :root{
-      --bg:#0b2847;--bg-deep:#061729;--turquoise:#0f6f78;--gold:#e8be5a;
+      --bg:#0b2847;--bg-deep:#061729;--gold:#e8be5a;
       --gold-soft:rgba(232,190,90,.35);--purple:#6d2899;
     }
     *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
@@ -440,7 +440,6 @@
       var urlParams = new URLSearchParams(location.search);
       var roomCode = urlParams.get("room") || "";
       var hostCode = urlParams.get("host") || "";
-      var gameMode = (urlParams.get("ai") === "1" || urlParams.get("aiMode") === "1") ? "ai" : (urlParams.get("mode") || (hostCode ? "pvp" : "ai"));
       var isSharedMatch = Boolean(hostCode);
       var playerName = urlParams.get("name") || localStorage.getItem("advin_username") || "بازیکن";
       var isAdminSeat0 = urlParams.get("admin") === "1";
