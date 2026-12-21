@@ -749,6 +749,7 @@
       var currentPingText = "-- ms";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentRoomMinLevel = 1, currentIsAiRoom = false;
       var activeHost = null, lobbyRooms = [], lastMembers = [], isReady = false, userRequestedRoom = false, pingSentAt = 0;
+      var lastTreeHtml = "", lastRoomsHtml = "", lastCompactMembersHtml = "", lastMyCardHtml = "", lastHostsHtml = "";
       var selectedCountry = null, filterLabel = "کشوری انتخاب نشده";
       var pendingRoomPassId = null;
       var urlParams = new URLSearchParams(location.search);
@@ -823,6 +824,8 @@
           html += '</div></div>';
         });
 
+        if(html === lastTreeHtml) return;
+        lastTreeHtml = html;
         byId("regionTree").innerHTML = html;
 
         document.querySelectorAll("#regionTree .tree-row").forEach(function(row){
@@ -862,17 +865,19 @@
         renderTree();
 
         if(!selectedCountry){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.</td></tr>';
+          var emptyMsg = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.</td></tr>';
+          if(emptyMsg !== lastRoomsHtml){ byId("roomsTbody").innerHTML = emptyMsg; lastRoomsHtml = emptyMsg; }
           return;
         }
 
         var rows = lobbyRooms.filter(function(r){ return r.country === selectedCountry; });
         if(!rows.length){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">برای این کشور هنوز رومی ثبت نشده.</td></tr>';
+          var noneMsg = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">برای این کشور هنوز رومی ثبت نشده.</td></tr>';
+          if(noneMsg !== lastRoomsHtml){ byId("roomsTbody").innerHTML = noneMsg; lastRoomsHtml = noneMsg; }
           return;
         }
 
-        byId("roomsTbody").innerHTML = rows.map(function(r){
+        var roomsHtml = rows.map(function(r){
           var reqLvl = getRoomMinLevel(r);
           var lvlOk = isAdmin || myLevel >= reqLvl;
           var full = r.count >= r.maxPlayers;
@@ -892,6 +897,7 @@
             '<td><button type="button" ' + (canEnter ? "" : "disabled") + ' onclick="window.enterRoom(\'' + esc(r.id) + '\')">' + esc(btnLabel) + '</button></td>' +
           '</tr>';
         }).join("");
+        if(roomsHtml !== lastRoomsHtml){ byId("roomsTbody").innerHTML = roomsHtml; lastRoomsHtml = roomsHtml; }
       }
 
       function applyAdminUI(){
@@ -987,16 +993,22 @@
         var box = byId("rpMembersList");
         if(!box) return;
         if(!list.length){
-          box.innerHTML = '<div style="color:#8ab6f0;padding:8px">کاربری در روم نیست.</div>';
+          if(lastCompactMembersHtml !== '<div style="color:#8ab6f0;padding:8px">کاربری در روم نیست.</div>'){
+            lastCompactMembersHtml = '<div style="color:#8ab6f0;padding:8px">کاربری در روم نیست.</div>';
+            box.innerHTML = lastCompactMembersHtml;
+          }
           return;
         }
-        box.innerHTML = list.map(function(m, idx){
+        var compactHtml = list.map(function(m, idx){
           var st = m.hostCode ? ("میز #" + m.hostCode) : (m.connected === false ? "آفلاین" : "آنلاین");
           return '<div class="rp-member-row" data-m-idx="' + idx + '">' +
             '<div><strong>' + esc(m.name) + '</strong> <span style="color:#fde68a">Lv.' + (m.level || 1) + '</span></div>' +
             '<div style="color:#9fd3ff">' + esc(st) + ' · <span class="ltr-num">' + (m.ladderPoints ?? 1000) + '</span></div>' +
           '</div>';
         }).join("");
+        if(compactHtml === lastCompactMembersHtml) return;
+        lastCompactMembersHtml = compactHtml;
+        box.innerHTML = compactHtml;
 
         box.querySelectorAll(".rp-member-row").forEach(function(el){
           el.addEventListener("click", function(ev){
@@ -1026,7 +1038,7 @@
           return String(m.name || "").trim().toLowerCase() === meKey;
         });
 
-        box.innerHTML = renderMemberCardHtml({
+        var myCardHtml = renderMemberCardHtml({
           name: username || "شما",
           uid: (meMember && meMember.uid != null) ? meMember.uid : (myUid || null),
           level: myLevel,
@@ -1039,16 +1051,20 @@
           status: meMember && meMember.hostCode ? ("هاست #" + meMember.hostCode) : "آنلاین",
           connected: meMember ? meMember.connected !== false : true
         });
+        if(myCardHtml !== lastMyCardHtml){ box.innerHTML = myCardHtml; lastMyCardHtml = myCardHtml; }
         renderRightCompactMembers(list);
       }
 
       function renderHosts(hosts){
         var box = byId("hostsList");
         if(!hosts || !hosts.length){
-          box.innerHTML = '<div style="grid-column:1/-1;color:#b9d4f8;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز.</div>';
+          if(lastHostsHtml !== '<div style="grid-column:1/-1;color:#b9d4f8;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز.</div>'){
+            lastHostsHtml = '<div style="grid-column:1/-1;color:#b9d4f8;font-size:11px;padding:8px">هنوز هاستی در این روم ساخته نشده؛ اولین هاست را بساز.</div>';
+            box.innerHTML = lastHostsHtml;
+          }
           return;
         }
-        box.innerHTML = hosts.map(function(h){
+        var hostsHtml = hosts.map(function(h){
           var isJoined = activeHost && activeHost.code === h.code;
           var botCount = Number(h.botCount || 0);
           var humanSlots = Number(h.humanSlots || Math.max(1, 4 - botCount));
@@ -1074,6 +1090,7 @@
             '</div>' +
           '</div>';
         }).join("");
+        if(hostsHtml !== lastHostsHtml){ box.innerHTML = hostsHtml; lastHostsHtml = hostsHtml; }
       }
 
       function syncReadyButton(){

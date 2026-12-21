@@ -64,8 +64,7 @@
   
     .ctx-menu{
       position:fixed;z-index:9999;min-width:228px;
-      background:linear-gradient(165deg, rgba(32,9,13,.96), rgba(16,4,7,.98));
-      backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+      background:linear-gradient(165deg, rgba(32,9,13,.985), rgba(16,4,7,.99));
       border:1px solid rgba(212,175,55,.55);
       border-radius:14px;padding:8px;
       box-shadow:0 18px 44px rgba(0,0,0,.78), 0 0 0 1px rgba(255,255,255,.04) inset;
@@ -116,7 +115,7 @@
       color:var(--text);
     }
     .card,.obs-box,.invite-box,.chat-panel{
-      background:var(--card-bg);backdrop-filter:blur(10px);
+      background:rgba(29,8,13,.94);
       border:1px solid var(--gold-soft);border-radius:16px;
       box-shadow:0 14px 36px rgba(0,0,0,.45);
     }
@@ -134,7 +133,7 @@
     }
     .settings-modal-backdrop{
       position:fixed;inset:0;z-index:10050;display:none;align-items:center;justify-content:center;
-      background:rgba(0,0,0,.72);backdrop-filter:blur(6px);padding:16px;
+      background:rgba(0,0,0,.8);padding:16px;
     }
     .settings-modal-backdrop.open{display:flex}
     .settings-modal{
@@ -320,6 +319,8 @@
 
       function byId(id){ return document.getElementById(id); }
       function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
+      var __htmlCache = new Map();
+      function setHtmlCached(el, html){ if(!el) return; if(__htmlCache.get(el) === html) return; __htmlCache.set(el, html); el.innerHTML = html; }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
       function norm(s){ return String(s||"").trim().toLowerCase(); }
       function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
@@ -578,7 +579,7 @@
             muteBadge + '</span></div>';
         });
         var box = byId("hostMembersList");
-        if(box) box.innerHTML = rows.length ? rows.join("") : "کاربری در هاست نیست.";
+        if(box) setHtmlCached(box, rows.length ? rows.join("") : "کاربری در هاست نیست.");
         var hint = byId("hostModRoleHint");
         if(hint){
           var amOwnerNow = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
@@ -639,12 +640,12 @@
             var isHostSeat = realOwner && norm(realOwner) === norm(p.name);
             var stateText = p.ready ? "آماده بازی" : "در انتظار";
             var badgeLabel = isHostSeat ? (p.ready ? "هاست · آماده بازی" : "هاست · در انتظار") : stateText;
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></div><div class="seat-actions"><span style="font-size:10px;color:' + (isReadySeat ? '#f3e8ff' : '#d9bfc2') + '">' + (isReadySeat ? 'آماده بازی' : 'صندلی پر است') + '</span></div>';
+            setHtmlCached(el, '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></div><div class="seat-actions"><span style="font-size:10px;color:' + (isReadySeat ? '#f3e8ff' : '#d9bfc2') + '">' + (isReadySeat ? 'آماده بازی' : 'صندلی پر است') + '</span></div>');
           } else if(isBot){
             var bName = botNames[botIdx++] || ("بات " + (s + 1));
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
+            setHtmlCached(el, '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>');
           } else {
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">خالی</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
+            setHtmlCached(el, '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">خالی</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>');
           }
         }
 
@@ -668,14 +669,14 @@
           });
           renderHostLobbyMembers(players, observers);
 
-          if(byId("obsList")){byId("obsList").innerHTML= observers.length ? observers.map(function(o){
+          setHtmlCached(byId("obsList"), observers.length ? observers.map(function(o){
           var isMe = norm(o.name) === norm(username);
           return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' + (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" data-kick-user="' + esc(o.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">اخراج</button>' : '') + '</span>';
-        }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';}
+        }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>');
 
         var sel = byId("memberSelect");
         var candidates = roomMembers.filter(function(m){ return norm(m.name) !== norm(username); });
-        sel.innerHTML = candidates.length ? candidates.map(function(m){ return '<option value="' + esc(m.name) + '">' + esc(m.name) + (m.hostCode ? ' (هاست #' + esc(m.hostCode) + ')' : '') + '</option>'; }).join("") : '<option value="">عضو دیگری در روم نیست</option>';
+        setHtmlCached(sel, candidates.length ? candidates.map(function(m){ return '<option value="' + esc(m.name) + '">' + esc(m.name) + (m.hostCode ? ' (هاست #' + esc(m.hostCode) + ')' : '') + '</option>'; }).join("") : '<option value="">عضو دیگری در روم نیست</option>');
 
         var totalHumans = players.length;
         var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;

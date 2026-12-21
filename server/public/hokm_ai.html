@@ -24,7 +24,7 @@
     .brand-badge{
       position:fixed;top:10px;left:12px;z-index:400;
       display:inline-flex;align-items:center;gap:8px;
-      background:rgba(6,22,39,.78);backdrop-filter:blur(8px);
+      background:rgba(6,22,39,.9);
       border:1px solid rgba(232,190,90,.55);border-radius:16px;
       padding:5px 12px;font-size:12px;font-weight:900;color:#fbe5a6;
       box-shadow:0 8px 22px rgba(0,0,0,.42);white-space:nowrap;
@@ -43,7 +43,7 @@
     .mode-hud{
       position:fixed;top:10px;right:12px;z-index:400;
       display:flex;align-items:center;flex-wrap:wrap;gap:5px;
-      background:rgba(6,22,39,.72);backdrop-filter:blur(8px);
+      background:rgba(6,22,39,.88);
       border:1px solid rgba(232,190,90,.42);border-radius:16px;
       padding:6px 10px;max-width:calc(100vw - 24px);
       box-shadow:0 8px 22px rgba(0,0,0,.42);
@@ -61,6 +61,8 @@
     .mode-chip.net-ok{background:rgba(16,185,129,.22);color:#a7f3d0;border-color:rgba(52,211,153,.65)}
     .mode-chip.net-wait{background:rgba(245,158,11,.2);color:#fde68a;border-color:rgba(251,191,36,.6)}
     .mode-chip.net-off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
+    .lag-diag{position:fixed;bottom:6px;left:8px;z-index:420;max-width:calc(100vw - 16px);background:rgba(4,14,26,.88);color:#cbd5e1;border:1px solid rgba(232,190,90,.32);border-radius:10px;padding:3px 8px;font-size:10px;font-weight:700;direction:rtl;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+    .lag-diag.bad{color:#fecaca;border-color:rgba(248,113,113,.65)}
     .arena{flex:1;max-width:880px;width:100%;margin:0 auto;padding:54px 12px 12px;display:grid;grid-template-columns:144px 1fr 144px;grid-template-rows:auto 246px auto auto;gap:6px 8px;align-items:center;justify-items:center}
     .top-seat{grid-column:2;grid-row:1}
     .mid-row{grid-column:1/-1;grid-row:2;width:100%;height:100%;display:grid;grid-template-columns:138px 1fr 138px;align-items:center}
@@ -108,8 +110,7 @@
       --badge-shift-x:0px;
       --badge-shift-y:0px;
       transform:translate3d(var(--push-x), var(--push-y), 0);
-      transition:transform .34s cubic-bezier(.22,.95,.36,1);
-      will-change:transform;
+      transition:transform .3s cubic-bezier(.22,.95,.36,1);
     }
     .player-node.bot-seat.has-played{
       --push-y:10px;
@@ -141,8 +142,7 @@
       box-shadow:0 4px 12px rgba(0,0,0,.55);
       pointer-events:none;
       transform:translateY(-50%) translate3d(var(--badge-shift-x), var(--badge-shift-y), 0);
-      transition:transform .34s cubic-bezier(.22,.95,.36,1), opacity .22s ease;
-      will-change:transform;
+      transition:transform .3s cubic-bezier(.22,.95,.36,1), opacity .22s ease;
     }
     .cancel-badge.show{
       display:inline-block;
@@ -319,6 +319,7 @@
     <button type="button" class="back-room-btn" id="topBackRoomBtn">برگشت به روم</button>
   </div>
   <div class="mode-hud" id="modeHud"></div>
+  <div class="lag-diag" id="lagDiag" title="برای جزئیات کلیک کنید">عیب‌یابی تاخیر...</div>
   <main class="arena">
     <div class="player-node top-seat" id="node2">
       <div class="speech-bubble" id="bubble2"></div>
@@ -463,7 +464,7 @@
       var NARS_RANK={2:14,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1,14:2},TAK_NARS={14:14,2:13,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1};
 
       var turnSec = Math.max(3, Math.min(120, Number(urlParams.get("turnSec") || 30) || 30));
-      var HUMAN_TURN_MS = turnSec * 1000, BOT_TURN_MS = 420;
+      var HUMAN_TURN_MS = turnSec * 1000, BOT_TURN_MS = 220;
       var targetScore = [3,5,7].indexOf(Number(urlParams.get("targetScore"))) !== -1 ? Number(urlParams.get("targetScore")) : 7;
       var enabledSpecials = {
         normal: (urlParams.get("normal") || urlParams.get("sp_normal")) !== "0",
@@ -474,6 +475,50 @@
 
       var state=null,serverMatch=null,botTimer=null,turnTick=null,turnDeadline=0,trumpTick=null,trumpDeadline=0,matchSeq=0,freshCardIds={};
       var lastHandHtml='',lastObsHtml='',lastHudHtml='',lastSuitHtml='',lastSpecialHtml='';
+      var lastSlotHtml=['','','',''];
+      var lagDiag={pingSentAt:0,rtt:null,rttMax:0,lastStateAt:0,gap:null,gapMax:0,renderMs:null,renderMax:0,frameMs:0,frameMax:0,actionAt:0,pendingAction:false,clickToState:null,clickToStateMax:0,expanded:false,lastLine:''};
+      window.__hokmDiag = lagDiag;
+      (function(){
+        var lastFrame=0;
+        function frameStep(now){
+          if(lastFrame && !document.hidden){
+            var fgap=now-lastFrame;
+            if(fgap>lagDiag.frameMs) lagDiag.frameMs=fgap;
+            if(fgap>lagDiag.frameMax) lagDiag.frameMax=fgap;
+            if(fgap>120){ try{ console.debug('[LAG][device/render] main-thread stall '+Math.round(fgap)+'ms'); }catch(e){} }
+          }
+          lastFrame=now;
+          requestAnimationFrame(frameStep);
+        }
+        if(window.requestAnimationFrame) requestAnimationFrame(frameStep);
+      })();
+      function diagVerdict(){
+        var parts=[];
+        if(lagDiag.rtt!=null && lagDiag.rtt>180) parts.push('شبکه/سرور');
+        if((lagDiag.renderMs!=null && lagDiag.renderMs>40) || lagDiag.frameMs>70) parts.push('دستگاه/رندر');
+        if(lagDiag.gap!=null && lagDiag.gap>700 && (lagDiag.rtt==null || lagDiag.rtt<=180) && lagDiag.frameMs<=70) parts.push('تایمر بات/سرور');
+        return parts.length ? parts.join(' + ') : 'سالم';
+      }
+      function renderLagDiag(){
+        var el=byId('lagDiag'); if(!el) return;
+        var fmt=function(v){ return v==null ? '—' : Math.round(v)+'ms'; };
+        var verdict=diagVerdict();
+        var line='شبکه '+fmt(lagDiag.rtt)+' • رندر '+fmt(lagDiag.renderMs)+' • فریم '+fmt(lagDiag.frameMs)+' • سرور/بات '+fmt(lagDiag.gap)+' | منبع: '+verdict;
+        if(lagDiag.expanded){
+          line+=' || کلیک→پاسخ '+fmt(lagDiag.clickToState)+' • حداکثر: پینگ '+fmt(lagDiag.rttMax)+' رندر '+fmt(lagDiag.renderMax)+' فریم '+fmt(lagDiag.frameMax)+' فاصله '+fmt(lagDiag.gapMax);
+        }
+        if(line!==lagDiag.lastLine){ el.textContent=line; lagDiag.lastLine=line; }
+        var bad=(verdict!=='سالم');
+        if(el.className!==('lag-diag'+(lagDiag.expanded?' expanded':'')+(bad?' bad':''))) el.className='lag-diag'+(lagDiag.expanded?' expanded':'')+(bad?' bad':'');
+      }
+      var lagDiagTick=0;
+      setInterval(function(){
+        lagDiagTick++;
+        if(lagDiagTick % 4 === 1 && ws && ws.readyState===WebSocket.OPEN){ lagDiag.pingSentAt=performance.now(); sendWs({type:'PING',t:Date.now(),name:playerName}); }
+        renderLagDiag();
+        lagDiag.frameMs=0;
+      }, 500);
+      if(byId('lagDiag')) byId('lagDiag').addEventListener('click', function(){ lagDiag.expanded=!lagDiag.expanded; lagDiag.lastLine=''; renderLagDiag(); });
       var bubbleTimers={};
       var hasVotedCancel=false;
       var cancelVotedSeats={};
@@ -722,7 +767,7 @@
           if(rem <= 0){ clearInterval(turnTick); clearTrumpTimer(); }
         }
         tick();
-        turnTick = setInterval(tick, 150);
+        turnTick = setInterval(tick, 250);
       }
 
       function powerOf(r){if(!state)return r;if(state.rule==='nars')return NARS_RANK[r]||r;if(state.rule==='tak_nars')return TAK_NARS[r]||r;return r;}
@@ -939,6 +984,16 @@
           };
           ws.onmessage = function(ev){
             var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+            if(msg && msg.type === "PONG"){
+              if(lagDiag.pingSentAt){
+                var rttNow=Math.max(0, performance.now()-lagDiag.pingSentAt);
+                lagDiag.pingSentAt=0;
+                lagDiag.rtt=rttNow;
+                if(rttNow>lagDiag.rttMax) lagDiag.rttMax=rttNow;
+                if(rttNow>250){ try{ console.debug('[LAG][network/server] ping RTT '+Math.round(rttNow)+'ms'); }catch(e){} }
+              }
+              return;
+            }
             if(msg && msg.type === "ROOM_STATE" && isSharedMatch && hostCode && !serverMatch && !syncedOnRoomState){
               syncedOnRoomState = true;
               syncSharedRole();
@@ -989,7 +1044,27 @@
                 if(msg.role === "observer" || msg.role === "player") myRole = msg.role;
                 if(typeof msg.mySeat === "number") mySeat = msg.mySeat;
               }
+              var nowP = performance.now();
+              if(lagDiag.lastStateAt && !lagDiag.pendingAction){
+                var stateGap = nowP - lagDiag.lastStateAt;
+                if(stateGap > 0 && stateGap < 60000){
+                  lagDiag.gap = stateGap;
+                  if(stateGap > lagDiag.gapMax) lagDiag.gapMax = stateGap;
+                  if(stateGap > 900){ try{ console.debug('[LAG][server/bot-timer] gap between MATCH_STATE '+Math.round(stateGap)+'ms'); }catch(e){} }
+                }
+              }
+              lagDiag.lastStateAt = nowP;
+              if(lagDiag.actionAt){
+                var c2s = nowP - lagDiag.actionAt;
+                if(c2s >= 0 && c2s < 60000){ lagDiag.clickToState = c2s; if(c2s > lagDiag.clickToStateMax) lagDiag.clickToStateMax = c2s; }
+                lagDiag.actionAt = 0;
+                lagDiag.pendingAction = false;
+              }
               applyServerMatchState(msg.state);
+              var renderDone = performance.now() - nowP;
+              lagDiag.renderMs = renderDone;
+              if(renderDone > lagDiag.renderMax) lagDiag.renderMax = renderDone;
+              if(renderDone > 50){ try{ console.debug('[LAG][device/render] applyServerMatchState took '+Math.round(renderDone)+'ms'); }catch(e){} }
             }
             if(msg && msg.type === "GAME_CHAT" && msg.hostCode === hostCode){
               appendGameChat(msg.from || "بازیکن", msg.text || "", msg.seat);
@@ -1058,6 +1133,8 @@
       function finalizeRound(rule,suit){
         if(isObserver()) return;
         if(isSharedMatch){
+          lagDiag.actionAt = performance.now();
+          lagDiag.pendingAction = true;
           setModalOpen('trumpModal',false);
           sendWs({ type:"MATCH_ACTION", roomId:roomCode, hostCode:hostCode, name:playerName, action:{ type:"pick_trump", rule:rule, suit:suit } });
           return;
@@ -1136,6 +1213,8 @@
         if(isSharedMatch){
           if(p!==0||!serverMatch||serverMatch.phase!=='playing'||serverMatch.turn!==mySeat)return;
           if(Array.isArray(serverMatch.trick) && serverMatch.trick.length>=4)return;
+          lagDiag.actionAt = performance.now();
+          lagDiag.pendingAction = true;
           sendWs({ type:"MATCH_ACTION", hostCode:hostCode, name:playerName, action:{ type:"play_card", cardId:id } });
           return;
         }
@@ -1144,7 +1223,7 @@
         for(var i=0;i<state.hands[p].length;i++)if(state.hands[p][i].id===id){idx=i;break;}
         if(idx===-1||!allow.some(function(c){return c.id===id;}))return;
         clearTurnTimers();var card=state.hands[p].splice(idx,1)[0];if(!state.lead)state.lead=card.suit;state.trick.push({player:p,card:card});updateUi();
-        if(state.trick.length===4){state.busy=true;var seq=matchSeq;botTimer=setTimeout(function(){if(seq===matchSeq)resolveTrick();},550);}
+        if(state.trick.length===4){state.busy=true;var seq=matchSeq;botTimer=setTimeout(function(){if(seq===matchSeq)resolveTrick();},380);}
         else{state.turn=(state.turn+1)%4;nextTurn();}
       }
       function resolveTrick(){
@@ -1243,7 +1322,8 @@
         for(var i=0;i<4;i++){
           var node=byId('node'+i),isHakem=state.hakem===i;
           if(!node)continue;
-          node.className='player-node'+(i===0?' bot-seat':i===2?' top-seat':'')+(isHakem?' hakem':'')+(!state.ended&&!state.dealing&&state.turn===i?' turn':'');
+          var nodeCls='player-node'+(i===0?' bot-seat':i===2?' top-seat':'')+(isHakem?' hakem':'')+(!state.ended&&!state.dealing&&state.turn===i?' turn':'');
+          if(node.className!==nodeCls) node.className=nodeCls;
           var av=node.querySelector('.avatar');
           if(av)av.textContent='';
           if(byId('tb'+i))byId('tb'+i).textContent=state.tricksP[i];
@@ -1267,12 +1347,13 @@
           }
         }
         var slots={0:'',1:'',2:'',3:''};for(var k=0;k<state.trick.length;k++){var x=state.trick[k];slots[x.player]=renderPatternCard(x.card,'normal');}
-        byId('slot0').innerHTML=slots[0];byId('slot1').innerHTML=slots[1];byId('slot2').innerHTML=slots[2];byId('slot3').innerHTML=slots[3];
+        for(var si2=0;si2<4;si2++){ if(slots[si2]!==lastSlotHtml[si2]){ byId('slot'+si2).innerHTML=slots[si2]; lastSlotHtml[si2]=slots[si2]; } }
         if(typeof syncCancelBadges==='function')syncCancelBadges();
         if(!isSharedMatch){
           var myTurn=!state.ended&&!state.busy&&state.turn===0,allow=myTurn?allowedCards(0):[],map={};
           for(var j=0;j<allow.length;j++)map[allow[j].id]=1;
-          byId('handRow').innerHTML=state.hands[0].map(function(c){return renderPatternCard(c,myTurn?(map[c.id]?'playable':'dim'):'normal');}).join('');
+          var localHandHtml=state.hands[0].map(function(c){return renderPatternCard(c,myTurn?(map[c.id]?'playable':'dim'):'normal');}).join('');
+          if(localHandHtml!==lastHandHtml){ byId('handRow').innerHTML=localHandHtml; lastHandHtml=localHandHtml; }
         }
       }
 

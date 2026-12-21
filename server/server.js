@@ -3093,7 +3093,7 @@ function scheduleMatchBotIfNeeded(room, host) {
         if (!host.match || host.match !== match || match.phase !== "trump") return;
         const pick = chooseBotTrumpServer(match, match.hakem);
         applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
-      }, 450);
+      }, 300);
     } else {
       const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
       match.turnDeadline = Date.now() + delayMs;
@@ -3121,7 +3121,7 @@ function scheduleMatchBotIfNeeded(room, host) {
 
     if (curSeat.isBot) {
       match.turnDeadline = 0;
-      match.botTimer = setTimeout(autoPlayTurn, 420);
+      match.botTimer = setTimeout(autoPlayTurn, 220);
     } else {
       const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
       match.turnDeadline = Date.now() + delayMs;
@@ -3255,7 +3255,7 @@ function applyPlayCard(room, host, seat, cardId) {
     match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
     broadcastMatchState(room, host);
     scheduleMatchBotIfNeeded(room, host);
-  }, 550);
+  }, 380);
 }
 
 
