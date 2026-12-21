@@ -979,13 +979,29 @@
         var syncedBots = Array.isArray(currentHost && currentHost.botSeats) ? currentHost.botSeats.length : Number((currentHost && currentHost.botCount) || 0);
         startBtnEl = byId("startBtn");
         if(startBtnEl){ startBtnEl.disabled = true; startBtnEl.textContent = "در حال شروع بازی..."; }
-        sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, bots: syncedBots, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
+        var startPayload = { type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, bots: syncedBots, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials };
+        sendWs(startPayload);
+        sendWs({ type: "AI_START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, bots: syncedBots, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
         setTimeout(function(){
-          if(!leavingPage && byId("startBtn")){
-            byId("startBtn").disabled = false;
-            byId("startBtn").textContent = "شروع بازی";
-          }
-        }, 2500);
+          if(leavingPage) return;
+          var sp = cfg.specials || {};
+          var q = "?name=" + encodeURIComponent(username) +
+            "&admin=" + (isAdmin ? "1" : "0") +
+            "&role=player&seat=0" +
+            "&room=" + encodeURIComponent(roomId) +
+            "&host=" + encodeURIComponent(hostCode) +
+            "&bots=" + encodeURIComponent(syncedBots) +
+            "&target=" + encodeURIComponent(cfg.targetScore) +
+            "&turn=" + encodeURIComponent(cfg.turnSec) +
+            "&ai=1&aiMode=1" +
+            "&sp_normal=" + (sp.normal !== false ? "1" : "0") +
+            "&sp_nars=" + (sp.nars !== false ? "1" : "0") +
+            "&sp_tak_nars=" + (sp.tak_nars !== false ? "1" : "0") +
+            "&sp_saras=" + (sp.saras !== false ? "1" : "0");
+          leavingPage = true;
+          cleanupTimers();
+          location.replace("/hokm.html" + q);
+        }, 1200);
       });
       byId("invitePartnerBtn").addEventListener("click", function(){
         var targetName = byId("memberSelect").value;
