@@ -3214,7 +3214,7 @@ function getHostStore(room, isAiOverride) {
 function findHostInRoom(room, code) {
   if (!room || !code) return null;
   if (room.aiHosts && room.aiHosts.has(code)) return room.aiHosts.get(code);
-  if (room.hosts && Boolean(findHostInRoom(room, code))) return findHostInRoom(room, code);
+  if (room.hosts && room.hosts.has(code)) return room.hosts.get(code);
   return null;
 }
 function getAllHostsInRoom(room) {
@@ -3226,7 +3226,7 @@ function getAllHostsInRoom(room) {
 }
 function deleteHostFromRoom(room, code) {
   if (!room || !code) return;
-  if (room.hosts) deleteHostFromRoom(room, code);
+  if (room.hosts) room.hosts.delete(code);
   if (room.aiHosts) room.aiHosts.delete(code);
 }
 
@@ -4559,7 +4559,7 @@ wss.on("connection", (ws, req) => {
     } catch (err) {
       appendAppErrorLog("ws_message", err, { roomId: ws.meta?.roomId, username: ws.meta?.username });
       console.error("WS message error:", err);
-      send(ws, { type: "ERROR", message: "خطای داخلی در پردازش پیام." });
+      send(ws, { type: "ERROR", message: "خطای داخلی در پردازش پیام: " + String(err && err.message || err) });
     }
   });
 
