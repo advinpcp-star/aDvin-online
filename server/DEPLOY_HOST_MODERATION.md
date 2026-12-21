@@ -3,7 +3,6 @@
 1. همه فایل‌های داخل `advin_host_lobby_v30.zip` را در ریشه پروژه جایگزین کنید:
    - `server.js`
    - `db.js`
-   - `host_moderation_store.js`
    - `host.html`
    - `index.html`
    - `hokm.html`

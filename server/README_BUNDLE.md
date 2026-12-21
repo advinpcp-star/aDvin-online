@@ -1,13 +1,18 @@
-# Advin Hokm — Full Bundle (PvP + Dedicated AI Server)
+# Advin Hokm — Bundle (PvP + AI rooms on one server)
 
-این بسته همه‌ٔ فایل‌های پروژه (سرور اصلی PvP + سرور اختصاصی روم‌های AI + موتور AI + صفحات لابی و بازی) را یکجا دارد.
+این بسته همهٔ فایل‌های لازم (سرور اصلی + صفحات لابی و بازی ۲ نفره و ۴ نفره + پنل مدیریت) را یکجا دارد.
 
 ## فایل‌ها
-- `server.js`: سرور اصلی PvP و لابی
-- `ai_server.js`: سرور مستقل و ایزوله برای روم‌ها و مسابقات AI
-- `ai_match_engine.js`: موتور ساخت مسابقه و صندلی‌های AI
-- `host.html` / `hokm.html`: لابی و بازی PvP
-- `host_ai.html` / `hokm_ai.html`: لابی و بازی AI
-- `index.html`: صفحهٔ اصلی
-- `db.js`, `host_moderation_store.js`, `host_moderation.sql`, `DEPLOY_HOST_MODERATION.md`, `ERROR_LOG_README.txt`
-- `package.json`, `railway.json`
+- `server.js`: سرور اصلی (HTTP + WebSocket + PvP و AI rooms + حکم ۲ نفره و ۴ نفره)
+- `db.js`: اتصال اختیاری PostgreSQL (admin sessions، host_moderation)
+- `admin_guard.cjs` / `admin_routes.cjs` / `admin.html` / `admin_auth.json`: پنل مدیریت
+- `json_store.js`: ذخیره‌سازی JSON با نوشتن دسته‌ای و غیرمسدودکننده
+- `perf_diag.js`: مانیتور لگ حلقه رویداد و لاگ‌های `[PERF]` (فایل `DATA_DIR/perf_diag.log`)
+- `game_catalog.js`: کاتالوگ روم‌های حکم ۴ نفره / ۲ نفره و تشخیص gameMode
+- `public/index.html`: صفحهٔ اصلی (انتخاب حکم ۲ نفره / ۴ نفره، لیست روم‌ها، ورود)
+- `public/host.html` / `public/hokm.html`: لابی و بازی ۴ نفره PvP (اسکریپت مشترک `hokm-client.js` + `hokm-core.js`)
+- `public/host_ai.html` / `public/hokm_ai.html`: لابی و بازی ۴ نفره AI (همان اسکریپت مشترک با پرچم `__ADVIN_AI_HOKM__`)
+- `public/host2.html` / `public/hokm2.html` / `public/hokm2-core.js`: لابی و بازی حکم ۲ نفره
+- `public/login.html` / `public/ladder.html`: ورود و جدول امتیازات
+- `public/hokm-diag.js`: ابزار تشخیص موقت لگ سمت کلاینت (`window.HokmDiag`)
+- `host_moderation.sql`, `ERROR_LOG_README.txt`, `DEPLOY_HOST_MODERATION.md`, `package.json`, `railway.json`

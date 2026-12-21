@@ -22,7 +22,7 @@
     .brand-badge{
       position:fixed;top:10px;left:12px;z-index:400;
       display:inline-flex;align-items:center;gap:8px;
-      background:rgba(6,22,39,.78);backdrop-filter:blur(8px);
+      background:rgba(6,22,39,.92);
       border:1px solid rgba(232,190,90,.55);border-radius:16px;
       padding:5px 12px;font-size:12px;font-weight:900;color:#fbe5a6;
       box-shadow:0 8px 22px rgba(0,0,0,.42);white-space:nowrap;
@@ -41,7 +41,7 @@
     .mode-hud{
       position:fixed;top:10px;right:12px;z-index:400;
       display:flex;align-items:center;flex-wrap:wrap;gap:5px;
-      background:rgba(6,22,39,.72);backdrop-filter:blur(8px);
+      background:rgba(6,22,39,.9);
       border:1px solid rgba(232,190,90,.42);border-radius:16px;
       padding:6px 10px;max-width:calc(100vw - 24px);
       box-shadow:0 8px 22px rgba(0,0,0,.42);
@@ -348,11 +348,13 @@
     </div>
   </div>
 
-  <script src="/hokm2-core.js"></script>
+  <script src="/hokm-diag.js?v=100"></script>
+  <script src="/hokm2-core.js?v=100"></script>
   <script>
     (function(){
+      var Diag = window.HokmDiag || { enabled: false, log: function(){}, measureFrame: function(){}, now: function(){ return Date.now(); }, round2: function(n){ return n; } };
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
-      var ws = null, wsStatus = "connecting", reconnectTimer = null, leavingToRoom = false;
+      var ws = null, wsStatus = "connecting", reconnectTimer = null, leavingToRoom = false, pingTimer = null;
       var syncedOnRoomState = false, errorRetryCount = 0, turnTick = null;
 
       var urlParams = new URLSearchParams(location.search);
@@ -872,6 +874,7 @@
         if(playable.indexOf(cardId) === -1) return;
         if(Date.now() - lastActionAt < 250) return;
         lastActionAt = Date.now();
+        Diag.log("play_dispatch", { cardId: cardId, trickLen: trickLen(state) });
         sendWs({ type: "MATCH_ACTION", roomId: roomCode, hostCode: hostCode, name: playerName, action: { type: "play_card", cardId: cardId } });
       };
 
@@ -936,6 +939,11 @@
             wsStatus = "online";
             syncedOnRoomState = false;
             updateModeHud();
+            Diag.log("ws_open");
+            clearInterval(pingTimer);
+            pingTimer = setInterval(function(){
+              if(ws && ws.readyState === WebSocket.OPEN) sendWs({ type: "PING", t: Date.now() });
+            }, 8000);
             if(roomCode) sendWs({ type: "ENTER_ROOM", roomId: roomCode, name: playerName });
             if(isSharedMatch && hostCode){
               setTimeout(function(){
@@ -945,6 +953,10 @@
           };
           ws.onmessage = function(ev){
             var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+            if(msg && msg.type === "PONG"){
+              Diag.log("ping_rtt", { rttMs: Date.now() - Number(msg.t || 0), hasSrv: Boolean(msg.srv) });
+              return;
+            }
             if(msg && msg.type === "ROOM_STATE" && isSharedMatch && hostCode && !serverMatch && !syncedOnRoomState){
               syncedOnRoomState = true;
               syncSharedRole();
@@ -1000,7 +1012,7 @@
               setTimeout(function(){ if(!leavingToRoom && !serverMatch) sendWs({ type: "SYNC_MATCH", hostCode: hostCode, name: playerName }); }, 700);
             }
           };
-          ws.onclose = function(){ wsStatus = "offline"; updateModeHud(); if(!leavingToRoom) reconnectTimer = setTimeout(connectSocket, 3000); };
+          ws.onclose = function(){ clearInterval(pingTimer); Diag.log("ws_close"); wsStatus = "offline"; updateModeHud(); if(!leavingToRoom) reconnectTimer = setTimeout(connectSocket, 3000); };
           ws.onerror = function(){ wsStatus = "offline"; updateModeHud(); };
         }catch(e){ wsStatus = "offline"; updateModeHud(); }
       }

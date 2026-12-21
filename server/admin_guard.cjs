@@ -56,18 +56,26 @@ function verifyTotp(secretBase32, token, { period = 30, digits = 6, window = 1 }
 }
 
 function verifyScryptPassword(password, storedHash) {
-  try {
-    const parts = String(storedHash || "").split("$");
-    if (parts.length !== 3 || parts[0] !== "scrypt") return false;
-    const [, salt, hexExpected] = parts;
-    if (!salt || !hexExpected || hexExpected.length % 2 !== 0) return false;
-    const derived = crypto.scryptSync(String(password || ""), salt, 64);
-    const expected = Buffer.from(hexExpected, "hex");
-    if (derived.length !== expected.length) return false;
-    return crypto.timingSafeEqual(derived, expected);
-  } catch {
-    return false;
-  }
+  return new Promise((resolve) => {
+    try {
+      const parts = String(storedHash || "").split("$");
+      if (parts.length !== 3 || parts[0] !== "scrypt") return resolve(false);
+      const [, salt, hexExpected] = parts;
+      if (!salt || !hexExpected || hexExpected.length % 2 !== 0) return resolve(false);
+      const expected = Buffer.from(hexExpected, "hex");
+      if (!expected.length) return resolve(false);
+      crypto.scrypt(String(password || ""), salt, expected.length, (err, derived) => {
+        if (err || derived.length !== expected.length) return resolve(false);
+        try {
+          resolve(crypto.timingSafeEqual(derived, expected));
+        } catch {
+          resolve(false);
+        }
+      });
+    } catch {
+      resolve(false);
+    }
+  });
 }
 
 function hashToken(token) {
@@ -115,7 +123,7 @@ function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) 
       return { ok: false, status: 429, error: "تلاش‌های ناموفق زیاد است؛ کمی بعد دوباره تلاش کنید." };
     }
     const userOk = String(username || "").trim() === config.username;
-    const passOk = verifyScryptPassword(password, config.passwordHash);
+    const passOk = await verifyScryptPassword(password, config.passwordHash);
     if (!userOk || !passOk) {
       recordFailure(ip);
       return { ok: false, status: 401, error: "نام کاربری یا رمز عبور مدیر اشتباه است." };

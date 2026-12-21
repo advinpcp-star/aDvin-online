@@ -1,11 +1,22 @@
 const http = require("http");
 const fs = require("fs");
+const fsp = fs.promises;
 const path = require("path");
 const crypto = require("crypto");
 const WebSocket = require("ws");
 const { pool, initDb, loadLobbySettings, saveLobbySettings , loadHostModerationDb, saveHostModerationDb} = require("./db");
-const aiMatchEngine = require("./ai_match_engine");
+const hokmCore = require("./public/hokm-core.js");
 const hokm2Core = require("./public/hokm2-core.js");
+const { createJsonStore } = require("./json_store");
+const { createPerfDiag } = require("./perf_diag");
+const {
+  normalizeGameMode,
+  inferGameModeForRoom,
+  buildDefaultRooms,
+  buildDefaultRegionTree,
+  GAME_MODE_HOKM,
+  GAME_MODE_HOKM2,
+} = require("./game_catalog");
 
 let createAdminGuard = null;
 let createAdminRoutes = null;
@@ -25,9 +36,9 @@ const USERS_FILE = path.join(DATA_DIR, "users.json");
 
 
 const APP_ERROR_LOG_FILE = path.join(DATA_DIR, "app_errors.log");
+// Async append (was mkdirSync + appendFileSync inside request/WS handlers).
 function appendAppErrorLog(source, errOrMsg, extra = {}) {
   try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
     const isErr = errOrMsg && typeof errOrMsg === "object";
     const entry = {
       ts: new Date().toISOString(),
@@ -36,9 +47,22 @@ function appendAppErrorLog(source, errOrMsg, extra = {}) {
       stack: isErr && errOrMsg.stack ? String(errOrMsg.stack).slice(0, 2000) : "",
       extra: extra || {},
     };
-    fs.appendFileSync(APP_ERROR_LOG_FILE, JSON.stringify(entry) + "\n", "utf8");
+    const line = JSON.stringify(entry) + "\n";
+    fsp
+      .mkdir(DATA_DIR, { recursive: true })
+      .then(() => fsp.appendFile(APP_ERROR_LOG_FILE, line, "utf8"))
+      .catch(() => {});
   } catch (_) {}
 }
+
+const perfDiag = createPerfDiag({
+  dataDir: DATA_DIR,
+  getActive: () => ({
+    rooms: typeof rooms !== "undefined" && rooms ? rooms.size : 0,
+    clients: wss && wss.clients ? wss.clients.size : 0,
+    hosts: typeof countActiveHosts === "function" ? countActiveHosts() : 0,
+  }),
+});
 process.on("uncaughtException", (err) => {
   appendAppErrorLog("uncaughtException", err);
   console.error("uncaughtException:", err);
@@ -212,11 +236,6 @@ const BOT_NAME_POOL = [
   "بات آرش",
 ];
 
-const SUITS = ["diamond", "heart", "spade", "club"];
-const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
-const NARS_RANK = { 2: 14, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1, 14: 2 };
-const TAK_NARS = { 14: 14, 2: 13, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1 };
-
 const PAGE_ROUTES = {
   "/": ["index.html", "index_2.html"],
   "/index": ["index.html", "index_2.html"],
@@ -273,98 +292,11 @@ const MIME_TYPES = {
   ".wav": "audio/wav",
 };
 
-const DEFAULT_REGION_TREE = [
-  {
-    id: "Asia",
-    label: "Asia (آسیا)",
-    open: true,
-    children: [
-      {
-        id: "Middle East",
-        label: "Middle East (خاورمیانه)",
-        open: true,
-        countries: [
-          { id: "Iran", label: "Iran (ایران)" },
-          { id: "UAE", label: "UAE (امارات)" },
-        ],
-      },
-      {
-        id: "East Asia",
-        label: "East Asia (شرق آسیا)",
-        open: false,
-        countries: [{ id: "Japan", label: "Japan (ژاپن)" }],
-      },
-    ],
-  },
-  {
-    id: "Europe",
-    label: "Europe (اروپا)",
-    open: true,
-    children: [
-      {
-        id: "Central & West",
-        label: "Central & West",
-        open: true,
-        countries: [
-          { id: "Germany", label: "Germany (آلمان)" },
-          { id: "France", label: "France (فرانسه)" },
-          { id: "UK", label: "UK (بریتانیا)" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "Americas",
-    label: "Americas (آمریکا)",
-    open: false,
-    children: [
-      {
-        id: "North America",
-        label: "North America",
-        open: false,
-        countries: [
-          { id: "USA", label: "USA" },
-          { id: "Canada", label: "Canada" },
-        ],
-      },
-    ],
-  },
-];
-
-const DEFAULT_ROOMS = [
-  { id: "Iran Room 01", name: "Iran Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "Iran Room 02", name: "Iran Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "Tehran VIP 01", name: "Tehran VIP 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 2, isAiRoom: false },
-  { id: "Iran AI 01", name: "Iran AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, minLevel: 1, isAiRoom: true },
-
-  { id: "Dubai Hokm 01", name: "Dubai Hokm 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "UAE AI 01", name: "UAE AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, minLevel: 1, isAiRoom: true },
-
-  { id: "Tokyo Room 01", name: "Tokyo Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "Japan AI 01", name: "Japan AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, minLevel: 1, isAiRoom: true },
-
-  { id: "Germany Room 01", name: "Germany Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "Berlin VIP 01", name: "Berlin VIP 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "Germany AI 01", name: "Germany AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, minLevel: 1, isAiRoom: true },
-
-  { id: "France Room 01", name: "France Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "France AI 01", name: "France AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, minLevel: 1, isAiRoom: true },
-
-  { id: "London Room 01", name: "London Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "UK AI 01", name: "UK AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, minLevel: 1, isAiRoom: true },
-
-  { id: "USA Room 01", name: "USA Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "USA AI 01", name: "USA AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, minLevel: 1, isAiRoom: true },
-
-  { id: "Canada Room 01", name: "Canada Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, minLevel: 1, isAiRoom: false },
-  { id: "Canada AI 01", name: "Canada AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
-];
-
 const rooms = new Map();
 const sessions = new Map();
 const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
-let regionTree = JSON.parse(JSON.stringify(DEFAULT_REGION_TREE));
+let regionTree = buildDefaultRegionTree();
 let bannedUsers = {};
 let mutedUsers = {};
 let dbReady = false;
@@ -389,11 +321,25 @@ function clampRoomLevel(val, fallback = 1) {
   return Math.min(MAX_LEVEL, Math.max(1, Math.round(n)));
 }
 
-function writeJsonAtomic(filePath, data) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${filePath}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), "utf8");
-  fs.renameSync(tmp, filePath);
+const jsonStores = new Map();
+function jsonStoreFor(filePath, debounceMs = 120) {
+  let store = jsonStores.get(filePath);
+  if (!store) {
+    store = createJsonStore(filePath, { debounceMs, label: path.basename(filePath) });
+    jsonStores.set(filePath, store);
+  }
+  return store;
+}
+
+// Single persistence entry point: used to block the event loop with
+// mkdirSync/writeFileSync(pretty JSON)/renameSync; now it only schedules an
+// async, debounced, coalesced write (see json_store.js).
+function writeJsonAtomic(filePath, data, debounceMs = 120) {
+  jsonStoreFor(filePath, debounceMs).schedule(data);
+}
+
+function markActive(event, fields) {
+  perfDiag.note(event, fields);
 }
 
 function readJsonSafe(filePath, fallback) {
@@ -405,23 +351,79 @@ function readJsonSafe(filePath, fallback) {
   }
 }
 
-function hashRoomPassword(password) {
+// scrypt is CPU-heavy (~50-100ms); the async variants keep it off the event loop.
+function scryptAsync(password, salt, keylen) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(String(password), String(salt), keylen, (err, derived) => {
+      if (err) reject(err);
+      else resolve(derived);
+    });
+  });
+}
+
+async function hashRoomPasswordAsync(password) {
   const p = String(password || "");
   if (!p) return "";
   const salt = crypto.randomBytes(8).toString("hex");
-  const derived = crypto.scryptSync(p, salt, 32).toString("hex");
-  return `${salt}:${derived}`;
+  const derived = await scryptAsync(p, salt, 32);
+  return `${salt}:${derived.toString("hex")}`;
 }
 
-function verifyRoomPassword(password, storedHash) {
+async function verifyRoomPasswordAsync(password, storedHash) {
   if (!storedHash) return true;
   const p = String(password || "");
-  if (!p || !storedHash.includes(":")) return false;
-  const [salt, expectedHex] = storedHash.split(":");
-  const actualBuf = crypto.scryptSync(p, salt, 32);
+  if (!p) return false;
+  const s = String(storedHash);
+  let salt = "";
+  let expectedHex = "";
+  if (s.startsWith("scrypt$")) {
+    // Legacy format written by older admin route: scrypt$<salt>$<hex(64 bytes)>
+    const parts = s.split("$");
+    if (parts.length !== 3) return false;
+    salt = parts[1];
+    expectedHex = parts[2];
+  } else if (s.includes(":")) {
+    const parts = s.split(":");
+    if (parts.length !== 2) return false;
+    salt = parts[0];
+    expectedHex = parts[1];
+  } else {
+    return false;
+  }
+  if (!salt || !expectedHex || expectedHex.length % 2 !== 0) return false;
+  let actualBuf;
+  try {
+    actualBuf = await scryptAsync(p, salt, expectedHex.length / 2);
+  } catch {
+    return false;
+  }
   const expectedBuf = Buffer.from(expectedHex, "hex");
   if (actualBuf.length !== expectedBuf.length) return false;
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+const LOBBY_CATALOG_VERSION = 2;
+
+function roomGameMode(room) {
+  return room ? normalizeGameMode(room.gameMode) : GAME_MODE_HOKM;
+}
+
+function makeRoomRecord(r) {
+  return {
+    id: String(r.id),
+    name: String(r.name || r.id),
+    continent: String(r.continent || "Asia"),
+    subregion: String(r.subregion || "Middle East"),
+    country: String(r.country || "Iran"),
+    gameMode: normalizeGameMode(r.gameMode),
+    maxPlayers: clampRoomCapacity(r.maxPlayers, 12),
+    minLevel: clampRoomLevel(r.minLevel, 1),
+    isAiRoom: Boolean(r.isAiRoom),
+    passwordHash: String(r.passwordHash || ""),
+    members: new Map(),
+    hosts: new Map(),
+    aiHosts: new Map(),
+  };
 }
 
 function buildLobbyConfigPayload() {
@@ -433,6 +435,7 @@ function buildLobbyConfigPayload() {
       continent: room.continent,
       subregion: room.subregion,
       country: room.country,
+      gameMode: roomGameMode(room),
       maxPlayers: room.maxPlayers,
       minLevel: clampRoomLevel(room.minLevel, 1),
       isAiRoom: Boolean(room.isAiRoom),
@@ -440,54 +443,51 @@ function buildLobbyConfigPayload() {
     });
   }
   return {
+    catalogVersion: LOBBY_CATALOG_VERSION,
     regionTree,
     rooms: serializedRooms,
   };
 }
 
+// Returns true when the resulting catalog should be persisted.
 function applyLobbyConfigPayload(cfg) {
   if (cfg && Array.isArray(cfg.regionTree) && cfg.regionTree.length) {
     regionTree = cfg.regionTree;
   } else {
-    regionTree = JSON.parse(JSON.stringify(DEFAULT_REGION_TREE));
+    regionTree = buildDefaultRegionTree();
   }
 
   rooms.clear();
+  let changed = false;
   if (cfg && Array.isArray(cfg.rooms) && cfg.rooms.length) {
     for (const r of cfg.rooms) {
       if (!r || !r.id) continue;
-      rooms.set(String(r.id), {
-        id: String(r.id),
-        name: String(r.name || r.id),
-        continent: String(r.continent || "Asia"),
-        subregion: String(r.subregion || "Middle East"),
-        country: String(r.country || "Iran"),
-        maxPlayers: clampRoomCapacity(r.maxPlayers, 12),
-        minLevel: clampRoomLevel(r.minLevel, 1),
-        isAiRoom: Boolean(r.isAiRoom),
-        passwordHash: String(r.passwordHash || ""),
-        members: new Map(),
-        hosts: new Map(),
-        aiHosts: new Map(),
-      });
+      const mode = inferGameModeForRoom(r);
+      if (!r.gameMode || normalizeGameMode(r.gameMode) !== mode) changed = true;
+      rooms.set(String(r.id), makeRoomRecord({ ...r, gameMode: mode }));
     }
-    return true;
+    // Catalogs saved before game modes existed have no dedicated 2P rooms and
+    // no gameMode on 4P rooms: upgrade once, then respect admin deletions.
+    if (Number(cfg.catalogVersion || 0) < LOBBY_CATALOG_VERSION) {
+      for (const d of buildDefaultRooms()) {
+        if (rooms.has(d.id)) continue;
+        rooms.set(d.id, makeRoomRecord(d));
+        changed = true;
+      }
+      changed = true;
+    }
+    return changed;
   }
 
-  for (const c of DEFAULT_ROOMS) {
-    rooms.set(c.id, {
-      ...c,
-      passwordHash: "",
-      members: new Map(),
-      hosts: new Map(),
-    });
+  for (const d of buildDefaultRooms()) {
+    rooms.set(d.id, makeRoomRecord(d));
   }
-  return false;
+  return true;
 }
 
 function saveLobbyConfig() {
   const payload = buildLobbyConfigPayload();
-  writeJsonAtomic(LOBBY_CONFIG_FILE, payload);
+  writeJsonAtomic(LOBBY_CONFIG_FILE, payload, 200);
   if (dbReady && process.env.DATABASE_URL) {
     saveLobbySettings("default", payload).catch((err) => {
       console.error("Postgres saveLobbySettings failed:", err.message);
@@ -497,9 +497,9 @@ function saveLobbyConfig() {
 
 function loadLobbyConfig() {
   const cfg = readJsonSafe(LOBBY_CONFIG_FILE, null);
-  const hadRooms = applyLobbyConfigPayload(cfg);
-  if (!hadRooms) {
-    writeJsonAtomic(LOBBY_CONFIG_FILE, buildLobbyConfigPayload());
+  const needsSave = applyLobbyConfigPayload(cfg);
+  if (needsSave) {
+    writeJsonAtomic(LOBBY_CONFIG_FILE, buildLobbyConfigPayload(), 50);
   }
 }
 
@@ -509,7 +509,7 @@ async function syncLobbyConfigFromDb() {
     const dbCfg = await loadLobbySettings("default");
     if (dbCfg && Array.isArray(dbCfg.rooms) && dbCfg.rooms.length) {
       applyLobbyConfigPayload(dbCfg);
-      writeJsonAtomic(LOBBY_CONFIG_FILE, buildLobbyConfigPayload());
+      writeJsonAtomic(LOBBY_CONFIG_FILE, buildLobbyConfigPayload(), 50);
       broadcastLobbyConfig();
       broadcastLobbyRooms();
     } else {
@@ -1050,14 +1050,22 @@ function normalizeUsersStore(parsed) {
   return { nextUid, users };
 }
 
+let usersStoreCache = { sig: "", store: null, loaded: false };
+
+// users.json is loaded once into memory (this process is its only writer).
+// Previously every loadUsersStore() call ran mkdirSync+existsSync+statSync and
+// every save re-normalized all users + wrote pretty JSON synchronously.
 function ensureUsersStore() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(USERS_FILE)) {
-    const initial = { nextUid: 1, users: {} };
-    writeJsonAtomic(USERS_FILE, initial);
-    return initial;
+  if (usersStoreCache.loaded && usersStoreCache.store) {
+    return usersStoreCache.store;
   }
   try {
+    if (!fs.existsSync(USERS_FILE)) {
+      const initial = { nextUid: 1, users: {} };
+      usersStoreCache = { sig: "", store: initial, loaded: true };
+      writeJsonAtomic(USERS_FILE, initial, 100);
+      return initial;
+    }
     const raw = JSON.parse(fs.readFileSync(USERS_FILE, "utf8"));
     const normalized = normalizeUsersStore(raw);
     const hadMissing =
@@ -1072,12 +1080,21 @@ function ensureUsersStore() {
           typeof u.onlinePoints !== "number" ||
           typeof u.ladderPoints !== "number"
       );
+    usersStoreCache = { sig: "", store: normalized, loaded: true };
     if (hadMissing) {
       saveUsersStore(normalized);
     }
     return normalized;
-  } catch {
-    return { nextUid: 1, users: {} };
+  } catch (err) {
+    // Never overwrite an unreadable users.json: keep the file aside first.
+    try {
+      const backup = `${USERS_FILE}.corrupt-${Date.now()}`;
+      if (fs.existsSync(USERS_FILE)) fs.renameSync(USERS_FILE, backup);
+      console.error("[users] users.json unreadable, backed up to", backup, err && err.message);
+    } catch (_) {}
+    const initial = { nextUid: 1, users: {} };
+    usersStoreCache = { sig: "", store: initial, loaded: true };
+    return initial;
   }
 }
 
@@ -1086,8 +1103,8 @@ function loadUsersStore() {
 }
 
 function saveUsersStore(store) {
-  const normalized = normalizeUsersStore(store);
-  writeJsonAtomic(USERS_FILE, normalized);
+  usersStoreCache = { sig: "", store, loaded: true };
+  writeJsonAtomic(USERS_FILE, store, 150);
 }
 
 function normalizeUserKey(username) {
@@ -1525,7 +1542,7 @@ function flushOnlinePoints(serverWss, now = Date.now()) {
   }
 
   if (changed) {
-    withUsersLock(() => saveUsersStore(store));
+    saveUsersStore(store);
     for (const room of rooms.values()) {
       if (room.members.size > 0) {
         broadcastRoomState(room);
@@ -1552,16 +1569,21 @@ function normalizeAnswer(ans) {
   return String(ans || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-function hashSecret(secret) {
+async function hashSecret(secret) {
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(String(secret), salt, 64).toString("hex");
-  return `${salt}:${derived}`;
+  const derived = await scryptAsync(String(secret), salt, 64);
+  return `${salt}:${derived.toString("hex")}`;
 }
 
-function verifySecret(secret, stored) {
+async function verifySecret(secret, stored) {
   if (typeof stored !== "string" || !stored.includes(":")) return false;
   const [salt, expectedHex] = stored.split(":");
-  const actualBuf = crypto.scryptSync(String(secret), salt, 64);
+  let actualBuf;
+  try {
+    actualBuf = await scryptAsync(String(secret), salt, 64);
+  } catch {
+    return false;
+  }
   const expectedBuf = Buffer.from(expectedHex, "hex");
   if (actualBuf.length !== expectedBuf.length) return false;
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
@@ -1652,7 +1674,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 
   if (req.method === "GET" && urlPath === "/api/admin/error-log") {
     try {
-      const raw = fs.existsSync(APP_ERROR_LOG_FILE) ? fs.readFileSync(APP_ERROR_LOG_FILE, "utf8") : "";
+      const raw = await fsp.readFile(APP_ERROR_LOG_FILE, "utf8").catch(() => "");
       const lines = raw.trim() ? raw.trim().split("\n").slice(-200) : [];
       const entries = lines.map((l) => { try { return JSON.parse(l); } catch { return { raw: l }; } });
       return sendJson(res, 200, { ok: true, count: entries.length, entries });
@@ -1833,7 +1855,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     const country = String(body?.country || "Iran").trim();
     const maxPlayers = clampRoomCapacity(body?.maxPlayers, 12);
     const minLevel = clampRoomLevel(body?.minLevel, 1);
-    const isAiRoom = Boolean(body?.isAiRoom);
+    const gameMode = body?.gameMode ? normalizeGameMode(body.gameMode) : inferGameModeForRoom({ id, name });
+    const isAiRoom = gameMode === GAME_MODE_HOKM2 ? false : Boolean(body?.isAiRoom);
     const password = String(body?.password || "");
 
     if (!id || !name) {
@@ -1842,6 +1865,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     if (rooms.has(id)) {
       return sendJson(res, 409, { error: "رومی با این شناسه قبلاً وجود دارد." });
     }
+    const passwordHash = password ? await hashRoomPasswordAsync(password) : "";
 
     rooms.set(id, {
       id,
@@ -1849,12 +1873,14 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       continent,
       subregion,
       country,
+      gameMode,
       maxPlayers,
       minLevel,
       isAiRoom,
-      passwordHash: password ? hashRoomPassword(password) : "",
+      passwordHash,
       members: new Map(),
       hosts: new Map(),
+      aiHosts: new Map(),
     });
     saveLobbyConfig();
     broadcastLobbyRooms();
@@ -1874,10 +1900,18 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     if (body?.maxPlayers !== undefined) {
       room.maxPlayers = Math.max(clampRoomCapacity(body.maxPlayers, room.maxPlayers), room.members.size);
     }
+    if (body?.gameMode !== undefined) {
+      room.gameMode = normalizeGameMode(body.gameMode);
+      if (room.gameMode === GAME_MODE_HOKM2) {
+        room.isAiRoom = false;
+      } else if (room.isAiRoom) {
+        room.aiHosts = room.aiHosts || new Map();
+      }
+    }
     if (body?.clearPassword === true) {
       room.passwordHash = "";
     } else if (typeof body?.password === "string" && body.password.trim().length > 0) {
-      room.passwordHash = hashRoomPassword(body.password.trim());
+      room.passwordHash = await hashRoomPasswordAsync(body.password.trim());
     }
     saveLobbyConfig();
     broadcastRoomState(room);
@@ -2335,8 +2369,14 @@ async function handleApiRoute(req, res, urlPath) {
     }
 
     const key = normalizeUserKey(username);
-    const regResult = await withUsersLock(() => {
+    const regResult = await withUsersLock(async () => {
       const store = loadUsersStore();
+      if (store.users[key]) {
+        return { conflict: true };
+      }
+      const passwordHash = await hashSecret(password);
+      const answerHashes = [];
+      for (const a of normAnswers) answerHashes.push(await hashSecret(a));
       if (store.users[key]) {
         return { conflict: true };
       }
@@ -2355,8 +2395,8 @@ async function handleApiRoute(req, res, urlPath) {
         },
         matchHistory: [],
         username,
-        passwordHash: hashSecret(password),
-        answerHashes: normAnswers.map(hashSecret),
+        passwordHash,
+        answerHashes,
         failedRecoveries: 0,
         lockUntil: 0,
         createdAt: new Date().toISOString(),
@@ -2402,7 +2442,7 @@ async function handleApiRoute(req, res, urlPath) {
 
     const store = loadUsersStore();
     const user = store.users[key];
-    if (!user || !verifySecret(password, user.passwordHash)) {
+    if (!user || !(await verifySecret(password, user.passwordHash))) {
       return sendJson(res, 401, { error: "نام کاربری یا رمز عبور اشتباه است." });
     }
     const ban = getActiveBan(user.username);
@@ -2448,9 +2488,15 @@ async function handleApiRoute(req, res, urlPath) {
     }
 
     const normAnswers = answers.slice(0, 3).map(normalizeAnswer);
-    const allMatch =
-      normAnswers.length === 3 &&
-      normAnswers.every((ans, i) => verifySecret(ans, user.answerHashes[i]));
+    let allMatch = normAnswers.length === 3;
+    if (allMatch) {
+      for (let i = 0; i < 3; i++) {
+        if (!(await verifySecret(normAnswers[i], user.answerHashes[i]))) {
+          allMatch = false;
+          break;
+        }
+      }
+    }
 
     if (!allMatch) {
       await withUsersLock(() => {
@@ -2467,11 +2513,12 @@ async function handleApiRoute(req, res, urlPath) {
       return sendJson(res, 401, { error: "جواب یک یا چند سوال امنیتی اشتباه است." });
     }
 
+    const newPasswordHash = await hashSecret(newPassword);
     await withUsersLock(() => {
       const s = loadUsersStore();
       const u = s.users[key];
       if (!u) return;
-      u.passwordHash = hashSecret(newPassword);
+      u.passwordHash = newPasswordHash;
       u.failedRecoveries = 0;
       u.lockUntil = 0;
       saveUsersStore(s);
@@ -2495,40 +2542,53 @@ function resolveSafeFileIn(baseDir, relName) {
   return filePath;
 }
 
-function resolveSafePublicFile(relName) {
+async function findStaticFile(relName) {
   const publicCandidate = resolveSafeFileIn(PUBLIC_DIR, relName);
   if (!publicCandidate) return null;
-  if (fs.existsSync(publicCandidate)) return publicCandidate;
+  try {
+    const st = await fsp.stat(publicCandidate);
+    if (st.isFile()) return { filePath: publicCandidate, size: st.size };
+  } catch (_) {}
   // HTML pages live at the project root when there is no public/ folder.
-  if (path.extname(relName).toLowerCase() !== ".html") return publicCandidate;
+  if (path.extname(relName).toLowerCase() !== ".html") return null;
   const rootCandidate = resolveSafeFileIn(__dirname, relName);
-  if (rootCandidate && fs.existsSync(rootCandidate)) return rootCandidate;
-  return publicCandidate;
+  if (!rootCandidate) return null;
+  try {
+    const st = await fsp.stat(rootCandidate);
+    if (st.isFile()) return { filePath: rootCandidate, size: st.size };
+  } catch (_) {}
+  return null;
 }
 
-function trySendFiles(candidates, res, index = 0) {
+async function trySendFiles(candidates, res, index = 0) {
   if (index >= candidates.length) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Not Found");
     return;
   }
 
-  const filePath = resolveSafePublicFile(candidates[index]);
-  if (!filePath) {
+  const relName = candidates[index];
+  if (!resolveSafeFileIn(PUBLIC_DIR, relName)) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Forbidden");
     return;
   }
 
-  fs.stat(filePath, (err, stats) => {
-    if (err || !stats.isFile()) {
-      return trySendFiles(candidates, res, index + 1);
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || "application/octet-stream";
-    res.writeHead(200, { "Content-Type": contentType });
-    fs.createReadStream(filePath).pipe(res);
+  const found = await findStaticFile(relName);
+  if (!found) {
+    return trySendFiles(candidates, res, index + 1);
+  }
+  const filePath = found.filePath;
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || "application/octet-stream";
+  res.writeHead(200, { "Content-Type": contentType, "Content-Length": found.size });
+  const stream = fs.createReadStream(filePath);
+  stream.on("error", () => {
+    try {
+      res.destroy();
+    } catch (_) {}
   });
+  stream.pipe(res);
 }
 
 function serveStaticFile(reqPath, res) {
@@ -2542,7 +2602,8 @@ function serveStaticFile(reqPath, res) {
   }
 
   if (Object.prototype.hasOwnProperty.call(PAGE_ROUTES, cleanPath)) {
-    return trySendFiles(PAGE_ROUTES[cleanPath], res);
+    trySendFiles(PAGE_ROUTES[cleanPath], res).catch(() => {});
+    return;
   }
 
   const targetRel = cleanPath.replace(/^\/+/, "");
@@ -2551,7 +2612,7 @@ function serveStaticFile(reqPath, res) {
     candidates.push(`${targetRel}.html`);
     candidates.push(`${targetRel}_2.html`);
   }
-  trySendFiles(candidates, res);
+  trySendFiles(candidates, res).catch(() => {});
 }
 
 const server = http.createServer(async (req, res) => {
@@ -2616,28 +2677,10 @@ function send(ws, payload) {
   }
 }
 
-function makeUniqueDeck() {
-  const deck = [];
-  for (const suit of SUITS) {
-    for (const rank of RANKS) {
-      deck.push({ suit, rank, id: `${suit}_${rank}` });
-    }
+function sendRaw(ws, raw) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(raw);
   }
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
-}
-
-function powerOf(rule, rank) {
-  if (rule === "nars") return NARS_RANK[rank] || rank;
-  if (rule === "tak_nars") return TAK_NARS[rank] || rank;
-  return rank;
-}
-
-function isNoCutRule(rule) {
-  return rule === "nars" || rule === "tak_nars" || rule === "saras";
 }
 
 function buildSeatsForHost(host) {
@@ -2686,44 +2729,135 @@ function buildSeatsForHost(host) {
 }
 
 
-function startAiHostMatch(room, host, ws, name, msg = {}) {
-  const match = aiMatchEngine.createAiIsolatedMatch(room, host, ws, name, msg, {
-    makeUniqueDeck,
-    powerOf,
-    defaultBotSeatsForCount,
-    pickRandomBotNames,
-    clearMatchTimer,
-    cancelHostCleanup,
-    broadcastMatchState,
-    broadcastRoomState,
-    send,
-  });
-  // After creating the isolated AI match, schedule the human/bot turn logic
-  // (deadline + auto-pick) so the trump modal can open and the game progresses.
-  if (match) {
-    scheduleMatchBotIfNeeded(room, host);
+// ===================== HOKM 4-PLAYER ENGINE (rebuilt, server-authoritative) =====================
+const HOKM4_TRICK_RESOLVE_MS = hokmCore.TRICK_RESOLVE_MS;
+const HOKM4_RULES = ["normal", "nars", "tak_nars", "saras"];
+
+function hokm4NormalizeSpecials(spRaw) {
+  const sp = spRaw || {};
+  const out = {
+    normal: sp.normal !== false,
+    nars: sp.nars !== false,
+    tak_nars: sp.tak_nars !== false,
+    saras: sp.saras !== false,
+  };
+  if (!out.normal && !out.nars && !out.tak_nars && !out.saras) out.normal = true;
+  return out;
+}
+
+function buildAiSeatsForHost(host, creatorName, creatorWs) {
+  const seats = [null, null, null, null];
+  const ownerName = String(creatorName || host.owner || host.hostName || "بازیکن").trim() || "بازیکن";
+  for (const p of host.players || []) {
+    if (!p) continue;
+    const s = Number(p.seat);
+    if (!Number.isInteger(s) || s < 0 || s > 3 || seats[s]) continue;
+    seats[s] = {
+      seat: s,
+      name: String(p.name || ownerName || `بازیکن ${s + 1}`).trim(),
+      isBot: false,
+      isAdmin: isAdminUser(p.name || ownerName),
+      ws: p.ws || null,
+    };
   }
+  if (!seats[0]) {
+    seats[0] = { seat: 0, name: ownerName, isBot: false, isAdmin: isAdminUser(ownerName), ws: creatorWs || null };
+  }
+  const botSet = new Set(Array.isArray(host.botSeats) && host.botSeats.length ? host.botSeats : [1, 2, 3]);
+  const botNames = Array.isArray(host.botNames) ? host.botNames : [];
+  let bi = 0;
+  for (let s = 1; s < 4; s++) {
+    if (seats[s]) continue;
+    if (botSet.has(s)) {
+      seats[s] = { seat: s, name: botNames[bi] || `بات ${s + 1}`, isBot: true, isAdmin: false, ws: null };
+      bi++;
+    } else {
+      seats[s] = { seat: s, name: `صندلی ${s + 1}`, isBot: true, isAdmin: false, ws: null };
+    }
+  }
+  return seats;
+}
+
+function startAiHostMatch(room, host, ws, name, msg = {}) {
+  if (!room || !host) return null;
+  cancelHostCleanup(room, host.code);
+  host.isAiHost = true;
+
+  const botCount = Math.max(1, Math.min(3, Number(msg.bots || host.botCount || 3)));
+  host.botSeats = Array.isArray(host.botSeats) && host.botSeats.length
+    ? Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3))).sort((a, b) => a - b)
+    : defaultBotSeatsForCount(botCount);
+  host.botCount = host.botSeats.length;
+
+  if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
+    const cur = Array.isArray(host.botNames) ? host.botNames.slice() : [];
+    const extra = pickRandomBotNames(host.botSeats.length - cur.length, host.hostName || name);
+    host.botNames = cur.concat(extra);
+  }
+
+  const ownerName = String(host.owner || host.creator || name || host.hostName || "بازیکن").trim() || "بازیکن";
+  if (!Array.isArray(host.players)) host.players = [];
+  const existingCreator = host.players.find((p) => Number(p.seat) === 0);
+  if (existingCreator) {
+    if (ws) existingCreator.ws = ws;
+    if (!existingCreator.name) existingCreator.name = ownerName;
+    existingCreator.ready = true;
+  } else if (ws) {
+    host.players.unshift({ seat: 0, name: ownerName, ready: true, ws });
+  } else if (!host.players.length) {
+    host.players = [{ seat: 0, name: ownerName, ready: true, ws: null }];
+  }
+
+  const seats = buildAiSeatsForHost(host, ownerName, ws);
+  Object.assign(host, { botSeats: host.botSeats, botCount: host.botSeats.length, isAiHost: true });
+  const match = createHokm4Match(room, host, {
+    targetScore: msg.targetScore,
+    turnSec: msg.turnSec,
+    specials: msg.specials,
+    isAiMatch: true,
+    seats,
+    hakem: 0,
+  });
+
+  const startBase = {
+    type: "MATCH_START",
+    aiMode: true,
+    roomId: room.id,
+    hostCode: host.code,
+    role: "player",
+    bots: host.botSeats.length,
+    aiNames: host.botNames || [],
+    targetScore: match.targetScore,
+    turnSec: match.turnSec,
+    specials: match.specials,
+  };
+  for (const p of host.players || []) {
+    if (p && p.ws) send(p.ws, Object.assign({}, startBase, { seat: Number(p.seat ?? 0) }));
+  }
+  for (const obs of host.observers || []) {
+    if (obs && obs.ws) send(obs.ws, Object.assign({}, startBase, { role: "observer", seat: -1 }));
+  }
+
+  dealMatchRound(room, host, match);
+  broadcastRoomState(room);
   return match;
 }
 
-function createMatchForHost(room, host, opts = {}) {
+function createHokm4Match(room, host, opts = {}) {
   const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
   const turnSec = Math.max(3, Math.min(120, Number(opts.turnSec) || 30));
-  const spRaw = opts.specials || {};
-  const specials = {
-    normal: spRaw.normal !== false,
-    nars: spRaw.nars !== false,
-    tak_nars: spRaw.tak_nars !== false,
-    saras: spRaw.saras !== false,
-  };
-  if (!specials.normal && !specials.nars && !specials.tak_nars && !specials.saras) {
-    specials.normal = true;
-  }
-  const seats = buildSeatsForHost(host);
-  const initialHakem = Math.floor(Math.random() * 4);
+  const specials = hokm4NormalizeSpecials(opts.specials);
+  const isAiMatch = Boolean(opts.isAiMatch);
+  const seats = Array.isArray(opts.seats) ? opts.seats : buildSeatsForHost(host);
+  const hakem = Number.isInteger(opts.hakem)
+    ? ((opts.hakem % 4) + 4) % 4
+    : Math.floor(Math.random() * 4);
+  clearMatchTimer(host.match);
   const match = {
     roomId: room.id,
     hostCode: host.code,
+    game: "hokm",
+    isAiMatch,
     targetScore,
     turnSec,
     turnDeadline: 0,
@@ -2731,7 +2865,7 @@ function createMatchForHost(room, host, opts = {}) {
     seats,
     teamA: 0,
     teamB: 0,
-    hakem: initialHakem,
+    hakem,
     phase: "trump",
     rule: "normal",
     trump: null,
@@ -2739,7 +2873,7 @@ function createMatchForHost(room, host, opts = {}) {
     deckRest: [],
     trick: [],
     lead: null,
-    turn: 0,
+    turn: hakem,
     tricksA: 0,
     tricksB: 0,
     tricksP: [0, 0, 0, 0],
@@ -2751,8 +2885,27 @@ function createMatchForHost(room, host, opts = {}) {
     botProfiles: {},
     statusText: "۵ برگ پخش شد؛ حکم بزنید",
     botTimer: null,
+    turnSeq: 0,
+    cancelVotes: new Set(),
+    roundNo: 0,
+    playedCards: [],
+    voids: [{}, {}, {}, {}],
+    trickNo: 0,
+    lastBroadcastBytes: 0,
+    lastBroadcastMs: 0,
   };
   host.match = match;
+  return match;
+}
+
+function createMatchForHost(room, host, opts = {}) {
+  const match = createHokm4Match(room, host, {
+    targetScore: opts.targetScore,
+    turnSec: opts.turnSec,
+    specials: opts.specials,
+    isAiMatch: false,
+    seats: buildSeatsForHost(host),
+  });
   dealMatchRound(room, host, match);
   return match;
 }
@@ -2876,121 +3029,30 @@ function cancelHostCleanup(room, code) {
   }
 }
 
-function chooseBotTrumpServer(match, hakem) {
-  const h = match.hands[hakem] || [];
-  const stats = {};
-  for (const s of SUITS) stats[s] = { score: 0, count: 0 };
-  for (const c of h) {
-    const st = stats[c.suit];
-    st.count++;
-    st.score += c.rank >= 14 ? 5 : c.rank >= 13 ? 3.5 : c.rank >= 11 ? 2 : 1;
-  }
-  const bestSuit = SUITS.slice().sort((a, b) => (stats[b].score - stats[a].score) || (stats[b].count - stats[a].count))[0];
-  if (match.specials.nars && h.some((c) => c.rank === 2) && (stats[bestSuit].score < 10 || !match.specials.normal)) {
-    return { rule: "nars", suit: null };
-  }
-  if (match.specials.tak_nars && h.some((c) => c.rank === 14) && (stats[bestSuit].score < 10 || !match.specials.normal)) {
-    return { rule: "tak_nars", suit: null };
-  }
-  if (match.specials.saras && !match.specials.normal) {
-    return { rule: "saras", suit: null };
-  }
-  if (!match.specials.normal) {
-    if (match.specials.nars) return { rule: "nars", suit: null };
-    if (match.specials.tak_nars) return { rule: "tak_nars", suit: null };
-    if (match.specials.saras) return { rule: "saras", suit: null };
-  }
-  return { rule: "normal", suit: bestSuit };
+function hokm4AllowedCards(match, seat) {
+  return hokmCore.allowedCards(match.hands[seat] || [], match.lead);
 }
 
-function allowedCardsServer(match, seat) {
-  const hand = match.hands[seat] || [];
-  if (!match.lead) return hand;
-  const same = hand.filter((c) => c.suit === match.lead);
-  return same.length ? same : hand;
+function hokm4BotTrumpPick(match, hakem) {
+  return hokmCore.chooseTrump(match.hands[hakem] || [], match.specials || { normal: true });
 }
 
-function isTrickEntryBetterServer(match, cur, win) {
-  if (!win) return true;
-  if (isNoCutRule(match.rule)) {
-    return (
-      cur.card.suit === match.lead &&
-      (win.card.suit !== match.lead ||
-        powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank))
-    );
-  }
-  const curIsTrump = cur.card.suit === match.trump;
-  const winIsTrump = win.card.suit === match.trump;
-  if (curIsTrump && !winIsTrump) return true;
-  if (!curIsTrump && winIsTrump) return false;
-  if (cur.card.suit !== win.card.suit) return false;
-  return powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank);
-}
-
-function trickWinnerServer(match) {
-  if (!match.trick.length) return null;
-  let win = match.trick[0];
-  for (let i = 1; i < match.trick.length; i++) {
-    if (isTrickEntryBetterServer(match, match.trick[i], win)) {
-      win = match.trick[i];
-    }
-  }
-  return win;
-}
-
-function pickBotCardServer(match, seat) {
-  const allow = allowedCardsServer(match, seat);
-  if (!allow.length) return null;
-
-  const byPowerAsc = (a, b) => powerOf(match.rule, a.rank) - powerOf(match.rule, b.rank);
-  const noCut = isNoCutRule(match.rule);
-  const isTrumpCard = (c) => !noCut && match.trump && c.suit === match.trump;
-
-  const sortedAllow = allow.slice().sort((a, b) => {
-    const aT = isTrumpCard(a) ? 1 : 0;
-    const bT = isTrumpCard(b) ? 1 : 0;
-    if (aT !== bT) return aT - bT;
-    return byPowerAsc(a, b);
+function hokm4BotCard(match, seat) {
+  return hokmCore.botPlayCard({
+    hand: match.hands[seat] || [],
+    trick: match.trick || [],
+    lead: match.lead || null,
+    trump: match.trump || null,
+    rule: match.rule || "normal",
+    seat,
+    played: match.playedCards || [],
+    voids: match.voids || null,
+    handCounts: (match.hands || []).map((h) => (h || []).length),
+    trickNo: Number(match.trickNo) || 0,
+    hakem: match.hakem,
+    tricksA: match.tricksA,
+    tricksB: match.tricksB,
   });
-
-  if (!match.trick.length) {
-    const nonTrump = sortedAllow.filter((c) => !isTrumpCard(c));
-    const pool = nonTrump.length ? nonTrump : sortedAllow;
-    return pool[0];
-  }
-
-  const currentWin = trickWinnerServer(match);
-  const partnerIsWinning = currentWin && currentWin.player % 2 === seat % 2;
-  const partnerCutWithTrump =
-    partnerIsWinning && !noCut && match.trump && currentWin.card.suit === match.trump;
-
-  if (partnerIsWinning) {
-    if (partnerCutWithTrump) {
-      const nonTrump = allow.filter((c) => !isTrumpCard(c)).sort(byPowerAsc);
-      return (nonTrump.length ? nonTrump : allow.slice().sort(byPowerAsc))[0];
-    }
-    const sameSuit = allow.filter((c) => c.suit === match.lead).sort(byPowerAsc);
-    if (sameSuit.length) return sameSuit[0];
-    const nonTrump = allow.filter((c) => !isTrumpCard(c)).sort(byPowerAsc);
-    return (nonTrump.length ? nonTrump : allow.slice().sort(byPowerAsc))[0];
-  }
-
-  const winningCandidates = allow.filter((c) =>
-    isTrickEntryBetterServer(match, { player: seat, card: c }, currentWin)
-  );
-
-  if (winningCandidates.length) {
-    winningCandidates.sort((a, b) => {
-      const aT = isTrumpCard(a) ? 1 : 0;
-      const bT = isTrumpCard(b) ? 1 : 0;
-      if (aT !== bT) return aT - bT;
-      return byPowerAsc(a, b);
-    });
-    return winningCandidates[0];
-  }
-
-  const nonTrump = allow.filter((c) => !isTrumpCard(c)).sort(byPowerAsc);
-  return (nonTrump.length ? nonTrump : allow.slice().sort(byPowerAsc))[0];
 }
 
 function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
@@ -3007,7 +3069,7 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
   const isObserver = role === "observer";
   const myHand = isObserver ? [] : (match.hands[seatIndex] || []);
   const isMyTurn = !isObserver && match.phase === "playing" && match.turn === seatIndex && match.trick.length < 4;
-  const playableIds = isMyTurn ? allowedCardsServer(match, seatIndex).map((c) => c.id) : [];
+  const playableIds = isMyTurn ? hokmCore.allowedCards(myHand, match.lead).map((c) => c.id) : [];
 
   return {
     type: "MATCH_STATE",
@@ -3050,80 +3112,174 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
 
 function sendMatchStateToSeat(room, host, seatObj) {
   const match = host.match;
-  if (!match || seatObj.isBot || !seatObj.ws || seatObj.ws.readyState !== WebSocket.OPEN) return;
-  send(seatObj.ws, buildMatchPayloadFor(room, host, seatObj.seat, "player"));
+  if (!match || !seatObj || seatObj.isBot || !seatObj.ws || seatObj.ws.readyState !== WebSocket.OPEN) return 0;
+  const raw = JSON.stringify(buildMatchPayloadFor(room, host, seatObj.seat, "player"));
+  seatObj.ws.send(raw);
+  return raw.length;
 }
 
+// Sends one MATCH_STATE per connected human/observer. Returns total bytes sent.
 function broadcastMatchState(room, host) {
-  const match = host.match;
-  if (!match) return;
-  for (const s of match.seats) {
-    sendMatchStateToSeat(room, host, s);
+  const match = host && host.match;
+  if (!match) return 0;
+  let bytes = 0;
+  if (match.game === "hokm2") {
+    for (const s of match.seats) bytes += sendMatchStateToSeat(room, host, s);
+    for (const obs of host.observers || []) {
+      if (obs && obs.ws && obs.ws.readyState === WebSocket.OPEN) {
+        const raw = JSON.stringify(buildMatchPayloadFor(room, host, -1, "observer"));
+        obs.ws.send(raw);
+        bytes += raw.length;
+      }
+    }
+    markActive("match_broadcast", { roomId: room.id, hostCode: host.code, detail: `hokm2:${match.phase}` });
+    match.lastBroadcastBytes = bytes;
+    return bytes;
   }
-  for (const obs of host.observers || []) {
-    if (obs.ws && obs.ws.readyState === WebSocket.OPEN) {
-      send(obs.ws, buildMatchPayloadFor(room, host, -1, "observer"));
+  for (const s of match.seats) {
+    if (!s || s.isBot || !s.ws || s.ws.readyState !== WebSocket.OPEN) continue;
+    const raw = JSON.stringify(buildPublicMatchPayload(room, host, s.seat, "player"));
+    s.ws.send(raw);
+    bytes += raw.length;
+  }
+  const observers = host.observers || [];
+  if (observers.length) {
+    let obsRaw = null;
+    for (const obs of observers) {
+      if (!obs || !obs.ws || obs.ws.readyState !== WebSocket.OPEN) continue;
+      if (obsRaw === null) obsRaw = JSON.stringify(buildPublicMatchPayload(room, host, -1, "observer"));
+      obs.ws.send(obsRaw);
+      bytes += obsRaw.length;
     }
   }
+  markActive("match_broadcast", {
+    roomId: room.id,
+    hostCode: host.code,
+    detail: `${match.phase}:turn${match.turn}:trick${(match.trick || []).length}`,
+  });
+  return bytes;
 }
 
-function scheduleMatchBotIfNeeded(room, host) {
-  const match = host.match;
-  if (!match || match.phase === "ended") return;
+function hokm4Broadcast(room, host, match) {
+  const t0 = perfDiag.nowNs();
+  const bytes = broadcastMatchState(room, host);
+  const ms = perfDiag.elapsedMs(t0);
+  if (match) {
+    match.lastBroadcastBytes = bytes;
+    match.lastBroadcastMs = ms;
+  }
+  return bytes;
+}
+
+// Single entry point for arming the next 4P timer. Deadline/status are set
+// BEFORE the one broadcast so each action produces exactly one state update.
+function hokm4CommitTurn(room, host, match, opts = {}) {
   clearMatchTimer(match);
+  const seq = (match.turnSeq = (match.turnSeq || 0) + 1);
+  const delay = Math.max(0, Number(opts.delay) || 0);
+
+  if (delay > 0) {
+    match.turnDeadline = 0;
+    if (opts.statusText) match.statusText = opts.statusText;
+    hokm4Broadcast(room, host, match);
+    match.botTimer = setTimeout(() => {
+      match.botTimer = null;
+      if (!host.match || host.match !== match || match.turnSeq !== seq) return;
+      if (typeof opts.onTimer === "function") opts.onTimer();
+    }, delay);
+    return;
+  }
 
   if (match.phase === "trump") {
     const hakemSeat = match.seats[match.hakem];
     if (!hakemSeat) return;
-    if (hakemSeat.isBot) {
-      match.turnDeadline = 0;
-      match.botTimer = setTimeout(() => {
-        if (!host.match || host.match !== match || match.phase !== "trump") return;
-        const pick = chooseBotTrumpServer(match, match.hakem);
-        applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
-      }, 650);
-    } else {
-      const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
-      match.turnDeadline = Date.now() + delayMs;
-      broadcastMatchState(room, host);
-      match.botTimer = setTimeout(() => {
-        if (!host.match || host.match !== match || match.phase !== "trump") return;
-        const pick = chooseBotTrumpServer(match, match.hakem);
-        applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
-      }, delayMs);
-    }
+    const autoPick = () => {
+      if (!host.match || host.match !== match || match.turnSeq !== seq || match.phase !== "trump") return;
+      const seatNow = match.hakem;
+      const t0 = perfDiag.nowNs();
+      const pick = hokm4BotTrumpPick(match, seatNow);
+      const decisionMs = perfDiag.elapsedMs(t0);
+      markActive("bot_trump", { roomId: room.id, hostCode: host.code, detail: `seat${seatNow}:${pick.rule}` });
+      applyTrumpPick(room, host, seatNow, pick.rule, pick.suit);
+      perfDiag.timing("ai_turn", t0, {
+        game: "hokm",
+        roomId: room.id,
+        hostCode: host.code,
+        seat: seatNow,
+        kind: "pick_trump",
+        rule: pick.rule,
+        suit: pick.suit || "",
+        thinkMs: delayMs,
+        decisionMs,
+        broadcastBytes: match.lastBroadcastBytes || 0,
+        broadcastMs: match.lastBroadcastMs || 0,
+        handlerMs: perfDiag.elapsedMs(t0),
+      });
+    };
+    const delayMs = hakemSeat.isBot ? hokmCore.botDelayMs("trump") : Math.max(3000, (Number(match.turnSec) || 30) * 1000);
+    match.turnDeadline = hakemSeat.isBot ? 0 : Date.now() + delayMs;
+    if (opts.statusText) match.statusText = opts.statusText;
+    hokm4Broadcast(room, host, match);
+    match.botTimer = setTimeout(() => {
+      match.botTimer = null;
+      autoPick();
+    }, delayMs);
     return;
   }
 
   if (match.phase === "playing") {
     const curSeat = match.seats[match.turn];
     const curHand = match.hands[match.turn] || [];
-    if (!curSeat || curHand.length === 0) return;
-
-    const autoPlayTurn = () => {
-      if (!host.match || host.match !== match || match.phase !== "playing") return;
-      if (!match.hands[match.turn] || match.hands[match.turn].length === 0) return;
-      const card = pickBotCardServer(match, match.turn);
-      if (card) applyPlayCard(room, host, match.turn, card.id);
+    if (!curSeat || !curHand.length) return;
+    const autoPlay = () => {
+      if (!host.match || host.match !== match || match.turnSeq !== seq || match.phase !== "playing") return;
+      const seatNow = match.turn;
+      const handNow = match.hands[seatNow];
+      if (!handNow || !handNow.length) return;
+      const t0 = perfDiag.nowNs();
+      const card = hokm4BotCard(match, seatNow);
+      const decisionMs = perfDiag.elapsedMs(t0);
+      markActive("bot_play", { roomId: room.id, hostCode: host.code, detail: `seat${seatNow}:${card ? card.id : "none"}` });
+      if (card) {
+        applyPlayCard(room, host, seatNow, card.id);
+        perfDiag.timing("ai_turn", t0, {
+          game: "hokm",
+          roomId: room.id,
+          hostCode: host.code,
+          seat: seatNow,
+          kind: "play_card",
+          cardId: card.id,
+          thinkMs: delayMs,
+          decisionMs,
+          broadcastBytes: match.lastBroadcastBytes || 0,
+          broadcastMs: match.lastBroadcastMs || 0,
+          handlerMs: perfDiag.elapsedMs(t0),
+        });
+      }
     };
+    const delayMs = curSeat.isBot ? hokmCore.botDelayMs("play") : Math.max(3000, (Number(match.turnSec) || 30) * 1000);
+    match.turnDeadline = curSeat.isBot ? 0 : Date.now() + delayMs;
+    if (opts.statusText) match.statusText = opts.statusText;
+    hokm4Broadcast(room, host, match);
+    match.botTimer = setTimeout(() => {
+      match.botTimer = null;
+      autoPlay();
+    }, delayMs);
+    return;
+  }
 
-    if (curSeat.isBot) {
-      match.turnDeadline = 0;
-      match.botTimer = setTimeout(autoPlayTurn, 500);
-    } else {
-      const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
-      match.turnDeadline = Date.now() + delayMs;
-      broadcastMatchState(room, host);
-      match.botTimer = setTimeout(autoPlayTurn, delayMs);
-    }
+  if (match.phase === "ended") {
+    match.turnDeadline = 0;
+    if (opts.statusText) match.statusText = opts.statusText;
+    hokm4Broadcast(room, host, match);
   }
 }
 
 function dealMatchRound(room, host, match) {
   clearMatchTimer(match);
-  const deck = makeUniqueDeck();
-  match.hands = [deck.slice(0, 5), deck.slice(5, 10), deck.slice(10, 15), deck.slice(15, 20)];
-  match.deckRest = deck.slice(20, 52);
+  const dealt = hokmCore.dealInitial(hokmCore.makeDeck());
+  match.hands = dealt.hands;
+  match.deckRest = dealt.deckRest;
   match.rule = "normal";
   match.trump = null;
   match.trick = [];
@@ -3134,116 +3290,134 @@ function dealMatchRound(room, host, match) {
   match.phase = "trump";
   match.turn = match.hakem;
   match.turnDeadline = 0;
-  const hakemName = match.seats[match.hakem]?.name || "حاکم";
-  match.statusText = `حاکم این دست: ${hakemName} · ۵ برگ پخش شد؛ حکم بزنید`;
-  broadcastMatchState(room, host);
-  scheduleMatchBotIfNeeded(room, host);
+  match.playedCards = [];
+  match.voids = [{}, {}, {}, {}];
+  match.trickNo = 0;
+  const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
+  const isOpeningAi = Boolean(match.isAiMatch) && !match.roundNo;
+  match.roundNo = (match.roundNo || 0) + 1;
+  match.statusText = isOpeningAi
+    ? `میز AI آماده است؛ ${hakemName} حکم خود را انتخاب کنید`
+    : `حاکم این دست: ${hakemName} · ۵ برگ پخش شد؛ حکم بزنید`;
+  hokm4CommitTurn(room, host, match);
 }
 
 function applyTrumpPick(room, host, seat, rule, suit) {
-  const match = host.match;
+  const match = host && host.match;
   if (!match || match.phase !== "trump") return;
   if (match.hakem !== seat) return;
 
-  const validRule = ["normal", "nars", "tak_nars", "saras"].includes(rule) ? rule : "normal";
-  if (validRule === "normal" && !match.specials.normal) return;
-  if (validRule === "nars" && !match.specials.nars) return;
-  if (validRule === "tak_nars" && !match.specials.tak_nars) return;
-  if (validRule === "saras" && !match.specials.saras) return;
+  const validRule = HOKM4_RULES.includes(rule) ? rule : "normal";
+  if (!match.specials || !match.specials[validRule]) return;
 
   match.rule = validRule;
-  match.trump = validRule === "normal" && SUITS.includes(suit) ? suit : null;
+  match.trump = validRule === "normal" && hokmCore.SUITS.includes(suit) ? suit : null;
 
+  const deckRest = match.deckRest || [];
   for (let i = 0; i < 4; i++) {
-    const extra = match.deckRest.splice(0, 8);
-    match.hands[i] = match.hands[i].concat(extra).sort((a, b) => {
-      return (SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)) || (powerOf(match.rule, a.rank) - powerOf(match.rule, b.rank));
-    });
+    const extra = deckRest.splice(0, 8);
+    match.hands[i] = hokmCore.sortHand((match.hands[i] || []).concat(extra), match.rule);
   }
+  match.deckRest = deckRest;
 
   match.phase = "playing";
   match.turn = match.hakem;
-  match.turnDeadline = 0;
-  match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
-  broadcastMatchState(room, host);
-  scheduleMatchBotIfNeeded(room, host);
+  match.trick = [];
+  match.lead = null;
+  match.statusText = `نوبت ${(match.seats[match.turn] && match.seats[match.turn].name) || "بازیکن"}`;
+  hokm4CommitTurn(room, host, match);
 }
 
 function applyPlayCard(room, host, seat, cardId) {
-  const match = host.match;
+  const match = host && host.match;
   if (!match || match.phase !== "playing" || match.turn !== seat) return;
   if (match.trick.length >= 4) return;
 
-  const allow = allowedCardsServer(match, seat);
-  const idx = match.hands[seat].findIndex((c) => c.id === cardId);
-  if (idx === -1 || !allow.some((c) => c.id === cardId)) return;
+  const hand = match.hands[seat] || [];
+  const idx = hand.findIndex((c) => c.id === cardId);
+  if (idx === -1) return;
+  const card = hand[idx];
+  if (match.lead && card.suit !== match.lead && hand.some((c) => c.suit === match.lead)) return;
 
-  const [card] = match.hands[seat].splice(idx, 1);
+  hand.splice(idx, 1);
   if (!match.lead) match.lead = card.suit;
   match.trick.push({ player: seat, card });
-  match.turnDeadline = 0;
+  // Card memory for the bot AI: played cards this round + who showed void in
+  // which suit (a player who does not follow the led suit is void in it).
+  if (!Array.isArray(match.playedCards)) match.playedCards = [];
+  match.playedCards.push(card.id);
+  if (!Array.isArray(match.voids)) match.voids = [{}, {}, {}, {}];
+  if (card.suit !== match.lead) {
+    match.voids[seat] = match.voids[seat] || {};
+    match.voids[seat][match.lead] = true;
+  }
 
   if (match.trick.length < 4) {
     match.turn = (match.turn + 1) % 4;
-    match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
-    broadcastMatchState(room, host);
-    scheduleMatchBotIfNeeded(room, host);
+    match.statusText = `نوبت ${(match.seats[match.turn] && match.seats[match.turn].name) || "بازیکن"}`;
+    hokm4CommitTurn(room, host, match);
     return;
   }
 
-  broadcastMatchState(room, host);
-  clearMatchTimer(match);
-  match.botTimer = setTimeout(async () => {
-    if (!host.match || host.match !== match || match.trick.length < 4) return;
-    const win = trickWinnerServer(match);
-    match.tricksP[win.player]++;
-    match.totalTricksP = match.totalTricksP || [0, 0, 0, 0];
-    match.totalTricksP[win.player] = (match.totalTricksP[win.player] || 0) + 1;
-    if (win.player % 2 === 0) match.tricksA++;
-    else match.tricksB++;
-    match.trick = [];
-    match.lead = null;
+  hokm4CommitTurn(room, host, match, {
+    delay: HOKM4_TRICK_RESOLVE_MS,
+    statusText: "جمع کردن دست...",
+    onTimer: () => resolveHokm4Trick(room, host, match),
+  });
+}
 
-    const totalTricks = match.tricksA + match.tricksB;
-    if (match.tricksA >= 7 || match.tricksB >= 7 || totalTricks >= 13) {
-      const ht = match.hakem % 2 === 0;
-      const teamAWonRound =
-        match.tricksA >= 7 ? true :
-        match.tricksB >= 7 ? false :
-        match.tricksA >= match.tricksB;
+function resolveHokm4Trick(room, host, match) {
+  if (!host || host.match !== match || match.phase !== "playing" || match.trick.length < 4) return;
+  const win = hokmCore.trickWinner(match.trick, { rule: match.rule, trump: match.trump, lead: match.lead });
+  if (!win) return;
+  match.tricksP[win.player] = (match.tricksP[win.player] || 0) + 1;
+  if (!Array.isArray(match.totalTricksP)) match.totalTricksP = [0, 0, 0, 0];
+  match.totalTricksP[win.player] = (match.totalTricksP[win.player] || 0) + 1;
+  if (win.player % 2 === 0) match.tricksA++;
+  else match.tricksB++;
+  match.trick = [];
+  match.lead = null;
+  match.trickNo = (Number(match.trickNo) || 0) + 1;
 
-      let roundKot = false;
-      if (teamAWonRound) {
-        roundKot = match.tricksB === 0;
-        match.teamA += !ht ? (roundKot ? 3 : 1) : (roundKot ? 2 : 1);
-        if (!ht) match.hakem = (match.hakem + 1) % 4;
-      } else {
-        roundKot = match.tricksA === 0;
-        match.teamB += ht ? (roundKot ? 3 : 1) : (roundKot ? 2 : 1);
-        if (ht) match.hakem = (match.hakem + 1) % 4;
-      }
-
-      if (match.teamA >= match.targetScore || match.teamB >= match.targetScore) {
-        match.phase = "ended";
-        match.winnerTeam = match.teamA >= match.targetScore ? "A" : "B";
-        match.isKot = false;
-        match.turnDeadline = 0;
-        match.xpSummary = await awardMatchXpToSeats(match, match.winnerTeam, false);
-        saveMatchHistoryRecords(room, host, match, match.xpSummary).catch(() => {});
-        match.statusText = match.winnerTeam === "A" ? "تیم شما برنده شد" : "تیم حریف برنده شد";
-        broadcastMatchState(room, host);
-        broadcastRoomState(room);
-        return;
-      }
-      dealMatchRound(room, host, match);
+  const totalTricks = match.tricksA + match.tricksB;
+  if (match.tricksA >= 7 || match.tricksB >= 7 || totalTricks >= 13) {
+    const outcome = hokmCore.roundOutcome(match.tricksA, match.tricksB, match.hakem);
+    match.teamA += outcome.addA;
+    match.teamB += outcome.addB;
+    match.hakem = outcome.hakemNext;
+    if (match.teamA >= match.targetScore || match.teamB >= match.targetScore) {
+      endHokm4Match(room, host, match);
       return;
     }
+    dealMatchRound(room, host, match);
+    return;
+  }
 
-    match.turn = win.player;
-    match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
+  match.turn = win.player;
+  match.statusText = `نوبت ${(match.seats[match.turn] && match.seats[match.turn].name) || "بازیکن"}`;
+  hokm4CommitTurn(room, host, match);
+}
+
+async function endHokm4Match(room, host, match) {
+  match.phase = "ended";
+  match.winnerTeam = match.teamA >= match.targetScore ? "A" : "B";
+  match.isKot = false;
+  match.turnDeadline = 0;
+  clearMatchTimer(match);
+  match.turnSeq = (match.turnSeq || 0) + 1;
+  match.statusText = match.winnerTeam === "A" ? "تیم شما برنده شد" : "تیم حریف برنده شد";
+  let xpSummary = null;
+  try {
+    xpSummary = await awardMatchXpToSeats(match, match.winnerTeam, false);
+  } catch (err) {
+    appendAppErrorLog("hokm4_xp", err, { roomId: room.id, hostCode: host.code });
+  }
+  match.xpSummary = xpSummary || null;
+  if (host.match === match) {
+    saveMatchHistoryRecords(room, host, match, match.xpSummary).catch(() => {});
     broadcastMatchState(room, host);
-    scheduleMatchBotIfNeeded(room, host);
-  }, 650);
+    broadcastRoomState(room);
+  }
 }
 
 
@@ -3288,12 +3462,17 @@ function buildMatchPayloadFor(room, host, seatIndex, role) {
   return buildPublicMatchPayload(room, host, seatIndex, role || "player");
 }
 
+function jitterDelay(minMs, maxMs) {
+  return Math.round(minMs + Math.random() * Math.max(0, maxMs - minMs));
+}
+
+// Human-like pacing for 2P bots (was fixed 750-1200ms ticks that felt robotic).
 function hokm2BotDelayMs(kind) {
-  if (kind === "trump") return 1000;
-  if (kind === "discard") return 800;
-  if (kind === "draft_choose") return 750;
-  if (kind === "draft_last") return 1200;
-  return 850;
+  if (kind === "trump") return jitterDelay(1800, 3200);
+  if (kind === "discard") return jitterDelay(1100, 2200);
+  if (kind === "draft_choose") return jitterDelay(1000, 2000);
+  if (kind === "draft_last") return jitterDelay(1500, 2600);
+  return jitterDelay(1100, 2400);
 }
 
 function setHokm2Pending(match, kind, seat) {
@@ -3657,6 +3836,8 @@ function scheduleHokm2BotIfNeeded(room, host) {
   const run = () => {
     if (!host.match || host.match !== match || match.phase === "ended") return;
     if (match.pendingSeat !== seat || match.pendingKind !== kind) return;
+    const t0 = perfDiag.nowNs();
+    markActive("bot2_" + kind, { roomId: room.id, hostCode: host.code, detail: `seat${seat}` });
     if (kind === "trump") {
       const suit = hokm2Core.botChooseTrump(match.hands[seat] || []);
       applyHokm2TrumpPick(room, host, seat, suit);
@@ -3681,6 +3862,16 @@ function scheduleHokm2BotIfNeeded(room, host) {
       });
       if (card) applyHokm2PlayCard(room, host, seat, card.id);
     }
+    perfDiag.timing("ai_turn", t0, {
+      game: "hokm2",
+      roomId: room.id,
+      hostCode: host.code,
+      seat,
+      kind,
+      thinkMs: seatObj.isBot ? delayMs : 0,
+      broadcastBytes: match.lastBroadcastBytes || 0,
+      handlerMs: perfDiag.elapsedMs(t0),
+    });
   };
   if (seatObj.isBot) {
     match.turnDeadline = 0;
@@ -3913,15 +4104,25 @@ function serializeRoomMembers(room) {
   return list;
 }
 
-function getLobbyRoomsSummary() {
+function countActiveHosts() {
+  let n = 0;
+  for (const room of rooms.values()) n += getAllHostsInRoom(room).length;
+  return n;
+}
+
+function getLobbyRoomsSummary(gameFilter) {
+  const filter = gameFilter ? normalizeGameMode(gameFilter) : null;
   const list = [];
   for (const room of rooms.values()) {
+    const mode = roomGameMode(room);
+    if (filter && mode !== filter) continue;
     list.push({
       id: room.id,
       name: room.name,
       continent: room.continent,
       subregion: room.subregion,
       country: room.country,
+      gameMode: mode,
       count: room.members.size,
       maxPlayers: room.maxPlayers,
       minLevel: clampRoomLevel(room.minLevel, 1),
@@ -3934,13 +4135,62 @@ function getLobbyRoomsSummary() {
   return list;
 }
 
+function buildLobbyRoomsPayloads() {
+  const all = getLobbyRoomsSummary();
+  const hokm = all.filter((r) => r.gameMode === GAME_MODE_HOKM);
+  const hokm2 = all.filter((r) => r.gameMode === GAME_MODE_HOKM2);
+  return {
+    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length },
+    all: JSON.stringify({ type: "LOBBY_ROOMS", rooms: all }),
+    hokm: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm }),
+    hokm2: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm2 }),
+  };
+}
+
+// Each socket subscribes to one game's lobby list (ws.meta.lobbyGame); sockets
+// that never subscribed still receive the full list.
+function sendLobbyRoomsTo(ws, payloads) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  const game = ws.meta && ws.meta.lobbyGame;
+  if (game === GAME_MODE_HOKM2) ws.send(payloads.hokm2);
+  else if (game === GAME_MODE_HOKM) ws.send(payloads.hokm);
+  else ws.send(payloads.all);
+  return true;
+}
+
+const lobbyRoomsBroadcast = { timer: null };
+
+function broadcastLobbyRoomsNow() {
+  if (lobbyRoomsBroadcast.timer) {
+    clearTimeout(lobbyRoomsBroadcast.timer);
+    lobbyRoomsBroadcast.timer = null;
+  }
+  if (!wss) return;
+  const t0 = perfDiag.nowNs();
+  const payloads = buildLobbyRoomsPayloads();
+  let clients = 0;
+  for (const client of wss.clients) {
+    if (sendLobbyRoomsTo(client, payloads)) clients++;
+  }
+  perfDiag.timing(
+    "lobby_rooms_broadcast",
+    t0,
+    { rooms: payloads.counts.all, hokm: payloads.counts.hokm, hokm2: payloads.counts.hokm2, clients, bytes: payloads.all.length },
+    3
+  );
+}
+
+// Coalesces bursts of room/host changes into a single broadcast (40ms window)
+// instead of re-serializing and fanning out the full room list per event.
 function broadcastLobbyRooms() {
   if (!wss) return;
-  const payload = JSON.stringify({ type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
-  for (const client of wss.clients) {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(payload);
-    }
+  if (lobbyRoomsBroadcast.timer) return;
+  lobbyRoomsBroadcast.timer = setTimeout(() => {
+    lobbyRoomsBroadcast.timer = null;
+    broadcastLobbyRoomsNow();
+  }, 40);
+  if (lobbyRoomsBroadcast.timer && typeof lobbyRoomsBroadcast.timer.unref === "function") {
+    lobbyRoomsBroadcast.timer.unref();
   }
 }
 
@@ -3954,28 +4204,55 @@ function broadcastLobbyConfig() {
   }
 }
 
+// Serializes the room once and sends a compact JSON string per member. The
+// activeHost object is serialized at most once per host code (was: full
+// object re-serialization via send() for every member on every join/leave).
 function broadcastRoomState(room) {
+  if (!room) return 0;
+  const t0 = perfDiag.nowNs();
   const members = serializeRoomMembers(room);
   const hosts = serializeRoomHosts(room);
-
+  const base = {
+    type: "ROOM_STATE",
+    roomId: room.id,
+    roomName: room.name,
+    continent: room.continent,
+    subregion: room.subregion,
+    country: room.country,
+    gameMode: roomGameMode(room),
+    isAiRoom: Boolean(room.isAiRoom),
+    locked: Boolean(room.passwordHash),
+    maxPlayers: room.maxPlayers,
+    minLevel: clampRoomLevel(room.minLevel, 1),
+    members,
+    hosts,
+  };
+  const hostCache = new Map();
+  let maxBytes = 0;
   for (const [clientWs, info] of room.members.entries()) {
-    const activeHost = info.hostCode ? findHostInRoom(room, info.hostCode) : null;
-    send(clientWs, {
-      type: "ROOM_STATE",
-      roomId: room.id,
-      roomName: room.name,
-      continent: room.continent,
-      subregion: room.subregion,
-      country: room.country,
-      isAiRoom: Boolean(room.isAiRoom),
-      locked: Boolean(room.passwordHash),
-      maxPlayers: room.maxPlayers,
-      minLevel: clampRoomLevel(room.minLevel, 1),
-      members,
-      hosts,
-      activeHost: activeHost ? serializeHost(activeHost) : null,
-    });
+    if (!clientWs || clientWs.readyState !== WebSocket.OPEN) continue;
+    const code = info.hostCode || "";
+    let activeHost = null;
+    if (code) {
+      if (hostCache.has(code)) {
+        activeHost = hostCache.get(code);
+      } else {
+        const h = findHostInRoom(room, code);
+        activeHost = h ? serializeHost(h) : null;
+        hostCache.set(code, activeHost);
+      }
+    }
+    const raw = JSON.stringify({ ...base, activeHost });
+    if (raw.length > maxBytes) maxBytes = raw.length;
+    clientWs.send(raw);
   }
+  perfDiag.timing(
+    "room_state_broadcast",
+    t0,
+    { roomId: room.id, gameMode: roomGameMode(room), members: room.members.size, hosts: hosts.length, bytes: maxBytes },
+    4
+  );
+  return maxBytes;
 }
 
 function removeFromHost(room, ws) {
@@ -4035,6 +4312,99 @@ function removeFromCurrentRoom(ws) {
   broadcastLobbyRooms();
 }
 
+// Everything needed to seat a socket in a room once access checks (kick/ban/
+// level/password) have passed. Password verification is async (scrypt off the
+// event loop), so the WS handler calls this after it resolves.
+function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
+  const roomKick = !adminFlag ? getActiveRoomKick(room.id, name) : null;
+  if (roomKick) {
+    const rem = formatRemainingFa(roomKick.expiresAt);
+    return send(ws, { type: "ERROR", message: `${roomKick.reason || "شما از این روم اخراج شده‌اید."}${rem}` });
+  }
+
+  const allRoomsBan = !adminFlag ? getActiveAllRoomsBan(name || ws.meta?.username || "") : null;
+  if (allRoomsBan) {
+    const rem = formatRemainingFa(allRoomsBan.expiresAt);
+    return send(ws, {
+      type: "ERROR",
+      message: `${allRoomsBan.reason || "ورود به همه روم‌ها برای شما مسدود شده است."}${rem}`,
+    });
+  }
+
+  const reqLvl = clampRoomLevel(room.minLevel, 1);
+  if (!adminFlag && profile.level < reqLvl) {
+    return send(ws, { type: "ERROR", message: `ورود به این روم نیازمند لول ${reqLvl} یا بالاتر است.` });
+  }
+
+  if (room.members.has(ws)) {
+    const existingMember = room.members.get(ws);
+    existingMember.name = name;
+    existingMember.isAdmin = adminFlag;
+    existingMember.level = profile.level;
+    existingMember.xp = profile.xp;
+    existingMember.xpPct = profile.xpPct;
+    existingMember.onlinePoints = profile.onlinePoints;
+    existingMember.ladderPoints = profile.ladderPoints;
+    ws.meta.roomId = room.id;
+    if (existingMember.hostCode) {
+      const h = findHostInRoom(room, existingMember.hostCode);
+      if (h) {
+        cancelHostCleanup(room, h.code);
+        const ho = (h.observers || []).find((o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name));
+        if (ho) {
+          ho.ws = ws;
+          if (h.match) send(ws, buildMatchPayloadFor(room, h, -1, "observer"));
+        } else {
+          const hp = h.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
+          if (hp) {
+            hp.ws = ws;
+            if (h.match) {
+              refreshMatchSeatsForHost(h);
+              broadcastMatchState(room, h);
+            }
+          }
+        }
+      }
+    }
+    return broadcastRoomState(room);
+  }
+
+  if (room.members.size >= room.maxPlayers) {
+    return send(ws, { type: "ERROR", message: "ظرفیت این روم پر است؛ روم دیگری را انتخاب کن." });
+  }
+
+  const activeHost = getAllHostsInRoom(room).find((h) =>
+    (h.players || []).some((p) => p.ws === ws)
+  ) || null;
+  if (activeHost && activeHost.match && activeHost.match.phase !== "ended") {
+    applyLeaveMatchPenalty(room, activeHost, ws.meta?.username || name || "بازیکن");
+  }
+  removeFromCurrentRoom(ws);
+  room.members.set(ws, {
+    name,
+    level: profile.level,
+    xp: profile.xp,
+    xpPct: profile.xpPct,
+    onlinePoints: profile.onlinePoints,
+    ladderPoints: profile.ladderPoints,
+    ready: false,
+    isAdmin: adminFlag,
+    hostCode: null,
+    joinedAt: Date.now(),
+  });
+  ws.meta.roomId = room.id;
+
+  broadcastRoomState(room);
+  broadcastLobbyRooms();
+  perfDiag.timing("enter_room", startedNs, {
+    roomId: room.id,
+    gameMode: roomGameMode(room),
+    members: room.members.size,
+    user: name,
+    handlerMs: perfDiag.elapsedMs(startedNs),
+  });
+}
+
 wss.on("connection", (ws, req) => {
   let authedUsername = "";
   try {
@@ -4051,6 +4421,7 @@ wss.on("connection", (ws, req) => {
     username: authedUsername || "بازیکن",
     isAuthed: Boolean(authedUsername),
     isAdmin: authedUsername ? isAdminUser(authedUsername) : false,
+    lobbyGame: null,
     level: 1,
     xp: 0,
     xpPct: 0,
@@ -4069,6 +4440,13 @@ wss.on("connection", (ws, req) => {
       msg = JSON.parse(raw.toString());
     } catch {
       return send(ws, { type: "ERROR", message: "فرمت پیام نامعتبر است" });
+    }
+    if (!msg || typeof msg !== "object") return;
+
+    // Heartbeat is isolated from AUTH/ban/name/room logic so PONG RTT reflects
+    // event-loop responsiveness rather than unrelated handler work.
+    if (msg.type === "PING") {
+      return send(ws, { type: "PONG", t: msg.t || Date.now(), srv: Date.now() });
     }
 
     if (msg.type === "AUTH" && msg.token) {
@@ -4096,29 +4474,10 @@ wss.on("connection", (ws, req) => {
       return;
     }
 
-    const store = loadUsersStore();
-    const acc = store.users?.[normalizeUserKey(name)] || null;
-    const profile = buildUserProfile(
-      acc || {
-        level: ws.meta.level ?? 1,
-        xp: ws.meta.xp ?? 0,
-        onlinePoints: ws.meta.onlinePoints ?? 0,
-        ladderPoints: ws.meta.ladderPoints ?? 1000,
-      }
-    );
-
     ws.meta.username = name;
     ws.meta.isAdmin = adminFlag;
-    ws.meta.level = profile.level;
-    ws.meta.xp = profile.xp;
-    ws.meta.xpPct = profile.xpPct;
-    ws.meta.onlinePoints = profile.onlinePoints;
-    ws.meta.ladderPoints = profile.ladderPoints;
     touchOnlineUser(name);
-
-    if (msg.type === "PING") {
-      return send(ws, { type: "PONG", t: msg.t || Date.now() });
-    }
+    markActive("ws:" + String(msg.type || ""), { roomId: ws.meta.roomId || "", detail: name });
 
     if (msg.type === "ADMIN_ROOM_KICK" || msg.type === "ADMIN_ROOM_MUTE") {
       (async () => {
@@ -4179,8 +4538,30 @@ wss.on("connection", (ws, req) => {
     }
 
     if (msg.type === "LIST_ROOMS") {
+      const t0 = perfDiag.nowNs();
+      // Socket subscribes to one game's lobby list; pushes (broadcastLobbyRooms)
+      // are filtered per subscription so 2P/4P rooms never mix in a client.
+      if (msg.game !== undefined && msg.game !== null && msg.game !== "") {
+        ws.meta.lobbyGame = normalizeGameMode(msg.game);
+      }
+      const gameFilter = ws.meta.lobbyGame || null;
+      const tCfg = perfDiag.nowNs();
       send(ws, { type: "LOBBY_CONFIG", regionTree });
-      return send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
+      const cfgMs = perfDiag.elapsedMs(tCfg);
+      const tRooms = perfDiag.nowNs();
+      const roomsList = getLobbyRoomsSummary(gameFilter);
+      const rawRooms = JSON.stringify({ type: "LOBBY_ROOMS", rooms: roomsList });
+      sendRaw(ws, rawRooms);
+      perfDiag.timing("list_rooms", t0, {
+        game: gameFilter || "all",
+        rooms: roomsList.length,
+        bytes: rawRooms.length,
+        cfgMs,
+        roomsMs: perfDiag.elapsedMs(tRooms),
+        handlerMs: perfDiag.elapsedMs(t0),
+        roomId: ws.meta.roomId || "",
+      });
+      return;
     }
 
     if (msg.type === "SET_ROOM_CAPACITY") {
@@ -4217,103 +4598,79 @@ wss.on("connection", (ws, req) => {
     }
 
     if (msg.type === "ENTER_ROOM" || msg.type === "JOIN_ROOM") {
+      const t0 = perfDiag.nowNs();
       const targetId = String(msg.roomId || msg.roomCode || "").trim();
       const room = rooms.get(targetId);
       if (!room) {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
       }
-
-      const roomKick = !adminFlag ? getActiveRoomKick(room.id, name) : null;
-      if (roomKick) {
-        const rem = formatRemainingFa(roomKick.expiresAt);
-        return send(ws, { type: "ERROR", message: `${roomKick.reason || "شما از این روم اخراج شده‌اید."}${rem}` });
-      }
-
-      const allRoomsBan = !adminFlag ? getActiveAllRoomsBan(name || ws.meta?.username || "") : null;
-      if (allRoomsBan) {
-        const rem = formatRemainingFa(allRoomsBan.expiresAt);
-        return send(ws, {
-          type: "ERROR",
-          message: `${allRoomsBan.reason || "ورود به همه روم‌ها برای شما مسدود شده است."}${rem}`,
-        });
-      }
-
-      const reqLvl = clampRoomLevel(room.minLevel, 1);
-      if (!adminFlag && profile.level < reqLvl) {
-        return send(ws, { type: "ERROR", message: `ورود به این روم نیازمند لول ${reqLvl} یا بالاتر است.` });
-      }
-
-      if (room.members.has(ws)) {
-        const existingMember = room.members.get(ws);
-        existingMember.name = name;
-        existingMember.isAdmin = adminFlag;
-        existingMember.level = profile.level;
-        existingMember.xp = profile.xp;
-        existingMember.xpPct = profile.xpPct;
-        existingMember.onlinePoints = profile.onlinePoints;
-        existingMember.ladderPoints = profile.ladderPoints;
-        ws.meta.roomId = room.id;
-        if (existingMember.hostCode) {
-          const h = findHostInRoom(room, existingMember.hostCode);
-          if (h) {
-            cancelHostCleanup(room, h.code);
-            const ho = (h.observers || []).find((o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name));
-            if (ho) {
-              ho.ws = ws;
-              if (h.match) send(ws, buildMatchPayloadFor(room, h, -1, "observer"));
-            } else {
-              const hp = h.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
-              if (hp) {
-                hp.ws = ws;
-                if (h.match) {
-                  refreshMatchSeatsForHost(h);
-                  broadcastMatchState(room, h);
-                }
-              }
-            }
-          }
-        }
-        return broadcastRoomState(room);
-      }
-
-      if (!adminFlag && room.passwordHash) {
-        const pwd = String(msg.password || "");
-        if (!verifyRoomPassword(pwd, room.passwordHash)) {
+      // Room isolation: when the client states which game it is browsing, the
+      // room's gameMode must match (2P rooms reject 4P entry and vice versa).
+      if (msg.game !== undefined && msg.game !== null && msg.game !== "") {
+        const wantMode = normalizeGameMode(msg.game);
+        if (wantMode !== roomGameMode(room)) {
           return send(ws, {
-            type: "ROOM_PASSWORD_REQUIRED",
-            roomId: room.id,
-            message: pwd ? "رمز عبور روم اشتباه است." : "این روم دارای رمز عبور است.",
+            type: "ERROR",
+            code: "ROOM_GAME_MISMATCH",
+            message: roomGameMode(room) === GAME_MODE_HOKM2
+              ? "این روم مخصوص «حکم دو نفره» است؛ از بخش «حکم دو نفره» وارد شو."
+              : "این روم مخصوص «حکم چهار نفره» است؛ از بخش «حکم» وارد شو.",
           });
         }
       }
+      const roomStore = loadUsersStore();
+      const roomAcc = roomStore.users?.[normalizeUserKey(name)] || null;
+      const profile = buildUserProfile(
+        roomAcc || {
+          level: ws.meta.level ?? 1,
+          xp: ws.meta.xp ?? 0,
+          onlinePoints: ws.meta.onlinePoints ?? 0,
+          ladderPoints: ws.meta.ladderPoints ?? 1000,
+        }
+      );
 
-      if (room.members.size >= room.maxPlayers) {
-        return send(ws, { type: "ERROR", message: "ظرفیت این روم پر است؛ روم دیگری را انتخاب کن." });
+      // Access pre-checks (before prompting for / verifying the room password).
+      const preKick = !adminFlag ? getActiveRoomKick(room.id, name) : null;
+      if (preKick) {
+        const rem = formatRemainingFa(preKick.expiresAt);
+        return send(ws, { type: "ERROR", message: `${preKick.reason || "شما از این روم اخراج شده‌اید."}${rem}` });
+      }
+      const preAllBan = !adminFlag ? getActiveAllRoomsBan(name || ws.meta?.username || "") : null;
+      if (preAllBan) {
+        const rem = formatRemainingFa(preAllBan.expiresAt);
+        return send(ws, {
+          type: "ERROR",
+          message: `${preAllBan.reason || "ورود به همه روم‌ها برای شما مسدود شده است."}${rem}`,
+        });
+      }
+      const preLvl = clampRoomLevel(room.minLevel, 1);
+      if (!adminFlag && profile.level < preLvl) {
+        return send(ws, { type: "ERROR", message: `ورود به این روم نیازمند لول ${preLvl} یا بالاتر است.` });
       }
 
-      const activeHost = getAllHostsInRoom(room).find((h) =>
-        (h.players || []).some((p) => p.ws === ws)
-      ) || null;
-      if (activeHost && activeHost.match && activeHost.match.phase !== "ended") {
-        applyLeaveMatchPenalty(room, activeHost, ws.meta?.username || name || "بازیکن");
+      if (!adminFlag && room.passwordHash && !room.members.has(ws)) {
+        const pwd = String(msg.password || "");
+        const storedHash = room.passwordHash;
+        verifyRoomPasswordAsync(pwd, storedHash)
+          .then((ok) => {
+            if (!ws || ws.readyState !== WebSocket.OPEN) return;
+            if (!rooms.has(room.id) || rooms.get(room.id) !== room) return;
+            if (room.members.has(ws)) return;
+            if (!ok) {
+              send(ws, {
+                type: "ROOM_PASSWORD_REQUIRED",
+                roomId: room.id,
+                message: pwd ? "رمز عبور روم اشتباه است." : "این روم دارای رمز عبور است.",
+              });
+              return;
+            }
+            finishEnterRoom(room, ws, name, adminFlag, profile, t0);
+          })
+          .catch(() => {});
+        return;
       }
-      removeFromCurrentRoom(ws);
-      room.members.set(ws, {
-        name,
-        level: profile.level,
-        xp: profile.xp,
-        xpPct: profile.xpPct,
-        onlinePoints: profile.onlinePoints,
-        ladderPoints: profile.ladderPoints,
-        ready: false,
-        isAdmin: adminFlag,
-        hostCode: null,
-        joinedAt: Date.now(),
-      });
-      ws.meta.roomId = room.id;
 
-      broadcastRoomState(room);
-      broadcastLobbyRooms();
+      finishEnterRoom(room, ws, name, adminFlag, profile, t0);
       return;
     }
 
@@ -4488,11 +4845,30 @@ wss.on("connection", (ws, req) => {
     }
 
     if (msg.type === "CREATE_HOST") {
+      const tCreate = perfDiag.nowNs();
+      const roomMode = roomGameMode(room);
+      // Room isolation: the room itself decides the game; a 4P room never hosts
+      // a 2P table (and a 2P room never hosts a 4P/AI table).
+      if (msg.game !== undefined && msg.game !== null && String(msg.game).trim() !== "") {
+        const wantGame = String(msg.game || msg.gameType || "").toLowerCase() === "hokm2" ? GAME_MODE_HOKM2 : GAME_MODE_HOKM;
+        if (wantGame !== roomMode) {
+          return send(ws, {
+            type: "ERROR",
+            code: "ROOM_GAME_MISMATCH",
+            message: roomMode === GAME_MODE_HOKM2
+              ? "این روم مخصوص «حکم دو نفره» است؛ میز دو نفره اینجا ساخته می‌شود."
+              : "در این روم فقط میز حکم چهار نفره ساخته می‌شود؛ برای حکم دو نفره از بخش «حکم دو نفره» وارد شو.",
+          });
+        }
+      }
+      if (roomMode === GAME_MODE_HOKM2 && isRoomAiMode(room)) {
+        return send(ws, { type: "ERROR", message: "روم‌های AI مخصوص حکم چهار نفره هستند." });
+      }
       removeFromHost(room, ws);
       let code = makeCode();
       while (findHostInRoom(room, code)) code = makeCode();
 
-      const requestedGame = String(msg.game || msg.gameType || "").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+      const requestedGame = roomMode;
       const isTwoPlayerHost = requestedGame === "hokm2";
       const rawBotCount = Math.max(0, Math.min(3, Number(msg.botCount) || 0));
       const botCount = isTwoPlayerHost ? 0 : rawBotCount;
@@ -4540,6 +4916,13 @@ wss.on("connection", (ws, req) => {
 
       broadcastRoomState(room);
       broadcastLobbyRooms();
+      perfDiag.timing("create_host", tCreate, {
+        roomId: room.id,
+        hostCode: code,
+        game: requestedGame,
+        botCount,
+        handlerMs: perfDiag.elapsedMs(tCreate),
+      });
       return;
     }
 
@@ -5214,6 +5597,7 @@ wss.on("connection", (ws, req) => {
     }
 
     if (msg.type === "MATCH_ACTION") {
+      const tAction = perfDiag.nowNs();
       const code = String(msg.hostCode || member.hostCode || "").trim();
       const host = findHostInRoom(room, code);
       if (!host || !host.match) return;
@@ -5232,19 +5616,39 @@ wss.on("connection", (ws, req) => {
       hp.ws = ws;
 
       const action = msg.action || {};
+      // Server-side timing: receive -> handler duration -> broadcast size.
+      const logPlayerAction = (kind, extra, fallbackGame) => {
+        const m = host.match;
+        perfDiag.timing("player_action", tAction, {
+          game: (m && m.game) || fallbackGame || "hokm",
+          kind,
+          roomId: room.id,
+          hostCode: host.code,
+          seat: hp.seat,
+          ...(extra || {}),
+          broadcastBytes: (m && m.lastBroadcastBytes) || 0,
+          broadcastMs: (m && m.lastBroadcastMs) || 0,
+          handlerMs: perfDiag.elapsedMs(tAction),
+        });
+      };
       if (host.match.game === "hokm2") {
         const seat2 = Number(hp.seat);
         if (seat2 !== 0 && seat2 !== 1) return;
         if (action.type === "pick_trump") {
           applyHokm2TrumpPick(room, host, seat2, action.suit);
+          logPlayerAction("pick_trump", { suit: action.suit || "" }, "hokm2");
         } else if (action.type === "discard_cards") {
           applyHokm2Discard(room, host, seat2, action.cardIds || action.cards);
+          logPlayerAction("discard_cards", null, "hokm2");
         } else if (action.type === "draft_choice") {
           applyHokm2DraftChoice(room, host, seat2, action.choice);
+          logPlayerAction("draft_choice", { choice: action.choice || "" }, "hokm2");
         } else if (action.type === "draft_discard_last") {
           applyHokm2DraftDiscardLast(room, host, seat2);
+          logPlayerAction("draft_discard_last", null, "hokm2");
         } else if (action.type === "play_card") {
           applyHokm2PlayCard(room, host, seat2, action.cardId);
+          logPlayerAction("play_card", { cardId: action.cardId || "" }, "hokm2");
         } else if (action.type === "new_match") {
           if (isHostCreator(host, ws, name)) {
             createHokm2Match(room, host, {
@@ -5252,14 +5656,17 @@ wss.on("connection", (ws, req) => {
               turnSec: action.turnSec || host.match.turnSec,
             });
             broadcastRoomState(room);
+            logPlayerAction("new_match", null, "hokm2");
           }
         }
         return;
       }
       if (action.type === "pick_trump") {
         applyTrumpPick(room, host, hp.seat, action.rule, action.suit);
+        logPlayerAction("pick_trump", { rule: action.rule || "", suit: action.suit || "" });
       } else if (action.type === "play_card") {
         applyPlayCard(room, host, hp.seat, action.cardId);
+        logPlayerAction("play_card", { cardId: action.cardId || "" });
       } else if (action.type === "new_match") {
         if (isHostCreator(host, ws, name)) {
           createMatchForHost(room, host, {
@@ -5267,6 +5674,7 @@ wss.on("connection", (ws, req) => {
             turnSec: action.turnSec || host.match.turnSec,
             specials: action.specials || host.match.specials,
           });
+          logPlayerAction("new_match", null);
         }
       }
     }
@@ -5294,8 +5702,25 @@ setInterval(() => {
   flushOnlinePoints(wss, Date.now());
 }, ONLINE_TICK_MS);
 
+// Persist any debounced JSON writes still pending when the process exits.
+process.on("exit", () => {
+  for (const store of jsonStores.values()) {
+    try {
+      store.flushSyncOnExit();
+    } catch (_) {}
+  }
+});
+
 server.listen(PORT, async () => {
   ensureUsersStore();
+  perfDiag.startLagMonitor();
+  perfDiag.log("boot", {
+    port: Number(PORT),
+    rooms: rooms.size,
+    hokmRooms: getLobbyRoomsSummary(GAME_MODE_HOKM).length,
+    hokm2Rooms: getLobbyRoomsSummary(GAME_MODE_HOKM2).length,
+    usersLoaded: Object.keys(loadUsersStore().users || {}).length,
+  });
   if (process.env.DATABASE_URL) {
     try {
       await initDb();

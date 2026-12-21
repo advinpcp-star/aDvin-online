@@ -1,13 +1,17 @@
 const crypto = require("crypto");
 const fs = require("fs");
+const fsp = fs.promises;
 const path = require("path");
 
-function hashRoomPassword(password) {
+// Same format as server.js hashRoomPasswordAsync: <saltHex>:<hex(32 bytes)>.
+async function hashRoomPassword(password) {
   const plain = String(password || "");
   if (!plain) return null;
-  const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(plain, salt, 64).toString("hex");
-  return `scrypt$${salt}$${derived}`;
+  const salt = crypto.randomBytes(8).toString("hex");
+  const derived = await new Promise((resolve, reject) => {
+    crypto.scrypt(plain, salt, 32, (err, key) => (err ? reject(err) : resolve(key)));
+  });
+  return `${salt}:${derived.toString("hex")}`;
 }
 
 function createAdminRoutes({
@@ -34,10 +38,10 @@ function createAdminRoutes({
     return xf || req.socket?.remoteAddress || "unknown";
   }
 
-  function readArchives() {
-    if (!fs.existsSync(ladderArchiveFile)) return [];
+  async function readArchives() {
     try {
-      const parsed = JSON.parse(fs.readFileSync(ladderArchiveFile, "utf8"));
+      const raw = await fsp.readFile(ladderArchiveFile, "utf8");
+      const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed : [];
     } catch {
       return [];
@@ -118,7 +122,7 @@ function createAdminRoutes({
     }
 
     if (req.method === "GET" && urlPath === "/api/admin/ladder-archives") {
-      const archives = readArchives().map((item) => ({
+      const archives = (await readArchives()).map((item) => ({
         archivedAt: item.archivedAt,
         actor: item.actor,
         game: item.game,
@@ -222,7 +226,7 @@ function createAdminRoutes({
       const patch = {};
       if (body && Object.prototype.hasOwnProperty.call(body, "password")) {
         const rawPass = body.password == null ? "" : String(body.password);
-        patch.passwordHash = rawPass ? hashRoomPassword(rawPass) : null;
+        patch.passwordHash = rawPass ? await hashRoomPassword(rawPass) : null;
         patch.locked = Boolean(rawPass);
       } else if (body && Object.prototype.hasOwnProperty.call(body, "locked")) {
         patch.locked = Boolean(body.locked);

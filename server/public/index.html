@@ -691,8 +691,10 @@
     </div>
   </div>
 
+  <script src="/hokm-diag.js?v=100"></script>
   <script>
     (function(){
+      var Diag = window.HokmDiag || { enabled: false, log: function(){}, now: function(){ return (window.performance && performance.now) ? performance.now() : Date.now(); }, round2: function(n){ return Math.round(Number(n || 0) * 100) / 100; } };
       var ADMIN_USERS = ["advin", "kamyar", "admin"];
       var REGION_TREE = [
         {
@@ -785,8 +787,14 @@
         if(isMembers) renderRightCompactMembers(lastMembers);
       }
 
-      window.selectGame = function(game){
-        selectedGame = String(game || "hokm").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+      function roomGameMode(r){
+        if(!r) return "hokm";
+        var gm = String(r.gameMode || "").trim().toLowerCase();
+        if(gm === "hokm2" || gm === "hokm") return gm;
+        return /hokm\s*2|hokm2|\b2\s*-?\s*p\b|2\s*-?\s*player|two\s*-?\s*player|دو\s*نفره|۲\s*نفره/i.test(String(r.id || "") + " " + String(r.name || "")) ? "hokm2" : "hokm";
+      }
+
+      function applySelectedGameUi(){
         var items = document.querySelectorAll(".games-list .game-item[data-game]");
         for(var i=0;i<items.length;i++){
           items[i].classList.toggle("active", items[i].getAttribute("data-game") === selectedGame);
@@ -800,6 +808,23 @@
           capSelect.disabled = selectedGame === "hokm2";
           capSelect.value = selectedGame === "hokm2" ? "2" : "4";
         }
+      }
+
+      window.selectGame = function(game){
+        var nextGame = String(game || "hokm").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+        var changed = selectedGame !== nextGame;
+        selectedGame = nextGame;
+        applySelectedGameUi();
+        if(changed){
+          // Drop the other mode's rows immediately and ask the server for this
+          // mode's own room list (2P and 4P rooms never share a list).
+          lobbyRooms = [];
+          renderLobbyRooms(lobbyRooms);
+          sendWs({ type: "LIST_ROOMS", name: username, game: selectedGame });
+        } else {
+          renderLobbyRooms(lobbyRooms);
+        }
+        Diag.log("select_game", { game: selectedGame, changed: changed });
       };
 
       function findHostByCode(code){
@@ -820,7 +845,7 @@
       }
 
       function countRoomsForCountry(countryId){
-        return lobbyRooms.filter(function(r){ return r.country === countryId; }).length;
+        return lobbyRooms.filter(function(r){ return r.country === countryId && roomGameMode(r) === selectedGame; }).length;
       }
       function countRoomsForSub(sub){
         return sub.countries.reduce(function(acc, ct){ return acc + countRoomsForCountry(ct.id); }, 0);
@@ -900,13 +925,19 @@
         renderTree();
 
         if(!selectedCountry){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.</td></tr>';
+          byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">' +
+            (selectedGame === "hokm2"
+              ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های حکم دو نفره آن نمایش داده شوند."
+              : "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.") +
+            '</td></tr>';
           return;
         }
 
-        var rows = lobbyRooms.filter(function(r){ return r.country === selectedCountry; });
+        var rows = lobbyRooms.filter(function(r){ return r.country === selectedCountry && roomGameMode(r) === selectedGame; });
         if(!rows.length){
-          byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">برای این کشور هنوز رومی ثبت نشده.</td></tr>';
+          byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">' +
+            (selectedGame === "hokm2" ? "برای این کشور هنوز روم حکم دو نفره ثبت نشده." : "برای این کشور هنوز رومی ثبت نشده.") +
+            '</td></tr>';
           return;
         }
 
@@ -915,12 +946,13 @@
           var lvlOk = isAdmin || myLevel >= reqLvl;
           var full = r.count >= r.maxPlayers;
           var canEnter = !full && lvlOk;
+          var modeBadge = roomGameMode(r) === "hokm2" ? '<span class="ai-pill">🃏 ۲ نفره</span>' : '';
           var badge = r.isAiRoom ? '<span class="ai-pill">✦ AI</span>' : '';
           var lockBadge = r.locked ? '<span class="lock-pill">🔒 قفل</span>' : '';
           var lvlClass = reqLvl >= 2 ? "lvl-pill vip" : "lvl-pill";
           var btnLabel = !lvlOk ? ("لول " + reqLvl + "+") : (full ? "پر" : "ورود به روم");
           return '<tr>' +
-            '<td><span class="room-name-wrap"><strong>' + esc(r.name) + '</strong>' + badge + lockBadge + '</span></td>' +
+            '<td><span class="room-name-wrap"><strong>' + esc(r.name) + '</strong>' + badge + modeBadge + lockBadge + '</span></td>' +
             '<td>' + esc(r.country || "-") + '</td>' +
             '<td>' + esc(r.continent || "-") + '</td>' +
             '<td><span class="' + lvlClass + '">Lv.' + reqLvl + '</span></td>' +
@@ -1158,8 +1190,13 @@
       }
 
       window.enterRoom = function(roomId, password){
+        var clickedRoom = null;
+        for(var i=0;i<lobbyRooms.length;i++){
+          if(lobbyRooms[i] && lobbyRooms[i].id === roomId){ clickedRoom = lobbyRooms[i]; break; }
+        }
+        var gameForRoom = clickedRoom ? roomGameMode(clickedRoom) : selectedGame;
         userRequestedRoom = true;
-        sendWs({ type: "ENTER_ROOM", roomId: roomId, password: password || "", name: username, level: myLevel });
+        sendWs({ type: "ENTER_ROOM", roomId: roomId, password: password || "", name: username, level: myLevel, game: gameForRoom });
       };
       window.joinHost = function(code){
         if(activeHost && activeHost.code === code && currentRoomId){
@@ -1192,7 +1229,7 @@
         ws.onopen = function(){
           if(token){ sendWs({ type: "AUTH", token: token, name: username }); }
           byId("wsChip").className = "pill ok"; byId("wsChip").textContent = "● متصل";
-          showLobby(); sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); renderMembers(lastMembers);
+          showLobby(); sendWs({ type: "LIST_ROOMS", name: username, game: selectedGame }); measurePing(); renderMembers(lastMembers);
           if(pendingReturnRoom){
             var target = pendingReturnRoom;
             pendingReturnRoom = "";
@@ -1203,14 +1240,19 @@
         ws.onmessage = function(ev){
           var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
           if(msg.type === "PONG"){
-            setPing(pingSentAt ? Math.max(1, Math.round(performance.now() - pingSentAt)) : 40);
+            var pingRtt = pingSentAt ? Math.max(1, Math.round(performance.now() - pingSentAt)) : 40;
+            setPing(pingRtt);
+            Diag.log("ping_rtt", { rttMs: pingRtt, hasSrv: Boolean(msg.srv) });
             renderMembers(lastMembers);
           }
           if(msg.type === "LOBBY_CONFIG" && Array.isArray(msg.regionTree) && msg.regionTree.length){
             REGION_TREE = msg.regionTree;
             renderTree();
           }
-          if(msg.type === "LOBBY_ROOMS") renderLobbyRooms(msg.rooms);
+          if(msg.type === "LOBBY_ROOMS"){
+            Diag.log("lobby_rooms", { count: Array.isArray(msg.rooms) ? msg.rooms.length : 0, game: msg.game || "all" });
+            renderLobbyRooms(msg.rooms);
+          }
           if(msg.type === "ROOM_PASSWORD_REQUIRED"){
             userRequestedRoom = false;
             pendingRoomPassId = msg.roomId || null;
@@ -1250,6 +1292,15 @@
             }
             currentRoomCap = Number(msg.maxPlayers) || 12;
             currentRoomMinLevel = getRoomMinLevel(msg);
+            // The room's game mode is authoritative: entering a 2P room switches
+            // the lobby selection to 2P (and vice versa) so hosts/rooms stay aligned.
+            if(msg.gameMode){
+              var modeFromRoom = String(msg.gameMode).toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+              if(modeFromRoom !== selectedGame){
+                selectedGame = modeFromRoom;
+                applySelectedGameUi();
+              }
+            }
             activeHost = msg.activeHost || null;
             currentRoomHosts = Array.isArray(msg.hosts) ? msg.hosts : [];
             currentRoomName = msg.roomName || currentRoomId;
@@ -1259,7 +1310,7 @@
             byId("hostCreateBar").style.display = currentIsAiRoom ? "none" : "flex";
             byId("hostsList").style.display = "grid";
             byId("roomTitle").textContent = msg.roomName + " (Lv." + currentRoomMinLevel + "+ | " + members.length + "/" + currentRoomCap + " نفر)";
-            byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0));
+            byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0)) + (selectedGame === "hokm2" ? " | حکم دو نفره" : " | حکم چهار نفره");
             renderMembers(members); renderHosts(msg.hosts || []); renderActiveHostBanner(); showRoom();
             if(pendingJoinHost){
               var rh = pendingJoinHost;
@@ -1578,7 +1629,7 @@
       byId("closeMatchModalBtn").addEventListener("click", function(){ byId("matchModal").classList.remove("open"); });
       byId("sideBackBtn").addEventListener("click", showLobby);
       byId("tabRoom").addEventListener("click", showRoom);
-      byId("refreshLobbyBtn").addEventListener("click", function(){ sendWs({ type: "LIST_ROOMS", name: username }); measurePing(); });
+      byId("refreshLobbyBtn").addEventListener("click", function(){ sendWs({ type: "LIST_ROOMS", name: username, game: selectedGame }); measurePing(); });
       byId("pingBtn").addEventListener("click", measurePing);
       byId("leaveRoomBtn").addEventListener("click", leaveRoom);
       byId("chatForm").addEventListener("submit", function(e){
@@ -1615,7 +1666,7 @@
         try{ if(ws) ws.close(); }catch(e){}
       });
 
-      renderTree(); applyAdminUI(); setInterval(measurePing, 15000); verify();
+      applySelectedGameUi(); renderTree(); applyAdminUI(); setInterval(measurePing, 15000); verify();
     })();
   
       window.advinHostPageUrl = function(roomId, hostCode, isAi, game){

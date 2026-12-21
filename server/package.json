@@ -4,8 +4,7 @@
   "private": true,
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "start:ai": "node ai_server.js"
+    "start": "node server.js"
   },
   "engines": {
     "node": ">=18.0.0"
