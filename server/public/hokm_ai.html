@@ -875,7 +875,7 @@
             return renderPatternCard(c, myTurnPlay ? (playableMap[c.id] ? 'playable' : 'dim') : 'normal');
           }).join('');
 
-          if(srv.phase === 'trump' && srv.hakem === mySeat){
+          if(srv.phase === 'trump' && (srv.hakem === mySeat || (window.__ADVIN_AI_HOKM__ && !obsMode && srv.seats && srv.seats[srv.hakem] && !srv.seats[srv.hakem].isBot))){
             renderTrumpButtons();
             setModalOpen('trumpModal', true);
             if(srv.turnDeadline) startServerCountdown(Number(srv.turnDeadline), true);
