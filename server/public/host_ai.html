@@ -712,7 +712,7 @@
 
         var totalHumans = players.length;
         var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
-        var allHumansReady = totalHumans >= 1 && readyHumans === totalHumans;
+        var allHumansReady = (totalHumans >= 1 && readyHumans === totalHumans) || (currentRoomIsAi && isReady);
         var readyChip = byId("readyCountChip"); if(readyChip){ readyChip.textContent = "آماده: " + readyHumans + " / " + totalHumans; readyChip.className = "pill" + (allHumansReady ? " ok" : ""); }
 
         var partnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));

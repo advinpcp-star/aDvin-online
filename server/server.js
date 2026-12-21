@@ -2662,6 +2662,64 @@ function buildSeatsForHost(host) {
   return seats;
 }
 
+
+function startAiHostMatch(room, host, ws, name, msg = {}) {
+  cancelHostCleanup(room, host.code);
+  host.isAiHost = true;
+  host.botSeats = Array.isArray(host.botSeats) && host.botSeats.length
+    ? Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3))).sort((a, b) => a - b)
+    : defaultBotSeatsForCount(Math.max(1, Math.min(3, Number(msg.bots || host.botCount || 3))));
+  host.botCount = host.botSeats.length;
+  if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
+    const curNames = Array.isArray(host.botNames) ? host.botNames.slice() : [];
+    const extra = pickRandomBotNames(host.botSeats.length - curNames.length, host.hostName);
+    host.botNames = curNames.concat(extra);
+  }
+  // Ensure seated human players in AI room are marked ready when host starts
+  for (const p of host.players || []) {
+    if (p && !p.isBot) p.ready = true;
+  }
+  const match = host.match && host.match.phase !== "ended" && !msg.forceNew
+    ? host.match
+    : createMatchForHost(room, host, {
+        targetScore: msg.targetScore,
+        turnSec: msg.turnSec,
+        specials: msg.specials,
+      });
+
+  for (const p of host.players || []) {
+    send(p.ws, {
+      type: "MATCH_START",
+      roomId: room.id,
+      hostCode: host.code,
+      role: "player",
+      seat: p.seat,
+      bots: (host.botSeats || []).length,
+      aiNames: host.botNames || [],
+      targetScore: match.targetScore,
+      turnSec: match.turnSec,
+      specials: match.specials,
+    });
+  }
+  for (const obs of host.observers || []) {
+    send(obs.ws, {
+      type: "MATCH_START",
+      roomId: room.id,
+      hostCode: host.code,
+      role: "observer",
+      seat: -1,
+      bots: (host.botSeats || []).length,
+      aiNames: host.botNames || [],
+      targetScore: match.targetScore,
+      turnSec: match.turnSec,
+      specials: match.specials,
+    });
+  }
+  broadcastMatchState(room, host);
+  broadcastRoomState(room);
+  return match;
+}
+
 function createMatchForHost(room, host, opts = {}) {
   const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
   const turnSec = Math.max(3, Math.min(120, Number(opts.turnSec) || 30));
@@ -4286,6 +4344,14 @@ wss.on("connection", (ws, req) => {
       return;
     }
 
+    if (msg.type === "AI_START_MATCH") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = findHostInRoom(room, code);
+      if (!host) return send(ws, { type: "ERROR", message: "هاست AI پیدا نشد." });
+      startAiHostMatch(room, host, ws, name, msg);
+      return;
+    }
+
     if (msg.type === "START_MATCH") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
       const host = findHostInRoom(room, code);
@@ -4300,6 +4366,10 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
       }
 
+      if (isRoomAiMode(room) || host.isAiHost) {
+        startAiHostMatch(room, host, ws, name, msg);
+        return;
+      }
       const allHumansReady = host.players.length >= 1 && host.players.every((p) => Boolean(p.ready));
       if (!allHumansReady) {
         return send(ws, { type: "ERROR", message: "همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند." });
