@@ -4502,11 +4502,30 @@ wss.on("connection", (ws, req) => {
           },
         });
       }
-      host.match.seats = buildSeatsForHost(host);
+
+      // Refresh ws references without destroying AI seat structure / hands
+      if (host.match.isAiMatch || host.isAiHost) {
+        if (Array.isArray(host.players)) {
+          for (const p of host.players) {
+            if (p && typeof p.seat === "number" && host.match.seats[p.seat]) {
+              host.match.seats[p.seat].ws = p.ws;
+              host.match.seats[p.seat].name = p.name || host.match.seats[p.seat].name;
+            }
+          }
+        }
+      } else {
+        host.match.seats = buildSeatsForHost(host);
+      }
+
       if (ho) {
         send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
       } else if (hp) {
-        sendMatchStateToSeat(room, host, host.match.seats[hp.seat]);
+        const seatObj = host.match.seats[hp.seat] || { seat: hp.seat, isBot: false, ws: hp.ws };
+        sendMatchStateToSeat(room, host, seatObj);
+        // Extra direct send for reliability on AI tables
+        if (host.isAiHost || host.match.isAiMatch) {
+          send(ws, buildPublicMatchPayload(room, host, hp.seat, "player"));
+        }
       } else {
         send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
       }

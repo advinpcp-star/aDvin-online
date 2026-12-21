@@ -965,6 +965,7 @@
             }
             if(msg && msg.type === "MATCH_STATE" && (isSharedMatch || window.__ADVIN_AI_HOKM__)){
               errorRetryCount = 0;
+              console.log("[AI] MATCH_STATE received", msg.state && msg.state.phase, "mySeat candidate", msg.mySeat, "hand len", msg.state && msg.state.myHand && msg.state.myHand.length);
               var isAiQuery = (urlParams.get("ai") === "1" || urlParams.get("aiMode") === "1");
               var seatsArr = (msg.state && Array.isArray(msg.state.seats)) ? msg.state.seats : [];
               var mySeatByName = -1;
@@ -1050,7 +1051,24 @@
         if(isObserver()) return;
         if(isSharedMatch){
           setModalOpen('trumpModal',false);
-          sendWs({ type:"MATCH_ACTION", roomId:roomCode, hostCode:hostCode, name:playerName, action:{ type:"pick_trump", rule:rule, suit:suit } });
+          var pickPayload = { type:"MATCH_ACTION", roomId:roomCode, hostCode:hostCode, name:playerName, action:{ type:"pick_trump", rule:rule, suit:suit } };
+          console.log("[AI] sending pick_trump", pickPayload);
+          sendWs(pickPayload);
+
+          // Watchdog: if server does not advance the phase within 1.5s, keep retrying the pick
+          // and also force a SYNC. This unsticks the "حکم انتخاب شد ولی بازی ادامه پیدا نکرد" case.
+          var retryCount = 0;
+          var watchdog = setInterval(function(){
+            retryCount++;
+            if(!serverMatch || serverMatch.phase !== "trump"){
+              clearInterval(watchdog);
+              return;
+            }
+            console.warn("[AI] still in trump phase after pick, retry #" + retryCount);
+            sendWs(pickPayload);
+            sendWs({ type:"SYNC_MATCH", hostCode:hostCode, name:playerName, roomId:roomCode });
+            if(retryCount >= 4) clearInterval(watchdog);
+          }, 1200);
           return;
         }
         clearTurnTimers();setModalOpen('trumpModal',false);
