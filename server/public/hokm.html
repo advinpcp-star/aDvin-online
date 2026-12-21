@@ -258,6 +258,41 @@
     .closed-banner{display:none;position:fixed;inset:0;z-index:800;background:rgba(3,10,20,.94);color:#f8f3e6;align-items:center;justify-content:center;padding:20px;text-align:center}
     .closed-banner.open{display:flex}
   </style>
+
+<script>
+(function(){
+  if(window.__advinErrHooked) return;
+  window.__advinErrHooked = true;
+  function sendErr(source, msg, extra){
+    try{
+      var payload = JSON.stringify({
+        source: source,
+        message: String(msg || ""),
+        page: location.pathname + location.search,
+        line: extra && extra.line || 0,
+        col: extra && extra.col || 0,
+        stack: extra && extra.stack ? String(extra.stack).slice(0, 1500) : "",
+        username: (typeof username !== "undefined" ? username : ""),
+        roomId: (typeof roomId !== "undefined" ? roomId : (typeof currentRoomId !== "undefined" ? currentRoomId : "")),
+        hostCode: (typeof hostCode !== "undefined" ? hostCode : "")
+      });
+      if(navigator.sendBeacon){
+        navigator.sendBeacon("/api/client-error", new Blob([payload], { type: "application/json" }));
+      } else {
+        fetch("/api/client-error", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(function(){});
+      }
+    }catch(_){}
+  }
+  window.addEventListener("error", function(e){
+    sendErr("window.error", e && e.message, { line: e && e.lineno, col: e && e.colno, stack: e && e.error && e.error.stack });
+  });
+  window.addEventListener("unhandledrejection", function(e){
+    var r = e && e.reason;
+    sendErr("unhandledrejection", (r && (r.message || r)) || r, { stack: r && r.stack });
+  });
+})();
+</script>
+
 </head>
 <body>
   <div class="err-box" id="errBox"></div>

@@ -21,6 +21,31 @@ const DATA_DIR = process.env.DATA_DIR
   : path.join(__dirname, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 
+
+const APP_ERROR_LOG_FILE = path.join(DATA_DIR, "app_errors.log");
+function appendAppErrorLog(source, errOrMsg, extra = {}) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const isErr = errOrMsg && typeof errOrMsg === "object";
+    const entry = {
+      ts: new Date().toISOString(),
+      source: String(source || "server"),
+      message: isErr ? String(errOrMsg.message || errOrMsg) : String(errOrMsg || ""),
+      stack: isErr && errOrMsg.stack ? String(errOrMsg.stack).slice(0, 2000) : "",
+      extra: extra || {},
+    };
+    fs.appendFileSync(APP_ERROR_LOG_FILE, JSON.stringify(entry) + "\n", "utf8");
+  } catch (_) {}
+}
+process.on("uncaughtException", (err) => {
+  appendAppErrorLog("uncaughtException", err);
+  console.error("uncaughtException:", err);
+});
+process.on("unhandledRejection", (reason) => {
+  appendAppErrorLog("unhandledRejection", reason);
+  console.error("unhandledRejection:", reason);
+});
+
 const HOST_MOD_FILE = path.join(DATA_DIR, "host_moderation.json");
 let hostModCache = null;
 
@@ -1613,6 +1638,17 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     return sendJson(res, 401, { error: "نشست مدیریت معتبر نیست." });
   }
 
+  if (req.method === "GET" && urlPath === "/api/admin/error-log") {
+    try {
+      const raw = fs.existsSync(APP_ERROR_LOG_FILE) ? fs.readFileSync(APP_ERROR_LOG_FILE, "utf8") : "";
+      const lines = raw.trim() ? raw.trim().split("\n").slice(-200) : [];
+      const entries = lines.map((l) => { try { return JSON.parse(l); } catch { return { raw: l }; } });
+      return sendJson(res, 200, { ok: true, count: entries.length, entries });
+    } catch (e) {
+      return sendJson(res, 500, { ok: false, error: e.message });
+    }
+  }
+
   if (req.method === "GET" && urlPath === "/api/admin/lobby-config") {
     return sendJson(res, 200, {
       regionTree,
@@ -2063,6 +2099,25 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 }
 
 async function handleApiRoute(req, res, urlPath) {
+
+  if (req.method === "POST" && urlPath === "/api/client-error") {
+    try {
+      const body = await readJsonBody(req, 32 * 1024);
+      appendAppErrorLog(body?.source || "client", body?.message || "client error", {
+        page: String(body?.page || ""),
+        line: body?.line || 0,
+        col: body?.col || 0,
+        stack: String(body?.stack || "").slice(0, 1500),
+        roomId: String(body?.roomId || ""),
+        hostCode: String(body?.hostCode || ""),
+        username: String(body?.username || ""),
+      });
+      return sendJson(res, 200, { ok: true });
+    } catch {
+      return sendJson(res, 400, { ok: false });
+    }
+  }
+
   const historyMatch = urlPath.match(/^\/api\/players\/([^/]+)\/history$/);
   if (req.method === "GET" && historyMatch) {
     const rawName = decodeURIComponent(historyMatch[1] || "").trim();
@@ -3870,7 +3925,7 @@ wss.on("connection", (ws, req) => {
         kicked: new Set(),
         match: null,
       };
-      getHostStore(room, isAiHost).set(code, host);
+      getHostStore(room, host.isAiHost).set(code, host);
       cancelHostCleanup(room, code);
       member.hostCode = code;
       member.ready = true;
@@ -4502,6 +4557,7 @@ wss.on("connection", (ws, req) => {
       }
     }
     } catch (err) {
+      appendAppErrorLog("ws_message", err, { roomId: ws.meta?.roomId, username: ws.meta?.username });
       console.error("WS message error:", err);
       send(ws, { type: "ERROR", message: "خطای داخلی در پردازش پیام." });
     }
