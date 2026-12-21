@@ -72,7 +72,7 @@ function createAiIsolatedMatch(room, host, ws, name, opts, helpers) {
     host.botNames = cur.concat(extra);
   }
 
-  const ownerName = String(host.owner || host.hostName || name || "بازیکن").trim();
+  const ownerName = String(name || host.owner || host.hostName || "بازیکن").trim();
   const existingCreator = (host.players || []).find((p) => Number(p.seat) === 0);
   if (existingCreator) {
     existingCreator.ws = ws || existingCreator.ws;
@@ -124,7 +124,7 @@ function createAiIsolatedMatch(room, host, ws, name, opts, helpers) {
     xpSummary: null,
     xpAwardedOnce: false,
     botProfiles: {},
-    statusText: "میز AI آماده است؛ حکم خود را انتخاب کنید",
+    statusText: `میز AI آماده است؛ ${ownerName} حکم خود را انتخاب کنید`,
     botTimer: null,
     cancelVotes: new Set(),
   };

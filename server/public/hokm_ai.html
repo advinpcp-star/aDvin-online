@@ -443,7 +443,7 @@
       var roomCode = urlParams.get("room") || "";
       var hostCode = urlParams.get("host") || "";
       var gameMode = urlParams.get("mode") || (hostCode ? "pvp" : "ai");
-      var isSharedMatch = Boolean(hostCode && gameMode !== "ai");
+      var isSharedMatch = Boolean(hostCode);
       var playerName = urlParams.get("name") || localStorage.getItem("advin_username") || "بازیکن";
       var isAdminSeat0 = urlParams.get("admin") === "1";
       var myRole = "player";
@@ -801,7 +801,9 @@
         for(var vis = 0; vis < 4; vis++){
           var realSeat = (baseSeat + vis) % 4;
           var sInfo = seats[realSeat];
-          rotNames[vis] = sInfo ? (sInfo.name + (sInfo.isBot ? ' 🤖' : '')) : ('صندلی ' + (realSeat + 1));
+          var resolvedName = (sInfo && sInfo.name) ? sInfo.name : (vis === 0 ? playerName : ('صندلی ' + (realSeat + 1)));
+          if (vis === 0 && (!sInfo || sInfo.isBot) && !obsMode && playerName) { resolvedName = playerName; }
+          rotNames[vis] = resolvedName + (sInfo && sInfo.isBot ? ' 🤖' : '');
           rotTricks[vis] = (srv.tricksP && typeof srv.tricksP[realSeat] === 'number') ? srv.tricksP[realSeat] : 0;
           rotTotalTricks[vis] = (srv.totalTricksP && typeof srv.totalTricksP[realSeat] === 'number') ? srv.totalTricksP[realSeat] : rotTricks[vis];
         }
