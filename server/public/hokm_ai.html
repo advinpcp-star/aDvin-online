@@ -443,6 +443,7 @@
       var urlParams = new URLSearchParams(location.search);
       var roomCode = urlParams.get("room") || "";
       var hostCode = urlParams.get("host") || "";
+      var hostManagedSeats = true;
       var gameMode = (urlParams.get("ai") === "1" || urlParams.get("aiMode") === "1") ? "ai" : (urlParams.get("mode") || (hostCode ? "pvp" : "ai"));
       var isSharedMatch = Boolean(hostCode);
       var playerName = urlParams.get("name") || localStorage.getItem("advin_username") || "بازیکن";

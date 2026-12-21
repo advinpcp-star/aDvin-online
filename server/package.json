@@ -1,11 +1,12 @@
 {
-  "name": "advin-hokm-suite",
-  "version": "1.0.0",
+  "name": "advin-hokm-coop-suite",
+  "version": "1.3.0-ai-1-2-3-bots-v83",
   "private": true,
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "start:ai": "node ai_server.js"
+    "start:ai": "node ai_server.js",
+    "start:coop": "node ai_server.js"
   },
   "engines": {
     "node": ">=18.0.0"
