@@ -162,6 +162,7 @@ function createAiIsolatedMatch(room, host, ws, name, opts, helpers) {
     xpSummary: null,
     xpAwardedOnce: false,
     botProfiles: {},
+    botMemory: { played: [], voids: [{}, {}, {}, {}] },
     statusText: `میز AI آماده است؛ ${ownerName} حکم خود را انتخاب کنید`,
     botTimer: null,
     cancelVotes: new Set(),
