@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const WebSocket = require("ws");
 const { pool, initDb, loadLobbySettings, saveLobbySettings , loadHostModerationDb, saveHostModerationDb} = require("./db");
 const aiMatchEngine = require("./ai_match_engine");
+const hokm2Core = require("./public/hokm2-core.js");
 
 let createAdminGuard = null;
 let createAdminRoutes = null;
@@ -228,6 +229,10 @@ const PAGE_ROUTES = {
   "/hokm_ai.html": ["hokm_ai.html", "hokm.html"],
   "/host": ["host.html", "host_2.html"],
   "/host.html": ["host.html", "host_2.html"],
+  "/hokm2": ["hokm2.html"],
+  "/hokm2.html": ["hokm2.html"],
+  "/host2": ["host2.html"],
+  "/host2.html": ["host2.html"],
   "/ladder": ["ladder.html", "ladder_2.html"],
   "/ladder.html": ["ladder.html", "ladder_2.html"],
 };
@@ -1111,10 +1116,12 @@ function getMatchResultLadderDelta(targetScore, won) {
 }
 
 function computeTricksRankPointsMap(match) {
-  const RANK_REWARDS = [4, 3, 2, 1];
+  const isHokm2 = Boolean(match && match.game === "hokm2");
+  const RANK_REWARDS = isHokm2 ? [4, 3] : [4, 3, 2, 1];
   const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0, 0, 0];
+  const seatList = isHokm2 ? [0, 1] : [0, 1, 2, 3];
 
-  const entries = [0, 1, 2, 3].map((seat) => ({
+  const entries = seatList.map((seat) => ({
     seat,
     tricks: Number(totalTricksP[seat] || 0),
   }));
@@ -1124,7 +1131,7 @@ function computeTricksRankPointsMap(match) {
     return a.seat - b.seat;
   });
 
-  const pointsBySeat = [0, 0, 0, 0];
+  const pointsBySeat = isHokm2 ? [0, 0] : [0, 0, 0, 0];
   let i = 0;
   while (i < entries.length) {
     let j = i + 1;
@@ -1197,6 +1204,7 @@ async function saveMatchHistoryRecords(room, host, match, xpSummary) {
     roomId: room?.id || match.roomId || "",
     roomName: room?.name || match.roomId || "",
     hostCode: host?.code || match.hostCode || "",
+    game: match.game || "hokm",
     rule: match.rule || "normal",
     trump: match.trump || null,
     targetScore: Number(xpSummary.targetScore || match.targetScore || 7),
@@ -1307,9 +1315,10 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
   const loserXp = Math.max(1, Math.round(baseLose * scale));
 
   const tricksRankMap = computeTricksRankPointsMap(match);
+  const isHokm2 = match.game === "hokm2";
 
   match.botProfiles = match.botProfiles || {};
-  const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0, 0, 0];
+  const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : (isHokm2 ? [0, 0] : [0, 0, 0, 0]);
   const playersSummary = [];
   const pgUpserts = [];
 
@@ -1319,7 +1328,7 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
 
     for (const s of match.seats || []) {
       if (!s) continue;
-      const team = s.seat % 2 === 0 ? "A" : "B";
+      const team = isHokm2 ? (s.seat === 0 ? "A" : "B") : (s.seat % 2 === 0 ? "A" : "B");
       const isWinner = winnerTeam === team;
       const deltaXp = isWinner ? winnerXp : loserXp;
       const totalTricks = Number(totalTricksP[s.seat] || 0);
@@ -3042,7 +3051,7 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
 function sendMatchStateToSeat(room, host, seatObj) {
   const match = host.match;
   if (!match || seatObj.isBot || !seatObj.ws || seatObj.ws.readyState !== WebSocket.OPEN) return;
-  send(seatObj.ws, buildPublicMatchPayload(room, host, seatObj.seat, "player"));
+  send(seatObj.ws, buildMatchPayloadFor(room, host, seatObj.seat, "player"));
 }
 
 function broadcastMatchState(room, host) {
@@ -3053,7 +3062,7 @@ function broadcastMatchState(room, host) {
   }
   for (const obs of host.observers || []) {
     if (obs.ws && obs.ws.readyState === WebSocket.OPEN) {
-      send(obs.ws, buildPublicMatchPayload(room, host, -1, "observer"));
+      send(obs.ws, buildMatchPayloadFor(room, host, -1, "observer"));
     }
   }
 }
@@ -3238,6 +3247,537 @@ function applyPlayCard(room, host, seat, cardId) {
 }
 
 
+// ===================== HOKM 2-PLAYER ENGINE (isolated game: "hokm2") =====================
+const HOKM2_CANCEL_VOTES_REQUIRED = 2;
+
+function isHokm2Host(host) {
+  return Boolean(host && host.game === "hokm2");
+}
+
+function buildSeatsForHost2(host) {
+  const seats = [null, null];
+  const botSeats = Array.isArray(host.botSeats) ? host.botSeats : [];
+  const botNames = Array.isArray(host.botNames) ? host.botNames : [];
+  for (const p of host.players || []) {
+    const s = Number(p.seat);
+    if (!Number.isInteger(s) || s < 0 || s > 1 || seats[s]) continue;
+    seats[s] = { seat: s, name: p.name, isBot: false, isAdmin: isAdminUser(p.name), ws: p.ws || null };
+  }
+  let botIdx = 0;
+  for (let s = 0; s < 2; s++) {
+    if (seats[s]) continue;
+    if (botSeats.includes(s)) {
+      seats[s] = { seat: s, name: botNames[botIdx++] || `بات ${s + 1}`, isBot: true, isAdmin: false, ws: null };
+    }
+  }
+  for (let s = 0; s < 2; s++) {
+    if (!seats[s]) seats[s] = { seat: s, name: `بازیکن ${s + 1}`, isBot: true, isAdmin: false, ws: null };
+  }
+  return seats;
+}
+
+function refreshMatchSeatsForHost(host) {
+  if (!host || !host.match) return;
+  if (host.match.game === "hokm2") host.match.seats = buildSeatsForHost2(host);
+  else host.match.seats = buildSeatsForHost(host);
+}
+
+function buildMatchPayloadFor(room, host, seatIndex, role) {
+  const match = host && host.match;
+  if (match && match.game === "hokm2") return buildHokm2PublicPayload(room, host, seatIndex, role || "player");
+  return buildPublicMatchPayload(room, host, seatIndex, role || "player");
+}
+
+function hokm2BotDelayMs(kind) {
+  if (kind === "trump") return 1000;
+  if (kind === "discard") return 800;
+  if (kind === "draft_choose") return 750;
+  if (kind === "draft_last") return 1200;
+  return 850;
+}
+
+function setHokm2Pending(match, kind, seat) {
+  match.pendingKind = kind;
+  match.pendingSeat = typeof seat === "number" ? seat : null;
+  if (typeof seat === "number") match.turn = seat;
+}
+
+function createHokm2Match(room, host, opts = {}) {
+  const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
+  const turnSec = Math.max(3, Math.min(120, Number(opts.turnSec) || 30));
+  const first = hokm2Core.decideFirstHakem();
+  const match = {
+    game: "hokm2",
+    roomId: room.id,
+    hostCode: host.code,
+    targetScore,
+    turnSec,
+    turnDeadline: 0,
+    seats: buildSeatsForHost2(host),
+    rounds: [0, 0],
+    teamA: 0,
+    teamB: 0,
+    hakem: first.hakem,
+    firstHakemDraw: first.cards,
+    roundNumber: 0,
+    phase: "trump",
+    rule: "normal",
+    trump: null,
+    hands: [[], []],
+    bank: [],
+    discards: [[], []],
+    discardsSubmitted: [false, false],
+    draftedCount: [0, 0],
+    trick: [],
+    lead: null,
+    turn: first.hakem,
+    tricksP: [0, 0],
+    totalTricksP: [0, 0],
+    roundHistory: [],
+    roundWinner: null,
+    draft: { step: null, pendingSeat: null, pendingFirst: null, turnsDone: 0, lastResult: null },
+    pendingKind: "trump",
+    pendingSeat: first.hakem,
+    winnerTeam: null,
+    isKot: false,
+    xpSummary: null,
+    xpAwardedOnce: false,
+    penaltyAppliedOnce: false,
+    botProfiles: {},
+    cancelVotes: new Set(),
+    statusText: "",
+    botTimer: null,
+  };
+  clearMatchTimer(host.match);
+  host.match = match;
+  startHokm2Round(room, host, match);
+  return match;
+}
+
+function startHokm2Round(room, host, match) {
+  clearMatchTimer(match);
+  const deck = hokm2Core.makeDeck();
+  const dealt = hokm2Core.dealInitial(deck);
+  match.roundNumber = (Number(match.roundNumber) || 0) + 1;
+  match.hands = dealt.hands;
+  match.bank = dealt.bank;
+  match.discards = [[], []];
+  match.discardsSubmitted = [false, false];
+  match.draftedCount = [0, 0];
+  match.phase = "trump";
+  match.rule = "normal";
+  match.trump = null;
+  match.trick = [];
+  match.lead = null;
+  match.tricksP = [0, 0];
+  match.roundWinner = null;
+  match.turnDeadline = 0;
+  match.draft = { step: null, pendingSeat: null, pendingFirst: null, turnsDone: 0, lastResult: null };
+  setHokm2Pending(match, "trump", match.hakem);
+  const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
+  if (match.roundNumber === 1 && Array.isArray(match.firstHakemDraw) && match.firstHakemDraw.length === 2) {
+    const seat0Name = (match.seats[0] && match.seats[0].name) || "بازیکن ۱";
+    const seat1Name = (match.seats[1] && match.seats[1].name) || "بازیکن ۲";
+    match.statusText = `قرعه حکم: ${seat0Name} «${hokm2Core.cardLabel(match.firstHakemDraw[0])}» و ${seat1Name} «${hokm2Core.cardLabel(match.firstHakemDraw[1])}» — ${hakemName} حاکم شد · ۵ برگ پخش شد؛ حکم را انتخاب کند`;
+  } else {
+    match.statusText = `راند ${match.roundNumber} · حاکم: ${hakemName} · ۵ برگ پخش شد؛ حکم را انتخاب کند`;
+  }
+  broadcastMatchState(room, host);
+  scheduleHokm2BotIfNeeded(room, host);
+}
+
+function applyHokm2TrumpPick(room, host, seat, suit) {
+  const match = host.match;
+  if (!match || match.game !== "hokm2" || match.phase !== "trump") return;
+  if (match.pendingKind !== "trump" || match.pendingSeat !== seat || match.hakem !== seat) return;
+  if (!hokm2Core.SUITS.includes(suit)) return;
+  match.trump = suit;
+  match.rule = "normal";
+  match.phase = "discard";
+  match.discards = [[], []];
+  match.discardsSubmitted = [false, false];
+  match.turnDeadline = 0;
+  setHokm2Pending(match, "discard", match.hakem);
+  const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
+  match.statusText = `حکم: ${hokm2Core.SUIT_NAME[suit] || suit} · ${hakemName} باید ۲ کارت از ۵ برگ خود را پشت‌رو کنار بگذارد`;
+  broadcastMatchState(room, host);
+  scheduleHokm2BotIfNeeded(room, host);
+}
+
+function applyHokm2Discard(room, host, seat, cardIds) {
+  const match = host.match;
+  if (!match || match.game !== "hokm2" || match.phase !== "discard") return;
+  if (match.pendingKind !== "discard" || match.pendingSeat !== seat) return;
+  if (!Array.isArray(cardIds) || cardIds.length !== hokm2Core.DISCARD_COUNT) return;
+  const hand = match.hands[seat] || [];
+  if (hand.length !== hokm2Core.INITIAL_HAND_SIZE) return;
+  const uniqIds = Array.from(new Set(cardIds.map((id) => String(id))));
+  if (uniqIds.length !== hokm2Core.DISCARD_COUNT) return;
+  const picked = [];
+  for (const id of uniqIds) {
+    const card = hand.find((c) => c.id === id);
+    if (!card) return;
+    picked.push(card);
+  }
+  match.hands[seat] = hand.filter((c) => !uniqIds.includes(c.id));
+  match.discards[seat] = picked;
+  match.discardsSubmitted[seat] = true;
+  const other = 1 - seat;
+  if (!match.discardsSubmitted[other]) {
+    match.turnDeadline = 0;
+    setHokm2Pending(match, "discard", other);
+    const seatName = (match.seats[seat] && match.seats[seat].name) || "بازیکن";
+    const otherName = (match.seats[other] && match.seats[other].name) || "بازیکن";
+    match.statusText = `${seatName} ۲ کارت را کنار گذاشت (پنهان) · ${otherName} باید ۲ کارت از ۵ برگ خود را کنار بگذارد`;
+    broadcastMatchState(room, host);
+    scheduleHokm2BotIfNeeded(room, host);
+    return;
+  }
+  match.phase = "draft";
+  match.draft = { step: null, pendingSeat: null, pendingFirst: null, turnsDone: 0, lastResult: null };
+  beginHokm2DraftTurn(room, host, match);
+}
+
+function beginHokm2DraftTurn(room, host, match) {
+  match.turnDeadline = 0;
+  const bank = match.bank || (match.bank = []);
+  if (bank.length === 0) {
+    startHokm2Playing(room, host, match);
+    return;
+  }
+  match.draft = match.draft || { step: null, pendingSeat: null, pendingFirst: null, turnsDone: 0, lastResult: null };
+  if (bank.length <= 2) {
+    match.draft.step = "last_two";
+    match.draft.pendingFirst = null;
+    match.draft.pendingSeat = match.hakem;
+    match.draft.lastResult = null;
+    setHokm2Pending(match, "draft_last", match.hakem);
+    const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
+    match.statusText = `دو کارت آخر بانک: ${hakemName} (حاکم) هر دو را می‌بیند و هر دو را کنار می‌گذارد`;
+    broadcastMatchState(room, host);
+    scheduleHokm2BotIfNeeded(room, host);
+    return;
+  }
+  const turnSeat = (Number(match.draft.turnsDone) || 0) % 2 === 0 ? match.hakem : (1 - match.hakem);
+  match.draft.pendingFirst = bank.shift();
+  match.draft.step = "choose";
+  match.draft.pendingSeat = turnSeat;
+  match.draft.lastResult = null;
+  setHokm2Pending(match, "draft_choose", turnSeat);
+  const turnName = (match.seats[turnSeat] && match.seats[turnSeat].name) || "بازیکن";
+  match.statusText = `نوبت انتخاب ${turnName}: کارت اول بانک را ببیند (بانک: ${bank.length + 1} برگ · برداشت‌شده: ${match.draftedCount[0] || 0} و ${match.draftedCount[1] || 0})`;
+  broadcastMatchState(room, host);
+  scheduleHokm2BotIfNeeded(room, host);
+}
+
+function applyHokm2DraftChoice(room, host, seat, choice) {
+  const match = host.match;
+  if (!match || match.game !== "hokm2" || match.phase !== "draft") return;
+  const d = match.draft || {};
+  if (d.step !== "choose" || d.pendingSeat !== seat) return;
+  const first = d.pendingFirst;
+  if (!first) return;
+  if (choice !== "keep" && choice !== "pass") return;
+  const bank = match.bank || (match.bank = []);
+  if (bank.length < 1) return;
+  const second = bank.shift();
+  let result;
+  if (choice === "keep") {
+    match.hands[seat] = hokm2Core.sortHand((match.hands[seat] || []).concat([first]));
+    match.discards[seat] = (match.discards[seat] || []).concat([second]);
+    result = { seat, mode: "keep", taken: first };
+  } else {
+    match.hands[seat] = hokm2Core.sortHand((match.hands[seat] || []).concat([second]));
+    match.discards[seat] = (match.discards[seat] || []).concat([first]);
+    result = { seat, mode: "pass", taken: second };
+  }
+  match.draftedCount = Array.isArray(match.draftedCount) ? match.draftedCount : [0, 0];
+  match.draftedCount[seat] = (Number(match.draftedCount[seat]) || 0) + 1;
+  d.pendingFirst = null;
+  d.step = null;
+  d.pendingSeat = null;
+  d.turnsDone = (Number(d.turnsDone) || 0) + 1;
+  d.lastResult = result;
+  const seatName = (match.seats[seat] && match.seats[seat].name) || "بازیکن";
+  const base = choice === "keep"
+    ? `${seatName} کارت اول را نگه داشت و کارت دوم را کنار گذاشت`
+    : `${seatName} کارت اول را رد کرد و کارت دوم را کور برداشت`;
+  if (bank.length <= 2) {
+    match.statusText = base;
+    beginHokm2DraftTurn(room, host, match);
+    return;
+  }
+  const nextSeat = 1 - seat;
+  const nextName = (match.seats[nextSeat] && match.seats[nextSeat].name) || "بازیکن";
+  match.statusText = `${base} · نوبت ${nextName} (بانک: ${bank.length} برگ)`;
+  beginHokm2DraftTurn(room, host, match);
+}
+
+function applyHokm2DraftDiscardLast(room, host, seat) {
+  const match = host.match;
+  if (!match || match.game !== "hokm2" || match.phase !== "draft") return;
+  const d = match.draft || {};
+  if (d.step !== "last_two" || d.pendingSeat !== seat || seat !== match.hakem) return;
+  const bank = match.bank || [];
+  if (bank.length !== 2) return;
+  const cards = bank.splice(0, 2);
+  match.discards[seat] = (match.discards[seat] || []).concat(cards);
+  d.step = null;
+  d.pendingSeat = null;
+  d.pendingFirst = null;
+  d.lastResult = { seat, mode: "last_two", cards };
+  const seatName = (match.seats[seat] && match.seats[seat].name) || "حاکم";
+  match.statusText = `${seatName} (حاکم) دو کارت آخر بانک را دید و هر دو را کنار گذاشت`;
+  beginHokm2DraftTurn(room, host, match);
+}
+
+function startHokm2Playing(room, host, match) {
+  match.phase = "playing";
+  match.rule = "normal";
+  match.trick = [];
+  match.lead = null;
+  match.tricksP = [0, 0];
+  match.roundWinner = null;
+  match.turnDeadline = 0;
+  if (match.draft) {
+    match.draft.step = null;
+    match.draft.pendingSeat = null;
+    match.draft.pendingFirst = null;
+  }
+  setHokm2Pending(match, "playing", match.hakem);
+  const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
+  match.statusText = `راند ${match.roundNumber} شروع شد · ${hakemName} (حاکم) اول بازی می‌کند`;
+  broadcastMatchState(room, host);
+  scheduleHokm2BotIfNeeded(room, host);
+}
+
+function applyHokm2PlayCard(room, host, seat, cardId) {
+  const match = host.match;
+  if (!match || match.game !== "hokm2" || match.phase !== "playing") return;
+  if (match.pendingKind !== "playing" || match.pendingSeat !== seat || match.turn !== seat) return;
+  if ((match.trick || []).length >= 2) return;
+  const hand = match.hands[seat] || [];
+  const allow = hokm2Core.allowedCards(hand, match.lead);
+  const idx = hand.findIndex((c) => c.id === cardId);
+  if (idx === -1 || !allow.some((c) => c.id === cardId)) return;
+  const [card] = hand.splice(idx, 1);
+  if (!match.lead) match.lead = card.suit;
+  match.trick.push({ player: seat, card });
+  match.turnDeadline = 0;
+  if (match.trick.length < 2) {
+    const nextSeat = 1 - seat;
+    setHokm2Pending(match, "playing", nextSeat);
+    const nextName = (match.seats[nextSeat] && match.seats[nextSeat].name) || "بازیکن";
+    match.statusText = `نوبت ${nextName} · دست‌ها: ${match.tricksP[0]} - ${match.tricksP[1]}`;
+    broadcastMatchState(room, host);
+    scheduleHokm2BotIfNeeded(room, host);
+    return;
+  }
+  match.pendingKind = "trick_wait";
+  match.pendingSeat = null;
+  broadcastMatchState(room, host);
+  clearMatchTimer(match);
+  match.botTimer = setTimeout(async () => {
+    if (!host.match || host.match !== match || match.phase !== "playing" || match.trick.length < 2) return;
+    const win = hokm2Core.trickWinner(match.trick, match.lead, match.trump);
+    if (!win) return;
+    const winnerSeat = Number(win.player);
+    match.tricksP = Array.isArray(match.tricksP) ? match.tricksP : [0, 0];
+    match.tricksP[winnerSeat] = (Number(match.tricksP[winnerSeat]) || 0) + 1;
+    match.totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : [0, 0];
+    match.totalTricksP[winnerSeat] = (Number(match.totalTricksP[winnerSeat]) || 0) + 1;
+    match.trick = [];
+    match.lead = null;
+    match.turnDeadline = 0;
+    const winnerName = (match.seats[winnerSeat] && match.seats[winnerSeat].name) || "بازیکن";
+
+    if (match.tricksP[winnerSeat] >= hokm2Core.TRICKS_TO_WIN_ROUND) {
+      match.pendingKind = "round_wait";
+      match.pendingSeat = null;
+      match.rounds = Array.isArray(match.rounds) ? match.rounds : [0, 0];
+      match.rounds[winnerSeat] = (Number(match.rounds[winnerSeat]) || 0) + 1;
+      match.teamA = match.rounds[0];
+      match.teamB = match.rounds[1];
+      match.roundWinner = winnerSeat;
+      match.roundHistory = (Array.isArray(match.roundHistory) ? match.roundHistory : []).concat([{
+        round: match.roundNumber || 1,
+        winnerSeat,
+        winnerName,
+        tricks: [Number(match.tricksP[0]) || 0, Number(match.tricksP[1]) || 0],
+      }]);
+      const target = Number(match.targetScore) || 7;
+      if (match.rounds[winnerSeat] >= target) {
+        match.phase = "ended";
+        match.winnerTeam = winnerSeat === 0 ? "A" : "B";
+        match.isKot = false;
+        match.pendingKind = "ended";
+        match.pendingSeat = null;
+        match.statusText = `${winnerName} برنده مسابقه شد (${match.rounds[0]} - ${match.rounds[1]})`;
+        clearMatchTimer(match);
+        try {
+          match.xpSummary = await awardMatchXpToSeats(match, match.winnerTeam, false);
+          saveMatchHistoryRecords(room, host, match, match.xpSummary).catch(() => {});
+        } catch (err) {
+          console.error("hokm2 award failed:", err && err.message);
+        }
+        broadcastMatchState(room, host);
+        broadcastRoomState(room);
+        return;
+      }
+      match.hakem = winnerSeat;
+      match.statusText = `${winnerName} راند ${match.roundNumber} را برد (${match.tricksP[0]} - ${match.tricksP[1]}) · امتیاز راندها: ${match.rounds[0]} - ${match.rounds[1]}`;
+      broadcastMatchState(room, host);
+      broadcastRoomState(room);
+      clearMatchTimer(match);
+      match.botTimer = setTimeout(() => {
+        if (!host.match || host.match !== match || match.phase !== "playing") return;
+        startHokm2Round(room, host, match);
+      }, hokm2Core.ROUND_END_PAUSE_MS);
+      return;
+    }
+
+    setHokm2Pending(match, "playing", winnerSeat);
+    match.statusText = `${winnerName} دست را برد · نوبت ${winnerName} · دست‌ها: ${match.tricksP[0]} - ${match.tricksP[1]}`;
+    broadcastMatchState(room, host);
+    scheduleHokm2BotIfNeeded(room, host);
+  }, hokm2Core.TRICK_RESOLVE_MS);
+}
+
+function scheduleHokm2BotIfNeeded(room, host) {
+  const match = host && host.match;
+  if (!match || match.game !== "hokm2" || match.phase === "ended") return;
+  clearMatchTimer(match);
+  const kind = match.pendingKind;
+  if (kind === "trick_wait" || kind === "round_wait" || kind === "ended") return;
+  const seat = match.pendingSeat;
+  if (typeof seat !== "number") return;
+  const seatObj = match.seats && match.seats[seat];
+  if (!seatObj) return;
+  const delayMs = seatObj.isBot ? hokm2BotDelayMs(kind) : Math.max(3000, (Number(match.turnSec) || 30) * 1000);
+  const run = () => {
+    if (!host.match || host.match !== match || match.phase === "ended") return;
+    if (match.pendingSeat !== seat || match.pendingKind !== kind) return;
+    if (kind === "trump") {
+      const suit = hokm2Core.botChooseTrump(match.hands[seat] || []);
+      applyHokm2TrumpPick(room, host, seat, suit);
+    } else if (kind === "discard") {
+      const hand = match.hands[seat] || [];
+      const idxs = hokm2Core.botDiscardIndices(hand, match.trump);
+      const ids = idxs.map((i) => hand[i]).filter(Boolean).map((c) => c.id);
+      applyHokm2Discard(room, host, seat, ids);
+    } else if (kind === "draft_choose") {
+      const first = (match.draft && match.draft.pendingFirst) || null;
+      const firstCardArg = first || hokm2Core.makeCard("spade", 2);
+      const pick = first ? hokm2Core.botDraftChoice({ hand: match.hands[seat] || [], firstCard: firstCardArg, trump: match.trump }) : "keep";
+      applyHokm2DraftChoice(room, host, seat, pick);
+    } else if (kind === "draft_last") {
+      applyHokm2DraftDiscardLast(room, host, seat);
+    } else if (kind === "playing") {
+      const card = hokm2Core.botPlayCard({
+        hand: match.hands[seat] || [],
+        lead: match.lead,
+        trick: match.trick || [],
+        trump: match.trump,
+      });
+      if (card) applyHokm2PlayCard(room, host, seat, card.id);
+    }
+  };
+  if (seatObj.isBot) {
+    match.turnDeadline = 0;
+    broadcastMatchState(room, host);
+    match.botTimer = setTimeout(run, delayMs);
+  } else {
+    match.turnDeadline = Date.now() + delayMs;
+    broadcastMatchState(room, host);
+    match.botTimer = setTimeout(run, delayMs);
+  }
+}
+
+function buildHokm2PublicPayload(room, host, seatIndex, role = "player") {
+  const match = host.match;
+  const isObserver = role === "observer";
+  const viewerSeat = isObserver ? -1 : seatIndex;
+  const publicSeats = (match.seats || []).map((s) => ({
+    seat: s.seat,
+    name: s.name,
+    isBot: s.isBot,
+    isAdmin: s.isAdmin,
+    handCount: ((match.hands && match.hands[s.seat]) || []).length,
+    connected: s.isBot ? true : Boolean(s.ws && s.ws.readyState === WebSocket.OPEN),
+  }));
+  const myHand = isObserver ? [] : ((match.hands && match.hands[seatIndex]) || []);
+  const isMyPlayTurn = !isObserver && match.phase === "playing" && match.pendingKind === "playing" &&
+    match.pendingSeat === seatIndex && (match.trick || []).length < 2;
+  const playableIds = isMyPlayTurn ? hokm2Core.allowedCards(myHand, match.lead).map((c) => c.id) : [];
+  const d = match.draft || {};
+  let draftPeek = null;
+  if (!isObserver && d.pendingSeat === viewerSeat) {
+    if (d.step === "choose" && d.pendingFirst) draftPeek = { step: "choose", card: d.pendingFirst };
+    else if (d.step === "last_two" && Array.isArray(match.bank) && match.bank.length >= 2) draftPeek = { step: "last_two", cards: match.bank.slice(0, 2) };
+  }
+  const lastRes = d.lastResult || null;
+  let myLastDraftCard = null;
+  if (!isObserver && lastRes && lastRes.seat === viewerSeat && lastRes.taken) myLastDraftCard = lastRes.taken;
+  return {
+    type: "MATCH_STATE",
+    roomId: room.id,
+    hostCode: host.code,
+    role,
+    mySeat: isObserver ? -1 : seatIndex,
+    state: {
+      game: "hokm2",
+      phase: match.phase,
+      roundNumber: Number(match.roundNumber) || 1,
+      targetScore: match.targetScore,
+      turnSec: match.turnSec,
+      turnDeadline: match.turnDeadline || 0,
+      specials: null,
+      seats: publicSeats,
+      myHand,
+      playableIds,
+      rounds: Array.isArray(match.rounds) ? match.rounds.slice() : [0, 0],
+      teamA: match.rounds ? Number(match.rounds[0]) || 0 : 0,
+      teamB: match.rounds ? Number(match.rounds[1]) || 0 : 0,
+      hakem: match.hakem,
+      rule: "normal",
+      trump: match.trump,
+      trick: match.trick || [],
+      lead: match.lead,
+      turn: match.turn,
+      pendingSeat: typeof match.pendingSeat === "number" ? match.pendingSeat : -1,
+      pendingKind: match.pendingKind || "",
+      tricksP: Array.isArray(match.tricksP) ? match.tricksP.slice() : [0, 0],
+      totalTricksP: Array.isArray(match.totalTricksP) ? match.totalTricksP.slice() : [0, 0],
+      roundWinner: match.roundWinner == null ? null : match.roundWinner,
+      roundHistory: Array.isArray(match.roundHistory) ? match.roundHistory.slice(-8) : [],
+      discard: {
+        pendingSeat: match.phase === "discard" && typeof match.pendingSeat === "number" ? match.pendingSeat : -1,
+        submitted: Array.isArray(match.discardsSubmitted) ? match.discardsSubmitted.slice() : [false, false],
+      },
+      draft: {
+        step: d.step || null,
+        pendingSeat: typeof d.pendingSeat === "number" ? d.pendingSeat : -1,
+        turnsDone: Number(d.turnsDone) || 0,
+        picked: Array.isArray(match.draftedCount) ? match.draftedCount.slice() : [0, 0],
+        bankRemaining: match.phase === "draft" ? ((match.bank || []).length + (d.step === "choose" ? 1 : 0)) : 0,
+        peek: draftPeek,
+        lastEvent: lastRes ? { seat: lastRes.seat, mode: lastRes.mode } : null,
+        myLastDraftCard,
+      },
+      winnerTeam: match.winnerTeam,
+      isKot: false,
+      xpSummary: match.xpSummary || null,
+      statusText: match.statusText,
+      observersCount: (host.observers || []).length,
+      cancelVotesCount: (match.cancelVotes && match.cancelVotes.size) || 0,
+      cancelVotesRequired: HOKM2_CANCEL_VOTES_REQUIRED,
+      cancelVotesSeats: (host.players || [])
+        .filter((p) => match.cancelVotes && match.cancelVotes.has(normalizeUserKey(p.name)))
+        .map((p) => Number(p.seat)),
+    },
+  };
+}
+
 function isRoomAiMode(room) {
   if (!room) return false;
   return Boolean(room.isAiRoom) || /\bai\b/i.test(String(room.id || "") + " " + String(room.name || ""));
@@ -3272,19 +3812,20 @@ function serializeHost(h) {
   const botCount = botSeats.length;
   const humanSlots = Math.max(1, h.maxPlayers - botCount);
   const observers = Array.isArray(h.observers) ? h.observers : [];
+  const hostNameVal = h.owner || h.creator || h.hostOwner || h.hostName;
   return {
     code: h.code,
     ownerKey: resolveHostOwnerKey(h),
     isPersonalHost: true,
-    title: `هاست ${h.owner || h.creator || h.hostOwner || h.hostName || ""}`,
+    title: h.game === "hokm2" ? (h.title || `میز حکم دو نفره ${hostNameVal || ""}`) : `هاست ${hostNameVal || ""}`,
     game: h.game,
-    hostName: h.owner || h.creator || h.hostOwner || h.hostName,
+    hostName: hostNameVal,
     count: h.players.length,
     maxPlayers: h.maxPlayers,
     humanSlots,
     botCount,
     botSeats,
-    isAiHost: Boolean(h.isAiHost || botCount > 0),
+    isAiHost: h.game === "hokm2" ? false : Boolean(h.isAiHost || botCount > 0),
     matchActive: Boolean(h.match && h.match.phase !== "ended"),
     status: h.players.length >= humanSlots ? "پر" : "در انتظار",
     botNames: h.botNames || [],
@@ -3468,7 +4009,7 @@ function removeFromHost(room, ws) {
       if (!host.creator) host.creator = host.owner;
       host.hostName = host.owner || host.creator || host.hostName || "";
       if (host.match) {
-        host.match.seats = buildSeatsForHost(host);
+        refreshMatchSeatsForHost(host);
         broadcastMatchState(room, host);
       }
     } else {
@@ -3719,13 +4260,13 @@ wss.on("connection", (ws, req) => {
             const ho = (h.observers || []).find((o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name));
             if (ho) {
               ho.ws = ws;
-              if (h.match) send(ws, buildPublicMatchPayload(room, h, -1, "observer"));
+              if (h.match) send(ws, buildMatchPayloadFor(room, h, -1, "observer"));
             } else {
               const hp = h.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
               if (hp) {
                 hp.ws = ws;
                 if (h.match) {
-                  h.match.seats = buildSeatsForHost(h);
+                  refreshMatchSeatsForHost(h);
                   broadcastMatchState(room, h);
                 }
               }
@@ -3951,20 +4492,26 @@ wss.on("connection", (ws, req) => {
       let code = makeCode();
       while (findHostInRoom(room, code)) code = makeCode();
 
-      const botCount = Math.max(0, Math.min(3, Number(msg.botCount) || 0));
-      const botSeats = defaultBotSeatsForCount(botCount);
-      const maxPlayers = 4;
+      const requestedGame = String(msg.game || msg.gameType || "").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+      const isTwoPlayerHost = requestedGame === "hokm2";
+      const rawBotCount = Math.max(0, Math.min(3, Number(msg.botCount) || 0));
+      const botCount = isTwoPlayerHost ? 0 : rawBotCount;
+      const botSeats = isTwoPlayerHost ? [] : defaultBotSeatsForCount(botCount);
+      const maxPlayers = isTwoPlayerHost ? 2 : 4;
       const humanSlots = Math.max(1, maxPlayers - botCount);
+      const defaultTitle = isTwoPlayerHost
+        ? `میز حکم دو نفره ${name}`
+        : (botCount > 0 ? `میز AI (${botCount} بات)` : `هاست ${name}`);
       const title =
-        String(msg.title || msg.roomName || (botCount > 0 ? `میز AI (${botCount} بات)` : `هاست ${name}`))
+        String(msg.title || msg.roomName || defaultTitle)
           .trim()
-          .slice(0, 28) || `هاست ${name}`;
-      const botNames = pickRandomBotNames(botCount, name);
+          .slice(0, 28) || defaultTitle;
+      const botNames = isTwoPlayerHost ? [] : pickRandomBotNames(botCount, name);
 
       const host = {
         code,
         title,
-        game: "hokm",
+        game: requestedGame,
         hostName: name,
         owner: name,
         creator: name,
@@ -3972,7 +4519,7 @@ wss.on("connection", (ws, req) => {
         humanSlots,
         botCount,
         botSeats,
-        isAiHost: botCount > 0,
+        isAiHost: !isTwoPlayerHost && botCount > 0,
         botNames,
         players: [{ seat: 0, name, ready: true, ws }],
         observers: [],
@@ -4023,7 +4570,7 @@ wss.on("connection", (ws, req) => {
         existingObs.ws = ws;
         member.hostCode = code;
         if (host.match) {
-          send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
+          send(ws, buildMatchPayloadFor(room, host, -1, "observer"));
         }
         return broadcastRoomState(room);
       }
@@ -4037,7 +4584,7 @@ wss.on("connection", (ws, req) => {
         targetPlayer.ws = ws;
         member.hostCode = code;
         if (host.match) {
-          host.match.seats = buildSeatsForHost(host);
+          refreshMatchSeatsForHost(host);
           const seatObj = host.match.seats[targetPlayer.seat];
           if (seatObj) sendMatchStateToSeat(room, host, seatObj);
         }
@@ -4054,8 +4601,9 @@ wss.on("connection", (ws, req) => {
       } else {
         host.players = host.players || [];
         const humanSlots = Number(host.humanSlots) || Math.max(1, 4 - botSet.size);
+        const seatLimit = Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
         if (host.players.length < humanSlots) {
-          for (let s = 0; s < 4; s++) {
+          for (let s = 0; s < seatLimit; s++) {
             if (taken.has(s) || botSet.has(s)) continue;
             seat = s;
             break;
@@ -4074,7 +4622,7 @@ wss.on("connection", (ws, req) => {
         member.ready = false;
 
         if (host.match) {
-          send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
+          send(ws, buildMatchPayloadFor(room, host, -1, "observer"));
         }
         broadcastRoomState(room);
         return;
@@ -4087,7 +4635,7 @@ wss.on("connection", (ws, req) => {
       member.ready = false;
 
       if (host.match) {
-        host.match.seats = buildSeatsForHost(host);
+        refreshMatchSeatsForHost(host);
         broadcastMatchState(room, host);
       }
       broadcastRoomState(room);
@@ -4114,8 +4662,8 @@ wss.on("connection", (ws, req) => {
         member.hostCode = code;
         member.ready = false;
         if (host.match) {
-          host.match.seats = buildSeatsForHost(host);
-          send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
+          refreshMatchSeatsForHost(host);
+          send(ws, buildMatchPayloadFor(room, host, -1, "observer"));
         }
         return broadcastRoomState(room);
       }
@@ -4128,7 +4676,7 @@ wss.on("connection", (ws, req) => {
       member.ready = false;
 
       if (host.match) {
-        send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
+        send(ws, buildMatchPayloadFor(room, host, -1, "observer"));
       }
       broadcastRoomState(room);
       return;
@@ -4185,7 +4733,7 @@ wss.on("connection", (ws, req) => {
       }
 
       if (host.match) {
-        host.match.seats = buildSeatsForHost(host);
+        refreshMatchSeatsForHost(host);
         broadcastMatchState(room, host);
       }
       broadcastRoomState(room);
@@ -4225,7 +4773,8 @@ wss.on("connection", (ws, req) => {
         const minsLeft = Math.max(1, Math.ceil((banExp - Date.now()) / 60000));
         return send(ws, { type: "ERROR", message: `شما توسط سازندهٔ هاست اخراج شده‌اید (${minsLeft} دقیقه باقی‌مانده).` });
       }
-      const targetSeat = Math.max(0, Math.min(3, Number(msg.seat)));
+      const maxSeats = Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
+      const targetSeat = Math.max(0, Math.min(maxSeats - 1, Number(msg.seat)));
       const targetKey = normalizeUserKey(name);
 
       // Remove user from observers/standing list when taking a seat
@@ -4244,7 +4793,7 @@ wss.on("connection", (ws, req) => {
       if (botIdx !== -1) {
         host.botSeats.splice(botIdx, 1);
         host.botCount = host.botSeats.length;
-        host.isAiHost = host.botCount > 0;
+        host.isAiHost = isHokm2Host(host) ? false : host.botCount > 0;
       }
 
       if (!me) {
@@ -4257,7 +4806,7 @@ wss.on("connection", (ws, req) => {
       member.hostCode = code;
 
       if (host.match) {
-        host.match.seats = buildSeatsForHost(host);
+        refreshMatchSeatsForHost(host);
         broadcastMatchState(room, host);
       }
       broadcastRoomState(room);
@@ -4274,10 +4823,13 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "فقط و فقط سازندهٔ هاست می‌تواند بات اضافه یا حذف کند." });
       }
       const isAiRoom = Boolean(room.isAiRoom) || /\bai\b/i.test(String(room.id || "") + " " + String(room.name || ""));
-      if (!isAiRoom) {
+      const isHokm2 = isHokm2Host(host);
+      if (!isAiRoom && !isHokm2) {
         return send(ws, { type: "ERROR", message: "قرار دادن یا حذف بات فقط در اتاق‌های AI مجاز است." });
       }
-      const targetSeat = Math.max(1, Math.min(3, Number(msg.seat)));
+      const maxSeats = Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
+      const minBotSeat = isHokm2 ? 1 : 1;
+      const targetSeat = Math.max(minBotSeat, Math.min(maxSeats - 1, Number(msg.seat)));
       const occupant = host.players.find((p) => p.seat === targetSeat);
       if (occupant) {
         return send(ws, { type: "ERROR", message: "این صندلی دست بازیکن واقعی است." });
@@ -4299,10 +4851,10 @@ wss.on("connection", (ws, req) => {
       }
 
       host.botCount = host.botSeats.length;
-      host.isAiHost = host.botCount > 0;
+      host.isAiHost = isHokm2 ? false : host.botCount > 0;
 
       if (host.match) {
-        host.match.seats = buildSeatsForHost(host);
+        refreshMatchSeatsForHost(host);
         broadcastMatchState(room, host);
       }
       broadcastRoomState(room);
@@ -4378,6 +4930,49 @@ wss.on("connection", (ws, req) => {
       const seatedInAi = isAiRoomHost && Array.isArray(host.players) && host.players.some((p) => normalizeUserKey(p.name) === normalizeUserKey(name));
       if (!isHostCreator(host, ws, name) && !creatorBySeat0 && !seatedInAi) {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
+      }
+
+      if (isHokm2Host(host)) {
+        const allHumansReady2 = host.players.length >= 1 && host.players.every((p) => Boolean(p.ready));
+        if (!allHumansReady2) {
+          return send(ws, { type: "ERROR", message: "همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند." });
+        }
+        if (Array.isArray(host.botSeats)) {
+          host.botSeats = Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s === 1))).sort((a, b) => a - b);
+          host.botCount = host.botSeats.length;
+          host.isAiHost = false;
+          if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
+            const curNames = Array.isArray(host.botNames) ? host.botNames.slice() : [];
+            const extra = pickRandomBotNames(host.botSeats.length - curNames.length, host.hostName);
+            host.botNames = curNames.concat(extra);
+          }
+        }
+        const match2 = host.match && host.match.phase !== "ended" && !msg.forceNew
+          ? host.match
+          : createHokm2Match(room, host, {
+              targetScore: msg.targetScore,
+              turnSec: msg.turnSec,
+            });
+        const matchStartBase = {
+          type: "MATCH_START",
+          roomId: room.id,
+          hostCode: host.code,
+          game: "hokm2",
+          bots: (host.botSeats || []).length,
+          aiNames: host.botNames || [],
+          targetScore: match2.targetScore,
+          turnSec: match2.turnSec,
+          specials: null,
+        };
+        for (const p of host.players) {
+          send(p.ws, Object.assign({}, matchStartBase, { role: "player", seat: p.seat }));
+        }
+        for (const obs of host.observers || []) {
+          send(obs.ws, Object.assign({}, matchStartBase, { role: "observer", seat: -1 }));
+        }
+        broadcastMatchState(room, host);
+        broadcastRoomState(room);
+        return;
       }
 
       if (isRoomAiMode(room) || host.isAiHost) {
@@ -4465,6 +5060,8 @@ wss.on("connection", (ws, req) => {
         startAiHostMatch(room, host, ws, name, { bots: host.botCount || 3 });
       }
       if (!host.match) {
+        const isH2Lobby = isHokm2Host(host);
+        const lobbySeats = isH2Lobby ? buildSeatsForHost2(host) : buildSeatsForHost(host);
         return send(ws, {
           type: "MATCH_STATE",
           roomId: room.id,
@@ -4472,12 +5069,13 @@ wss.on("connection", (ws, req) => {
           role: ho ? "observer" : "player",
           mySeat: hp ? hp.seat : -1,
           state: {
+            game: isH2Lobby ? "hokm2" : "hokm",
             phase: "lobby",
-            targetScore: 7,
+            targetScore: isH2Lobby ? 7 : 7,
             turnSec: 30,
             turnDeadline: 0,
-            specials: { normal: true, nars: true, tak_nars: true, saras: true },
-            seats: buildSeatsForHost(host).map((s) => ({
+            specials: isH2Lobby ? null : { normal: true, nars: true, tak_nars: true, saras: true },
+            seats: lobbySeats.map((s) => ({
               seat: s.seat,
               name: s.name,
               isBot: s.isBot,
@@ -4497,8 +5095,8 @@ wss.on("connection", (ws, req) => {
             turn: 0,
             tricksA: 0,
             tricksB: 0,
-            tricksP: [0, 0, 0, 0],
-            totalTricksP: [0, 0, 0, 0],
+            tricksP: isH2Lobby ? [0, 0] : [0, 0, 0, 0],
+            totalTricksP: isH2Lobby ? [0, 0] : [0, 0, 0, 0],
             winnerTeam: null,
             isKot: false,
             xpSummary: null,
@@ -4507,13 +5105,13 @@ wss.on("connection", (ws, req) => {
           },
         });
       }
-      host.match.seats = buildSeatsForHost(host);
+      refreshMatchSeatsForHost(host);
       if (ho) {
-        send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
+        send(ws, buildMatchPayloadFor(room, host, -1, "observer"));
       } else if (hp) {
         sendMatchStateToSeat(room, host, host.match.seats[hp.seat]);
       } else {
-        send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
+        send(ws, buildMatchPayloadFor(room, host, -1, "observer"));
       }
       return;
     }
@@ -4568,6 +5166,7 @@ wss.on("connection", (ws, req) => {
           cancelVotesSeats.push(Number(p.seat));
         }
       }
+      const requiredVotes = host.match.game === "hokm2" ? HOKM2_CANCEL_VOTES_REQUIRED : CANCEL_VOTES_REQUIRED;
       const updatePayload = {
         type: "CANCEL_VOTE_UPDATE",
         roomId: room.id,
@@ -4576,14 +5175,14 @@ wss.on("connection", (ws, req) => {
         voterSeat: Number(hp.seat),
         revoked,
         votesCount,
-        required: CANCEL_VOTES_REQUIRED,
+        required: requiredVotes,
         cancelVotes: cancelVotesNames,
         cancelVotesSeats,
       };
       for (const p of host.players || []) send(p.ws, updatePayload);
       for (const obs of host.observers || []) send(obs.ws, updatePayload);
 
-      if (votesCount >= CANCEL_VOTES_REQUIRED) {
+      if (votesCount >= requiredVotes) {
         host.match.phase = "ended";
         clearMatchTimer(host.match);
         const cancelPayload = {
@@ -4633,6 +5232,30 @@ wss.on("connection", (ws, req) => {
       hp.ws = ws;
 
       const action = msg.action || {};
+      if (host.match.game === "hokm2") {
+        const seat2 = Number(hp.seat);
+        if (seat2 !== 0 && seat2 !== 1) return;
+        if (action.type === "pick_trump") {
+          applyHokm2TrumpPick(room, host, seat2, action.suit);
+        } else if (action.type === "discard_cards") {
+          applyHokm2Discard(room, host, seat2, action.cardIds || action.cards);
+        } else if (action.type === "draft_choice") {
+          applyHokm2DraftChoice(room, host, seat2, action.choice);
+        } else if (action.type === "draft_discard_last") {
+          applyHokm2DraftDiscardLast(room, host, seat2);
+        } else if (action.type === "play_card") {
+          applyHokm2PlayCard(room, host, seat2, action.cardId);
+        } else if (action.type === "new_match") {
+          if (isHostCreator(host, ws, name)) {
+            createHokm2Match(room, host, {
+              targetScore: action.targetScore || host.match.targetScore,
+              turnSec: action.turnSec || host.match.turnSec,
+            });
+            broadcastRoomState(room);
+          }
+        }
+        return;
+      }
       if (action.type === "pick_trump") {
         applyTrumpPick(room, host, hp.seat, action.rule, action.suit);
       } else if (action.type === "play_card") {

@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>aDvin — حکم دو نفره</title>
+  <style>
+    :root{
+      --bg:#0b2847;--bg-deep:#061729;--turquoise:#0f6f78;--gold:#e8be5a;
+      --gold-soft:rgba(232,190,90,.35);--purple:#6d2899;
+    }
+    *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
+    body{
+      margin:0;min-height:100vh;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(25,135,145,.42), transparent 52%),
+        repeating-linear-gradient(45deg, rgba(232,190,90,.035) 0 1px, transparent 1px 18px),
+        repeating-linear-gradient(-45deg, rgba(232,190,90,.035) 0 1px, transparent 1px 18px),
+        linear-gradient(180deg, var(--bg), var(--bg-deep));
+      color:#f8f3e6;display:flex;flex-direction:column;overflow-x:hidden;
+    }
+    .brand-badge{
+      position:fixed;top:10px;left:12px;z-index:400;
+      display:inline-flex;align-items:center;gap:8px;
+      background:rgba(6,22,39,.78);backdrop-filter:blur(8px);
+      border:1px solid rgba(232,190,90,.55);border-radius:16px;
+      padding:5px 12px;font-size:12px;font-weight:900;color:#fbe5a6;
+      box-shadow:0 8px 22px rgba(0,0,0,.42);white-space:nowrap;
+    }
+    .brand-badge::before{content:"♛";color:var(--gold);font-size:13px;line-height:1}
+    .back-room-btn{
+      background:linear-gradient(180deg,#0f766e,#115e59);
+      color:#e6fffa;border:1px solid #5eead4;border-radius:10px;
+      padding:4px 9px;font-size:11px;font-weight:900;cursor:pointer;
+    }
+    .cancel-vote-btn{
+      background:linear-gradient(180deg,#b45309,#78350f);
+      color:#fef3c7;border:1px solid #fbbf24;border-radius:10px;
+      padding:4px 9px;font-size:11px;font-weight:900;cursor:pointer;
+    }
+    .mode-hud{
+      position:fixed;top:10px;right:12px;z-index:400;
+      display:flex;align-items:center;flex-wrap:wrap;gap:5px;
+      background:rgba(6,22,39,.72);backdrop-filter:blur(8px);
+      border:1px solid rgba(232,190,90,.42);border-radius:16px;
+      padding:6px 10px;max-width:calc(100vw - 24px);
+      box-shadow:0 8px 22px rgba(0,0,0,.42);
+    }
+    .mode-chip{
+      font-size:11px;font-weight:800;line-height:1.2;
+      padding:3px 9px;border-radius:999px;
+      background:rgba(255,255,255,.08);color:#f7f1e1;
+      border:1px solid rgba(232,190,90,.28);
+    }
+    .mode-chip.target{background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border-color:#fff5d6}
+    .mode-chip.active-trump{background:linear-gradient(135deg,#0f766e,#14b8a6);color:#f0fdfa;border-color:#99f6e4;box-shadow:0 0 12px rgba(45,212,191,.45)}
+    .mode-chip.obs-chip{background:linear-gradient(135deg,#581c87,#9333ea);color:#f3e8ff;border-color:#e9d5ff}
+    .mode-chip.net-ok{background:rgba(16,185,129,.22);color:#a7f3d0;border-color:rgba(52,211,153,.65)}
+    .mode-chip.net-wait{background:rgba(245,158,11,.2);color:#fde68a;border-color:rgba(251,191,36,.6)}
+    .mode-chip.net-off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
+
+    .arena{flex:1;max-width:820px;width:100%;margin:0 auto;padding:56px 12px 12px;display:flex;flex-direction:column;gap:8px;align-items:center}
+    .seat-row{width:100%;display:flex;justify-content:center}
+    .player-node{display:flex;flex-direction:column;align-items:center;gap:5px;position:relative}
+    .avatar-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
+    .avatar-wrap{position:relative;width:58px;height:58px;z-index:10}
+    .avatar{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:18px;color:#102030;border:3px solid var(--gold);box-shadow:0 6px 18px rgba(0,0,0,.42),inset 0 0 0 2px rgba(255,255,255,.35)}
+    .player-node.turn .avatar{border-color:#5eead4;box-shadow:0 0 0 4px rgba(94,234,212,.28)}
+    .crown{position:absolute;top:-17px;left:50%;transform:translateX(-50%);font-size:18px;color:var(--gold);display:none;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+    .player-node.hakem .crown{display:block}
+    .tricks-badge{position:absolute;top:-4px;right:-8px;min-width:22px;height:22px;border-radius:999px;background:#fdf8ea;color:#0b2847;border:1px solid var(--gold);font-size:11px;font-weight:900;display:grid;place-items:center;padding:0 5px}
+    .cancel-badge{display:none;position:absolute;top:50%;left:calc(100% + 10px);z-index:80;background:rgba(153,27,27,.98);color:#fecaca;border:1px solid #f87171;border-radius:999px;padding:2px 9px;font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.55);pointer-events:none;transform:translateY(-50%)}
+    .cancel-badge.show{display:inline-block}
+    .name-tag{background:rgba(7,25,46,.75);border:1px solid var(--gold-soft);padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#f7f1e1}
+    .hand-dots{display:inline-flex;gap:2px;margin-right:5px;vertical-align:middle}
+    .hand-dots i{display:inline-block;width:9px;height:14px;border-radius:2px;background:linear-gradient(135deg,#b91c1c,#7f1d1d);border:1px solid rgba(232,190,90,.65)}
+    .timer-pill{display:none;align-items:center;gap:5px;background:rgba(6,22,39,.85);border:1px solid var(--gold-soft);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;color:#5eead4}
+    .timer-pill.show{display:inline-flex}
+    .timer-bar{width:44px;height:5px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden}
+    .timer-bar > i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#5eead4,var(--gold));transition:width .18s linear}
+    .timer-pill.warn{color:#fda4af;border-color:rgba(251,113,133,.65)}
+    .timer-pill.warn .timer-bar > i{background:#fb7185}
+
+    .table-board{position:relative;width:100%;max-width:520px;min-height:250px;margin:0 auto;border-radius:40px;background:radial-gradient(ellipse at 50% 48%,rgba(19,138,136,.52),rgba(9,68,78,.82) 66%,rgba(5,24,42,.95) 100%);border:3px solid rgba(232,190,90,.72);box-shadow:inset 0 0 0 7px rgba(120,76,20,.42),inset 0 0 28px rgba(0,0,0,.55),0 16px 36px rgba(0,0,0,.52);display:grid;grid-template-rows:auto 1fr auto;place-items:center;padding:12px 14px;gap:6px}
+    .table-board::before{content:"";position:absolute;inset:10px;border-radius:32px;border:1px dashed rgba(251,229,166,.26);pointer-events:none}
+    .slot-row{display:flex;justify-content:center;align-items:center;gap:10px;min-height:70px;z-index:1}
+    .slot-row.top-row{min-height:100px}
+    .board-status{position:relative;z-index:2;font-size:12px;font-weight:700;color:#fdf5df;background:rgba(6,22,39,.82);border:1px solid var(--gold-soft);padding:6px 14px;border-radius:14px;text-align:center;line-height:1.7;max-width:100%}
+    .board-sub{font-size:11px;color:#bfe3ea;font-weight:600;margin-top:3px}
+
+    .p-card{width:70px;height:102px;border-radius:14px 6px 14px 6px;background:#fdf8ec;border:2px solid var(--gold);box-shadow:0 7px 16px rgba(0,0,0,.4),inset 0 0 0 2px rgba(11,40,71,.18);display:flex;flex-direction:column;justify-content:space-between;padding:5px 6px;position:relative;overflow:hidden;user-select:none;transition:transform .14s ease,margin .14s ease,opacity .14s ease}
+    .p-card::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 100% 0%,rgba(232,190,90,.28),transparent 45%),repeating-linear-gradient(135deg,rgba(11,40,71,.045) 0 2px,transparent 2px 7px)}
+    .table-board .p-card{width:64px;height:92px}
+    .p-card.s-spade{background:linear-gradient(165deg,#1f9d68,#0f5c3d)}
+    .p-card.s-heart{background:linear-gradient(165deg,#e03a6d,#8e1941)}
+    .p-card.s-diamond{background:linear-gradient(165deg,#eba028,#9d5d09)}
+    .p-card.s-club{background:linear-gradient(165deg,#3b82f6,#1d3f91)}
+    .p-card .top-rank{color:#fff9e6;font-weight:900;font-size:11px;line-height:1.15;z-index:1;display:flex;justify-content:center;align-items:center;gap:3px;text-shadow:0 1px 3px rgba(0,0,0,.5);white-space:nowrap}
+    .p-card .suit-lbl{font-size:9px;opacity:.98}
+    .p-card .belly{position:relative;height:64px;background:rgba(253,248,236,.97);border:1px solid rgba(232,190,90,.75);border-radius:999px 999px 14px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:900;font-size:21px;z-index:1}
+    .table-board .p-card .belly{height:56px;font-size:19px}
+    .p-card .suit-mid{font-size:9px;font-weight:800;line-height:1;padding:1px 5px;border-radius:999px;background:rgba(11,40,71,.08)}
+    .p-card.s-spade .belly{color:#126843}.p-card.s-heart .belly{color:#9e1a48}.p-card.s-diamond .belly{color:#a86009}.p-card.s-club .belly{color:#1e3a8a}
+
+    .hand-wrap{width:100%;background:linear-gradient(180deg,rgba(252,247,234,.97),rgba(242,231,204,.96));border:1px solid var(--gold);border-radius:18px;padding:10px 14px;box-shadow:0 12px 26px rgba(0,0,0,.42);display:flex;flex-direction:column;gap:8px}
+    .hand-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:#0b2847;font-size:12px;font-weight:900}
+    .hand-head .muted-dark{font-weight:700;font-size:11px;color:#274d6e}
+    .last-draft{display:none;align-items:center;gap:7px;background:#e8f5e9;border:1px solid #2e9e58;color:#14532d;border-radius:12px;padding:5px 10px;font-size:11px;font-weight:800;width:fit-content}
+    .last-draft.show{display:inline-flex}
+    .hand-scroll{display:flex;justify-content:center;align-items:center;overflow-x:auto;padding:10px 10px 6px;min-height:112px}
+    .hand-scroll .p-card{flex-shrink:0;margin-left:-22px;width:66px;height:98px}
+    .hand-scroll .p-card:first-child{margin-left:0}
+    .hand-scroll .p-card.playable{cursor:pointer;transform:translateY(-6px);box-shadow:0 0 0 2px #0b2847,0 10px 18px rgba(0,0,0,.35)}
+    .hand-scroll .p-card.playable:hover{transform:translateY(-16px);margin-left:-8px;margin-right:8px;z-index:10}
+    .hand-scroll .p-card.dim{opacity:.42}
+    .hand-scroll .p-card.selected{transform:translateY(-12px);box-shadow:0 0 0 3px #16a34a,0 12px 20px rgba(0,0,0,.4)}
+    .obs-note{font-size:12px;font-weight:800;color:#4c1d95;background:#f3e8ff;border:1px solid #a855f7;padding:8px 14px;border-radius:12px;text-align:center;width:100%}
+    .pick-hint{font-size:12px;font-weight:800;color:#0b2847;text-align:center}
+
+    .game-chat-bar{display:flex;flex-direction:column;gap:6px;background:rgba(6,22,39,.9);border:1px solid var(--gold-soft);border-radius:12px;padding:8px}
+    .game-chat-log{max-height:76px;overflow-y:auto;font-size:11px;color:#f8f3e6;display:flex;flex-direction:column;gap:2px;text-align:right}
+    .game-chat-form{display:flex;gap:6px;align-items:center}
+    .game-chat-input{flex:1;background:#fff;color:#102030;border:1px solid var(--gold);border-radius:9px;padding:6px 10px;font-size:12px}
+    .quick-chat-row{display:flex;flex-wrap:wrap;gap:5px}
+    .quick-chat-btn{background:rgba(232,190,90,.16);color:#fbe5a6;border:1px solid rgba(232,190,90,.45);border-radius:999px;padding:4px 9px;font-size:11px;font-weight:800;cursor:pointer}
+    .quick-chat-btn:hover{background:rgba(232,190,90,.3)}
+
+    .modal{position:fixed;inset:0;background:rgba(3,12,24,.72);display:none;align-items:center;justify-content:center;padding:16px;z-index:500}
+    .modal.open{display:flex}
+    .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:18px;padding:20px;max-width:460px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.55)}
+    .modal-box.end-box{max-width:680px}
+    .modal-box h3{margin:0;color:#fbe5a6;font-size:17px}
+    .modal-sub{margin:6px 0 0;font-size:12px;color:#cde4ea;line-height:1.8}
+    button{border:0;border-radius:11px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    .suits{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
+    .suit-btn{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 10px;border-radius:12px;font-size:15px;font-weight:900;border:1px solid var(--gold);cursor:pointer;color:#102030}
+    .suit-btn.spade{background:linear-gradient(180deg,#34d399,#0f766e);color:#f0fdfa}
+    .suit-btn.heart{background:linear-gradient(180deg,#fb7185,#9f1239);color:#fff1f2}
+    .suit-btn.diamond{background:linear-gradient(180deg,#fbbf24,#b45309);color:#fff7ed}
+    .suit-btn.club{background:linear-gradient(180deg,#60a5fa,#1d4ed8);color:#eff6ff}
+    .suit-btn .sym{font-size:20px}
+    .modal-timer-wrap{display:none;align-items:center;justify-content:center;gap:8px;margin:10px auto 2px;background:rgba(6,22,39,.85);border:1px solid var(--gold-soft);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800;color:#5eead4;width:fit-content}
+    .modal-timer-wrap.show{display:inline-flex}
+    .modal-timer-wrap .timer-bar{width:76px;height:6px}
+    .modal-timer-wrap.warn{color:#fda4af;border-color:rgba(251,113,133,.65)}
+    .modal-timer-wrap.warn .timer-bar > i{background:#fb7185}
+
+    .pick-row{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 6px;min-height:104px}
+    .pick-row .p-card{cursor:pointer}
+    .pick-row .p-card:hover{transform:translateY(-5px)}
+    .pick-row .p-card.sel{transform:translateY(-10px);box-shadow:0 0 0 3px #22c55e,0 12px 22px rgba(0,0,0,.45)}
+    .modal-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
+    .modal-actions.one{grid-template-columns:1fr}
+    .btn-keep{background:linear-gradient(180deg,#34d399,#047857);color:#ecfdf5;border:1px solid #6ee7b7}
+    .btn-pass{background:linear-gradient(180deg,#fb923c,#9a3412);color:#fff7ed;border:1px solid #fdba74}
+    .btn-last{background:linear-gradient(180deg,#f87171,#991b1b);color:#fef2f2;border:1px solid #fca5a5}
+    .big-card-wrap{display:flex;justify-content:center;margin:10px 0}
+    .big-card-wrap .p-card{width:84px;height:122px}
+    .big-card-wrap .p-card .belly{height:78px;font-size:25px}
+
+    .end-box.win{background:radial-gradient(circle at 50% 0%, rgba(250,204,21,.28), transparent 62%),linear-gradient(165deg,#115e59,#082f49);border-color:#fde047}
+    .end-box.lose{background:radial-gradient(circle at 50% 0%, rgba(244,63,94,.24), transparent 64%),linear-gradient(165deg,#3b1124,#120b1d);border-color:#fb7185}
+    .end-title{margin:8px 0 0;font-size:21px;font-weight:900}
+    .end-scores{margin:12px 0 12px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+    .end-score-pill{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800;background:rgba(6,22,39,.65);border:1px solid rgba(232,190,90,.35);color:#f8f3e6}
+    .xp-summary-box{margin:0 0 14px;background:rgba(6,22,39,.84);border:1px solid rgba(232,190,90,.65);border-radius:12px;padding:10px;font-size:11px;overflow-x:auto;text-align:right}
+    .xp-summary-title{display:flex;justify-content:space-between;font-weight:900;color:#fbe5a6;margin-bottom:6px;gap:8px}
+    .xp-table{width:100%;border-collapse:collapse;font-size:11px}
+    .xp-table th,.xp-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap;text-align:right}
+    .xp-table th{background:rgba(16,57,92,.9);color:#fbe5a6}
+    .xp-gain{color:#7ef5a8;font-weight:900;direction:ltr;display:inline-block}
+    .xp-gain.zero{color:#fca5a5}
+    .ladder-gain{color:#fde68a;font-weight:900;direction:ltr;display:inline-block}
+    .ladder-gain.neg{color:#fca5a5}
+    .xp-win{color:#7ef5a8;font-weight:900}
+    .xp-lose{color:#fca5a5;font-weight:800}
+    .end-actions{display:grid;grid-template-columns:1fr;gap:10px}
+    .end-actions .full-span{background:linear-gradient(180deg,#0f766e,#115e59);color:#e6fffa;border:1px solid #5eead4}
+    .confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+    .btn-no{background:rgba(255,255,255,.14);color:#f8f3e6;border:1px solid rgba(232,190,90,.45)}
+    .btn-yes{background:linear-gradient(180deg,#e11d48,#9f1239);color:#fff;border:1px solid #fda4af}
+    .closed-banner{display:none;position:fixed;inset:0;z-index:800;background:rgba(3,10,20,.94);color:#f8f3e6;align-items:center;justify-content:center;padding:20px;text-align:center}
+    .closed-banner.open{display:flex}
+    @media (max-width:560px){
+      .arena{padding-top:64px}
+      .p-card{width:58px;height:86px}
+      .table-board .p-card{width:56px;height:82px}
+      .hand-scroll .p-card{width:58px;height:88px;margin-left:-24px}
+      .hand-scroll .p-card .belly{height:54px;font-size:18px}
+      .modal-box{padding:16px 12px}
+    }
+  </style>
+<script>
+(function(){
+  if(window.__advinErrHooked) return;
+  window.__advinErrHooked = true;
+  window.addEventListener("error", function(e){
+    try{
+      var payload = JSON.stringify({ source: "window.error", message: String(e && e.message || ""), page: location.pathname + location.search, line: e && e.lineno || 0 });
+      if(navigator.sendBeacon) navigator.sendBeacon("/api/client-error", new Blob([payload], { type: "application/json" }));
+    }catch(_){}
+  });
+})();
+</script>
+</head>
+<body>
+  <div class="brand-badge" id="brandBadge">
+    <span>حکم دو نفره</span>
+    <button type="button" class="cancel-vote-btn" id="cancelVoteBtn" style="display:none">لغو بازی (0/2)</button>
+    <button type="button" class="back-room-btn" id="topBackRoomBtn">برگشت به روم</button>
+  </div>
+  <div class="mode-hud" id="modeHud"></div>
+
+  <main class="arena">
+    <div class="seat-row">
+      <div class="player-node top-seat" id="nodeOpp">
+        <div class="avatar-row">
+          <div class="avatar-wrap">
+            <div class="crown">♛</div>
+            <div class="avatar" style="background:#38bdf8" id="oppAvatar">ح</div>
+            <div class="tricks-badge" id="oppTricks">0</div>
+            <span class="cancel-badge" id="oppCancelBadge">درخواست لغو بازی</span>
+          </div>
+          <span class="timer-pill" id="timerPillOpp"><span class="timer-pill" style="border:0;padding:0;background:none" id="timerTextOpp">30s</span><span class="timer-bar"><i id="timerBarOpp"></i></span></span>
+        </div>
+        <div class="name-tag" id="oppNameTag">حریف <span class="hand-dots" id="oppDots"></span></div>
+      </div>
+    </div>
+
+    <div class="table-board">
+      <div class="slot-row top-row" id="slotOpp"></div>
+      <div class="board-status" id="boardStatus">در انتظار شروع بازی...</div>
+      <div class="slot-row" id="slotMe"></div>
+    </div>
+
+    <div class="seat-row">
+      <div class="player-node bot-seat" id="nodeMe">
+        <div class="avatar-row">
+          <div class="avatar-wrap">
+            <div class="crown">♛</div>
+            <div class="avatar" style="background:#f3c65f" id="meAvatar">ش</div>
+            <div class="tricks-badge" id="meTricks">0</div>
+            <span class="cancel-badge" id="meCancelBadge">درخواست لغو بازی</span>
+          </div>
+          <span class="timer-pill" id="timerPillMe"><span id="timerTextMe">30s</span><span class="timer-bar"><i id="timerBarMe"></i></span></span>
+        </div>
+        <div class="name-tag" id="meNameTag">شما (<span id="handCount">0</span>)</div>
+      </div>
+    </div>
+
+    <div class="hand-wrap" id="handWrap">
+      <div class="hand-head">
+        <span id="handTitle">دست شما</span>
+        <span class="muted-dark" id="handHint">در انتظار شروع...</span>
+      </div>
+      <div class="last-draft" id="lastDraftBox"></div>
+      <div class="hand-scroll" id="handRow"></div>
+      <div class="obs-note" id="obsNote" style="display:none">شما ناظر هستید؛ دست بازیکنان پنهان است و فقط کارت‌های بازی‌شده را می‌بینید.</div>
+      <div class="game-chat-bar" id="gameChatBar">
+        <div class="game-chat-log" id="gameChatLog"></div>
+        <div class="quick-chat-row" id="quickChatRow"></div>
+        <form class="game-chat-form" id="gameChatForm">
+          <input type="text" class="game-chat-input" id="gameChatInput" placeholder="پیام داخل بازی..." maxlength="120" />
+          <button type="submit">ارسال</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <div class="modal" id="trumpModal">
+    <div class="modal-box">
+      <h3>حکم را انتخاب کن</h3>
+      <p class="modal-sub">یکی از چهار خال پیک، دل، خشت یا خاج را حکم کن. بعد از انتخاب حکم، هر دو بازیکن ۲ کارت از ۵ برگ خود را پشت‌رو کنار می‌گذارند.</p>
+      <div class="modal-timer-wrap js-modal-timer"><span class="js-timer-text">30s</span><span class="timer-bar"><i class="js-timer-bar"></i></span></div>
+      <div class="suits" id="suitButtons">
+        <button type="button" class="suit-btn spade" onclick="window.pickTrump('spade')"><span class="sym">♠</span> پیک</button>
+        <button type="button" class="suit-btn heart" onclick="window.pickTrump('heart')"><span class="sym">♥</span> دل</button>
+        <button type="button" class="suit-btn diamond" onclick="window.pickTrump('diamond')"><span class="sym">♦</span> خشت</button>
+        <button type="button" class="suit-btn club" onclick="window.pickTrump('club')"><span class="sym">♣</span> خاج</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="discardModal">
+    <div class="modal-box">
+      <h3>۲ کارت را کنار بگذار</h3>
+      <p class="modal-sub">از ۵ برگ خود ۲ کارت را انتخاب کن؛ این کارت‌ها پشت‌رو و پنهان کنار گذاشته می‌شوند و حریف آن‌ها را نمی‌بیند.</p>
+      <div class="modal-timer-wrap js-modal-timer"><span class="js-timer-text">30s</span><span class="timer-bar"><i class="js-timer-bar"></i></span></div>
+      <div class="pick-hint" id="discardCountText">انتخاب‌شده: ۰ از ۲</div>
+      <div class="pick-row" id="discardPickRow"></div>
+      <div class="modal-actions one">
+        <button type="button" id="discardConfirmBtn" disabled onclick="window.confirmDiscard()">کنار گذاشتن ۲ کارت</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="draftModal">
+    <div class="modal-box">
+      <h3 id="draftTitle">نوبت برداشت از بانک</h3>
+      <p class="modal-sub" id="draftSub"></p>
+      <div class="modal-timer-wrap js-modal-timer"><span class="js-timer-text">30s</span><span class="timer-bar"><i class="js-timer-bar"></i></span></div>
+      <div id="draftBody"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="endModal">
+    <div class="modal-box end-box" id="endBox">
+      <div class="end-icon" id="endIcon">🏆</div>
+      <h3 class="end-title" id="endTitle">نتیجه مسابقه</h3>
+      <p class="modal-sub" id="endSub">مسابقه به پایان رسید.</p>
+      <div class="end-scores">
+        <span class="end-score-pill" id="endScoreMe">شما: ۰ راند</span>
+        <span class="end-score-pill" id="endScoreOpp">حریف: ۰ راند</span>
+      </div>
+      <div class="xp-summary-box" id="xpSummaryBox" style="display:none"></div>
+      <div class="end-actions">
+        <button type="button" id="endNewMatchBtn" style="display:none">شروع مسابقه جدید</button>
+        <button type="button" class="full-span" id="endBackRoomBtn">برگشت به روم</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="noticeModal">
+    <div class="modal-box">
+      <h3 id="noticeTitle">اطلاعیه بازی</h3>
+      <p class="modal-sub" id="noticeText"></p>
+      <button type="button" class="back-room-btn" id="noticeBackRoomBtn" style="width:100%;margin-top:14px;padding:9px 12px;font-size:12px">برگشت به روم</button>
+    </div>
+  </div>
+
+  <div class="modal" id="leaveConfirmModal">
+    <div class="modal-box">
+      <h3 id="leaveConfirmTitle">خروج از بازی</h3>
+      <p class="modal-sub" id="leaveConfirmText">اگر از بازی خارج شوی، ۵۰ امتیاز لدر از تو کم می‌شود و بازی تمام می‌شود. مطمئنی؟</p>
+      <div class="confirm-actions">
+        <button type="button" class="btn-no" id="confirmLeaveNoBtn">نه، می‌مانم</button>
+        <button type="button" class="btn-yes" id="confirmLeaveYesBtn">بله، خارج می‌شوم</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="closed-banner" id="closedBanner">
+    <div class="modal-box" style="max-width:360px">
+      <h3>بازی بسته شد</h3>
+      <p class="modal-sub">می‌توانی به روم برگردی.</p>
+      <button type="button" class="back-room-btn" id="closedBackRoomBtn" style="width:100%;margin-top:12px;padding:9px 12px;font-size:12px">برگشت به روم</button>
+    </div>
+  </div>
+
+  <script src="/hokm2-core.js"></script>
+  <script>
+    (function(){
+      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
+      var ws = null, wsStatus = "connecting", reconnectTimer = null, leavingToRoom = false;
+      var syncedOnRoomState = false, errorRetryCount = 0, turnTick = null;
+
+      var urlParams = new URLSearchParams(location.search);
+      var roomCode = urlParams.get("room") || "";
+      var hostCode = urlParams.get("host") || "";
+      var isSharedMatch = Boolean(hostCode);
+      var playerName = urlParams.get("name") || localStorage.getItem("advin_username") || "بازیکن";
+      var myRole = urlParams.get("role") === "observer" ? "observer" : "player";
+      var mySeat = myRole === "observer" ? -1 : Math.max(0, Math.min(1, Number(urlParams.get("seat") || 0)));
+
+      var SUIT_NAME = { spade: "پیک", heart: "دل", diamond: "خشت", club: "خاج" };
+      var SUIT_ICON = { spade: "♠", heart: "♥", diamond: "♦", club: "♣" };
+      var RANK_LABEL = { 11: "J", 12: "Q", 13: "K", 14: "A" };
+      var QUICK_PHRASES = [
+        "سلام",
+        "عالی بودی",
+        "خوب بازی کردی",
+        "موفق باشی",
+        "بازی خوبی بود",
+        "بازیت ضعیفه :))"
+      ];
+
+      var state = null, serverMatch = null;
+      var hasVotedCancel = false, cancelVotedSeats = {};
+      var selectedDiscard = [];
+      var stateKey = "", lastActionAt = 0;
+      var chatLines = 0;
+
+      function byId(id){ return document.getElementById(id); }
+      function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(m){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]; }); }
+      function norm(s){ return String(s || "").trim().toLowerCase(); }
+      function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
+      function rlabel(r){ return RANK_LABEL[r] || String(r); }
+      function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
+      function isObserver(){ return myRole === "observer" || mySeat < 0; }
+      function roomReturnUrl(){ return roomCode ? ("/index.html?room=" + encodeURIComponent(roomCode)) : "/index.html"; }
+      function setModal(id, open){
+        var el = byId(id);
+        if(!el) return;
+        if(open) el.classList.add("open");
+        else el.classList.remove("open");
+      }
+      function showOnlyModal(id){
+        ["trumpModal","discardModal","draftModal","endModal","noticeModal"].forEach(function(mid){
+          if(mid !== id) setModal(mid, false);
+        });
+        if(id) setModal(id, true);
+      }
+
+      function suitName(s){ return SUIT_NAME[s] || s || ""; }
+      function cardLabel(c){
+        if(!c) return "";
+        return rlabel(c.rank) + " " + (SUIT_ICON[c.suit] || "");
+      }
+      function cardHtml(c, extraCls){
+        if(!c) return "";
+        return '<div class="p-card s-' + esc(c.suit) + (extraCls ? " " + extraCls : "") + '" data-card-id="' + esc(c.id) + '">' +
+          '<div class="top-rank"><span>' + esc(rlabel(c.rank)) + '</span><span class="suit-lbl">' + (SUIT_ICON[c.suit] || "") + '</span></div>' +
+          '<div class="belly">' + (SUIT_ICON[c.suit] || "") + '<span class="suit-mid">' + esc(suitName(c.suit)) + '</span></div>' +
+        '</div>';
+      }
+
+      function updateModeHud(){
+        var hud = byId("modeHud");
+        if(!hud) return;
+        var chips = [];
+        var netCls = wsStatus === "online" ? "net-ok" : (wsStatus === "connecting" ? "net-wait" : "net-off");
+        var netTxt = wsStatus === "online" ? "● متصل" : (wsStatus === "connecting" ? "… اتصال" : "✕ قطع");
+        chips.push('<span class="mode-chip ' + netCls + '">' + netTxt + '</span>');
+        chips.push('<span class="mode-chip">حکم دو نفره</span>');
+        if(isObserver()) chips.push('<span class="mode-chip obs-chip">ناظر</span>');
+        if(isSharedMatch && !isObserver()) chips.push('<span class="mode-chip">میز ' + esc(hostCode) + '</span>');
+        var s = state;
+        if(s){
+          chips.push('<span class="mode-chip target">برد: ' + esc(s.targetScore || 7) + ' راند</span>');
+          if(s.phase !== "lobby"){
+            chips.push('<span class="mode-chip">راند ' + esc(s.roundNumber || 1) + '</span>');
+            if(s.trump) chips.push('<span class="mode-chip active-trump">حکم: ' + (SUIT_ICON[s.trump] || "") + " " + esc(suitName(s.trump)) + '</span>');
+            if(Number(s.observersCount) > 0) chips.push('<span class="mode-chip">ناظر: ' + esc(s.observersCount) + '</span>');
+          }
+        }
+        hud.innerHTML = chips.join("");
+        var cv = byId("cancelVoteBtn");
+        if(cv){
+          var showCancel = Boolean(isSharedMatch && !isObserver() && s && s.phase && s.phase !== "ended" && s.phase !== "lobby");
+          cv.style.display = showCancel ? "inline-block" : "none";
+        }
+      }
+      function updateCancelVoteButton(votesCount, requiredCount){
+        var btn = byId("cancelVoteBtn");
+        if(!btn) return;
+        var v = Number(votesCount) || 0;
+        var req = Number(requiredCount) || 2;
+        if(hasVotedCancel){
+          btn.textContent = "لغو شد؟ در انتظار تأیید (" + v + "/" + req + ") · پس‌گرفتن";
+        } else {
+          btn.textContent = "لغو بازی (" + v + "/" + req + ")";
+        }
+      }
+
+      function appendGameChat(from, text, seat){
+        var log = byId("gameChatLog");
+        if(!log) return;
+        var row = document.createElement("div");
+        var isSystem = norm(from) === norm("سیستم");
+        var isMe = !isSystem && seat != null && Number(seat) === Number(mySeat) && !isObserver();
+        row.innerHTML = '<strong style="color:' + (isSystem ? "#fbbf24" : (isMe ? "#5eead4" : "#f3c44b")) + '">' + esc(from) + '</strong>: ' + esc(text);
+        log.appendChild(row);
+        chatLines++;
+        while(log.children.length > 60){ log.removeChild(log.firstChild); }
+        log.scrollTop = log.scrollHeight;
+      }
+      function sendGameChatText(text){
+        var t = String(text || "").trim().slice(0, 120);
+        if(!t || !hostCode) return;
+        sendWs({ type: "GAME_CHAT", roomId: roomCode, hostCode: hostCode, name: playerName, text: t });
+      }
+      function initQuickChat(){
+        var row = byId("quickChatRow");
+        if(!row) return;
+        row.innerHTML = QUICK_PHRASES.map(function(p, i){
+          return '<button type="button" class="quick-chat-btn" data-qi="' + i + '">' + esc(p) + '</button>';
+        }).join("");
+        row.querySelectorAll(".quick-chat-btn").forEach(function(btn){
+          btn.addEventListener("click", function(){
+            var idx = Number(btn.getAttribute("data-qi"));
+            sendGameChatText(QUICK_PHRASES[idx]);
+          });
+        });
+      }
+
+      function renderXpSummary(summary){
+        var box = byId("xpSummaryBox");
+        if(!box) return;
+        if(!summary || !Array.isArray(summary.players) || !summary.players.length){
+          box.style.display = "none";
+          box.innerHTML = "";
+          return;
+        }
+        var meKey = norm(playerName || localStorage.getItem("advin_username"));
+        var rowsHtml = summary.players.map(function(p, idx){
+          var gain = Number(p.deltaXp || 0);
+          var ladderDelta = Number(p.ladderDelta || 0);
+          var ladderTotal = Number(p.ladderPoints || 0);
+          var isMe = !p.isBot && meKey && norm(p.name) === meKey;
+          if(isMe){
+            localStorage.setItem("advin_level", String(p.level || 1));
+            localStorage.setItem("advin_xp", String(p.xp || 0));
+            localStorage.setItem("advin_next_xp", String(p.nextLevelXp || 0));
+            localStorage.setItem("advin_xp_pct", String(p.xpPct || 0));
+            localStorage.setItem("advin_ladder_pts", String(ladderTotal));
+            if(typeof p.onlinePoints === "number") localStorage.setItem("advin_online_pts", String(p.onlinePoints));
+          }
+          var uidText = p.uid != null && String(p.uid) !== "" ? String(p.uid) : "-";
+          var botTag = p.isBot ? ' <span style="color:#5eead4">[بات]</span>' : "";
+          return '<tr>' +
+            '<td><strong>#' + (idx + 1) + ' ' + esc(p.name) + '</strong>' + botTag + '</td>' +
+            '<td style="direction:ltr;text-align:right">' + esc(uidText) + '</td>' +
+            '<td>Lv.' + (p.level || 1) + '</td>' +
+            '<td class="' + (p.won ? "xp-win" : "xp-lose") + '">' + (p.won ? "برد" : "باخت") + '</td>' +
+            '<td><span class="xp-gain ' + (gain === 0 ? "zero" : "") + '">+' + gain + ' XP</span></td>' +
+            '<td><span class="ladder-gain ' + (ladderDelta < 0 ? "neg" : "") + '">' + fmtSigned(ladderDelta) + '</span></td>' +
+            '<td><strong>' + ladderTotal + '</strong></td>' +
+          '</tr>';
+        }).join("");
+        box.innerHTML =
+          '<div class="xp-summary-title"><span>نتیجه، XP و لدر بازیکنان</span><span>تا Lv.50</span></div>' +
+          '<table class="xp-table">' +
+            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>XP</th><th>تغییر لدر</th><th>کل لدر</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>';
+        box.style.display = "block";
+      }
+
+      function openEndModal(s){
+        var winnerTeam = s.winnerTeam;
+        var winnerSeat = winnerTeam === "A" ? 0 : 1;
+        var seats = Array.isArray(s.seats) ? s.seats : [];
+        var myVisSeat = isObserver() ? 0 : Number(mySeat);
+        var oppVisSeat = 1 - myVisSeat;
+        var myRounds = (s.rounds && Number(s.rounds[myVisSeat])) || 0;
+        var oppRounds = (s.rounds && Number(s.rounds[oppVisSeat])) || 0;
+        var myTricks = (s.totalTricksP && Number(s.totalTricksP[myVisSeat])) || 0;
+        var oppTricks = (s.totalTricksP && Number(s.totalTricksP[oppVisSeat])) || 0;
+        var winnerName = (seats[winnerSeat] && seats[winnerSeat].name) || ("بازیکن " + (winnerSeat + 1));
+        var box = byId("endBox");
+        var won = isObserver() ? null : (winnerSeat === Number(mySeat));
+        box.classList.remove("win", "lose");
+        if(won === true) box.classList.add("win");
+        else if(won === false) box.classList.add("lose");
+        byId("endIcon").textContent = won === false ? "💔" : "🏆";
+        byId("endTitle").textContent = won === true ? "برنده شدی!" : (won === false ? "باختی!" : ("برنده: " + winnerName));
+        byId("endSub").textContent = "امتیاز راندها: " + myRounds + " - " + oppRounds + " · مجموع دست‌های برده‌شده: " + myTricks + " - " + oppTricks;
+        byId("endScoreMe").textContent = (isObserver() ? "بازیکن ۱" : "شما") + ": " + myRounds + " راند";
+        byId("endScoreOpp").textContent = (isObserver() ? "بازیکن ۲" : "حریف") + ": " + oppRounds + " راند";
+        renderXpSummary(s.xpSummary || null);
+        var canNew = !isObserver() && Number(mySeat) === 0;
+        byId("endNewMatchBtn").style.display = canNew ? "block" : "none";
+        showOnlyModal("endModal");
+      }
+
+      function closeTransientModals(){
+        ["trumpModal","discardModal","draftModal"].forEach(function(id){ setModal(id, false); });
+      }
+
+      function resetLocalTurnState(s){
+        var d = s.draft || {};
+        var key = [s.phase, s.roundNumber, s.pendingSeat, s.pendingKind, d.step, d.turnsDone].join("|");
+        if(key !== stateKey){
+          stateKey = key;
+          selectedDiscard = [];
+          lastActionAt = 0;
+        }
+      }
+
+      function renderHudInfo(s){
+        var seats = Array.isArray(s.seats) ? s.seats : [];
+        var myVisSeat = isObserver() ? 0 : Number(mySeat);
+        var oppVisSeat = 1 - myVisSeat;
+        var mySeatObj = seats[myVisSeat] || { name: isObserver() ? "بازیکن ۱" : playerName };
+        var oppSeatObj = seats[oppVisSeat] || { name: "بازیکن ۲" };
+
+        var myNode = byId("nodeMe"), oppNode = byId("nodeOpp");
+        myNode.classList.toggle("hakem", s.hakem === myVisSeat);
+        oppNode.classList.toggle("hakem", s.hakem === oppVisSeat);
+        myNode.classList.toggle("turn", s.pendingSeat === myVisSeat && s.phase !== "ended" && s.phase !== "lobby");
+        oppNode.classList.toggle("turn", s.pendingSeat === oppVisSeat && s.phase !== "ended" && s.phase !== "lobby");
+
+        byId("meAvatar").textContent = String(mySeatObj.name || "ش").trim().slice(0, 1) || "ش";
+        byId("oppAvatar").textContent = String(oppSeatObj.name || "ح").trim().slice(0, 1) || "ح";
+
+        var tricksP = Array.isArray(s.tricksP) ? s.tricksP : [0, 0];
+        byId("meTricks").textContent = String(Number(tricksP[myVisSeat]) || 0);
+        byId("oppTricks").textContent = String(Number(tricksP[oppVisSeat]) || 0);
+
+        byId("meNameTag").innerHTML = esc(isObserver() ? mySeatObj.name : "شما") + ' <span style="opacity:.85">(' + esc(mySeatObj.name) + ')</span> · <span id="handCount">' + (isObserver() ? "؟" : (Array.isArray(s.myHand) ? s.myHand.length : 0)) + '</span> برگ';
+        var oppHandCount = Number(oppSeatObj.handCount) || 0;
+        var dots = "";
+        for(var i = 0; i < Math.min(oppHandCount, 13); i++) dots += "<i></i>";
+        byId("oppNameTag").innerHTML = esc(oppSeatObj.name) + ' <span class="hand-dots">' + dots + '</span> <span style="opacity:.85">(' + oppHandCount + ' برگ)</span>';
+
+        byId("meCancelBadge").classList.toggle("show", Boolean(cancelVotedSeats[myVisSeat]));
+        byId("oppCancelBadge").classList.toggle("show", Boolean(cancelVotedSeats[oppVisSeat]));
+
+        var rounds = Array.isArray(s.rounds) ? s.rounds : [0, 0];
+        var totalTricks = Array.isArray(s.totalTricksP) ? s.totalTricksP : [0, 0];
+        var subParts = [];
+        subParts.push("راندها: " + (Number(rounds[myVisSeat]) || 0) + " - " + (Number(rounds[oppVisSeat]) || 0));
+        subParts.push("دست‌ها: " + (Number(tricksP[myVisSeat]) || 0) + " - " + (Number(tricksP[oppVisSeat]) || 0));
+        if(s.phase !== "lobby" && s.phase !== "ended") subParts.push("کل دست‌های مسابقه: " + (Number(totalTricks[myVisSeat]) || 0) + " - " + (Number(totalTricks[oppVisSeat]) || 0));
+        return { subParts: subParts, myVisSeat: myVisSeat, oppVisSeat: oppVisSeat, mySeatObj: mySeatObj, oppSeatObj: oppSeatObj };
+      }
+
+      function renderBoard(s, info){
+        var trick = Array.isArray(s.trick) ? s.trick : [];
+        var myEntry = null, oppEntry = null;
+        for(var i = 0; i < trick.length; i++){
+          var t = trick[i];
+          if(!t || !t.card) continue;
+          if(Number(t.player) === info.myVisSeat) myEntry = t;
+          else if(Number(t.player) === info.oppVisSeat) oppEntry = t;
+        }
+        var slotMe = byId("slotMe"), slotOpp = byId("slotOpp");
+        slotMe.innerHTML = myEntry ? cardHtml(myEntry.card) : "";
+        slotOpp.innerHTML = oppEntry ? cardHtml(oppEntry.card) : "";
+
+        var statusEl = byId("boardStatus");
+        var text = s.statusText || "";
+        if(s.phase === "lobby") text = "در انتظار شروع بازی توسط میزبان...";
+        statusEl.innerHTML = esc(text) + '<div class="board-sub">' + esc(info.subParts.join(" · ")) + '</div>';
+      }
+
+      function renderHand(s, info){
+        var handRow = byId("handRow");
+        var obsNote = byId("obsNote");
+        var handHint = byId("handHint");
+        var handTitle = byId("handTitle");
+        var lastBox = byId("lastDraftBox");
+        var d = s.draft || {};
+
+        if(isObserver() || s.phase === "lobby" || s.phase === "ended"){
+          handRow.innerHTML = "";
+          handRow.style.display = "none";
+          obsNote.style.display = (isObserver() && s.phase !== "ended") ? "block" : "none";
+          handTitle.textContent = isObserver() ? "دست ناظر" : "دست شما";
+          handHint.textContent = s.phase === "lobby" ? "در انتظار شروع..." : (s.phase === "ended" ? "مسابقه تمام شد" : "تماشای بازی");
+          lastBox.classList.remove("show");
+          return;
+        }
+        handRow.style.display = "flex";
+        obsNote.style.display = "none";
+        handTitle.textContent = "دست شما (" + (Array.isArray(s.myHand) ? s.myHand.length : 0) + " برگ)";
+
+        var playableIds = Array.isArray(s.playableIds) ? s.playableIds : [];
+        var isMyPlayTurn = s.phase === "playing" && s.pendingKind === "playing" && Number(s.pendingSeat) === Number(mySeat) && trickLen(s) < 2;
+        var hand = Array.isArray(s.myHand) ? s.myHand : [];
+        handRow.innerHTML = hand.map(function(c){
+          var cls = "";
+          if(isMyPlayTurn){
+            cls = playableIds.indexOf(c.id) !== -1 ? "playable" : "dim";
+          }
+          return cardHtml(c, cls);
+        }).join("");
+
+        if(s.phase === "trump"){
+          handHint.textContent = Number(s.pendingSeat) === Number(mySeat) ? "حکم را انتخاب کن" : "در انتظار انتخاب حکم توسط حاکم...";
+        } else if(s.phase === "discard"){
+          handHint.textContent = Number(s.pendingSeat) === Number(mySeat) ? "۲ کارت را برای کنار گذاشتن انتخاب کن" : "در انتظار کنار گذاشتن ۲ کارت توسط حریف...";
+        } else if(s.phase === "draft"){
+          var base = "بانک باقی‌مانده: " + (Number(d.bankRemaining) || 0) + " · برداشت شما: " + ((d.picked && d.picked[mySeat]) || 0) + " از ۱۰";
+          handHint.textContent = Number(s.pendingSeat) === Number(mySeat) ? "نوبت انتخاب توست" : ("در انتظار انتخاب حریف · " + base);
+        } else if(s.phase === "playing"){
+          handHint.textContent = isMyPlayTurn ? "نوبت شماست؛ یک کارت قابل انتخاب بازی کن" : "در انتظار نوبت...";
+        } else {
+          handHint.textContent = "";
+        }
+
+        var lastCard = d.myLastDraftCard;
+        var lastEv = d.lastEvent;
+        if(s.phase === "draft" && lastCard && lastEv && Number(lastEv.seat) === Number(mySeat)){
+          lastBox.innerHTML = 'آخرین برداشت شما: ' + cardHtml(lastCard) + ' <span>' + esc(cardLabel(lastCard)) + (lastEv.mode === "keep" ? " (کارت اول را نگه داشتی)" : " (کارت دوم کور را برداشتی)") + '</span>';
+          lastBox.classList.add("show");
+        } else {
+          lastBox.classList.remove("show");
+        }
+      }
+      function trickLen(s){ return Array.isArray(s.trick) ? s.trick.length : 0; }
+
+      function renderDiscardModal(s){
+        if(s.phase !== "discard" || isObserver() || Number(s.pendingSeat) !== Number(mySeat)){
+          setModal("discardModal", false);
+          return;
+        }
+        var hand = Array.isArray(s.myHand) ? s.myHand : [];
+        var row = byId("discardPickRow");
+        row.innerHTML = hand.map(function(c){
+          var sel = selectedDiscard.indexOf(c.id) !== -1;
+          return '<div data-discard-id="' + esc(c.id) + '" style="display:inline-block">' + cardHtml(c, sel ? "sel" : "") + '</div>';
+        }).join("");
+        Array.prototype.slice.call(row.querySelectorAll("[data-discard-id]")).forEach(function(el){
+          el.addEventListener("click", function(){ toggleDiscardCard(el.getAttribute("data-discard-id")); });
+        });
+        byId("discardCountText").textContent = "انتخاب‌شده: " + selectedDiscard.length + " از ۲";
+        byId("discardConfirmBtn").disabled = selectedDiscard.length !== 2;
+        showOnlyModal("discardModal");
+      }
+      function toggleDiscardCard(id){
+        if(!state || state.phase !== "discard" || Number(state.pendingSeat) !== Number(mySeat)) return;
+        var idx = selectedDiscard.indexOf(id);
+        if(idx !== -1){ selectedDiscard.splice(idx, 1); }
+        else {
+          if(selectedDiscard.length >= 2) selectedDiscard.shift();
+          selectedDiscard.push(id);
+        }
+        renderDiscardModal(state);
+      }
+      window.confirmDiscard = function(){
+        if(!state || state.phase !== "discard" || Number(state.pendingSeat) !== Number(mySeat)) return;
+        if(selectedDiscard.length !== 2) return;
+        if(Date.now() - lastActionAt < 400) return;
+        lastActionAt = Date.now();
+        var ids = selectedDiscard.slice();
+        sendWs({ type: "MATCH_ACTION", roomId: roomCode, hostCode: hostCode, name: playerName, action: { type: "discard_cards", cardIds: ids } });
+        setModal("discardModal", false);
+      };
+
+      function renderDraftModal(s){
+        var d = s.draft || {};
+        if(s.phase !== "draft" || isObserver() || Number(s.pendingSeat) !== Number(mySeat) || !d.peek){
+          setModal("draftModal", false);
+          return;
+        }
+        var peek = d.peek;
+        var body = byId("draftBody");
+        var title = byId("draftTitle");
+        var sub = byId("draftSub");
+        if(peek.step === "choose" && peek.card){
+          title.textContent = "نوبت انتخاب تو از بانک";
+          sub.textContent = "کارت اول بانک را می‌بینی: یا نگهش دار و کارت دوم را (که نمی‌بینی) کنار بگذار، یا این را رد کن و کارت دوم را کور بردار.";
+          body.innerHTML =
+            '<div class="big-card-wrap">' + cardHtml(peek.card) + '</div>' +
+            '<div style="font-size:13px;font-weight:900;color:#fbe5a6">' + esc(cardLabel(peek.card)) + '</div>' +
+            '<div class="modal-actions">' +
+              '<button type="button" class="btn-keep" onclick="window.draftAction(\'keep\')">نگهش می‌دارم (دومی کنار)</button>' +
+              '<button type="button" class="btn-pass" onclick="window.draftAction(\'pass\')">ردش می‌کنم (دومی کور)</button>' +
+            '</div>';
+        } else if(peek.step === "last_two" && Array.isArray(peek.cards) && peek.cards.length >= 2){
+          title.textContent = "دو کارت آخر بانک (نوبت حاکم)";
+          sub.textContent = "این دو کارت آخر بانک است؛ به عنوان حاکم هر دو را می‌بینی و هر دو باید کنار گذاشته شوند و در دست تو نمی‌مانند.";
+          body.innerHTML =
+            '<div class="pick-row">' + cardHtml(peek.cards[0]) + cardHtml(peek.cards[1]) + '</div>' +
+            '<div style="font-size:12px;font-weight:800;color:#cde4ea">' + esc(cardLabel(peek.cards[0])) + ' و ' + esc(cardLabel(peek.cards[1])) + '</div>' +
+            '<div class="modal-actions one">' +
+              '<button type="button" class="btn-last" onclick="window.draftAction(\'last\')">هر دو را کنار بگذار</button>' +
+            '</div>';
+        } else {
+          setModal("draftModal", false);
+          return;
+        }
+        showOnlyModal("draftModal");
+      }
+      window.draftAction = function(kind){
+        if(!state || state.phase !== "draft" || Number(state.pendingSeat) !== Number(mySeat)) return;
+        if(Date.now() - lastActionAt < 400) return;
+        lastActionAt = Date.now();
+        if(kind === "last"){
+          sendWs({ type: "MATCH_ACTION", roomId: roomCode, hostCode: hostCode, name: playerName, action: { type: "draft_discard_last" } });
+        } else if(kind === "keep" || kind === "pass"){
+          sendWs({ type: "MATCH_ACTION", roomId: roomCode, hostCode: hostCode, name: playerName, action: { type: "draft_choice", choice: kind } });
+        }
+        setModal("draftModal", false);
+      };
+
+      function updateTimerUi(){
+        var s = state;
+        var pillMe = byId("timerPillMe"), pillOpp = byId("timerPillOpp");
+        var modalTimers = document.querySelectorAll(".js-modal-timer");
+        if(!s || s.phase === "ended" || s.phase === "lobby" || !s.turnDeadline){
+          pillMe.classList.remove("show", "warn");
+          pillOpp.classList.remove("show", "warn");
+          modalTimers.forEach(function(el){ el.classList.remove("show", "warn"); });
+          return;
+        }
+        var remMs = Number(s.turnDeadline) - Date.now();
+        if(remMs < 0) remMs = 0;
+        var totalMs = Math.max(3000, (Number(s.turnSec) || 30) * 1000);
+        var pct = Math.max(0, Math.min(100, Math.round((remMs / totalMs) * 100)));
+        var sec = Math.ceil(remMs / 1000);
+        var active = s.pendingSeat !== -1 && s.pendingKind !== "trick_wait" && s.pendingKind !== "round_wait";
+        if(!active){
+          pillMe.classList.remove("show", "warn");
+          pillOpp.classList.remove("show", "warn");
+          modalTimers.forEach(function(el){ el.classList.remove("show", "warn"); });
+          return;
+        }
+        var targetIsMe = !isObserver() && Number(s.pendingSeat) === Number(mySeat);
+        var warn = sec <= 5;
+        if(isObserver()){
+          pillMe.classList.remove("show", "warn");
+          pillOpp.classList.remove("show", "warn");
+        } else if(targetIsMe){
+          pillMe.classList.add("show");
+          pillMe.classList.toggle("warn", warn);
+          pillOpp.classList.remove("show", "warn");
+          byId("timerTextMe").textContent = sec + "s";
+          byId("timerBarMe").style.width = pct + "%";
+        } else {
+          pillOpp.classList.add("show");
+          pillOpp.classList.toggle("warn", warn);
+          pillMe.classList.remove("show", "warn");
+          byId("timerTextOpp").textContent = sec + "s";
+          byId("timerBarOpp").style.width = pct + "%";
+        }
+        // Modal timers only for human decisions shown in our own modals
+        var modalOpen = targetIsMe && (s.pendingKind === "trump" || s.pendingKind === "discard" || s.pendingKind === "draft_choose" || s.pendingKind === "draft_last");
+        modalTimers.forEach(function(el){
+          el.classList.toggle("show", modalOpen);
+          el.classList.toggle("warn", modalOpen && warn);
+          var t = el.querySelector(".js-timer-text");
+          var b = el.querySelector(".js-timer-bar");
+          if(t) t.textContent = sec + "s";
+          if(b) b.style.width = pct + "%";
+        });
+      }
+
+      function applyServerMatchState(srv){
+        serverMatch = srv || null;
+        state = srv || null;
+        if(!srv) return;
+        resetLocalTurnState(srv);
+        updateModeHud();
+        var info = renderHudInfo(srv);
+        renderBoard(srv, info);
+        renderHand(srv, info);
+
+        closeTransientModals();
+        if(srv.phase === "trump" && !isObserver() && Number(srv.pendingSeat) === Number(mySeat) && srv.pendingKind === "trump"){
+          setModal("endModal", false);
+          setModal("trumpModal", true);
+        }
+        renderDiscardModal(srv);
+        renderDraftModal(srv);
+
+        var cancelSeats = Array.isArray(srv.cancelVotesSeats) ? srv.cancelVotesSeats : [];
+        cancelVotedSeats = {};
+        for(var ci = 0; ci < cancelSeats.length; ci++) cancelVotedSeats[Number(cancelSeats[ci])] = true;
+        for(var ck in cancelVotedSeats){
+          if(Number(ck) === Number(mySeat) && !isObserver()) hasVotedCancel = Boolean(cancelVotedSeats[ck]);
+        }
+        updateCancelVoteButton(srv.cancelVotesCount || 0, srv.cancelVotesRequired || 2);
+        var meVotedInState = cancelSeats.some(function(x){ return Number(x) === Number(mySeat); });
+        if(!isObserver()) hasVotedCancel = meVotedInState;
+
+        if(srv.phase === "ended"){
+          closeTransientModals();
+          openEndModal(srv);
+        } else {
+          setModal("endModal", false);
+          renderXpSummary(null);
+        }
+        updateTimerUi();
+      }
+
+      window.pickTrump = function(suit){
+        if(!state || state.phase !== "trump" || isObserver()) return;
+        if(Number(state.pendingSeat) !== Number(mySeat)) return;
+        if(Date.now() - lastActionAt < 400) return;
+        lastActionAt = Date.now();
+        sendWs({ type: "MATCH_ACTION", roomId: roomCode, hostCode: hostCode, name: playerName, action: { type: "pick_trump", suit: suit } });
+        setModal("trumpModal", false);
+      };
+      window.playHokm2Card = function(cardId){
+        if(!state || state.phase !== "playing" || isObserver()) return;
+        if(Number(state.pendingSeat) !== Number(mySeat) || state.pendingKind !== "playing") return;
+        if(trickLen(state) >= 2) return;
+        var playable = Array.isArray(state.playableIds) ? state.playableIds : [];
+        if(playable.indexOf(cardId) === -1) return;
+        if(Date.now() - lastActionAt < 250) return;
+        lastActionAt = Date.now();
+        sendWs({ type: "MATCH_ACTION", roomId: roomCode, hostCode: hostCode, name: playerName, action: { type: "play_card", cardId: cardId } });
+      };
+
+      function bindHandClicks(){
+        var handRow = byId("handRow");
+        if(!handRow) return;
+        handRow.addEventListener("click", function(ev){
+          var el = ev.target && ev.target.closest ? ev.target.closest(".p-card") : null;
+          if(!el) return;
+          if(!el.classList.contains("playable")) return;
+          window.playHokm2Card(el.getAttribute("data-card-id"));
+        });
+      }
+
+      function showNoticeAndExit(title, message){
+        closeTransientModals();
+        setModal("leaveConfirmModal", false);
+        byId("noticeTitle").textContent = title || "اطلاعیه بازی";
+        byId("noticeText").textContent = message || "";
+        showOnlyModal("noticeModal");
+      }
+      function goRoomNow(){
+        leavingToRoom = true;
+        clearTimeout(reconnectTimer);
+        clearInterval(turnTick);
+        try{ if(ws) ws.close(); }catch(e){}
+        location.href = roomReturnUrl();
+      }
+      function requestLeave(){
+        if(leavingToRoom) return;
+        if(state && state.phase !== "ended" && state.phase !== "lobby" && !isObserver() && isSharedMatch){
+          setModal("leaveConfirmModal", true);
+        } else {
+          if(isSharedMatch && !isObserver() && state && state.phase !== "ended"){
+            sendWs({ type: "LEAVE_MATCH_PENALTY", roomId: roomCode, hostCode: hostCode, name: playerName });
+            leavingToRoom = true;
+            clearTimeout(reconnectTimer);
+            try{ if(ws) ws.close(); }catch(e){}
+            setTimeout(function(){ location.href = roomReturnUrl(); }, 180);
+            return;
+          }
+          goRoomNow();
+        }
+      }
+
+      function syncSharedRole(){
+        if(!isSharedMatch || !hostCode) return;
+        if(isObserver()) sendWs({ type: "JOIN_OBSERVER", roomId: roomCode, hostCode: hostCode, name: playerName });
+        else sendWs({ type: "JOIN_HOST", code: hostCode, name: playerName });
+        sendWs({ type: "SYNC_MATCH", hostCode: hostCode, name: playerName });
+      }
+
+      function connectSocket(){
+        if(leavingToRoom) return;
+        clearTimeout(reconnectTimer);
+        syncedOnRoomState = false;
+        wsStatus = "connecting";
+        updateModeHud();
+        try{
+          ws = new WebSocket(WS_URL);
+          ws.onopen = function(){
+            wsStatus = "online";
+            syncedOnRoomState = false;
+            updateModeHud();
+            if(roomCode) sendWs({ type: "ENTER_ROOM", roomId: roomCode, name: playerName });
+            if(isSharedMatch && hostCode){
+              setTimeout(function(){
+                if(!leavingToRoom && ws && ws.readyState === WebSocket.OPEN && !syncedOnRoomState) syncSharedRole();
+              }, 220);
+            }
+          };
+          ws.onmessage = function(ev){
+            var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+            if(msg && msg.type === "ROOM_STATE" && isSharedMatch && hostCode && !serverMatch && !syncedOnRoomState){
+              syncedOnRoomState = true;
+              syncSharedRole();
+            }
+            if(msg && msg.type === "MATCH_STATE" && isSharedMatch && (!msg.hostCode || msg.hostCode === hostCode)){
+              errorRetryCount = 0;
+              var seatsArr = (msg.state && Array.isArray(msg.state.seats)) ? msg.state.seats : [];
+              var mySeatByName = -1;
+              for(var si = 0; si < seatsArr.length; si++){
+                if(seatsArr[si] && !seatsArr[si].isBot && norm(seatsArr[si].name) === norm(playerName)){
+                  mySeatByName = Number(seatsArr[si].seat);
+                  break;
+                }
+              }
+              if(mySeatByName >= 0){
+                if(myRole !== "observer"){
+                  myRole = "player";
+                  mySeat = mySeatByName;
+                } else {
+                  mySeat = -1;
+                }
+              } else if(msg.role === "observer" || msg.role === "player"){
+                myRole = msg.role;
+                mySeat = myRole === "observer" ? -1 : (typeof msg.mySeat === "number" ? msg.mySeat : mySeat);
+              }
+              applyServerMatchState(msg.state);
+            }
+            if(msg && msg.type === "GAME_CHAT" && msg.hostCode === hostCode){
+              appendGameChat(msg.from || "بازیکن", msg.text || "", msg.seat);
+            }
+            if(msg && msg.type === "CANCEL_VOTE_UPDATE" && msg.hostCode === hostCode){
+              var isRevoked = Boolean(msg.revoked);
+              if(norm(msg.voter) === norm(playerName)) hasVotedCancel = !isRevoked;
+              cancelVotedSeats = {};
+              if(Array.isArray(msg.cancelVotesSeats)){
+                for(var ci = 0; ci < msg.cancelVotesSeats.length; ci++) cancelVotedSeats[Number(msg.cancelVotesSeats[ci])] = true;
+              }
+              if(!isRevoked && typeof msg.voterSeat === "number" && msg.voterSeat >= 0) cancelVotedSeats[Number(msg.voterSeat)] = true;
+              updateCancelVoteButton(msg.votesCount, msg.required || 2);
+              if(state) renderHudInfo(state);
+              appendGameChat("سیستم", (msg.voter || "بازیکن") + (isRevoked ? " درخواست لغو بازی را پس گرفت " : " درخواست لغو بازی داد ") + "(" + msg.votesCount + "/" + (msg.required || 2) + ").");
+            }
+            if(msg && msg.type === "MATCH_CANCELLED" && msg.hostCode === hostCode){
+              showNoticeAndExit("بازی لغو شد", msg.message || "بازی لغو شد. هیچ جریمه و امتیازی ثبت نشد.");
+            }
+            if(msg && msg.type === "PLAYER_LEFT_PENALTY" && msg.hostCode === hostCode){
+              var leftName = msg.leftPlayer || "یک بازیکن";
+              var penalty = Number(msg.penalty || 50);
+              showNoticeAndExit("خروج بازیکن از بازی", leftName + " از بازی خارج شد. امتیازی ثبت نشد و " + penalty + " امتیاز از " + leftName + " کم شد.");
+            }
+            if(msg && msg.type === "ERROR" && isSharedMatch && !serverMatch && errorRetryCount < 2){
+              errorRetryCount++;
+              setTimeout(function(){ if(!leavingToRoom && !serverMatch) sendWs({ type: "SYNC_MATCH", hostCode: hostCode, name: playerName }); }, 700);
+            }
+          };
+          ws.onclose = function(){ wsStatus = "offline"; updateModeHud(); if(!leavingToRoom) reconnectTimer = setTimeout(connectSocket, 3000); };
+          ws.onerror = function(){ wsStatus = "offline"; updateModeHud(); };
+        }catch(e){ wsStatus = "offline"; updateModeHud(); }
+      }
+
+      // UI bindings
+      byId("topBackRoomBtn").addEventListener("click", requestLeave);
+      byId("endBackRoomBtn").addEventListener("click", requestLeave);
+      byId("closedBackRoomBtn").addEventListener("click", goRoomNow);
+      byId("noticeBackRoomBtn").addEventListener("click", goRoomNow);
+      byId("confirmLeaveNoBtn").addEventListener("click", function(){ setModal("leaveConfirmModal", false); });
+      byId("confirmLeaveYesBtn").addEventListener("click", function(){
+        setModal("leaveConfirmModal", false);
+        sendWs({ type: "LEAVE_MATCH_PENALTY", roomId: roomCode, hostCode: hostCode, name: playerName });
+        leavingToRoom = true;
+        clearTimeout(reconnectTimer);
+        clearInterval(turnTick);
+        try{ if(ws) ws.close(); }catch(e){}
+        setTimeout(function(){ location.href = roomReturnUrl(); }, 180);
+      });
+      byId("endNewMatchBtn").addEventListener("click", function(){
+        if(!state) return;
+        sendWs({ type: "MATCH_ACTION", roomId: roomCode, hostCode: hostCode, name: playerName, action: { type: "new_match", targetScore: state.targetScore || 7, turnSec: state.turnSec || 30 } });
+        setModal("endModal", false);
+      });
+      byId("cancelVoteBtn").addEventListener("click", function(){
+        if(!isSharedMatch || isObserver()) return;
+        sendWs({ type: "VOTE_CANCEL_MATCH", roomId: roomCode, hostCode: hostCode, name: playerName });
+      });
+      byId("gameChatForm").addEventListener("submit", function(e){
+        e.preventDefault();
+        var inp = byId("gameChatInput");
+        var txt = inp.value.trim();
+        if(!txt) return;
+        sendGameChatText(txt);
+        inp.value = "";
+      });
+      window.addEventListener("beforeunload", function(){
+        leavingToRoom = true;
+        clearTimeout(reconnectTimer);
+        clearInterval(turnTick);
+      });
+
+      function init(){
+        initQuickChat();
+        bindHandClicks();
+        updateModeHud();
+        if(!hostCode || !isSharedMatch){
+          showNoticeAndExit("ورود به حکم دو نفره", "برای بازی حکم دو نفره از روم یک «میز حکم دو نفره» بسازید یا از لیست میزهای روم وارد شوید.");
+          return;
+        }
+        if(!roomCode || !localStorage.getItem("mode_token")){
+          location.href = "/login.html";
+          return;
+        }
+        turnTick = setInterval(updateTimerUi, 200);
+        connectSocket();
+      }
+      init();
+    })();
+  </script>
+</body>
+</html>
