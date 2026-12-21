@@ -363,6 +363,41 @@
       .shell{grid-template-columns:1fr;min-height:auto}
     }
   </style>
+
+<script>
+(function(){
+  if(window.__advinErrHooked) return;
+  window.__advinErrHooked = true;
+  function sendErr(source, msg, extra){
+    try{
+      var payload = JSON.stringify({
+        source: source,
+        message: String(msg || ""),
+        page: location.pathname + location.search,
+        line: extra && extra.line || 0,
+        col: extra && extra.col || 0,
+        stack: extra && extra.stack ? String(extra.stack).slice(0, 1500) : "",
+        username: (typeof username !== "undefined" ? username : ""),
+        roomId: (typeof roomId !== "undefined" ? roomId : (typeof currentRoomId !== "undefined" ? currentRoomId : "")),
+        hostCode: (typeof hostCode !== "undefined" ? hostCode : "")
+      });
+      if(navigator.sendBeacon){
+        navigator.sendBeacon("/api/client-error", new Blob([payload], { type: "application/json" }));
+      } else {
+        fetch("/api/client-error", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(function(){});
+      }
+    }catch(_){}
+  }
+  window.addEventListener("error", function(e){
+    sendErr("window.error", e && e.message, { line: e && e.lineno, col: e && e.colno, stack: e && e.error && e.error.stack });
+  });
+  window.addEventListener("unhandledrejection", function(e){
+    var r = e && e.reason;
+    sendErr("unhandledrejection", (r && (r.message || r)) || r, { stack: r && r.stack });
+  });
+})();
+</script>
+
 </head>
 <body>
   <header class="top-bar">
@@ -743,7 +778,7 @@
 
       function openHostRoom(rId, hCode){
         if(!rId || !hCode) return;
-        location.href = "/host.html?room=" + encodeURIComponent(rId) + "&host=" + encodeURIComponent(hCode);
+        location.href = window.advinHostPageUrl(rId, hCode, Boolean(currentIsAiRoom));
       }
 
       function countRoomsForCountry(countryId){
@@ -1380,7 +1415,8 @@
       byId("roomLvlPlus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomMinLevel < 50) sendWs({ type: "SET_ROOM_LEVEL", roomId: currentRoomId, minLevel: currentRoomMinLevel + 1, name: username }); });
       byId("createHostBtn").addEventListener("click", function(){
         if(!currentRoomId || currentIsAiRoom) return;
-        sendWs({ type: "CREATE_HOST", name: username, title: byId("hostTitleInput").value || ("هاست " + username), maxPlayers: Number(byId("hostCapSelect").value) || 4, botCount: 0 });
+        var isAiCtx = Boolean((typeof currentRoomIsAi !== "undefined" && currentRoomIsAi) || (typeof currentIsAiRoom !== "undefined" && currentIsAiRoom) || /\bai\b/i.test(String(currentRoomId || "")));
+        sendWs({ type: "CREATE_HOST", name: username, title: byId("hostTitleInput").value || ("هاست " + username), maxPlayers: Number(byId("hostCapSelect").value) || 4, botCount: isAiCtx ? 3 : 0 });
         byId("hostTitleInput").value = "";
       });
       byId("leaveHostBtn").addEventListener("click", function(){ sendWs({ type: "LEAVE_HOST", name: username }); });
@@ -1538,6 +1574,13 @@
 
       renderTree(); applyAdminUI(); setInterval(measurePing, 15000); verify();
     })();
-  </script>
+  
+      window.advinHostPageUrl = function(roomId, hostCode, isAi){
+        var flag = Boolean(isAi) || /\bai\b/i.test(String(roomId || ""));
+        var page = flag ? "/host_ai.html" : "/host.html";
+        return page + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "");
+      };
+    
+</script>
 </body>
 </html>

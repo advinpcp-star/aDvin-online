@@ -150,7 +150,77 @@
     }
     .settings-open-btn:hover{background:rgba(212,175,55,.32);transform:translateY(-1px)}
 
+  
+    .settings-modal .settings-row{display:flex;flex-direction:column;gap:14px}
+    .settings-modal .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+    .settings-modal .checks label{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(212,175,55,.22);cursor:pointer;font-size:12px}
+    .settings-modal select{background:#1b060a;color:#fef3c7;border:1px solid rgba(212,175,55,.45);border-radius:8px;padding:6px 10px;font-size:12px}
+
+  
+    .seat.ready-seat{
+      background:linear-gradient(145deg,rgba(126,34,206,.45),rgba(76,29,149,.65)) !important;
+      border-color:rgba(192,132,252,.88) !important;
+      box-shadow:0 0 0 1px rgba(192,132,252,.35),0 10px 24px rgba(88,28,135,.45);
+    }
+    .seat.ready-seat .tag.ready{
+      background:rgba(168,85,247,.32);
+      border-color:rgba(216,180,254,.8);
+      color:#f3e8ff;
+    }
+
+  
+    .hokm-row{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      flex-wrap:wrap;padding:8px 10px;border-radius:10px;
+      background:rgba(255,255,255,.03);border:1px solid rgba(212,175,55,.22);
+    }
+    .hokm-row-title{font-size:12px;font-weight:800;color:#fde68a;white-space:nowrap}
+    .hokm-checks-inline{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;overflow-x:auto}
+    .hokm-checks-inline label{
+      display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+      padding:4px 8px;border-radius:8px;font-size:11px;
+      background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.12);cursor:pointer;
+    }
+    .hokm-checks-inline label.locked{
+      opacity:.95;border-color:rgba(212,175,55,.55);background:rgba(212,175,55,.14);cursor:not-allowed;
+    }
+
   </style>
+
+<script>
+(function(){
+  if(window.__advinErrHooked) return;
+  window.__advinErrHooked = true;
+  function sendErr(source, msg, extra){
+    try{
+      var payload = JSON.stringify({
+        source: source,
+        message: String(msg || ""),
+        page: location.pathname + location.search,
+        line: extra && extra.line || 0,
+        col: extra && extra.col || 0,
+        stack: extra && extra.stack ? String(extra.stack).slice(0, 1500) : "",
+        username: (typeof username !== "undefined" ? username : ""),
+        roomId: (typeof roomId !== "undefined" ? roomId : (typeof currentRoomId !== "undefined" ? currentRoomId : "")),
+        hostCode: (typeof hostCode !== "undefined" ? hostCode : "")
+      });
+      if(navigator.sendBeacon){
+        navigator.sendBeacon("/api/client-error", new Blob([payload], { type: "application/json" }));
+      } else {
+        fetch("/api/client-error", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(function(){});
+      }
+    }catch(_){}
+  }
+  window.addEventListener("error", function(e){
+    sendErr("window.error", e && e.message, { line: e && e.lineno, col: e && e.colno, stack: e && e.error && e.error.stack });
+  });
+  window.addEventListener("unhandledrejection", function(e){
+    var r = e && e.reason;
+    sendErr("unhandledrejection", (r && (r.message || r)) || r, { stack: r && r.stack });
+  });
+})();
+</script>
+
 </head>
 <body>
   <header>
@@ -162,8 +232,8 @@
     </div>
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       <span class="pill" id="wsChip">در حال اتصال...</span>
-      <button type="button" class="obs" id="watchBtn">تماشا به‌عنوان ناظر (0/5)</button>
-      <button type="button" class="dark" id="backLobbyBtn">بازگشت به روم</button>
+      
+      <button type="button" class="dark" id="backLobbyBtn">بازگشت به روم</button> <button type="button" class="settings-open-btn" id="openHostSettingsTopBtn" style="display:none" onclick="window.openHostSettingsModal()">⚙️ تنظیمات هاست</button>
       <button type="button" class="red" id="leaveHostBtn">خروج از هاست</button>
     </div>
   </header>
@@ -176,45 +246,12 @@
           <div style="font-size:11px;color:var(--muted)">تیم الف: صندلی ۰ و ۲ | تیم ب: صندلی ۱ و ۳. فقط سازندهٔ هاست می‌تواند تنظیمات، بات یا اخراج را مدیریت کند.</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <span class="pill" id="readyCountChip">آماده: 0 / 0</span>
           <button type="button" id="readyBtn">آماده‌ام</button> <button type="button" class="dark" id="standUpBtn" onclick="window.standUp()">بلند شدن از صندلی</button>
-          <button type="button" id="startBtn" disabled>شروع بازی (فقط هاست)</button>
+          <button type="button" id="startBtn" disabled>شروع بازی (فقط هاست)</button> <button type="button" class="settings-open-btn" id="openHostSettingsBtn" style="display:none" onclick="window.openHostSettingsModal()">⚙️ تنظیمات هاست</button>
         </div>
       </div>
 
-      <div class="settings-box" id="hostSettingsBox">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <strong style="color:#ffe494">تنظیمات بازی (فقط هاست)</strong>
-          <span id="settingsLockNote" style="color:#d9bfc2">در حال بررسی...</span>
-        </div>
-        <div class="settings-row">
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <label for="targetScoreSel" style="color:#ffe494;font-weight:800">تعداد دست:</label>
-            <select id="targetScoreSel">
-              <option value="3">۳ دست</option>
-              <option value="5">۵ دست</option>
-              <option value="7" selected>۷ دست</option>
-            </select>
-            <label for="turnSecSel" style="color:#ffe494;font-weight:800">تایمر نوبت انسان:</label>
-            <select id="turnSecSel">
-              <option value="3">۳ ثانیه</option>
-              <option value="5">۵ ثانیه</option>
-              <option value="8">۸ ثانیه</option>
-              <option value="10">۱۰ ثانیه</option>
-              <option value="15">۱۵ ثانیه</option>
-              <option value="20">۲۰ ثانیه</option>
-              <option value="30" selected>۳۰ ثانیه</option>
-              <option value="45">۴۵ ثانیه</option>
-            </select>
-          </div>
-          <div class="checks">
-            <label><input type="checkbox" id="optNormal" checked /> حکم اصلی</label>
-            <label><input type="checkbox" id="optNars" checked /> نرس</label>
-            <label><input type="checkbox" id="optTakNars" checked /> تک‌نرس</label>
-            <label><input type="checkbox" id="optSaras" checked /> سرس</label>
-          </div>
-        </div>
-      </div>
+      
 
       <div class="teams-grid">
         <div class="team-box ally">
@@ -276,7 +313,7 @@
       var hostCode = (params.get("host") || "").trim();
       var token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
-      var isAdmin = false, isReady = false, currentHost = null, roomMembers = [];
+      var isAdmin = false, isReady = false, currentHost = null, roomMembers = [], currentRoomIsAi = false;
       var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
 
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
@@ -310,8 +347,12 @@
       }
       function isCreator(){
         var owner = getRealHostOwner();
-        if(!owner) return false;
-        return norm(owner) === norm(username);
+        if(owner && norm(owner) === norm(username)) return true;
+        if(currentHost && Array.isArray(currentHost.players)){
+          var seat0 = currentHost.players.find(function(p){ return Number(p.seat) === 0; });
+          if(seat0 && norm(seat0.name) === norm(username)) return true;
+        }
+        return false;
       }
 
       function getHostSettings(){
@@ -319,18 +360,25 @@
         if([3,5,7].indexOf(targetScore) === -1) targetScore = 7;
         var turnSec = Number(byId("turnSecSel").value) || 30;
         if([3,5,8,10,15,20,30,45].indexOf(turnSec) === -1) turnSec = 30;
-        var normal = Boolean(byId("optNormal").checked);
+        var optNormEl = byId("optNormal");
+        if(optNormEl){ optNormEl.checked = true; optNormEl.disabled = true; }
+        var normal = true;
         var nars = Boolean(byId("optNars").checked);
         var tak_nars = Boolean(byId("optTakNars").checked);
         var saras = Boolean(byId("optSaras").checked);
-        if(!normal && !nars && !tak_nars && !saras){ normal = true; byId("optNormal").checked = true; }
         return { targetScore: targetScore, turnSec: turnSec, specials: { normal: normal, nars: nars, tak_nars: tak_nars, saras: saras } };
       }
 
       function syncSettingsLock(){
         var creator = isCreator();
-        ["targetScoreSel","turnSecSel","optNormal","optNars","optTakNars","optSaras"].forEach(function(id){ byId(id).disabled = !creator; });
-        byId("settingsLockNote").textContent = creator ? "قابل تنظیم توسط شما" : "فقط هاست می‌تواند تغییر دهد";
+        ["targetScoreSel","turnSecSel","optNars","optTakNars","optSaras"].forEach(function(id){
+          var el = byId(id);
+          if(el) el.disabled = !creator;
+        });
+        var optNorm = byId("optNormal");
+        if(optNorm){ optNorm.checked = true; optNorm.disabled = true; }
+        var note = byId("settingsLockNote");
+        if(note) note.textContent = creator ? "قابل تنظیم توسط شما (حکم اصلی اجباری است)" : "فقط هاست می‌تواند تغییر دهد";
       }
 
       function isObserverMe(){
@@ -559,6 +607,8 @@
         var mySeat = myPlayer ? Number(myPlayer.seat) : -1;
         var amObserver = !myPlayer && isObserverMe();
         var creator = isCreator(), botIdx = 0;
+        var hostOwner = (typeof getRealHostOwner === "function") ? getRealHostOwner() : ((currentHost && (currentHost.hostOwner || currentHost.hostName)) || "");
+        if(typeof window.syncHostSettingsBtn === 'function') window.syncHostSettingsBtn(creator);
 
         syncSettingsLock();
 
@@ -573,25 +623,27 @@
         }
 
         var matchRunning = Boolean(currentHost && currentHost.matchActive);
-        byId("watchBtn").textContent = amObserver ? "ورود به تماشای زنده (" + observers.length + "/" + maxObs + ")" : "تماشا به‌عنوان ناظر (" + observers.length + "/" + maxObs + ")";
-        byId("watchBtn").disabled = !matchRunning && (amObserver || observers.length >= maxObs);
+        
+        
 
         for(var s = 0; s < 4; s++){
           var el = byId("seat" + s);
           var p = players.find(function(item){ return Number(item.seat) === s; });
           var isBot = !p && botSeats.indexOf(s) !== -1;
           var label = (s === 0 || s === 2) ? "تیم الف" : "تیم ب";
-          el.className = "seat" + (p && norm(p.name) === norm(username) ? " mine" : "") + (isBot ? " bot" : "");
+          var isReadySeat = Boolean(p && p.ready);
+          el.className = "seat" + (p && norm(p.name) === norm(username) ? " mine" : "") + (isReadySeat ? " ready-seat" : "") + (isBot ? " bot" : "");
           if(p){
             var realOwner = getRealHostOwner();
             var isHostSeat = realOwner && norm(realOwner) === norm(p.name);
-            var stateText = p.ready ? "آماده" : "در انتظار";
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + (isHostSeat ? "هاست · " + stateText : stateText) + '</span></div><div class="seat-actions"><span style="font-size:10px;color:#d9bfc2">اشغال‌شده</span></div>';
+            var stateText = p.ready ? "آماده بازی" : "در انتظار";
+            var badgeLabel = isHostSeat ? (p.ready ? "هاست · آماده بازی" : "هاست · در انتظار") : stateText;
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></div><div class="seat-actions"><span style="font-size:10px;color:' + (isReadySeat ? '#f3e8ff' : '#d9bfc2') + '">' + (isReadySeat ? 'آماده بازی' : 'صندلی پر است') + '</span></div>';
           } else if(isBot){
             var bName = botNames[botIdx++] || ("بات " + (s + 1));
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
           } else {
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">آزاد</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">خالی</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
           }
         }
 
@@ -604,21 +656,21 @@
             var isMuted = mutedSet.indexOf(norm(p.name)) !== -1;
             var actions = "";
             actions = '';
-            memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(p.name) + ' <span class="tag">صندلی ' + p.seat + '</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[k]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span><span>' + actions + '</span></div>');
+            memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(p.name) + ' <span class="tag">صندلی ' + p.seat + '</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[norm(p.name)]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span><span>' + actions + '</span></div>');
           });
           observers.forEach(function(o){
             var isHostCreator = norm(o.name) === norm(hostOwner);
             var isMuted = mutedSet.indexOf(norm(o.name)) !== -1;
             var actions = "";
             actions = '';
-            memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(o.name) + ' <span class="tag">ایستاده / ناظر</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[k]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span><span>' + actions + '</span></div>');
+            memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(o.name) + ' <span class="tag">ایستاده / ناظر</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[norm(o.name)]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span><span>' + actions + '</span></div>');
           });
           renderHostLobbyMembers(players, observers);
 
-          byId("obsList").innerHTML = observers.length ? observers.map(function(o){
+          if(byId("obsList")){byId("obsList").innerHTML= observers.length ? observers.map(function(o){
           var isMe = norm(o.name) === norm(username);
           return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' + (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" data-kick-user="' + esc(o.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">اخراج</button>' : '') + '</span>';
-        }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';
+        }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';}
 
         var sel = byId("memberSelect");
         var candidates = roomMembers.filter(function(m){ return norm(m.name) !== norm(username); });
@@ -627,32 +679,52 @@
         var totalHumans = players.length;
         var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
         var allHumansReady = totalHumans >= 1 && readyHumans === totalHumans;
-        var readyChip = byId("readyCountChip");
-        readyChip.textContent = "آماده: " + readyHumans + " / " + totalHumans;
-        readyChip.className = "pill" + (allHumansReady ? " ok" : "");
+        var readyChip = byId("readyCountChip"); if(readyChip){ readyChip.textContent = "آماده: " + readyHumans + " / " + totalHumans; readyChip.className = "pill" + (allHumansReady ? " ok" : ""); }
 
         var partnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
         var partnerPlayer = players.find(function(item){ return Number(item.seat) === partnerSeat; });
         var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
         byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + "/" + maxObs + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
-        byId("startBtn").disabled = !creator || !allHumansReady;
+        var canStart = creator || (currentRoomIsAi && currentHost && Array.isArray(currentHost.players) && currentHost.players.some(function(p){ return norm(p.name) === norm(username); }));
+        byId("startBtn").disabled = !canStart || !allHumansReady;
+        byId("startBtn").textContent = creator ? "شروع بازی" : "شروع بازی (فقط هاست)";
       }
 
       window.pickSeat = function(seat){ sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
       window.standUp = function(){ sendWs({ type: "STAND_UP", roomId: roomId, hostCode: hostCode, name: username }); };
-      window.toggleBot = function(seat){ sendWs({ type: "TOGGLE_BOT_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
+      window.toggleBot = function(seat){
+        if(!currentRoomIsAi){
+          alert("قرار دادن بات فقط در اتاق‌های AI مجاز است.");
+          return;
+        } sendWs({ type: "TOGGLE_BOT_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
       window.toggleHostMute = function(targetName, mute){ if(!targetName) return; sendWs({ type: mute ? "HOST_MUTE" : "HOST_UNMUTE", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username }); };
       
       var hostCtxTarget = null;
       var fixedHostOwner = "";
       
+      
+      window.syncHostSettingsBtn = function(isCreator){
+        var show = Boolean(isCreator);
+        ["openHostSettingsBtn","openHostSettingsTopBtn"].forEach(function(id){
+          var b = byId(id);
+          if(b) b.style.display = show ? "inline-flex" : "none";
+        });
+      };
+
       window.openHostSettingsModal = function(){
         var m = byId("hostSettingsModal");
-        if(m) m.classList.add("open");
+        if(!m) return;
+        m.classList.add("open");
+        m.style.display = "flex";
+        m.style.pointerEvents = "auto";
+        if(typeof syncSettingsLock === "function") syncSettingsLock();
       };
       window.closeHostSettingsModal = function(){
         var m = byId("hostSettingsModal");
-        if(m) m.classList.remove("open");
+        if(!m) return;
+        m.classList.remove("open");
+        m.style.display = "none";
+        m.style.pointerEvents = "none";
       };
 
       window.openHostCtxMenu = function(ev, targetName){
@@ -682,7 +754,7 @@
           html += '<button type="button" onclick="window.ctxAction(\'mute\',3600000)">۱ ساعت</button>';
           html += '<button type="button" onclick="window.ctxAction(\'mute\',86400000)">۱ روز</button>';
           html += '<button type="button" onclick="window.ctxAction(\'mute\',172800000)">۲ روز</button>';
-          html += '<button type="button" class="ctx-unmute" style="background:rgba(212,175,55,.16);border-color:rgba(212,175,55,.55);color:#fde68a" onclick="window.ctxAction(\'mute\',\'match\')">میوت تا آخر بازی</button>';
+          html += '<button type="button" class="ctx-unmute" style="background:rgba(212,175,55,.16);border-color:rgba(212,175,55,.55);color:#fde68a" data-ctx-action="mute" data-ctx-dur="match" onclick=\'window.ctxAction(this.getAttribute("data-ctx-action"),this.getAttribute("data-ctx-dur"))\'>میوت تا آخر بازی</button>';
         }
         html += '</div><div class="sep"></div>';
         html += '<div class="ctx-sec">⛔ اخراج زمان‌دار از هاست</div>';
@@ -746,6 +818,15 @@
           if(msg.type === "ROOM_STATE"){
             if(roomId && msg.roomId && msg.roomId !== roomId) return;
             roomMembers = msg.members || [];
+            
+            currentRoomIsAi = Boolean(msg.isAiRoom) || /\bai\b/i.test(String(msg.roomName || msg.roomId || roomId || ""));
+            if(currentRoomIsAi && !leavingPage){
+              leavingPage = true;
+              cleanupTimers();
+              location.replace("/host_ai.html?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode));
+              return;
+            }
+
             byId("roomChip").textContent = "روم: " + (msg.roomName || roomId);
             var found = (msg.hosts || []).find(function(h){ return h.code === hostCode; });
             if(found){
@@ -755,6 +836,30 @@
               var ownerLabel = found.hostOwner || found.hostName || username;
               byId("hostTitleChip").textContent = "هاست " + ownerLabel;
               if(byId("hostCodeChip")){ byId("hostCodeChip").textContent = "شخصی • " + (found.code || ""); }
+              if(found.matchActive && !leavingPage){
+                leavingPage = true;
+                cleanupTimers();
+                var myPlayer = (found.players || []).find(function(p){ return norm(p.name) === norm(username); });
+                var role = myPlayer ? "player" : "observer";
+                var seat = myPlayer ? Number(myPlayer.seat ?? 0) : -1;
+                var bots = Number(found.botCount || (found.botSeats && found.botSeats.length) || 0);
+                var sp = found.specials || {};
+                var q = "?name=" + encodeURIComponent(username) +
+                  "&admin=" + (isAdmin ? "1" : "0") +
+                  "&role=" + encodeURIComponent(role) +
+                  "&seat=" + encodeURIComponent(seat) +
+                  "&room=" + encodeURIComponent(roomId) +
+                  "&host=" + encodeURIComponent(hostCode) +
+                  "&bots=" + encodeURIComponent(bots) +
+                  "&targetScore=" + encodeURIComponent(Number(found.targetScore || 7)) +
+                  "&turnSec=" + encodeURIComponent(Number(found.turnSec || 30)) +
+                  "&normal=" + (sp.normal === false ? "0" : "1") +
+                  "&nars=" + (sp.nars === false ? "0" : "1") +
+                  "&tak_nars=" + (sp.tak_nars === false ? "0" : "1") +
+                  "&saras=" + (sp.saras === false ? "0" : "1") +
+                  "&live=1";
+                location.replace("hokm.html" + q);
+              }
             } else if(!currentHost && hostCode){
               clearTimeout(hostMissingTimer);
               hostMissingTimer = setTimeout(function(){
@@ -770,7 +875,7 @@
           if(msg.type === "MATCH_STATE" && msg.state && msg.state.phase === "ended"){
             renderXpSummary(msg.state, username);
           }
-          if(msg.type === "HOST_MUTE_UPDATE" && msg.hostCode === hostCode){ if(currentHost){ currentHost.mutedUsers = msg.mutedUsers || []; } appendChat("سیستم", (msg.targetName || "کاربر") + (msg.muted ? " توسط هاست میوت شد." : " توسط هاست آن‌میوت شد.")); render(); }
+          if(msg.type === "HOST_MUTE_UPDATE" && msg.hostCode === hostCode){ if(currentHost){ currentHost.mutedUsers = msg.mutedUsers || []; } appendChat("سیستم", (msg.targetName || "کاربر") + (msg.muted ? " توسط هاست میوت شد." : " توسط هاست آن‌میوت شد.")); renderSeats(); }
           if(msg.type === "ERROR"){ alert(msg.message || "خطا"); }
           if(msg.type === "HOST_CHAT_DELETED" && msg.roomId === roomId){ window.removeChatMessagesUI(msg.mode, msg.msgId, msg.targetName); }
           if(msg.type === "KICKED_FROM_HOST"){
@@ -824,19 +929,6 @@
         }catch(e){}
         connect();
       }
-
-      byId("watchBtn").addEventListener("click", function(){
-        if(isObserverMe() && currentHost && currentHost.matchActive){
-          leavingPage = true;
-          cleanupTimers();
-          location.href = "/hokm.html?name=" + encodeURIComponent(username) +
-            "&admin=" + (isAdmin ? "1" : "0") +
-            "&role=observer&seat=-1&room=" + encodeURIComponent(roomId) +
-            "&host=" + encodeURIComponent(hostCode) + "&mode=pvp";
-          return;
-        }
-        sendWs({ type: "JOIN_OBSERVER", roomId: roomId, hostCode: hostCode, name: username });
-      });
       byId("readyBtn").addEventListener("click", function(){
         isReady = !isReady;
         byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
@@ -846,6 +938,7 @@
         var players = (currentHost && currentHost.players) || [];
         var allReady = players.length >= 1 && players.every(function(p){ return Boolean(p.ready); });
         if(!allReady){ alert("همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند."); return; }
+        if(!creator){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
         var cfg = getHostSettings();
         sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
       });
@@ -889,5 +982,35 @@
   <div class="ctx-menu" id="hostCtxMenu"></div>
     <div class="ctx-menu" id="chatCtxMenu"></div>
 
+<div class="settings-modal-backdrop" id="hostSettingsModal" onclick="if(event.target===this)window.closeHostSettingsModal()">  <div class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="hostSettingsModalTitle">    <div class="settings-modal-head">      <div>        <strong id="hostSettingsModalTitle" style="color:#fde68a;font-size:14px">⚙️ تنظیمات هاست</strong>        <div id="settingsLockNote" style="color:#d9bfc2;font-size:11px;margin-top:2px">در حال بررسی...</div>      </div>      <button type="button" onclick="window.closeHostSettingsModal()" style="background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:5px 12px;cursor:pointer;font-weight:700">بستن ✕</button>    </div>    <div class="settings-row">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label for="targetScoreSel" style="color:#ffe494;font-weight:800">تعداد دست:</label>
+            <select id="targetScoreSel">
+              <option value="3">۳ دست</option>
+              <option value="5">۵ دست</option>
+              <option value="7" selected>۷ دست</option>
+            </select>
+            <label for="turnSecSel" style="color:#ffe494;font-weight:800">تایمر نوبت انسان:</label>
+            <select id="turnSecSel">
+              <option value="3">۳ ثانیه</option>
+              <option value="5">۵ ثانیه</option>
+              <option value="8">۸ ثانیه</option>
+              <option value="10">۱۰ ثانیه</option>
+              <option value="15">۱۵ ثانیه</option>
+              <option value="20">۲۰ ثانیه</option>
+              <option value="30" selected>۳۰ ثانیه</option>
+              <option value="45">۴۵ ثانیه</option>
+            </select>
+          </div>
+          <div class="hokm-row">
+            <span class="hokm-row-title">انتخاب حکم های بازی :</span>
+            <div class="hokm-checks-inline">
+              <label class="locked" title="حکم اصلی اجباری است"><input type="checkbox" id="optNormal" checked disabled /> حکم اصلی</label>
+              <label><input type="checkbox" id="optNars" checked /> نرس</label>
+              <label><input type="checkbox" id="optTakNars" checked /> تک‌نرس</label>
+              <label><input type="checkbox" id="optSaras" checked /> سرس</label>
+            </div>
+          </div>
+        </div>  </div></div>
 </body>
 </html>
