@@ -1047,14 +1047,25 @@ function normalizeUsersStore(parsed) {
   return { nextUid, users };
 }
 
+let usersStoreCache = null;
+let dataDirReady = false;
+
 function ensureUsersStore() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!dataDirReady) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    dataDirReady = true;
+  }
   if (!fs.existsSync(USERS_FILE)) {
     const initial = { nextUid: 1, users: {} };
     writeJsonAtomic(USERS_FILE, initial);
     return initial;
   }
   try {
+    const st = fs.statSync(USERS_FILE);
+    const cacheKey = `${st.mtimeMs}:${st.size}`;
+    if (usersStoreCache && usersStoreCache.key === cacheKey) {
+      return usersStoreCache.store;
+    }
     const raw = JSON.parse(fs.readFileSync(USERS_FILE, "utf8"));
     const normalized = normalizeUsersStore(raw);
     const hadMissing =
@@ -1071,6 +1082,8 @@ function ensureUsersStore() {
       );
     if (hadMissing) {
       saveUsersStore(normalized);
+    } else {
+      usersStoreCache = { key: cacheKey, store: normalized };
     }
     return normalized;
   } catch {
@@ -1085,6 +1098,12 @@ function loadUsersStore() {
 function saveUsersStore(store) {
   const normalized = normalizeUsersStore(store);
   writeJsonAtomic(USERS_FILE, normalized);
+  try {
+    const st = fs.statSync(USERS_FILE);
+    usersStoreCache = { key: `${st.mtimeMs}:${st.size}`, store: normalized };
+  } catch {
+    usersStoreCache = null;
+  }
 }
 
 function normalizeUserKey(username) {
@@ -3074,7 +3093,7 @@ function scheduleMatchBotIfNeeded(room, host) {
         if (!host.match || host.match !== match || match.phase !== "trump") return;
         const pick = chooseBotTrumpServer(match, match.hakem);
         applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
-      }, 650);
+      }, 450);
     } else {
       const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
       match.turnDeadline = Date.now() + delayMs;
@@ -3102,7 +3121,7 @@ function scheduleMatchBotIfNeeded(room, host) {
 
     if (curSeat.isBot) {
       match.turnDeadline = 0;
-      match.botTimer = setTimeout(autoPlayTurn, 500);
+      match.botTimer = setTimeout(autoPlayTurn, 420);
     } else {
       const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
       match.turnDeadline = Date.now() + delayMs;
@@ -3236,7 +3255,7 @@ function applyPlayCard(room, host, seat, cardId) {
     match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
     broadcastMatchState(room, host);
     scheduleMatchBotIfNeeded(room, host);
-  }, 650);
+  }, 550);
 }
 
 
@@ -3557,24 +3576,8 @@ wss.on("connection", (ws, req) => {
       return;
     }
 
-    const store = loadUsersStore();
-    const acc = store.users?.[normalizeUserKey(name)] || null;
-    const profile = buildUserProfile(
-      acc || {
-        level: ws.meta.level ?? 1,
-        xp: ws.meta.xp ?? 0,
-        onlinePoints: ws.meta.onlinePoints ?? 0,
-        ladderPoints: ws.meta.ladderPoints ?? 1000,
-      }
-    );
-
     ws.meta.username = name;
     ws.meta.isAdmin = adminFlag;
-    ws.meta.level = profile.level;
-    ws.meta.xp = profile.xp;
-    ws.meta.xpPct = profile.xpPct;
-    ws.meta.onlinePoints = profile.onlinePoints;
-    ws.meta.ladderPoints = profile.ladderPoints;
     touchOnlineUser(name);
 
     if (msg.type === "PING") {
@@ -3683,6 +3686,22 @@ wss.on("connection", (ws, req) => {
       if (!room) {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
       }
+
+      const store = loadUsersStore();
+      const acc = store.users?.[normalizeUserKey(name)] || null;
+      const profile = buildUserProfile(
+        acc || {
+          level: ws.meta.level ?? 1,
+          xp: ws.meta.xp ?? 0,
+          onlinePoints: ws.meta.onlinePoints ?? 0,
+          ladderPoints: ws.meta.ladderPoints ?? 1000,
+        }
+      );
+      ws.meta.level = profile.level;
+      ws.meta.xp = profile.xp;
+      ws.meta.xpPct = profile.xpPct;
+      ws.meta.onlinePoints = profile.onlinePoints;
+      ws.meta.ladderPoints = profile.ladderPoints;
 
       const roomKick = !adminFlag ? getActiveRoomKick(room.id, name) : null;
       if (roomKick) {

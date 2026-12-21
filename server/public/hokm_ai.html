@@ -473,6 +473,7 @@
       };
 
       var state=null,serverMatch=null,botTimer=null,turnTick=null,turnDeadline=0,trumpTick=null,trumpDeadline=0,matchSeq=0,freshCardIds={};
+      var lastHandHtml='',lastObsHtml='',lastHudHtml='',lastSuitHtml='',lastSpecialHtml='';
       var bubbleTimers={};
       var hasVotedCancel=false;
       var cancelVotedSeats={};
@@ -671,7 +672,8 @@
         if(enabledSpecials.saras) chips.push('<span class="mode-chip'+(activeRule==='saras'?' active-rule':'')+'">سرس</span>');
         if(enabledSpecials.tak_nars) chips.push('<span class="mode-chip'+(activeRule==='tak_nars'?' active-rule':'')+'">تک‌نرس</span>');
         if(state&&state.rule==='normal'&&state.trump) chips.push('<span class="mode-chip active-trump">خال: '+escHtml(SUIT_NAME[state.trump]||state.trump)+'</span>');
-        hud.innerHTML=chips.join('');
+        var hudHtml=chips.join('');
+        if(hudHtml!==lastHudHtml){ hud.innerHTML=hudHtml; lastHudHtml=hudHtml; }
       }
 
       function renderTrumpButtons(){
@@ -683,12 +685,12 @@
             '<button type="button" onclick="window.pickHokmTrump(\'normal\',\'diamond\')">خشت</button>' +
             '<button type="button" onclick="window.pickHokmTrump(\'normal\',\'club\')">گشنیز</button>';
         }
-        byId('suitButtons').innerHTML = suitHtml;
+        if(suitHtml !== lastSuitHtml){ byId('suitButtons').innerHTML = suitHtml; lastSuitHtml = suitHtml; }
         var h = '';
         if(enabledSpecials.saras) h += '<button type="button" onclick="window.pickHokmTrump(\'saras\',null)">سرس</button>';
         if(enabledSpecials.nars) h += '<button type="button" onclick="window.pickHokmTrump(\'nars\',null)">نرس</button>';
         if(enabledSpecials.tak_nars) h += '<button type="button" onclick="window.pickHokmTrump(\'tak_nars\',null)">تک‌نرس</button>';
-        byId('specialButtons').innerHTML = h;
+        if(h !== lastSpecialHtml){ byId('specialButtons').innerHTML = h; lastSpecialHtml = h; }
       }
 
       function startServerCountdown(deadlineMs, isTrumpPhase){
@@ -757,7 +759,7 @@
           var tp = (Array.isArray(srv.tricksP) && typeof srv.tricksP[idx] === 'number') ? srv.tricksP[idx] : 0;
           return '<span class="obs-seat-chip">' + escHtml(n) + ' · ' + hc + ' برگ · ' + tp + ' دست‌های گرفته شده</span>';
         }).join('');
-        byId('handRow').innerHTML =
+        var obsHtml =
           '<div class="obs-panel">' +
             '<div class="obs-note">شما ناظر هستید — دست بازیکنان سانسور شده و فقط برگ‌های روی زمین نمایش داده می‌شوند.</div>' +
             '<div class="obs-stats">' +
@@ -769,6 +771,7 @@
             '</div>' +
             '<div class="obs-seats">' + seatChips + '</div>' +
           '</div>';
+        if(obsHtml !== lastObsHtml){ byId('handRow').innerHTML = obsHtml; lastObsHtml = obsHtml; }
       }
 
       function applyServerMatchState(srv){
@@ -870,13 +873,15 @@
             for(var pi = 0; pi < pIds.length; pi++) playableMap[pIds[pi]] = 1;
             var myTurnPlay = srv.phase === 'playing' && Number(srv.turn) === Number(mySeat) && (!Array.isArray(srv.trick) || srv.trick.length < 4);
             var handCards = Array.isArray(state.hands[0]) ? state.hands[0] : (Array.isArray(srv.myHand) ? srv.myHand : []);
-            byId('handRow').innerHTML = handCards.map(function(c){
+            var handHtml = handCards.map(function(c){
               if(!c || !c.id) return '';
               return renderPatternCard(c, myTurnPlay ? (playableMap[c.id] ? 'playable' : 'dim') : 'normal');
             }).join('');
+            if(handHtml !== lastHandHtml){ byId('handRow').innerHTML = handHtml; lastHandHtml = handHtml; }
           } catch(e) {
             console.warn("hand render error", e);
             byId('handRow').innerHTML = '';
+            lastHandHtml = '';
           }
 
           // Open the trump modal only for the actual hakem of this hand
