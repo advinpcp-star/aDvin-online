@@ -4,7 +4,6 @@ const path = require("path");
 const crypto = require("crypto");
 const WebSocket = require("ws");
 const { pool, initDb, loadLobbySettings, saveLobbySettings , loadHostModerationDb, saveHostModerationDb} = require("./db");
-const aiMatchEngine = require("./ai_match_engine");
 
 let createAdminGuard = null;
 let createAdminRoutes = null;
@@ -21,31 +20,6 @@ const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(__dirname, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
-
-
-const APP_ERROR_LOG_FILE = path.join(DATA_DIR, "app_errors.log");
-function appendAppErrorLog(source, errOrMsg, extra = {}) {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const isErr = errOrMsg && typeof errOrMsg === "object";
-    const entry = {
-      ts: new Date().toISOString(),
-      source: String(source || "server"),
-      message: isErr ? String(errOrMsg.message || errOrMsg) : String(errOrMsg || ""),
-      stack: isErr && errOrMsg.stack ? String(errOrMsg.stack).slice(0, 2000) : "",
-      extra: extra || {},
-    };
-    fs.appendFileSync(APP_ERROR_LOG_FILE, JSON.stringify(entry) + "\n", "utf8");
-  } catch (_) {}
-}
-process.on("uncaughtException", (err) => {
-  appendAppErrorLog("uncaughtException", err);
-  console.error("uncaughtException:", err);
-});
-process.on("unhandledRejection", (reason) => {
-  appendAppErrorLog("unhandledRejection", reason);
-  console.error("unhandledRejection:", reason);
-});
 
 const HOST_MOD_FILE = path.join(DATA_DIR, "host_moderation.json");
 let hostModCache = null;
@@ -224,8 +198,6 @@ const PAGE_ROUTES = {
   "/login.html": ["login.html", "login_2.html"],
   "/hokm": ["hokm.html", "hokm_2.html"],
   "/hokm.html": ["hokm.html", "hokm_2.html"],
-  "/hokm_ai": ["hokm_ai.html", "hokm.html"],
-  "/hokm_ai.html": ["hokm_ai.html", "hokm.html"],
   "/host": ["host.html", "host_2.html"],
   "/host.html": ["host.html", "host_2.html"],
   "/ladder": ["ladder.html", "ladder_2.html"],
@@ -463,7 +435,6 @@ function applyLobbyConfigPayload(cfg) {
         passwordHash: String(r.passwordHash || ""),
         members: new Map(),
         hosts: new Map(),
-        aiHosts: new Map(),
       });
     }
     return true;
@@ -1641,17 +1612,6 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     return sendJson(res, 401, { error: "نشست مدیریت معتبر نیست." });
   }
 
-  if (req.method === "GET" && urlPath === "/api/admin/error-log") {
-    try {
-      const raw = fs.existsSync(APP_ERROR_LOG_FILE) ? fs.readFileSync(APP_ERROR_LOG_FILE, "utf8") : "";
-      const lines = raw.trim() ? raw.trim().split("\n").slice(-200) : [];
-      const entries = lines.map((l) => { try { return JSON.parse(l); } catch { return { raw: l }; } });
-      return sendJson(res, 200, { ok: true, count: entries.length, entries });
-    } catch (e) {
-      return sendJson(res, 500, { ok: false, error: e.message });
-    }
-  }
-
   if (req.method === "GET" && urlPath === "/api/admin/lobby-config") {
     return sendJson(res, 200, {
       regionTree,
@@ -1883,7 +1843,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     if (!room) {
       return sendJson(res, 404, { error: "روم پیدا نشد." });
     }
-    for (const host of getAllHostsInRoom(room)) {
+    for (const host of room.hosts.values()) {
       clearMatchTimer(host.match);
     }
     for (const [clientWs, info] of Array.from(room.members.entries())) {
@@ -2102,25 +2062,6 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 }
 
 async function handleApiRoute(req, res, urlPath) {
-
-  if (req.method === "POST" && urlPath === "/api/client-error") {
-    try {
-      const body = await readJsonBody(req, 32 * 1024);
-      appendAppErrorLog(body?.source || "client", body?.message || "client error", {
-        page: String(body?.page || ""),
-        line: body?.line || 0,
-        col: body?.col || 0,
-        stack: String(body?.stack || "").slice(0, 1500),
-        roomId: String(body?.roomId || ""),
-        hostCode: String(body?.hostCode || ""),
-        username: String(body?.username || ""),
-      });
-      return sendJson(res, 200, { ok: true });
-    } catch {
-      return sendJson(res, 400, { ok: false });
-    }
-  }
-
   const historyMatch = urlPath.match(/^\/api\/players\/([^/]+)\/history$/);
   if (req.method === "GET" && historyMatch) {
     const rawName = decodeURIComponent(historyMatch[1] || "").trim();
@@ -2665,102 +2606,6 @@ function buildSeatsForHost(host) {
   return seats;
 }
 
-
-function startAiHostMatch(room, host, ws, name, msg = {}) {
-  // Clean, self-contained AI match creation (less dependency on fragile paths)
-  const ownerName = String(name || host.owner || host.hostName || "بازیکن").trim() || "بازیکن";
-  const botCount = Math.max(1, Math.min(3, Number(msg.bots || host.botCount || 3)));
-  host.botCount = botCount;
-  host.isAiHost = true;
-
-  if (!Array.isArray(host.botSeats) || host.botSeats.length !== botCount) {
-    host.botSeats = defaultBotSeatsForCount(botCount);
-  }
-  if (!Array.isArray(host.botNames) || host.botNames.length < botCount) {
-    host.botNames = pickRandomBotNames(botCount, ownerName);
-  }
-
-  // Ensure player list has the human at seat 0
-  host.players = [{ seat: 0, name: ownerName, ready: true, ws: ws || null }];
-
-  const targetScore = [3, 5, 7].includes(Number(msg.targetScore || host.targetScore)) ? Number(msg.targetScore || host.targetScore) : 7;
-  const turnSec = Math.max(10, Math.min(120, Number(msg.turnSec || host.turnSec || 30)));
-  const spRaw = msg.specials || host.specials || {};
-  const specials = {
-    normal: spRaw.normal !== false,
-    nars: spRaw.nars !== false,
-    tak_nars: spRaw.tak_nars !== false,
-    saras: spRaw.saras !== false,
-  };
-  if (!specials.normal && !specials.nars && !specials.tak_nars && !specials.saras) specials.normal = true;
-
-  const deck = makeUniqueDeck();
-  const seats = [
-    { seat: 0, name: ownerName, isBot: false, isAdmin: false, ws: ws || null },
-    { seat: 1, name: host.botNames[0] || "بات ۱", isBot: true, isAdmin: false, ws: null },
-    { seat: 2, name: host.botNames[1] || "بات ۲", isBot: true, isAdmin: false, ws: null },
-    { seat: 3, name: host.botNames[2] || "بات ۳", isBot: true, isAdmin: false, ws: null },
-  ];
-
-  const match = {
-    roomId: room.id,
-    hostCode: host.code,
-    isAiMatch: true,
-    targetScore,
-    turnSec,
-    turnDeadline: Date.now() + turnSec * 1000,
-    specials,
-    seats,
-    teamA: 0,
-    teamB: 0,
-    hakem: 0,
-    phase: "trump",
-    rule: "normal",
-    trump: null,
-    hands: [deck.slice(0, 5), deck.slice(5, 10), deck.slice(10, 15), deck.slice(15, 20)],
-    deckRest: deck.slice(20, 52),
-    trick: [],
-    lead: null,
-    turn: 0,
-    tricksA: 0,
-    tricksB: 0,
-    tricksP: [0, 0, 0, 0],
-    totalTricksP: [0, 0, 0, 0],
-    winnerTeam: null,
-    isKot: false,
-    xpSummary: null,
-    xpAwardedOnce: false,
-    statusText: `میز AI آماده است (v87)؛ ${ownerName} حکم خود را انتخاب کنید`,
-    botTimer: null,
-    cancelVotes: new Set(),
-  };
-
-  clearMatchTimer(host.match);
-  host.match = match;
-
-  // Direct reliable send to the human player
-  if (ws && ws.readyState === 1) {
-    send(ws, {
-      type: "MATCH_START",
-      aiMode: true,
-      roomId: room.id,
-      hostCode: host.code,
-      role: "player",
-      seat: 0,
-      bots: botCount,
-      aiNames: host.botNames,
-      targetScore,
-      turnSec,
-      specials,
-    });
-    send(ws, buildPublicMatchPayload(room, host, 0, "player"));
-  }
-
-  broadcastMatchState(room, host);
-  scheduleMatchBotIfNeeded(room, host);
-  return match;
-}
-
 function createMatchForHost(room, host, opts = {}) {
   const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
   const turnSec = Math.max(3, Math.min(120, Number(opts.turnSec) || 30));
@@ -3112,28 +2957,9 @@ function sendMatchStateToSeat(room, host, seatObj) {
 function broadcastMatchState(room, host) {
   const match = host.match;
   if (!match) return;
-
-  // Primary: send via match.seats
-  for (const s of match.seats || []) {
+  for (const s of match.seats) {
     sendMatchStateToSeat(room, host, s);
   }
-
-  // Safety net for AI / Co-op tables: also push state through host.players
-  // in case seat.ws got out of sync with the live websocket.
-  if (host.isAiHost || match.isAiMatch) {
-    for (const p of host.players || []) {
-      if (!p || p.isBot || !p.ws || p.ws.readyState !== 1) continue;
-      const seatNum = Number(p.seat);
-      if (Number.isNaN(seatNum) || seatNum < 0 || seatNum > 3) continue;
-      // Update the seat reference so future broadcasts work
-      if (match.seats[seatNum]) {
-        match.seats[seatNum].ws = p.ws;
-        match.seats[seatNum].name = p.name || match.seats[seatNum].name;
-      }
-      send(p.ws, buildPublicMatchPayload(room, host, seatNum, "player"));
-    }
-  }
-
   for (const obs of host.observers || []) {
     if (obs.ws && obs.ws.readyState === WebSocket.OPEN) {
       send(obs.ws, buildPublicMatchPayload(room, host, -1, "observer"));
@@ -3216,38 +3042,18 @@ function dealMatchRound(room, host, match) {
 
 function applyTrumpPick(room, host, seat, rule, suit) {
   const match = host.match;
-  if (!match) return;
-
-  const isAi = Boolean(match.isAiMatch || host.isAiHost || (room && isRoomAiMode(room)));
-
-  // AI tables: never block on phase / hakem / specials checks
-  if (match.phase !== "trump" && !isAi) return;
-
-  if (match.hakem !== seat) {
-    if (isAi) {
-      match.hakem = 0;
-      seat = 0;
-    } else {
-      return;
-    }
-  }
+  if (!match || match.phase !== "trump" || match.hakem !== seat) return;
 
   const validRule = ["normal", "nars", "tak_nars", "saras"].includes(rule) ? rule : "normal";
-  if (!isAi) {
-    if (validRule === "normal" && match.specials && !match.specials.normal) return;
-    if (validRule === "nars" && match.specials && !match.specials.nars) return;
-    if (validRule === "tak_nars" && match.specials && !match.specials.tak_nars) return;
-    if (validRule === "saras" && match.specials && !match.specials.saras) return;
-  }
+  if (validRule === "normal" && !match.specials.normal) return;
+  if (validRule === "nars" && !match.specials.nars) return;
+  if (validRule === "tak_nars" && !match.specials.tak_nars) return;
+  if (validRule === "saras" && !match.specials.saras) return;
 
   match.rule = validRule;
-  match.trump = (validRule === "normal" && SUITS.includes(suit)) ? suit : (validRule === "normal" ? "spade" : null);
-
-  if (!Array.isArray(match.deckRest)) match.deckRest = [];
-  if (!Array.isArray(match.hands) || match.hands.length < 4) match.hands = [[], [], [], []];
+  match.trump = validRule === "normal" && SUITS.includes(suit) ? suit : null;
 
   for (let i = 0; i < 4; i++) {
-    if (!Array.isArray(match.hands[i])) match.hands[i] = [];
     const extra = match.deckRest.splice(0, 8);
     match.hands[i] = match.hands[i].concat(extra).sort((a, b) => {
       return (SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)) || (powerOf(match.rule, a.rank) - powerOf(match.rule, b.rank));
@@ -3257,29 +3063,8 @@ function applyTrumpPick(room, host, seat, rule, suit) {
   match.phase = "playing";
   match.turn = match.hakem;
   match.turnDeadline = 0;
-  match.statusText = `نوبت ${match.seats && match.seats[match.turn] ? match.seats[match.turn].name : "بازیکن"}`;
-
-  // Force-sync human ws into seats
-  if (Array.isArray(host.players)) {
-    for (const p of host.players) {
-      if (p && !p.isBot && typeof p.seat === "number" && match.seats && match.seats[p.seat]) {
-        match.seats[p.seat].ws = p.ws || match.seats[p.seat].ws;
-        match.seats[p.seat].name = p.name || match.seats[p.seat].name;
-      }
-    }
-  }
-
+  match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
   broadcastMatchState(room, host);
-
-  // Extra direct push to every connected human
-  for (const p of host.players || []) {
-    if (p && p.ws && p.ws.readyState === 1 && typeof p.seat === "number") {
-      try {
-        send(p.ws, buildPublicMatchPayload(room, host, p.seat, "player"));
-      } catch (_) {}
-    }
-  }
-
   scheduleMatchBotIfNeeded(room, host);
 }
 
@@ -3359,36 +3144,6 @@ function applyPlayCard(room, host, seat, cardId) {
   }, 650);
 }
 
-
-function isRoomAiMode(room) {
-  if (!room) return false;
-  return Boolean(room.isAiRoom) || /\bai\b/i.test(String(room.id || "") + " " + String(room.name || ""));
-}
-function getHostStore(room, isAiOverride) {
-  if (!room) return new Map();
-  if (!room.aiHosts) room.aiHosts = new Map();
-  const useAi = typeof isAiOverride === "boolean" ? isAiOverride : isRoomAiMode(room);
-  return useAi ? room.aiHosts : room.hosts;
-}
-function findHostInRoom(room, code) {
-  if (!room || !code) return null;
-  if (room.aiHosts && room.aiHosts.has(code)) return room.aiHosts.get(code);
-  if (room.hosts && room.hosts.has(code)) return room.hosts.get(code);
-  return null;
-}
-function getAllHostsInRoom(room) {
-  if (!room) return [];
-  const out = [];
-  if (room.hosts) for (const h of room.hosts.values()) out.push(h);
-  if (room.aiHosts) for (const h of room.aiHosts.values()) out.push(h);
-  return out;
-}
-function deleteHostFromRoom(room, code) {
-  if (!room || !code) return;
-  if (room.hosts) room.hosts.delete(code);
-  if (room.aiHosts) room.aiHosts.delete(code);
-}
-
 function serializeHost(h) {
   const botSeats = Array.isArray(h.botSeats) ? h.botSeats.slice() : [];
   const botCount = botSeats.length;
@@ -3461,7 +3216,7 @@ function serializeHostWithRoom(room, h) {
 
 function serializeRoomHosts(room) {
   const out = [];
-  for (const h of getAllHostsInRoom(room)) {
+  for (const h of room.hosts.values()) {
     out.push(serializeHostWithRoom(room, h));
   }
   return out;
@@ -3503,7 +3258,7 @@ function getLobbyRoomsSummary() {
       count: room.members.size,
       maxPlayers: room.maxPlayers,
       minLevel: clampRoomLevel(room.minLevel, 1),
-      hostsCount: getAllHostsInRoom(room).length,
+      hostsCount: room.hosts.size,
       isAiRoom: Boolean(room.isAiRoom),
       locked: Boolean(room.passwordHash),
       status: room.members.size >= room.maxPlayers ? "پر" : "باز",
@@ -3537,7 +3292,7 @@ function broadcastRoomState(room) {
   const hosts = serializeRoomHosts(room);
 
   for (const [clientWs, info] of room.members.entries()) {
-    const activeHost = info.hostCode ? findHostInRoom(room, info.hostCode) : null;
+    const activeHost = info.hostCode ? room.hosts.get(info.hostCode) : null;
     send(clientWs, {
       type: "ROOM_STATE",
       roomId: room.id,
@@ -3559,7 +3314,7 @@ function broadcastRoomState(room) {
 function removeFromHost(room, ws) {
   const member = room.members.get(ws);
   if (!member || !member.hostCode) return;
-  const host = findHostInRoom(room, member.hostCode);
+  const host = room.hosts.get(member.hostCode);
   member.hostCode = null;
   if (!host) return;
 
@@ -3818,7 +3573,7 @@ wss.on("connection", (ws, req) => {
         existingMember.ladderPoints = profile.ladderPoints;
         ws.meta.roomId = room.id;
         if (existingMember.hostCode) {
-          const h = findHostInRoom(room, existingMember.hostCode);
+          const h = room.hosts.get(existingMember.hostCode);
           if (h) {
             cancelHostCleanup(room, h.code);
             const ho = (h.observers || []).find((o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name));
@@ -3855,9 +3610,9 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "ظرفیت این روم پر است؛ روم دیگری را انتخاب کن." });
       }
 
-      const activeHost = getAllHostsInRoom(room).find((h) =>
+      const activeHost = room.hosts ? Array.from(room.hosts.values()).find((h) =>
         (h.players || []).some((p) => p.ws === ws)
-      ) || null;
+      ) : null;
       if (activeHost && activeHost.match && activeHost.match.phase !== "ended") {
         applyLeaveMatchPenalty(room, activeHost, ws.meta?.username || name || "بازیکن");
       }
@@ -3907,7 +3662,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "HOST_MUTE" || msg.type === "HOST_UNMUTE") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) return;
       const actorKey = normalizeUserKey(name);
       const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostName || "");
@@ -3952,7 +3707,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "HOST_UNBAN") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) return;
       const actorKey = normalizeUserKey(name);
       const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostOwner || host.hostName || "");
@@ -3973,7 +3728,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "HOST_KICK_TIMED") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) return;
       const actorKey = normalizeUserKey(name);
       const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostOwner || host.hostName || "");
@@ -4033,7 +3788,7 @@ wss.on("connection", (ws, req) => {
         });
       }
       const hCode = String(msg.hostCode || member.hostCode || "").trim();
-      const hObj = hCode ? findHostInRoom(room, hCode) : null;
+      const hObj = hCode ? room.hosts.get(hCode) : null;
       if (hObj && isUserMutedInHost(room.id, hObj, name)) {
         return send(ws, { type: "ERROR", message: "شما توسط سازندهٔ هاست میوت شده‌اید." });
       }
@@ -4054,7 +3809,7 @@ wss.on("connection", (ws, req) => {
     if (msg.type === "CREATE_HOST") {
       removeFromHost(room, ws);
       let code = makeCode();
-      while (findHostInRoom(room, code)) code = makeCode();
+      while (room.hosts.has(code)) code = makeCode();
 
       const botCount = Math.max(0, Math.min(3, Number(msg.botCount) || 0));
       const botSeats = defaultBotSeatsForCount(botCount);
@@ -4084,7 +3839,7 @@ wss.on("connection", (ws, req) => {
         kicked: new Set(),
         match: null,
       };
-      getHostStore(room, host.isAiHost).set(code, host);
+      room.hosts.set(code, host);
       cancelHostCleanup(room, code);
       member.hostCode = code;
       member.ready = true;
@@ -4103,7 +3858,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "JOIN_HOST") {
       const preCode = String(msg.code || msg.hostCode || "").trim();
-      const preHost = findHostInRoom(room, preCode);
+      const preHost = room.hosts.get(preCode);
       if (preHost) {
         const banExp = getUserHostBanExpiry(room.id, preHost, name);
         if (banExp > 0) {
@@ -4112,7 +3867,7 @@ wss.on("connection", (ws, req) => {
         }
       }
       const code = String(msg.code || msg.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) {
         return send(ws, { type: "ERROR", message: "این هاست در این روم وجود ندارد." });
       }
@@ -4183,7 +3938,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "JOIN_OBSERVER") {
       const code = String(msg.hostCode || msg.code || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
@@ -4223,7 +3978,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "KICK_FROM_HOST") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
@@ -4281,7 +4036,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "STAND_UP") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) return;
       const targetKey = normalizeUserKey(name);
       const existingPlayer = (host.players || []).find((p) => normalizeUserKey(p.name) === targetKey);
@@ -4303,7 +4058,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "SET_SEAT") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
@@ -4353,7 +4108,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "TOGGLE_BOT_SEAT") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
@@ -4406,7 +4161,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "HOST_DELETE_CHAT") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = code ? findHostInRoom(room, code) : null;
+      const host = code ? room.hosts.get(code) : null;
       if (!host) return;
       const actorKey = normalizeUserKey(name);
       const ownerKey = resolveHostOwnerKey(host);
@@ -4432,8 +4187,8 @@ wss.on("connection", (ws, req) => {
     if (msg.type === "SET_READY") {
       const readyVal = Boolean(msg.ready);
       member.ready = readyVal;
-      if (member.hostCode && Boolean(findHostInRoom(room, member.hostCode))) {
-        const host = findHostInRoom(room, member.hostCode);
+      if (member.hostCode && room.hosts.has(member.hostCode)) {
+        const host = room.hosts.get(member.hostCode);
         if (isObserverOnHost(host, ws, name)) {
           member.ready = false;
           return broadcastRoomState(room);
@@ -4445,48 +4200,22 @@ wss.on("connection", (ws, req) => {
       return;
     }
 
-    if (msg.type === "AI_START_MATCH") {
-      const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
-      if (!host) return send(ws, { type: "ERROR", message: "هاست AI پیدا نشد." });
-      startAiHostMatch(room, host, ws, name, msg);
-      return;
-    }
-
     if (msg.type === "START_MATCH") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) {
         return send(ws, { type: "ERROR", message: "هاست پیدا نشد." });
       }
       cancelHostCleanup(room, code);
-      const isAiRoomHost = Boolean(room.isAiRoom) || /\bai\b/i.test(String(room.id || "") + " " + String(room.name || ""));
-      const creatorBySeat0 = Array.isArray(host.players) && host.players.some((p) => Number(p.seat) === 0 && normalizeUserKey(p.name) === normalizeUserKey(name));
-      const seatedInAi = isAiRoomHost && Array.isArray(host.players) && host.players.some((p) => normalizeUserKey(p.name) === normalizeUserKey(name));
-      if (!isHostCreator(host, ws, name) && !creatorBySeat0 && !seatedInAi) {
+      if (!isHostCreator(host, ws, name)) {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
       }
 
-      if (isRoomAiMode(room) || host.isAiHost) {
-        startAiHostMatch(room, host, ws, name, msg);
-        return;
-      }
       const allHumansReady = host.players.length >= 1 && host.players.every((p) => Boolean(p.ready));
       if (!allHumansReady) {
         return send(ws, { type: "ERROR", message: "همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند." });
       }
 
-      if (Array.isArray(host.botSeats)) {
-        host.botSeats = Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3))).sort((a, b) => a - b);
-        host.botCount = host.botSeats.length;
-        host.isAiHost = host.botCount > 0;
-        if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
-          const curNames = Array.isArray(host.botNames) ? host.botNames.slice() : [];
-          const extra = pickRandomBotNames(host.botSeats.length - curNames.length, host.hostName);
-          host.botNames = curNames.concat(extra);
-        }
-      }
-      if (isRoomAiMode(room)) { host.isAiHost = true; }
       const match = host.match && host.match.phase !== "ended" && !msg.forceNew
         ? host.match
         : createMatchForHost(room, host, {
@@ -4530,7 +4259,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "SYNC_MATCH") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) {
         return send(ws, { type: "ERROR", message: "این هاست در این روم وجود ندارد." });
       }
@@ -4547,9 +4276,6 @@ wss.on("connection", (ws, req) => {
       } else if (hp) {
         hp.ws = ws;
         member.hostCode = code;
-      }
-      if (!host.match && isRoomAiMode(room)) {
-        startAiHostMatch(room, host, ws, name, { bots: host.botCount || 3 });
       }
       if (!host.match) {
         return send(ws, {
@@ -4594,30 +4320,11 @@ wss.on("connection", (ws, req) => {
           },
         });
       }
-
-      // Refresh ws references without destroying AI seat structure / hands
-      if (host.match.isAiMatch || host.isAiHost) {
-        if (Array.isArray(host.players)) {
-          for (const p of host.players) {
-            if (p && typeof p.seat === "number" && host.match.seats[p.seat]) {
-              host.match.seats[p.seat].ws = p.ws;
-              host.match.seats[p.seat].name = p.name || host.match.seats[p.seat].name;
-            }
-          }
-        }
-      } else {
-        host.match.seats = buildSeatsForHost(host);
-      }
-
+      host.match.seats = buildSeatsForHost(host);
       if (ho) {
         send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
       } else if (hp) {
-        const seatObj = host.match.seats[hp.seat] || { seat: hp.seat, isBot: false, ws: hp.ws };
-        sendMatchStateToSeat(room, host, seatObj);
-        // Extra direct send for reliability on AI tables
-        if (host.isAiHost || host.match.isAiMatch) {
-          send(ws, buildPublicMatchPayload(room, host, hp.seat, "player"));
-        }
+        sendMatchStateToSeat(room, host, host.match.seats[hp.seat]);
       } else {
         send(ws, buildPublicMatchPayload(room, host, -1, "observer"));
       }
@@ -4626,7 +4333,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "GAME_CHAT") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host) return;
       const text = String(msg.text || "").trim().slice(0, 120);
       if (!text) return;
@@ -4649,7 +4356,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "VOTE_CANCEL_MATCH") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host || !host.match || host.match.phase === "ended") return;
       const hp = (host.players || []).find(
         (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
@@ -4706,7 +4413,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "LEAVE_MATCH_PENALTY") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (host && host.match && host.match.phase !== "ended") {
         const wasPlayer = (host.players || []).some(
           (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
@@ -4722,7 +4429,7 @@ wss.on("connection", (ws, req) => {
 
     if (msg.type === "MATCH_ACTION") {
       const code = String(msg.hostCode || member.hostCode || "").trim();
-      const host = findHostInRoom(room, code);
+      const host = room.hosts.get(code);
       if (!host || !host.match) return;
       cancelHostCleanup(room, code);
 
@@ -4730,28 +4437,13 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "ناظر اجازهٔ حکم دادن یا بازی کردن ندارد." });
       }
 
-      let hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
-      if (!hp && (isRoomAiMode(room) || host.isAiHost)) {
-        hp = { seat: 0, name: name || host.owner || "بازیکن", ready: true, ws };
-        host.players.unshift(hp);
-      }
+      const hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
       if (!hp) return;
       hp.ws = ws;
 
       const action = msg.action || {};
       if (action.type === "pick_trump") {
-        // For AI / Co-op tables force seat 0 (the only human) so hakem check never fails
-        const pickSeat = (host.isAiHost || host.match.isAiMatch) ? 0 : hp.seat;
-        hp.seat = pickSeat;
-        applyTrumpPick(room, host, pickSeat, action.rule, action.suit);
-
-        // Immediate extra push of current state to this exact websocket
-        if (host.match) {
-          if (host.match.seats && host.match.seats[0]) {
-            host.match.seats[0].ws = ws;
-          }
-          send(ws, buildPublicMatchPayload(room, host, 0, "player"));
-        }
+        applyTrumpPick(room, host, hp.seat, action.rule, action.suit);
       } else if (action.type === "play_card") {
         applyPlayCard(room, host, hp.seat, action.cardId);
       } else if (action.type === "new_match") {
@@ -4765,9 +4457,8 @@ wss.on("connection", (ws, req) => {
       }
     }
     } catch (err) {
-      appendAppErrorLog("ws_message", err, { roomId: ws.meta?.roomId, username: ws.meta?.username });
       console.error("WS message error:", err);
-      send(ws, { type: "ERROR", message: "خطای داخلی در پردازش پیام: " + String(err && err.message || err) });
+      send(ws, { type: "ERROR", message: "خطای داخلی در پردازش پیام." });
     }
   });
 
@@ -4776,7 +4467,7 @@ wss.on("connection", (ws, req) => {
     const roomId = ws.meta?.roomId;
     const room = roomId ? rooms.get(roomId) : null;
     const member = room ? room.members.get(ws) : null;
-    const host = room && member?.hostCode ? findHostInRoom(room, member.hostCode) : null;
+    const host = room && member?.hostCode ? room.hosts.get(member.hostCode) : null;
     removeFromCurrentRoom(ws);
     if (host && host.players.length === 0) {
       clearMatchTimer(host.match);

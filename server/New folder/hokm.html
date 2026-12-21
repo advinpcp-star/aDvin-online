@@ -258,67 +258,11 @@
     .closed-banner{display:none;position:fixed;inset:0;z-index:800;background:rgba(3,10,20,.94);color:#f8f3e6;align-items:center;justify-content:center;padding:20px;text-align:center}
     .closed-banner.open{display:flex}
   </style>
-
-<script>
-(function(){
-  if(window.__advinErrHooked) return;
-  window.__advinErrHooked = true;
-  function sendErr(source, msg, extra){
-    try{
-      var payload = JSON.stringify({
-        source: source,
-        message: String(msg || ""),
-        page: location.pathname + location.search,
-        line: extra && extra.line || 0,
-        col: extra && extra.col || 0,
-        stack: extra && extra.stack ? String(extra.stack).slice(0, 1500) : "",
-        username: (typeof username !== "undefined" ? username : ""),
-        roomId: (typeof roomId !== "undefined" ? roomId : (typeof currentRoomId !== "undefined" ? currentRoomId : "")),
-        hostCode: (typeof hostCode !== "undefined" ? hostCode : "")
-      });
-      if(navigator.sendBeacon){
-        navigator.sendBeacon("/api/client-error", new Blob([payload], { type: "application/json" }));
-      } else {
-        fetch("/api/client-error", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(function(){});
-      }
-    }catch(_){}
-  }
-  window.addEventListener("error", function(e){
-    sendErr("window.error", e && e.message, { line: e && e.lineno, col: e && e.colno, stack: e && e.error && e.error.stack });
-  });
-  window.addEventListener("unhandledrejection", function(e){
-    var r = e && e.reason;
-    sendErr("unhandledrejection", (r && (r.message || r)) || r, { stack: r && r.stack });
-  });
-})();
-</script>
-
-
-<script>
-(function(){
-  window.__ADVIN_AI_HOKM__ = true;
-  try {
-    var p = new URLSearchParams(location.search);
-    if (!p.get("ai")) p.set("ai", "1");
-    if (!p.get("aiMode")) p.set("aiMode", "1");
-    if (p.get("mode") === "pvp") p.set("mode", "ai");
-    if (p.get("role") === "observer" && p.get("seat") === "-1") {
-      p.set("role", "player");
-      p.set("seat", "0");
-    }
-    var next = location.pathname + "?" + p.toString();
-    if (next !== location.pathname + location.search) {
-      history.replaceState(null, "", next);
-    }
-  } catch(_) {}
-})();
-</script>
-
 </head>
 <body>
   <div class="err-box" id="errBox"></div>
   <div class="brand-badge" id="brandBadge">
-    <span>AI Mode · aDvin</span>
+    <span>Mode by aDvin v1.2</span>
     <button type="button" class="cancel-vote-btn" id="cancelVoteBtn" style="display:none">لغو بازی (0/3)</button>
     <button type="button" class="back-room-btn" id="topBackRoomBtn">برگشت به روم</button>
   </div>
@@ -443,12 +387,12 @@
       var urlParams = new URLSearchParams(location.search);
       var roomCode = urlParams.get("room") || "";
       var hostCode = urlParams.get("host") || "";
-      var gameMode = (urlParams.get("ai") === "1" || urlParams.get("aiMode") === "1") ? "ai" : (urlParams.get("mode") || (hostCode ? "pvp" : "ai"));
-      var isSharedMatch = Boolean(hostCode);
+      var gameMode = urlParams.get("mode") || (hostCode ? "pvp" : "ai");
+      var isSharedMatch = Boolean(hostCode && gameMode !== "ai");
       var playerName = urlParams.get("name") || localStorage.getItem("advin_username") || "بازیکن";
       var isAdminSeat0 = urlParams.get("admin") === "1";
-      var myRole = "player";
-      var mySeat = Math.max(0, Math.min(3, Number(urlParams.get("seat") || 0)));
+      var myRole = urlParams.get("role") === "observer" ? "observer" : "player";
+      var mySeat = myRole === "observer" ? -1 : Math.max(0, Math.min(3, Number(urlParams.get("seat") || 0)));
 
       var QUICK_PHRASES = [
         "سلام",
@@ -470,7 +414,7 @@
       var HUMAN_TURN_MS = turnSec * 1000, BOT_TURN_MS = 420;
       var targetScore = [3,5,7].indexOf(Number(urlParams.get("targetScore"))) !== -1 ? Number(urlParams.get("targetScore")) : 7;
       var enabledSpecials = {
-        normal: (urlParams.get("normal") || urlParams.get("sp_normal")) !== "0",
+        normal: urlParams.get("normal") !== "0",
         nars: urlParams.get("nars") !== "0",
         tak_nars: urlParams.get("tak_nars") !== "0",
         saras: urlParams.get("saras") !== "0"
@@ -665,7 +609,7 @@
         var activeRule=(state&&state.rule&&state.rule!=='normal')?state.rule:null;
         var netLbl = wsStatus==='online'?'سرور متصل':(wsStatus==='connecting'?'اتصال به سرور...':'حالت محلی');
         var netCls = wsStatus==='online'?'net-ok':(wsStatus==='connecting'?'net-wait':'net-off');
-        var modeLbl = isSharedMatch?('میز AI #' + hostCode):'حالت هوش مصنوعی (AI)';
+        var modeLbl = isSharedMatch?('میز مشترک #' + hostCode):'حالت هوش مصنوعی (AI)';
         var chips=['<span class="mode-chip active-trump">'+escHtml(modeLbl)+'</span>'];
         if(isObserver()) chips.push('<span class="mode-chip obs-chip">ناظر</span>');
         chips.push('<span class="mode-chip '+netCls+'">'+netLbl+'</span>');
@@ -802,9 +746,7 @@
         for(var vis = 0; vis < 4; vis++){
           var realSeat = (baseSeat + vis) % 4;
           var sInfo = seats[realSeat];
-          var resolvedName = (sInfo && sInfo.name) ? sInfo.name : (vis === 0 ? playerName : ('صندلی ' + (realSeat + 1)));
-          if (vis === 0 && (!sInfo || sInfo.isBot) && !obsMode && playerName) { resolvedName = playerName; }
-          rotNames[vis] = resolvedName + (sInfo && sInfo.isBot ? ' 🤖' : '');
+          rotNames[vis] = sInfo ? (sInfo.name + (sInfo.isBot ? ' 🤖' : '')) : ('صندلی ' + (realSeat + 1));
           rotTricks[vis] = (srv.tricksP && typeof srv.tricksP[realSeat] === 'number') ? srv.tricksP[realSeat] : 0;
           rotTotalTricks[vis] = (srv.totalTricksP && typeof srv.totalTricksP[realSeat] === 'number') ? srv.totalTricksP[realSeat] : rotTricks[vis];
         }
@@ -862,42 +804,27 @@
         }
 
         byId('status').textContent = srv.statusText || (srv.phase === 'trump' ? 'در حال انتخاب حکم...' : 'در حال بازی...');
-        try { updateUi(); } catch(e) { console.warn("updateUi error", e); }
+        updateUi();
 
         if(obsMode){
           renderObserverPanel(srv);
           setModalOpen('trumpModal', false);
         }else{
-          try {
-            var playableMap = {};
-            var pIds = Array.isArray(srv.playableIds) ? srv.playableIds : [];
-            for(var pi = 0; pi < pIds.length; pi++) playableMap[pIds[pi]] = 1;
-            var myTurnPlay = srv.phase === 'playing' && Number(srv.turn) === Number(mySeat);
-            var handCards = Array.isArray(state.hands[0]) ? state.hands[0] : (Array.isArray(srv.myHand) ? srv.myHand : []);
-            byId('handRow').innerHTML = handCards.map(function(c){
-              if(!c || !c.id) return '';
-              return renderPatternCard(c, myTurnPlay ? (playableMap[c.id] ? 'playable' : 'dim') : 'normal');
-            }).join('');
-          } catch(e) {
-            console.warn("hand render error", e);
-            byId('handRow').innerHTML = '';
-          }
+          var playableMap = {};
+          var pIds = Array.isArray(srv.playableIds) ? srv.playableIds : [];
+          for(var pi = 0; pi < pIds.length; pi++) playableMap[pIds[pi]] = 1;
+          var myTurnPlay = srv.phase === 'playing' && srv.turn === mySeat;
+          byId('handRow').innerHTML = state.hands[0].map(function(c){
+            return renderPatternCard(c, myTurnPlay ? (playableMap[c.id] ? 'playable' : 'dim') : 'normal');
+          }).join('');
 
-          // Always force-open trump modal for the human player when phase is trump
-          var amHakem = (Number(srv.hakem) === Number(mySeat));
-          var amHumanSeat0 = (Number(mySeat) === 0);
-          var shouldOpenTrump = (srv.phase === 'trump') && (amHakem || amHumanSeat0);
-          if(shouldOpenTrump){
-            try { renderTrumpButtons(); } catch(e){}
+          if(srv.phase === 'trump' && srv.hakem === mySeat){
+            renderTrumpButtons();
             setModalOpen('trumpModal', true);
             if(srv.turnDeadline) startServerCountdown(Number(srv.turnDeadline), true);
-            else {
-              var fallbackDeadline = Date.now() + (Number(srv.turnSec || turnSec || 30) * 1000);
-              startServerCountdown(fallbackDeadline, true);
-            }
           }else{
             setModalOpen('trumpModal', false);
-            if(srv.phase === 'playing' && Number(srv.turn) === Number(mySeat) && srv.turnDeadline){
+            if(srv.phase === 'playing' && srv.turn === mySeat && srv.turnDeadline){
               startServerCountdown(Number(srv.turnDeadline), false);
             }
           }
@@ -943,48 +870,10 @@
               syncedOnRoomState = true;
               syncSharedRole();
             }
-            // Handle MATCH_START for AI tables (sets initial context, then wait for MATCH_STATE)
-            if(msg && msg.type === "MATCH_START" && (msg.aiMode || window.__ADVIN_AI_HOKM__)){
+            if(msg && msg.type === "MATCH_STATE" && isSharedMatch){
               errorRetryCount = 0;
-              if(typeof msg.seat === "number") mySeat = Math.max(0, Math.min(3, Number(msg.seat)));
-              myRole = "player";
-              if(msg.targetScore) targetScore = Number(msg.targetScore) || 7;
-              if(msg.turnSec) turnSec = Number(msg.turnSec) || 30;
-              if(msg.specials) enabledSpecials = {
-                normal: msg.specials.normal !== false,
-                nars: msg.specials.nars !== false,
-                tak_nars: msg.specials.tak_nars !== false,
-                saras: msg.specials.saras !== false
-              };
-              // Force a sync if state not yet received
-              setTimeout(function(){
-                if(!serverMatch || (serverMatch && serverMatch.phase === "trump" && (!serverMatch.myHand || !serverMatch.myHand.length))){
-                  sendWs({ type: "SYNC_MATCH", hostCode: hostCode, name: playerName, roomId: roomCode });
-                }
-              }, 400);
-            }
-            if(msg && msg.type === "MATCH_STATE" && (isSharedMatch || window.__ADVIN_AI_HOKM__)){
-              errorRetryCount = 0;
-              console.log("[AI] MATCH_STATE received", msg.state && msg.state.phase, "mySeat candidate", msg.mySeat, "hand len", msg.state && msg.state.myHand && msg.state.myHand.length);
-              var isAiQuery = true; // force AI mode on this page
-              var seatsArr = (msg.state && Array.isArray(msg.state.seats)) ? msg.state.seats : [];
-              var mySeatByName = -1;
-              for(var si = 0; si < seatsArr.length; si++){
-                if(seatsArr[si] && !seatsArr[si].isBot && norm(seatsArr[si].name) === norm(playerName)){
-                  mySeatByName = Number(seatsArr[si].seat);
-                  break;
-                }
-              }
-              // Always force seat 0 for the human player on AI tables
-              myRole = "player";
-              if(mySeatByName >= 0){
-                mySeat = mySeatByName;
-              } else {
-                mySeat = 0;
-              }
-              // If server sent a valid mySeat, prefer it
-              if(typeof msg.mySeat === "number" && msg.mySeat >= 0) mySeat = msg.mySeat;
-              console.log("[AI] resolved mySeat =", mySeat, "role =", myRole);
+              if(msg.role === "observer" || msg.role === "player") myRole = msg.role;
+              if(typeof msg.mySeat === "number") mySeat = msg.mySeat;
               applyServerMatchState(msg.state);
             }
             if(msg && msg.type === "GAME_CHAT" && msg.hostCode === hostCode){
@@ -1051,24 +940,7 @@
         if(isObserver()) return;
         if(isSharedMatch){
           setModalOpen('trumpModal',false);
-          var pickPayload = { type:"MATCH_ACTION", roomId:roomCode, hostCode:hostCode, name:playerName, action:{ type:"pick_trump", rule:rule, suit:suit } };
-          console.log("[AI] sending pick_trump", pickPayload);
-          sendWs(pickPayload);
-
-          // Watchdog: if server does not advance the phase within 1.5s, keep retrying the pick
-          // and also force a SYNC. This unsticks the "حکم انتخاب شد ولی بازی ادامه پیدا نکرد" case.
-          var retryCount = 0;
-          var watchdog = setInterval(function(){
-            retryCount++;
-            if(!serverMatch || serverMatch.phase !== "trump"){
-              clearInterval(watchdog);
-              return;
-            }
-            console.warn("[AI] still in trump phase after pick, retry #" + retryCount);
-            sendWs(pickPayload);
-            sendWs({ type:"SYNC_MATCH", hostCode:hostCode, name:playerName, roomId:roomCode });
-            if(retryCount >= 4) clearInterval(watchdog);
-          }, 1200);
+          sendWs({ type:"MATCH_ACTION", hostCode:hostCode, name:playerName, action:{ type:"pick_trump", rule:rule, suit:suit } });
           return;
         }
         clearTurnTimers();setModalOpen('trumpModal',false);
@@ -1284,7 +1156,7 @@
         }
       }
 
-      window.pickHokmTrump=function(rule,suit){if(isObserver())return;try{finalizeRound(rule,suit);}catch(e){console.error(e);}};
+      window.pickHokmTrump=function(rule,suit){if(!isObserver())finalizeRound(rule,suit);};
       window.playHokmCard=function(id){if(!isObserver())playCard(0,id);};
       byId('startBtn').addEventListener('click',function(){
         syncSelectionsFromUi();
@@ -1354,7 +1226,7 @@
       initQuickChat();
       if(isSharedMatch){
         setModalOpen('startModal',false);
-        byId('status').textContent='در حال اتصال به میز AI...';
+        byId('status').textContent='در حال اتصال به میز مشترک...';
         updateCancelVoteButton(0,3);
       }else{
         setModalOpen('startModal',true);
