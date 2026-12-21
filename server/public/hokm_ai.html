@@ -876,10 +876,20 @@
             return renderPatternCard(c, myTurnPlay ? (playableMap[c.id] ? 'playable' : 'dim') : 'normal');
           }).join('');
 
-          if(srv.phase === 'trump' && (srv.hakem === mySeat || (window.__ADVIN_AI_HOKM__ && !obsMode && srv.seats && srv.seats[srv.hakem] && !srv.seats[srv.hakem].isBot))){
+          // Robust trump modal open for AI / Co-op tables:
+          // open whenever it is the trump phase and this client is the human hakem
+          // (or the only human at seat 0).
+          var amHakem = (Number(srv.hakem) === Number(mySeat));
+          var amHumanSeat0 = (Number(mySeat) === 0 && srv.seats && srv.seats[0] && !srv.seats[0].isBot);
+          if(srv.phase === 'trump' && !obsMode && (amHakem || amHumanSeat0 || (window.__ADVIN_AI_HOKM__ && srv.seats && srv.seats[srv.hakem] && !srv.seats[srv.hakem].isBot))){
             renderTrumpButtons();
             setModalOpen('trumpModal', true);
             if(srv.turnDeadline) startServerCountdown(Number(srv.turnDeadline), true);
+            else {
+              // fallback local timer if server didn't send deadline
+              var fallbackDeadline = Date.now() + (Number(srv.turnSec || turnSec || 30) * 1000);
+              startServerCountdown(fallbackDeadline, true);
+            }
           }else{
             setModalOpen('trumpModal', false);
             if(srv.phase === 'playing' && srv.turn === mySeat && srv.turnDeadline){

@@ -2667,7 +2667,7 @@ function buildSeatsForHost(host) {
 
 
 function startAiHostMatch(room, host, ws, name, msg = {}) {
-  return aiMatchEngine.createAiIsolatedMatch(room, host, ws, name, msg, {
+  const match = aiMatchEngine.createAiIsolatedMatch(room, host, ws, name, msg, {
     makeUniqueDeck,
     powerOf,
     defaultBotSeatsForCount,
@@ -2678,6 +2678,12 @@ function startAiHostMatch(room, host, ws, name, msg = {}) {
     broadcastRoomState,
     send,
   });
+  // After creating the isolated AI match, schedule the human/bot turn logic
+  // (deadline + auto-pick) so the trump modal can open and the game progresses.
+  if (match) {
+    scheduleMatchBotIfNeeded(room, host);
+  }
+  return match;
 }
 
 function createMatchForHost(room, host, opts = {}) {
