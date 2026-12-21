@@ -938,7 +938,7 @@
               "&tak_nars=" + (sp.tak_nars === false ? "0" : "1") +
               "&saras=" + (sp.saras === false ? "0" : "1") +
               "&mode=pvp";
-            location.href = "/hokm.html" + q;
+            location.href = "/hokm_ai.html" + q;
           }
           if(msg.type === "ERROR" && msg.message) alert(msg.message);
         };
@@ -995,13 +995,14 @@
             "&target=" + encodeURIComponent(cfg.targetScore) +
             "&turn=" + encodeURIComponent(cfg.turnSec) +
             "&ai=1&aiMode=1" +
-            "&sp_normal=" + (sp.normal !== false ? "1" : "0") +
-            "&sp_nars=" + (sp.nars !== false ? "1" : "0") +
-            "&sp_tak_nars=" + (sp.tak_nars !== false ? "1" : "0") +
-            "&sp_saras=" + (sp.saras !== false ? "1" : "0");
+            "&normal=" + (sp.normal !== false ? "1" : "0") +
+            "&nars=" + (sp.nars !== false ? "1" : "0") +
+            "&tak_nars=" + (sp.tak_nars !== false ? "1" : "0") +
+            "&saras=" + (sp.saras !== false ? "1" : "0") +
+            "&mode=ai";
           leavingPage = true;
           cleanupTimers();
-          location.replace("/hokm.html" + q);
+          location.replace("/hokm_ai.html" + q);
         }, 1200);
       });
       byId("invitePartnerBtn").addEventListener("click", function(){

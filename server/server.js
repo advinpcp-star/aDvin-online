@@ -4,6 +4,7 @@ const path = require("path");
 const crypto = require("crypto");
 const WebSocket = require("ws");
 const { pool, initDb, loadLobbySettings, saveLobbySettings , loadHostModerationDb, saveHostModerationDb} = require("./db");
+const aiMatchEngine = require("./ai_match_engine");
 
 let createAdminGuard = null;
 let createAdminRoutes = null;
@@ -223,6 +224,8 @@ const PAGE_ROUTES = {
   "/login.html": ["login.html", "login_2.html"],
   "/hokm": ["hokm.html", "hokm_2.html"],
   "/hokm.html": ["hokm.html", "hokm_2.html"],
+  "/hokm_ai": ["hokm_ai.html", "hokm.html"],
+  "/hokm_ai.html": ["hokm_ai.html", "hokm.html"],
   "/host": ["host.html", "host_2.html"],
   "/host.html": ["host.html", "host_2.html"],
   "/ladder": ["ladder.html", "ladder_2.html"],
@@ -2664,60 +2667,17 @@ function buildSeatsForHost(host) {
 
 
 function startAiHostMatch(room, host, ws, name, msg = {}) {
-  cancelHostCleanup(room, host.code);
-  host.isAiHost = true;
-  host.botSeats = Array.isArray(host.botSeats) && host.botSeats.length
-    ? Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3))).sort((a, b) => a - b)
-    : defaultBotSeatsForCount(Math.max(1, Math.min(3, Number(msg.bots || host.botCount || 3))));
-  host.botCount = host.botSeats.length;
-  if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
-    const curNames = Array.isArray(host.botNames) ? host.botNames.slice() : [];
-    const extra = pickRandomBotNames(host.botSeats.length - curNames.length, host.hostName);
-    host.botNames = curNames.concat(extra);
-  }
-  // Ensure seated human players in AI room are marked ready when host starts
-  for (const p of host.players || []) {
-    if (p && !p.isBot) p.ready = true;
-  }
-  const match = host.match && host.match.phase !== "ended" && !msg.forceNew
-    ? host.match
-    : createMatchForHost(room, host, {
-        targetScore: msg.targetScore,
-        turnSec: msg.turnSec,
-        specials: msg.specials,
-      });
-
-  for (const p of host.players || []) {
-    send(p.ws, {
-      type: "MATCH_START",
-      roomId: room.id,
-      hostCode: host.code,
-      role: "player",
-      seat: p.seat,
-      bots: (host.botSeats || []).length,
-      aiNames: host.botNames || [],
-      targetScore: match.targetScore,
-      turnSec: match.turnSec,
-      specials: match.specials,
-    });
-  }
-  for (const obs of host.observers || []) {
-    send(obs.ws, {
-      type: "MATCH_START",
-      roomId: room.id,
-      hostCode: host.code,
-      role: "observer",
-      seat: -1,
-      bots: (host.botSeats || []).length,
-      aiNames: host.botNames || [],
-      targetScore: match.targetScore,
-      turnSec: match.turnSec,
-      specials: match.specials,
-    });
-  }
-  broadcastMatchState(room, host);
-  broadcastRoomState(room);
-  return match;
+  return aiMatchEngine.createAiIsolatedMatch(room, host, ws, name, msg, {
+    makeUniqueDeck,
+    powerOf,
+    defaultBotSeatsForCount,
+    pickRandomBotNames,
+    clearMatchTimer,
+    cancelHostCleanup,
+    broadcastMatchState,
+    broadcastRoomState,
+    send,
+  });
 }
 
 function createMatchForHost(room, host, opts = {}) {
@@ -3754,7 +3714,7 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "ظرفیت این روم پر است؛ روم دیگری را انتخاب کن." });
       }
 
-      const activeHost = room.hosts ? getAllHostsInRoom(room).find((h) =>
+      const activeHost = getAllHostsInRoom(room).find((h) =>
         (h.players || []).some((p) => p.ws === ws)
       ) : null;
       if (activeHost && activeHost.match && activeHost.match.phase !== "ended") {
