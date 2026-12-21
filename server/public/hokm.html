@@ -907,8 +907,25 @@
             }
             if(msg && msg.type === "MATCH_STATE" && isSharedMatch){
               errorRetryCount = 0;
-              if(msg.role === "observer" || msg.role === "player") myRole = msg.role;
-              if(typeof msg.mySeat === "number") mySeat = msg.mySeat;
+              var isAiQuery = (urlParams.get("ai") === "1" || urlParams.get("aiMode") === "1");
+              var seatsArr = (msg.state && Array.isArray(msg.state.seats)) ? msg.state.seats : [];
+              var mySeatByName = -1;
+              for(var si = 0; si < seatsArr.length; si++){
+                if(seatsArr[si] && !seatsArr[si].isBot && norm(seatsArr[si].name) === norm(playerName)){
+                  mySeatByName = Number(seatsArr[si].seat);
+                  break;
+                }
+              }
+              if(mySeatByName >= 0){
+                myRole = "player";
+                mySeat = mySeatByName;
+              } else if(isAiQuery && urlParams.get("role") === "player"){
+                myRole = "player";
+                mySeat = Math.max(0, Math.min(3, Number(urlParams.get("seat") || 0)));
+              } else {
+                if(msg.role === "observer" || msg.role === "player") myRole = msg.role;
+                if(typeof msg.mySeat === "number") mySeat = msg.mySeat;
+              }
               applyServerMatchState(msg.state);
             }
             if(msg && msg.type === "GAME_CHAT" && msg.hostCode === hostCode){

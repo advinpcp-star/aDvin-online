@@ -4447,6 +4447,9 @@ wss.on("connection", (ws, req) => {
         hp.ws = ws;
         member.hostCode = code;
       }
+      if (!host.match && isRoomAiMode(room)) {
+        startAiHostMatch(room, host, ws, name, { bots: host.botCount || 3 });
+      }
       if (!host.match) {
         return send(ws, {
           type: "MATCH_STATE",
