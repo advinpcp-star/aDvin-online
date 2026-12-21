@@ -402,7 +402,7 @@ async function verifyRoomPasswordAsync(password, storedHash) {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-const LOBBY_CATALOG_VERSION = 2;
+const LOBBY_CATALOG_VERSION = 3;
 
 function roomGameMode(room) {
   return room ? normalizeGameMode(room.gameMode) : GAME_MODE_HOKM;
@@ -468,8 +468,18 @@ function applyLobbyConfigPayload(cfg) {
     }
     // Catalogs saved before game modes existed have no dedicated 2P rooms and
     // no gameMode on 4P rooms: upgrade once, then respect admin deletions.
-    if (Number(cfg.catalogVersion || 0) < LOBBY_CATALOG_VERSION) {
+    const savedVersion = Number(cfg.catalogVersion || 0);
+    if (savedVersion < 2) {
       for (const d of buildDefaultRooms()) {
+        if (rooms.has(d.id)) continue;
+        rooms.set(d.id, makeRoomRecord(d));
+        changed = true;
+      }
+      changed = true;
+    } else if (savedVersion < LOBBY_CATALOG_VERSION) {
+      // v3: only add the new default 2P AI rooms; respect admin deletions of older rooms.
+      for (const d of buildDefaultRooms()) {
+        if (!d.isAiRoom || d.gameMode !== GAME_MODE_HOKM2) continue;
         if (rooms.has(d.id)) continue;
         rooms.set(d.id, makeRoomRecord(d));
         changed = true;
@@ -613,16 +623,21 @@ function kickUserFromRoom(roomId, targetUsername, reason = "توسط مدیر ا
   for (const clientWs of targetSockets) {
     removeFromHost(room, clientWs);
     room.members.delete(clientWs);
-    if (clientWs.meta) clientWs.meta.roomId = null;
+    const kickLobbyMode = roomGameMode(room);
+    if (clientWs.meta) {
+      clientWs.meta.roomId = null;
+      clientWs.meta.lobbyGame = kickLobbyMode;
+    }
     send(clientWs, {
       type: "KICKED_FROM_ROOM",
       roomId: room.id,
       roomName: room.name || room.id,
+      gameMode: kickLobbyMode,
       expiresAt,
       reason: roomKicks[roomId][key].reason,
     });
-    send(clientWs, { type: "LEFT_ROOM", roomId: room.id, forced: true });
-    send(clientWs, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
+    send(clientWs, { type: "LEFT_ROOM", roomId: room.id, gameMode: kickLobbyMode, forced: true });
+    send(clientWs, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary(kickLobbyMode) });
     kickedMembers++;
   }
 
@@ -947,22 +962,39 @@ function appendLadderArchive(record) {
   writeJsonAtomic(LADDER_ARCHIVE_FILE, list.slice(0, 100));
 }
 
-async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsTo = 1000, archiveSeason = true }) {
-  if (!isAdminUser(actorUsername)) {
+async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsTo = 1000, archiveSeason = true, username = "" }) {
+  const actorKey = normalizeUserKey(actorUsername);
+  const configAdminKey = adminGuard && adminGuard.config ? normalizeUserKey(adminGuard.config.username) : "";
+  if (!isAdminUser(actorUsername) && !(configAdminKey && actorKey === configAdminKey)) {
     throw new Error("FORBIDDEN_ADMIN_ONLY");
   }
   const targetGame = normalizeLadderGame(game);
   if (targetGame === "all") {
     throw new Error("SPECIFIC_GAME_REQUIRED");
   }
+  const targetPoints = Number.isFinite(Number(resetPointsTo)) ? Number(resetPointsTo) : 1000;
+  const singleKey = normalizeUserKey(username);
+  const singleMode = singleKey.length > 0;
 
   return withUsersLock(async () => {
     const store = loadUsersStore();
     const snapshot = [];
     let affected = 0;
+    let matchedUsername = "";
+
+    if (singleMode) {
+      const targetUser = Object.values(store.users || {}).find(
+        (u) => u && normalizeUserKey(u.username) === singleKey
+      );
+      if (!targetUser) {
+        throw new Error("USER_NOT_FOUND");
+      }
+      matchedUsername = targetUser.username;
+    }
 
     for (const user of Object.values(store.users || {})) {
       if (!user) continue;
+      if (singleMode && normalizeUserKey(user.username) !== singleKey) continue;
       const ladders = ensureUserGameLadders(user);
       const prev = ladders[targetGame] || { points: 1000, wins: 0, losses: 0, season: 1 };
       snapshot.push({
@@ -973,9 +1005,10 @@ async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsT
         losses: prev.losses,
         season: prev.season,
       });
-      const nextSeason = (Number(prev.season) || 1) + 1;
+      // Single-user reset corrects one player's ladder without starting a new season.
+      const nextSeason = singleMode ? (Number(prev.season) || 1) : (Number(prev.season) || 1) + 1;
       ladders[targetGame] = {
-        points: Number(resetPointsTo) || 1000,
+        points: targetPoints,
         wins: 0,
         losses: 0,
         season: nextSeason,
@@ -1004,13 +1037,16 @@ async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsT
         archivedAt: new Date().toISOString(),
         actor: actorUsername,
         game: targetGame,
-        resetPointsTo: Number(resetPointsTo) || 1000,
+        resetPointsTo: targetPoints,
         playersCount: snapshot.length,
+        ...(singleMode ? { scope: "user", username: matchedUsername } : {}),
         snapshot,
       });
     }
 
-    return { ok: true, game: targetGame, affected };
+    return singleMode
+      ? { ok: true, game: targetGame, affected, scope: "user", username: matchedUsername }
+      : { ok: true, game: targetGame, affected, scope: "all" };
   });
 }
 
@@ -1856,7 +1892,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     const maxPlayers = clampRoomCapacity(body?.maxPlayers, 12);
     const minLevel = clampRoomLevel(body?.minLevel, 1);
     const gameMode = body?.gameMode ? normalizeGameMode(body.gameMode) : inferGameModeForRoom({ id, name });
-    const isAiRoom = gameMode === GAME_MODE_HOKM2 ? false : Boolean(body?.isAiRoom);
+    const isAiRoom = Boolean(body?.isAiRoom);
     const password = String(body?.password || "");
 
     if (!id || !name) {
@@ -1864,6 +1900,9 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     }
     if (rooms.has(id)) {
       return sendJson(res, 409, { error: "رومی با این شناسه قبلاً وجود دارد." });
+    }
+    if (isAiRoom && gameMode === GAME_MODE_HOKM2 && !/\bai\b/i.test(`${id} ${name}`)) {
+      return sendJson(res, 400, { error: "در نام یا شناسه رومهای AI حکم دو نفره باید کلمه AI وجود داشته باشد (مثلاً Iran 2P AI 01)." });
     }
     const passwordHash = password ? await hashRoomPasswordAsync(password) : "";
 
@@ -1902,11 +1941,16 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     }
     if (body?.gameMode !== undefined) {
       room.gameMode = normalizeGameMode(body.gameMode);
-      if (room.gameMode === GAME_MODE_HOKM2) {
-        room.isAiRoom = false;
-      } else if (room.isAiRoom) {
-        room.aiHosts = room.aiHosts || new Map();
+    }
+    if (body?.isAiRoom !== undefined) {
+      const nextAi = Boolean(body.isAiRoom);
+      if (nextAi && roomGameMode(room) === GAME_MODE_HOKM2 && !/\bai\b/i.test(`${room.id} ${room.name}`)) {
+        return sendJson(res, 400, { error: "در نام یا شناسه رومهای AI حکم دو نفره باید کلمه AI وجود داشته باشد." });
       }
+      room.isAiRoom = nextAi;
+    }
+    if (room.isAiRoom) {
+      room.aiHosts = room.aiHosts || new Map();
     }
     if (body?.clearPassword === true) {
       room.passwordHash = "";
@@ -1931,8 +1975,11 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     }
     for (const [clientWs, info] of Array.from(room.members.entries())) {
       info.hostCode = null;
-      if (clientWs.meta) clientWs.meta.roomId = null;
-      send(clientWs, { type: "LEFT_ROOM" });
+      if (clientWs.meta) {
+        clientWs.meta.roomId = null;
+        clientWs.meta.lobbyGame = roomGameMode(room);
+      }
+      send(clientWs, { type: "LEFT_ROOM", roomId, gameMode: roomGameMode(room) });
     }
     room.members.clear();
     room.hosts.clear();
@@ -2719,7 +2766,7 @@ function buildSeatsForHost(host) {
       seats[s] = {
         seat: s,
         name: `صندلی ${s + 1}`,
-        isBot: true,
+        isBot: false,
         isAdmin: false,
         ws: null,
       };
@@ -3445,7 +3492,7 @@ function buildSeatsForHost2(host) {
     }
   }
   for (let s = 0; s < 2; s++) {
-    if (!seats[s]) seats[s] = { seat: s, name: `بازیکن ${s + 1}`, isBot: true, isAdmin: false, ws: null };
+    if (!seats[s]) seats[s] = { seat: s, name: `بازیکن ${s + 1}`, isBot: false, isAdmin: false, ws: null };
   }
   return seats;
 }
@@ -3460,6 +3507,67 @@ function buildMatchPayloadFor(room, host, seatIndex, role) {
   const match = host && host.match;
   if (match && match.game === "hokm2") return buildHokm2PublicPayload(room, host, seatIndex, role || "player");
   return buildPublicMatchPayload(room, host, seatIndex, role || "player");
+}
+
+// Starts a 2P match with strict PvP/AI separation:
+// - AI room: the bot takes the first free seat among [0,1] (seat 1 when the
+//   creator sits on seat 0). If both seats are taken by humans, no bot is used.
+// - Normal room: never any bot; both seats must already hold real humans.
+function startHokm2HostMatch(room, host, msg = {}, opts = {}) {
+  if (!room || !host) return null;
+  cancelHostCleanup(room, host.code);
+  const aiRoom = Boolean(opts.aiRoom);
+  if (!Array.isArray(host.players)) host.players = [];
+  if (aiRoom) {
+    const occupied = new Set(
+      host.players.map((p) => Number(p.seat)).filter((s) => s === 0 || s === 1)
+    );
+    const freeSeats = [0, 1].filter((s) => !occupied.has(s));
+    host.botSeats = freeSeats.length ? [freeSeats[0]] : [];
+    host.botCount = host.botSeats.length;
+    host.isAiHost = true;
+    if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
+      const cur = Array.isArray(host.botNames) ? host.botNames.slice(0, host.botSeats.length) : [];
+      const extra = pickRandomBotNames(host.botSeats.length - cur.length, host.hostName);
+      host.botNames = cur.concat(extra);
+    } else {
+      host.botNames = host.botNames.slice(0, host.botSeats.length);
+    }
+  } else {
+    host.botSeats = [];
+    host.botCount = 0;
+    host.botNames = [];
+    host.isAiHost = false;
+  }
+  host.humanSlots = Math.max(1, (Number(host.maxPlayers) || 2) - host.botCount);
+
+  const match2 = host.match && host.match.phase !== "ended" && !msg.forceNew
+    ? host.match
+    : createHokm2Match(room, host, {
+        targetScore: msg.targetScore,
+        turnSec: msg.turnSec,
+      });
+  const matchStartBase = {
+    type: "MATCH_START",
+    roomId: room.id,
+    hostCode: host.code,
+    game: "hokm2",
+    aiMode: host.botCount > 0,
+    bots: host.botCount,
+    aiNames: host.botNames || [],
+    targetScore: match2.targetScore,
+    turnSec: match2.turnSec,
+    specials: null,
+  };
+  for (const p of host.players) {
+    send(p.ws, Object.assign({}, matchStartBase, { role: "player", seat: p.seat }));
+  }
+  for (const obs of host.observers || []) {
+    send(obs.ws, Object.assign({}, matchStartBase, { role: "observer", seat: -1 }));
+  }
+  broadcastMatchState(room, host);
+  broadcastRoomState(room);
+  return match2;
 }
 
 function jitterDelay(minMs, maxMs) {
@@ -4016,7 +4124,7 @@ function serializeHost(h) {
     humanSlots,
     botCount,
     botSeats,
-    isAiHost: h.game === "hokm2" ? false : Boolean(h.isAiHost || botCount > 0),
+    isAiHost: Boolean(h.isAiHost || botCount > 0),
     matchActive: Boolean(h.match && h.match.phase !== "ended"),
     status: h.players.length >= humanSlots ? "پر" : "در انتظار",
     botNames: h.botNames || [],
@@ -4335,6 +4443,10 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
   if (!adminFlag && profile.level < reqLvl) {
     return send(ws, { type: "ERROR", message: `ورود به این روم نیازمند لول ${reqLvl} یا بالاتر است.` });
   }
+
+  // Being inside a room makes that room's game mode the lobby subscription,
+  // so the LOBBY_ROOMS broadcasts fired on entry/leave carry the right list.
+  if (ws.meta) ws.meta.lobbyGame = roomGameMode(room);
 
   if (room.members.has(ws)) {
     const existingMember = room.members.get(ws);
@@ -4675,8 +4787,15 @@ wss.on("connection", (ws, req) => {
     }
 
     if (msg.type === "LEAVE_ROOM") {
+      const leavingRoom = ws.meta.roomId ? rooms.get(ws.meta.roomId) : null;
+      const leavingMode = leavingRoom ? roomGameMode(leavingRoom) : null;
+      const requestedMode =
+        msg.game !== undefined && msg.game !== null && msg.game !== "" ? normalizeGameMode(msg.game) : null;
+      const nextLobbyGame = leavingMode || requestedMode || ws.meta.lobbyGame || GAME_MODE_HOKM;
+      if (ws.meta) ws.meta.lobbyGame = nextLobbyGame;
+      const leftRoomId = leavingRoom ? leavingRoom.id : "";
       removeFromCurrentRoom(ws);
-      send(ws, { type: "LEFT_ROOM" });
+      send(ws, { type: "LEFT_ROOM", roomId: leftRoomId, gameMode: nextLobbyGame });
       return;
     }
 
@@ -4684,14 +4803,18 @@ wss.on("connection", (ws, req) => {
     if (!roomId || !rooms.has(roomId)) return;
     const activeKick = !adminFlag ? getActiveRoomKick(roomId, name) : null;
     if (activeKick) {
+      const kickRoom = rooms.get(roomId);
+      const kickMode = kickRoom ? roomGameMode(kickRoom) : (ws.meta.lobbyGame || GAME_MODE_HOKM);
+      if (ws.meta) ws.meta.lobbyGame = kickMode;
       removeFromCurrentRoom(ws);
       send(ws, {
         type: "KICKED_FROM_ROOM",
         roomId,
+        gameMode: kickMode,
         expiresAt: Number(activeKick.expiresAt || 0),
         reason: activeKick.reason || "شما از این روم اخراج شده‌اید.",
       });
-      send(ws, { type: "LEFT_ROOM", roomId, forced: true });
+      send(ws, { type: "LEFT_ROOM", roomId, gameMode: kickMode, forced: true });
       return;
     }
     const room = rooms.get(roomId);
@@ -4861,9 +4984,7 @@ wss.on("connection", (ws, req) => {
           });
         }
       }
-      if (roomMode === GAME_MODE_HOKM2 && isRoomAiMode(room)) {
-        return send(ws, { type: "ERROR", message: "روم‌های AI مخصوص حکم چهار نفره هستند." });
-      }
+      const roomAiMode = isRoomAiMode(room);
       removeFromHost(room, ws);
       let code = makeCode();
       while (findHostInRoom(room, code)) code = makeCode();
@@ -4871,18 +4992,22 @@ wss.on("connection", (ws, req) => {
       const requestedGame = roomMode;
       const isTwoPlayerHost = requestedGame === "hokm2";
       const rawBotCount = Math.max(0, Math.min(3, Number(msg.botCount) || 0));
-      const botCount = isTwoPlayerHost ? 0 : rawBotCount;
-      const botSeats = isTwoPlayerHost ? [] : defaultBotSeatsForCount(botCount);
+      // Strict PvP/AI separation: bots only exist inside AI rooms. In a 2P AI
+      // room the creator always faces exactly one bot (seat 1).
+      const botCount = roomAiMode ? (isTwoPlayerHost ? 1 : rawBotCount) : 0;
+      const botSeats = roomAiMode
+        ? (isTwoPlayerHost ? [1] : defaultBotSeatsForCount(botCount))
+        : [];
       const maxPlayers = isTwoPlayerHost ? 2 : 4;
       const humanSlots = Math.max(1, maxPlayers - botCount);
       const defaultTitle = isTwoPlayerHost
-        ? `میز حکم دو نفره ${name}`
+        ? (botCount > 0 ? `میز AI حکم دو نفره ${name}` : `میز حکم دو نفره ${name}`)
         : (botCount > 0 ? `میز AI (${botCount} بات)` : `هاست ${name}`);
       const title =
         String(msg.title || msg.roomName || defaultTitle)
           .trim()
           .slice(0, 28) || defaultTitle;
-      const botNames = isTwoPlayerHost ? [] : pickRandomBotNames(botCount, name);
+      const botNames = botCount > 0 ? pickRandomBotNames(botCount, name) : [];
 
       const host = {
         code,
@@ -4895,7 +5020,7 @@ wss.on("connection", (ws, req) => {
         humanSlots,
         botCount,
         botSeats,
-        isAiHost: !isTwoPlayerHost && botCount > 0,
+        isAiHost: botCount > 0,
         botNames,
         players: [{ seat: 0, name, ready: true, ws }],
         observers: [],
@@ -5176,7 +5301,8 @@ wss.on("connection", (ws, req) => {
       if (botIdx !== -1) {
         host.botSeats.splice(botIdx, 1);
         host.botCount = host.botSeats.length;
-        host.isAiHost = isHokm2Host(host) ? false : host.botCount > 0;
+        host.isAiHost = host.botCount > 0;
+        host.humanSlots = Math.max(1, (Number(host.maxPlayers) || 4) - host.botCount);
       }
 
       if (!me) {
@@ -5205,13 +5331,13 @@ wss.on("connection", (ws, req) => {
       if (!isHostCreator(host, ws, name)) {
         return send(ws, { type: "ERROR", message: "فقط و فقط سازندهٔ هاست می‌تواند بات اضافه یا حذف کند." });
       }
-      const isAiRoom = Boolean(room.isAiRoom) || /\bai\b/i.test(String(room.id || "") + " " + String(room.name || ""));
+      const isAiRoom = isRoomAiMode(room);
       const isHokm2 = isHokm2Host(host);
-      if (!isAiRoom && !isHokm2) {
+      if (!isAiRoom) {
         return send(ws, { type: "ERROR", message: "قرار دادن یا حذف بات فقط در اتاق‌های AI مجاز است." });
       }
-      const maxSeats = Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
-      const minBotSeat = isHokm2 ? 1 : 1;
+      const maxSeats = Math.max(2, Math.min(isHokm2 ? 2 : 4, Number(host.maxPlayers) || (isHokm2 ? 2 : 4)));
+      const minBotSeat = 1;
       const targetSeat = Math.max(minBotSeat, Math.min(maxSeats - 1, Number(msg.seat)));
       const occupant = host.players.find((p) => p.seat === targetSeat);
       if (occupant) {
@@ -5234,7 +5360,8 @@ wss.on("connection", (ws, req) => {
       }
 
       host.botCount = host.botSeats.length;
-      host.isAiHost = isHokm2 ? false : host.botCount > 0;
+      host.isAiHost = host.botCount > 0;
+      host.humanSlots = Math.max(1, (Number(host.maxPlayers) || (isHokm2 ? 2 : 4)) - host.botCount);
 
       if (host.match) {
         refreshMatchSeatsForHost(host);
@@ -5297,6 +5424,32 @@ wss.on("connection", (ws, req) => {
       const code = String(msg.hostCode || member.hostCode || "").trim();
       const host = findHostInRoom(room, code);
       if (!host) return send(ws, { type: "ERROR", message: "هاست AI پیدا نشد." });
+      if (!isRoomAiMode(room)) {
+        return send(ws, {
+          type: "ERROR",
+          code: "AI_ROOM_ONLY",
+          message: "بازی با هوش مصنوعی فقط در روم‌های AI مجاز است.",
+        });
+      }
+      if (isHokm2Host(host)) {
+        if (!isHostCreator(host, ws, name)) {
+          return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
+        }
+        cancelHostCleanup(room, code);
+        const creatorSeat0 =
+          (host.players || []).find(
+            (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+          ) || null;
+        if (creatorSeat0) {
+          creatorSeat0.ws = ws;
+          creatorSeat0.ready = true;
+        } else if (ws) {
+          host.players = Array.isArray(host.players) ? host.players : [];
+          host.players.unshift({ seat: 0, name: name || host.owner || host.hostName, ready: true, ws });
+        }
+        startHokm2HostMatch(room, host, msg, { aiRoom: true });
+        return;
+      }
       startAiHostMatch(room, host, ws, name, msg);
       return;
     }
@@ -5316,68 +5469,54 @@ wss.on("connection", (ws, req) => {
       }
 
       if (isHokm2Host(host)) {
-        const allHumansReady2 = host.players.length >= 1 && host.players.every((p) => Boolean(p.ready));
+        if (isRoomAiMode(room)) {
+          const allHumansReady2 = host.players.length >= 1 && host.players.every((p) => Boolean(p.ready));
+          if (!allHumansReady2) {
+            return send(ws, { type: "ERROR", message: "همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند." });
+          }
+          startHokm2HostMatch(room, host, msg, { aiRoom: true });
+          return;
+        }
+        // Normal 2P room: human PvP only — no bots, both seats must be real humans.
+        const seated2 = new Set((host.players || []).map((p) => Number(p.seat)));
+        if ((host.players || []).length < 2 || !seated2.has(0) || !seated2.has(1)) {
+          return send(ws, {
+            type: "ERROR",
+            code: "HOKM2_NEEDS_TWO_HUMANS",
+            message: "برای شروع حکم دو نفره باید دو بازیکن واقعی روی هر دو صندلی نشسته باشند؛ بات در روم عادی مجاز نیست.",
+          });
+        }
+        const allHumansReady2 = host.players.every((p) => Boolean(p.ready));
         if (!allHumansReady2) {
           return send(ws, { type: "ERROR", message: "همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند." });
         }
-        if (Array.isArray(host.botSeats)) {
-          host.botSeats = Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s === 1))).sort((a, b) => a - b);
-          host.botCount = host.botSeats.length;
-          host.isAiHost = false;
-          if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
-            const curNames = Array.isArray(host.botNames) ? host.botNames.slice() : [];
-            const extra = pickRandomBotNames(host.botSeats.length - curNames.length, host.hostName);
-            host.botNames = curNames.concat(extra);
-          }
-        }
-        const match2 = host.match && host.match.phase !== "ended" && !msg.forceNew
-          ? host.match
-          : createHokm2Match(room, host, {
-              targetScore: msg.targetScore,
-              turnSec: msg.turnSec,
-            });
-        const matchStartBase = {
-          type: "MATCH_START",
-          roomId: room.id,
-          hostCode: host.code,
-          game: "hokm2",
-          bots: (host.botSeats || []).length,
-          aiNames: host.botNames || [],
-          targetScore: match2.targetScore,
-          turnSec: match2.turnSec,
-          specials: null,
-        };
-        for (const p of host.players) {
-          send(p.ws, Object.assign({}, matchStartBase, { role: "player", seat: p.seat }));
-        }
-        for (const obs of host.observers || []) {
-          send(obs.ws, Object.assign({}, matchStartBase, { role: "observer", seat: -1 }));
-        }
-        broadcastMatchState(room, host);
-        broadcastRoomState(room);
+        startHokm2HostMatch(room, host, msg, { aiRoom: false });
         return;
       }
 
-      if (isRoomAiMode(room) || host.isAiHost) {
+      if (isRoomAiMode(room)) {
         startAiHostMatch(room, host, ws, name, msg);
         return;
       }
-      const allHumansReady = host.players.length >= 1 && host.players.every((p) => Boolean(p.ready));
+      // Normal 4P room: human PvP only — no bots, all four seats must be real humans.
+      host.botSeats = [];
+      host.botCount = 0;
+      host.botNames = [];
+      host.isAiHost = false;
+      host.humanSlots = Math.max(1, Number(host.maxPlayers) || 4);
+      const seated4 = new Set((host.players || []).map((p) => Number(p.seat)));
+      const allFourSeated = [0, 1, 2, 3].every((s) => seated4.has(s));
+      if ((host.players || []).length < 4 || !allFourSeated) {
+        return send(ws, {
+          type: "ERROR",
+          code: "HOKM_NEEDS_FOUR_HUMANS",
+          message: "برای شروع حکم چهار نفره باید هر ۴ صندلی با بازیکن واقعی پر شده باشد؛ بات در روم عادی مجاز نیست.",
+        });
+      }
+      const allHumansReady = host.players.every((p) => Boolean(p.ready));
       if (!allHumansReady) {
         return send(ws, { type: "ERROR", message: "همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند." });
       }
-
-      if (Array.isArray(host.botSeats)) {
-        host.botSeats = Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3))).sort((a, b) => a - b);
-        host.botCount = host.botSeats.length;
-        host.isAiHost = host.botCount > 0;
-        if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
-          const curNames = Array.isArray(host.botNames) ? host.botNames.slice() : [];
-          const extra = pickRandomBotNames(host.botSeats.length - curNames.length, host.hostName);
-          host.botNames = curNames.concat(extra);
-        }
-      }
-      if (isRoomAiMode(room)) { host.isAiHost = true; }
       const match = host.match && host.match.phase !== "ended" && !msg.forceNew
         ? host.match
         : createMatchForHost(room, host, {
@@ -5439,7 +5578,7 @@ wss.on("connection", (ws, req) => {
         hp.ws = ws;
         member.hostCode = code;
       }
-      if (!host.match && isRoomAiMode(room)) {
+      if (!host.match && isRoomAiMode(room) && !isHokm2Host(host)) {
         startAiHostMatch(room, host, ws, name, { bots: host.botCount || 3 });
       }
       if (!host.match) {

@@ -390,7 +390,7 @@
       function rlabel(r){ return RANK_LABEL[r] || String(r); }
       function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
       function isObserver(){ return myRole === "observer" || mySeat < 0; }
-      function roomReturnUrl(){ return roomCode ? ("/index.html?room=" + encodeURIComponent(roomCode)) : "/index.html"; }
+      function roomReturnUrl(){ return "/index.html?game=hokm2" + (roomCode ? ("&room=" + encodeURIComponent(roomCode)) : ""); }
       function setModal(id, open){
         var el = byId(id);
         if(!el) return;
@@ -944,7 +944,7 @@
             pingTimer = setInterval(function(){
               if(ws && ws.readyState === WebSocket.OPEN) sendWs({ type: "PING", t: Date.now() });
             }, 8000);
-            if(roomCode) sendWs({ type: "ENTER_ROOM", roomId: roomCode, name: playerName });
+            if(roomCode) sendWs({ type: "ENTER_ROOM", roomId: roomCode, name: playerName, game: "hokm2" });
             if(isSharedMatch && hostCode){
               setTimeout(function(){
                 if(!leavingToRoom && ws && ws.readyState === WebSocket.OPEN && !syncedOnRoomState) syncSharedRole();

@@ -273,7 +273,8 @@
         <div class="panel">
           <h3>ریست امتیاز لدر، برد و باخت</h3>
           <p class="desc">
-            با اجرای این عملیات، امتیاز لدر بازی انتخاب‌شده به مقدار پایه برمی‌گردد، برد و باخت صفر می‌شود و شماره فصل یک واحد افزایش می‌یابد.
+            اگر نام کاربری خالی باشد، امتیاز لدر بازی انتخاب‌شده برای همهٔ بازیکنان به مقدار پایه برمی‌گردد، برد و باخت صفر می‌شود و شماره فصل یک واحد افزایش می‌یابد.
+            اگر نام کاربری را وارد کنید، فقط لدر همان کاربر ریست می‌شود و به بقیهٔ بازیکنان و شماره فصل کاری ندارد.
           </p>
 
           <div class="reset-form">
@@ -287,6 +288,11 @@
             <div class="field" style="margin:0;">
               <label for="basePointsInput">امتیاز پایه پس از ریست</label>
               <input id="basePointsInput" type="number" min="0" max="10000" value="1000" />
+            </div>
+
+            <div class="field" style="margin:0;">
+              <label for="resetUsernameInput">نام کاربری (اختیاری — ریست تک‌نفره)</label>
+              <input id="resetUsernameInput" type="text" placeholder="خالی = همهٔ کاربران" autocomplete="off" />
             </div>
 
             <label class="check-row">
@@ -307,6 +313,13 @@
         <div class="panel">
           <h3>ساخت روم جدید</h3>
           <div class="grid-3">
+            <div class="field" style="margin:0;">
+              <label for="newRoomGame">نوع بازی</label>
+              <select id="newRoomGame">
+                <option value="hokm">حکم ۴ نفره (hokm)</option>
+                <option value="hokm2">حکم ۲ نفره (hokm2)</option>
+              </select>
+            </div>
             <div class="field" style="margin:0;">
               <label for="newRoomName">نام روم</label>
               <input id="newRoomName" type="text" placeholder="مثلاً Iran Room 03" />
@@ -334,12 +347,15 @@
           </div>
           <div class="row" style="margin-top:12px;">
             <input id="newRoomPass" class="mini-input" type="password" placeholder="پسورد روم (اختیاری)" style="min-width:200px;height:36px;" />
-            <label class="check-row" style="padding:6px 10px;">
+            <label class="check-row" style="padding:6px 10px;" id="newRoomAiWrap">
               <input id="newRoomAi" type="checkbox" />
               <span>روم AI</span>
             </label>
             <button id="createRoomBtn" class="btn btn-ok" type="button">ساخت روم</button>
           </div>
+          <p class="desc" style="margin:10px 0 0;">
+            روم‌های حکم ۴ نفره در لیست لابی «حکم» و روم‌های حکم ۲ نفره (عادی و AI) در لیست لابی «حکم دو نفره» نمایش داده می‌شوند. برای روم AI حکم ۲ نفره، کلمه AI باید در نام یا شناسه روم باشد (مثلاً Iran 2P AI 01).
+          </p>
           <div id="roomMsg" class="alert hidden"></div>
         </div>
 
@@ -591,7 +607,7 @@
     <div class="modal">
       <h3>تایید نهایی ریست لدر</h3>
       <p>
-        این کار امتیاز لدر، برد و باخت همه بازیکنان در بازی انتخاب‌شده را ریست می‌کند. برای ادامه عبارت
+        این کار امتیاز لدر، برد و باخت <strong id="resetModalScope" style="color:#fff;">همه بازیکنان</strong> در بازی انتخاب‌شده را ریست می‌کند. برای ادامه عبارت
         <strong style="color:#fff;">RESET</strong> را وارد کنید.
       </p>
       <div class="field">
@@ -690,7 +706,7 @@
       body.innerHTML = list.map((item) => `
         <tr>
           <td>${esc(item.archivedAt ? new Date(item.archivedAt).toLocaleString("fa-IR") : "—")}</td>
-          <td>${esc(item.game || "hokm")}</td>
+          <td>${esc(item.game || "hokm")} ${item.scope === "user" ? `<span class="badge">تک‌نفره: ${esc(item.username || "")}</span>` : ''}</td>
           <td>${Number(item.playersCount || 0)}</td>
           <td>${Number(item.resetPointsTo || 1000)}</td>
           <td>${esc(item.actor || "admin")}</td>
@@ -725,9 +741,11 @@
         if (prevMute && rooms.some((r) => String(r.id) === prevMute)) muteRoomSelect.value = prevMute;
         else if (rooms.length) muteRoomSelect.value = String(rooms[0].id);
       }
-      roomsBody.innerHTML = rooms.map((r) => `
+      roomsBody.innerHTML = rooms.map((r) => {
+        const is2p = String(r.gameMode || "").toLowerCase() === "hokm2";
+        return `
         <tr data-room-id="${esc(r.id)}">
-          <td><strong>${esc(r.name)}</strong> ${r.isAiRoom ? '<span class="badge">AI</span>' : ''}</td>
+          <td><strong>${esc(r.name)}</strong> <span class="badge">${is2p ? "حکم ۲ نفره" : "حکم ۴ نفره"}</span> ${r.isAiRoom ? '<span class="badge">AI</span>' : ''}</td>
           <td style="color:var(--muted);">${esc(r.continent)} / ${esc(r.subregion)} / ${esc(r.country)}</td>
           <td><input class="mini-input room-cap" type="number" min="4" max="48" value="${Number(r.maxPlayers || 12)}" style="width:70px;" /></td>
           <td><input class="mini-input room-lvl" type="number" min="1" max="50" value="${Number(r.minLevel || 1)}" style="width:66px;" /></td>
@@ -741,7 +759,8 @@
             </div>
           </td>
         </tr>
-      `).join("");
+      `;
+      }).join("");
     }
 
     async function loadUsers() {
@@ -995,9 +1014,15 @@
       });
     });
 
+    document.getElementById("newRoomGame").addEventListener("change", () => {
+      const aiWrap = document.getElementById("newRoomAiWrap");
+      if (aiWrap) aiWrap.style.opacity = "1";
+    });
+
     document.getElementById("createRoomBtn").addEventListener("click", async () => {
       clearAlert(roomMsg);
       try {
+        const gameMode = document.getElementById("newRoomGame").value === "hokm2" ? "hokm2" : "hokm";
         const res = await adminFetch("/api/admin/rooms/create", {
           method: "POST",
           body: JSON.stringify({
@@ -1009,13 +1034,15 @@
             maxPlayers: Number(document.getElementById("newRoomCap").value) || 12,
             password: document.getElementById("newRoomPass").value,
             isAiRoom: document.getElementById("newRoomAi").checked,
+            gameMode,
           }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return setAlert(roomMsg, "err", data.error || "ساخت روم انجام نشد.");
         document.getElementById("newRoomName").value = "";
         document.getElementById("newRoomPass").value = "";
-        setAlert(roomMsg, "ok", "روم ساخته شد.");
+        const aiSuffix = document.getElementById("newRoomAi").checked ? " (AI)" : "";
+        setAlert(roomMsg, "ok", (gameMode === "hokm2" ? "روم حکم ۲ نفره" : "روم حکم ۴ نفره") + aiSuffix + " ساخته شد.");
         await loadRooms();
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در ساخت روم.");
@@ -1092,6 +1119,11 @@
 
     document.getElementById("openResetModalBtn").addEventListener("click", () => {
       confirmPhrase.value = "";
+      const targetUser = (document.getElementById("resetUsernameInput")?.value || "").trim();
+      const scopeEl = document.getElementById("resetModalScope");
+      if (scopeEl) {
+        scopeEl.textContent = targetUser ? `فقط کاربر «${targetUser}»` : "همه بازیکنان";
+      }
       resetModal.classList.remove("hidden");
       confirmPhrase.focus();
     });
@@ -1108,23 +1140,33 @@
       const confirmBtn = document.getElementById("confirmResetBtn");
       confirmBtn.disabled = true;
       try {
+        const targetUser = (document.getElementById("resetUsernameInput")?.value || "").trim();
+        const basePoints = Number(document.getElementById("basePointsInput").value);
         const res = await adminFetch("/api/admin/ladder/reset", {
           method: "POST",
           body: JSON.stringify({
             game: document.getElementById("gameSelect").value,
-            resetPointsTo: Number(document.getElementById("basePointsInput").value) || 1000,
+            resetPointsTo: Number.isFinite(basePoints) ? basePoints : 1000,
             archiveSeason: document.getElementById("archiveCheck").checked,
+            username: targetUser,
             confirm: "RESET",
           }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
+          resetModal.classList.add("hidden");
           setAlert(dashMsg, "err", data.error || "ریست لدر انجام نشد.");
           return;
         }
         resetModal.classList.add("hidden");
-        setAlert(dashMsg, "ok", `ریست با موفقیت انجام شد. تعداد کاربران به‌روزشده: ${data.affected ?? 0}`);
+        let okText = `ریست با موفقیت انجام شد. تعداد کاربران به‌روزشده: ${data.affected ?? 0}`;
+        if (data.scope === "user") {
+          const resetName = document.getElementById("resetUsernameInput");
+          if (resetName) resetName.value = "";
+          okText = `لدر کاربر ${data.username || targetUser} با موفقیت ریست شد.`;
+        }
         await loadDashboard();
+        setAlert(dashMsg, "ok", okText);
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") {
           setAlert(dashMsg, "err", "خطا در اجرای ریست لدر.");

@@ -359,7 +359,7 @@
       function norm(s){ return String(s||"").trim().toLowerCase(); }
       function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
       function cleanupTimers(){ clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer); reconnectTimer = null; hostMissingTimer = null; }
-      function lobbyUrl(rId){ return rId ? ("/?room=" + encodeURIComponent(rId)) : "/"; }
+      function lobbyUrl(rId){ return "/?game=hokm" + (rId ? ("&room=" + encodeURIComponent(rId)) : ""); }
       function navigateAfterSend(payload, targetUrl){
         var done = false;
         function go(){
@@ -952,7 +952,7 @@
 
       async function init(){
         if(!token){ location.replace("/login.html"); return; }
-        if(!roomId || !hostCode){ location.replace("/"); return; }
+        if(!roomId || !hostCode){ location.replace("/?game=hokm"); return; }
         try{
           var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
           if(res.ok){

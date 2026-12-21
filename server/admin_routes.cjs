@@ -128,6 +128,8 @@ function createAdminRoutes({
         game: item.game,
         resetPointsTo: item.resetPointsTo,
         playersCount: item.playersCount,
+        scope: item.scope === "user" ? "user" : "all",
+        username: item.username || "",
       }));
       return sendJson(res, 200, archives);
     }
@@ -149,6 +151,7 @@ function createAdminRoutes({
       const rawPts = Number(body?.resetPointsTo);
       const resetPointsTo = Number.isFinite(rawPts) ? Math.max(0, Math.min(10000, rawPts)) : 1000;
       const archiveSeason = body?.archiveSeason !== false;
+      const username = String(body?.username || "").trim();
 
       try {
         const out = await adminResetGameLadder({
@@ -156,9 +159,13 @@ function createAdminRoutes({
           game,
           resetPointsTo,
           archiveSeason,
+          username,
         });
         return sendJson(res, 200, out);
-      } catch {
+      } catch (err) {
+        if (err && err.message === "USER_NOT_FOUND") {
+          return sendJson(res, 404, { error: "کاربری با این نام پیدا نشد." });
+        }
         return sendJson(res, 500, { error: "خطا در ریست لدر." });
       }
     }

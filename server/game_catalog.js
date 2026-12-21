@@ -109,17 +109,25 @@ const HOKM_ROOMS = [
   { id: "Canada AI 01", name: "Canada AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
-// Dedicated 2-player rooms per country (never mixed with 4P/AI rooms).
+// Dedicated 2-player rooms per country (PvP and AI are separate rooms; never mixed).
 const HOKM2_ROOMS = [
   { id: "Iran 2P Room 01", name: "Iran 2P Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
   { id: "Iran 2P Room 02", name: "Iran 2P Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran 2P AI 01", name: "Iran 2P AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, minLevel: 1, isAiRoom: true },
   { id: "UAE 2P Room 01", name: "UAE 2P Room 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UAE 2P AI 01", name: "UAE 2P AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, minLevel: 1, isAiRoom: true },
   { id: "Japan 2P Room 01", name: "Japan 2P Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Japan 2P AI 01", name: "Japan 2P AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, minLevel: 1, isAiRoom: true },
   { id: "Germany 2P Room 01", name: "Germany 2P Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Germany 2P AI 01", name: "Germany 2P AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, minLevel: 1, isAiRoom: true },
   { id: "France 2P Room 01", name: "France 2P Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "France 2P AI 01", name: "France 2P AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, minLevel: 1, isAiRoom: true },
   { id: "UK 2P Room 01", name: "UK 2P Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UK 2P AI 01", name: "UK 2P AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, minLevel: 1, isAiRoom: true },
   { id: "USA 2P Room 01", name: "USA 2P Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "USA 2P AI 01", name: "USA 2P AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, minLevel: 1, isAiRoom: true },
   { id: "Canada 2P Room 01", name: "Canada 2P Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Canada 2P AI 01", name: "Canada 2P AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
 function buildDefaultRooms() {

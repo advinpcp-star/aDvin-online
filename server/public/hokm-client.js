@@ -88,7 +88,7 @@
   function isObserver() { return isSharedMatch && myRole === "observer"; }
   function baseSeatNow() { return isObserver() ? 0 : clampSeat(mySeat || 0); }
   function targetLabel(n) { return n === 3 ? "۳ دست" : n === 5 ? "۵ دست" : "۷ دست"; }
-  function roomReturnUrl() { return "/index.html" + (roomCode ? "?room=" + encodeURIComponent(roomCode) : ""); }
+  function roomReturnUrl() { return "/index.html?game=hokm" + (roomCode ? ("&room=" + encodeURIComponent(roomCode)) : ""); }
 
   function setStatus(text) {
     if (text === lastStatus) return;
@@ -801,7 +801,7 @@
         syncedOnRoomState = false;
         updateModeHud();
         Diag.log("ws_open", { shared: isSharedMatch, aiPage: AI_PAGE });
-        if (roomCode) sendWs({ type: "ENTER_ROOM", roomId: roomCode, name: playerName });
+        if (roomCode) sendWs({ type: "ENTER_ROOM", roomId: roomCode, name: playerName, game: "hokm" });
         if (isSharedMatch && hostCode) {
           setTimeout(function () {
             if (!leavingToRoom && ws && ws.readyState === WebSocket.OPEN && !syncedOnRoomState) syncSharedRole();

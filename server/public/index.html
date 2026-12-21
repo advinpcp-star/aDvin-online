@@ -505,8 +505,8 @@
 
         <div class="ai-room-box" id="aiRoomBox">
           <div>
-            <strong style="color:#67e8f9">روم اختصاصی بازی با هوش مصنوعی این کشور</strong>
-            <div style="font-size:11px;color:#cceeff">تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.</div>
+            <strong style="color:#67e8f9" id="aiRoomTitle">روم اختصاصی بازی با هوش مصنوعی این کشور</strong>
+            <div style="font-size:11px;color:#cceeff" id="aiRoomHint">تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <select id="aiBotsSelect" title="تعداد بات‌ها">
@@ -766,7 +766,8 @@
       var pendingJoinHost = "";
       var ctxMember = null;
       var activeHistoryMatches = [];
-      var selectedGame = "hokm";
+      var selectedGame = String(urlParams.get("game") || "").trim().toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+      var currentRoomGameMode = selectedGame;
 
       function byId(id){ return document.getElementById(id); }
       function redirectLogin(){
@@ -808,6 +809,24 @@
           capSelect.disabled = selectedGame === "hokm2";
           capSelect.value = selectedGame === "hokm2" ? "2" : "4";
         }
+        updateAiRoomUi();
+      }
+
+      function updateAiRoomUi(){
+        var is2p = selectedGame === "hokm2";
+        var title = byId("aiRoomTitle");
+        var hint = byId("aiRoomHint");
+        var botsSel = byId("aiBotsSelect");
+        var startBtn = byId("startAiMatchBtn");
+        if(title) title.textContent = is2p ? "روم اختصاصی بازی حکم دو نفره با هوش مصنوعی این کشور" : "روم اختصاصی بازی با هوش مصنوعی این کشور";
+        if(hint) hint.textContent = is2p
+          ? "یک بات حریف روبه‌روی شما می‌نشیند؛ با زدن دکمه، میز AI حکم دو نفره ساخته می‌شود و مستقیم وارد میز می‌شوید."
+          : "تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.";
+        if(botsSel){
+          botsSel.style.display = is2p ? "none" : "";
+          if(is2p) botsSel.value = "1";
+        }
+        if(startBtn) startBtn.textContent = is2p ? "ساخت میز AI حکم دو نفره و ورود به میز" : "ساخت میز AI و ورود به هاست";
       }
 
       window.selectGame = function(game){
@@ -927,7 +946,7 @@
         if(!selectedCountry){
           byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">' +
             (selectedGame === "hokm2"
-              ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های حکم دو نفره آن نمایش داده شوند."
+              ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های حکم دو نفره (عادی و AI) آن نمایش داده شوند."
               : "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.") +
             '</td></tr>';
           return;
@@ -1213,6 +1232,12 @@
       };
 
       function measurePing(){ pingSentAt = performance.now(); sendWs({ type: "PING", t: Date.now() }); }
+      // Same request as the Refresh button: re-subscribes to the current game's
+      // lobby list (never clears cached lobbyRooms locally).
+      function refreshLobbyNow(){
+        sendWs({ type: "LIST_ROOMS", name: username, game: selectedGame });
+        measurePing();
+      }
       function setPing(ms){
         var txt = typeof ms === "number" ? ms + " ms" : "-- ms";
         currentPingText = txt;
@@ -1234,7 +1259,7 @@
             var target = pendingReturnRoom;
             pendingReturnRoom = "";
             userRequestedRoom = true;
-            sendWs({ type: "ENTER_ROOM", roomId: target, name: username, level: myLevel });
+            sendWs({ type: "ENTER_ROOM", roomId: target, name: username, level: myLevel, game: selectedGame });
           }
         };
         ws.onmessage = function(ev){
@@ -1296,10 +1321,16 @@
             // the lobby selection to 2P (and vice versa) so hosts/rooms stay aligned.
             if(msg.gameMode){
               var modeFromRoom = String(msg.gameMode).toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+              currentRoomGameMode = modeFromRoom;
               if(modeFromRoom !== selectedGame){
                 selectedGame = modeFromRoom;
                 applySelectedGameUi();
+                // Re-subscribe the socket to this game's lobby list so pushes
+                // (LOBBY_ROOMS on leave/join) arrive filtered for the right mode.
+                sendWs({ type: "LIST_ROOMS", name: username, game: selectedGame });
               }
+            } else {
+              currentRoomGameMode = selectedGame;
             }
             activeHost = msg.activeHost || null;
             currentRoomHosts = Array.isArray(msg.hosts) ? msg.hosts : [];
@@ -1368,6 +1399,13 @@
               renderActiveHostBanner();
               showLobby();
               renderMembers([]);
+              if(msg.gameMode){
+                selectedGame = String(msg.gameMode).toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+                currentRoomGameMode = selectedGame;
+                applySelectedGameUi();
+                renderTree(); renderLobbyRooms(lobbyRooms);
+              }
+              refreshLobbyNow();
             }
             alert(kickMsg);
             return;
@@ -1375,9 +1413,17 @@
           if(msg.type === "LEFT_ROOM"){
             currentRoomId = null; currentIsAiRoom = false; activeHost = null; lastMembers = []; isReady = false; pendingJoinHost = ""; clearChat();
             currentRoomName = "لیست روم‌ها";
+            var leftMode = String(msg.gameMode || currentRoomGameMode || selectedGame).toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+            selectedGame = leftMode;
+            currentRoomGameMode = leftMode;
+            applySelectedGameUi();
             byId("aiRoomBox").classList.remove("show");
             byId("tabRoom").disabled = true;
             renderActiveHostBanner(); showLobby(); renderMembers([]);
+            // Keep the cached rooms on screen and refresh counts exactly like
+            // the Refresh button (LIST_ROOMS for the room's game mode + ping).
+            renderTree(); renderLobbyRooms(lobbyRooms);
+            refreshLobbyNow();
           }
           if(msg.type === "ADMIN_MOD_RESULT"){
             var actLabel = msg.action === "kick" ? "اخراج تایمی از روم" : "میوت تایمی در روم";
@@ -1445,7 +1491,7 @@
         openConfirmModal(
           "خروج از روم",
           "مطمئن هستید می‌خواهید از روم خارج شوید؟",
-          function(){ sendWs({ type: "LEAVE_ROOM", name: username }); }
+          function(){ sendWs({ type: "LEAVE_ROOM", name: username, game: currentRoomGameMode || selectedGame }); }
         );
       }
 
@@ -1493,11 +1539,24 @@
       });
 
       byId("startAiMatchBtn").addEventListener("click", function(){
-        var bots = Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3));
         if(!currentRoomId) return;
+        var roomGame = currentRoomId ? (currentRoomGameMode || selectedGame) : selectedGame;
+        if(roomGame === "hokm2"){
+          sendWs({
+            type: "CREATE_HOST",
+            name: username,
+            game: "hokm2",
+            title: "",
+            maxPlayers: 2,
+            botCount: 1
+          });
+          return;
+        }
+        var bots = Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3));
         sendWs({
           type: "CREATE_HOST",
           name: username,
+          game: "hokm",
           title: "میز AI (" + bots + " بات)",
           maxPlayers: 4,
           botCount: bots
@@ -1509,8 +1568,9 @@
       byId("roomLvlPlus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomMinLevel < 50) sendWs({ type: "SET_ROOM_LEVEL", roomId: currentRoomId, minLevel: currentRoomMinLevel + 1, name: username }); });
       byId("createHostBtn").addEventListener("click", function(){
         if(!currentRoomId || currentIsAiRoom) return;
-        var isAiCtx = Boolean((typeof currentRoomIsAi !== "undefined" && currentRoomIsAi) || (typeof currentIsAiRoom !== "undefined" && currentIsAiRoom) || /\bai\b/i.test(String(currentRoomId || "")));
-        sendWs({ type: "CREATE_HOST", name: username, game: selectedGame, title: byId("hostTitleInput").value || (selectedGame === "hokm2" ? ("میز حکم دو نفره " + username) : ("هاست " + username)), maxPlayers: selectedGame === "hokm2" ? 2 : (Number(byId("hostCapSelect").value) || 4), botCount: isAiCtx ? 3 : 0 });
+        // The room decides the game; PvP hosts never carry bots.
+        var roomGame = currentRoomGameMode || selectedGame;
+        sendWs({ type: "CREATE_HOST", name: username, game: roomGame, title: byId("hostTitleInput").value || (roomGame === "hokm2" ? ("میز حکم دو نفره " + username) : ("هاست " + username)), maxPlayers: roomGame === "hokm2" ? 2 : (Number(byId("hostCapSelect").value) || 4), botCount: 0 });
         byId("hostTitleInput").value = "";
       });
       byId("leaveHostBtn").addEventListener("click", function(){ sendWs({ type: "LEAVE_HOST", name: username }); });
@@ -1629,7 +1689,7 @@
       byId("closeMatchModalBtn").addEventListener("click", function(){ byId("matchModal").classList.remove("open"); });
       byId("sideBackBtn").addEventListener("click", showLobby);
       byId("tabRoom").addEventListener("click", showRoom);
-      byId("refreshLobbyBtn").addEventListener("click", function(){ sendWs({ type: "LIST_ROOMS", name: username, game: selectedGame }); measurePing(); });
+      byId("refreshLobbyBtn").addEventListener("click", function(){ refreshLobbyNow(); });
       byId("pingBtn").addEventListener("click", measurePing);
       byId("leaveRoomBtn").addEventListener("click", leaveRoom);
       byId("chatForm").addEventListener("submit", function(e){
@@ -1671,9 +1731,10 @@
   
       window.advinHostPageUrl = function(roomId, hostCode, isAi, game){
         var flag = Boolean(isAi) || /\bai\b/i.test(String(roomId || ""));
-        var isHokm2 = String(game || "").toLowerCase() === "hokm2";
-        var page = flag ? "/host_ai.html" : (isHokm2 ? "/host2.html" : "/host.html");
-        return page + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "");
+        var isHokm2 = String(game || "").toLowerCase() === "hokm2" || /\b2\s*-?\s*p\b|دو\s*نفره/i.test(String(roomId || ""));
+        var page = isHokm2 ? "/host2.html" : (flag ? "/host_ai.html" : "/host.html");
+        var extra = isHokm2 ? "&game=hokm2" : "";
+        return page + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "") + extra;
       };
     
 </script>

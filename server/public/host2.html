@@ -198,7 +198,7 @@
       var hostCode = (params.get("host") || "").trim();
       var token = localStorage.getItem("mode_token") || "";
       var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
-      var isAdmin = false, isReady = false, currentHost = null, roomMembers = [];
+      var isAdmin = false, isReady = false, currentHost = null, roomMembers = [], currentRoomIsAi = false;
       var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
 
       var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
@@ -209,7 +209,7 @@
       function norm(s){ return String(s||"").trim().toLowerCase(); }
       function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
       function cleanupTimers(){ clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer); reconnectTimer = null; hostMissingTimer = null; }
-      function lobbyUrl(rId){ return rId ? ("/?room=" + encodeURIComponent(rId)) : "/"; }
+      function lobbyUrl(rId){ return "/?game=hokm2" + (rId ? ("&room=" + encodeURIComponent(rId)) : ""); }
       function navigateAfterSend(payload, targetUrl){
         var done = false;
         function go(){ if(done) return; done = true; try{ if(ws) ws.close(); }catch(e){} location.replace(targetUrl); }
@@ -395,13 +395,13 @@
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + (s + 1) + ' — ' + labels[s] + ': ' + esc(bName) + '</span><span class="tag bot">بات</span></div>' +
               '<div class="seat-actions">' +
               '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' +
-              (creator && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') +
+              (currentRoomIsAi && creator && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') +
               '</div>';
           } else {
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + (s + 1) + ' — ' + labels[s] + ': خالی</span><span class="tag">خالی</span></div>' +
               '<div class="seat-actions">' +
               '<button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' +
-              (creator && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') +
+              (currentRoomIsAi && creator && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') +
               '</div>';
           }
         }
@@ -425,10 +425,17 @@
         var totalHumans = players.length;
         var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
         var botCount = botSeats.length;
-        var allHumansReady = totalHumans >= 1 && readyHumans === totalHumans;
+        var hasBot = currentRoomIsAi && botCount > 0;
+        var seat0Filled = players.some(function(p){ return Number(p.seat) === 0; });
         var seat1Taken = players.some(function(p){ return Number(p.seat) === 1; }) || botSeats.indexOf(1) !== -1;
+        // AI table: one human (+ bot) is enough. Normal PvP table: both seats must
+        // hold real humans (never bots).
+        var neededHumans = hasBot ? 1 : 2;
+        var allHumansReady = totalHumans >= neededHumans && readyHumans === totalHumans && seat0Filled && seat1Taken;
         var statusText = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? (Number(mySeat) + 1) : "-") + " | ") +
-          (seat1Taken ? "" : "صندلی حریف خالی است (می‌توانید بات بگذارید یا منتظر بازیکن دوم بمانید) | ") +
+          (seat1Taken ? "" : (currentRoomIsAi
+            ? "صندلی حریف خالی است (می‌توانید بات بگذارید یا منتظر بازیکن دوم بمانید) | "
+            : "صندلی حریف خالی است (برای شروع باید یک بازیکن واقعی روی این صندلی بنشیند؛ بات در روم عادی مجاز نیست) | ")) +
           "ناظرها: " + observers.length + " | آماده: " + readyHumans + " از " + totalHumans +
           (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بازیکنان)");
         byId("statusNote").textContent = statusText;
@@ -465,6 +472,7 @@
           if(msg.type === "ROOM_STATE"){
             if(roomId && msg.roomId && msg.roomId !== roomId) return;
             roomMembers = msg.members || [];
+            currentRoomIsAi = Boolean(msg.isAiRoom || /\bAI\b/i.test(String(msg.roomId || "")));
             byId("roomChip").textContent = "روم: " + (msg.roomName || roomId);
             var found = (msg.hosts || []).find(function(h){ return h.code === hostCode; });
             if(found){
@@ -475,7 +483,7 @@
               if(found.game && found.game !== "hokm2" && !leavingPage){
                 leavingPage = true;
                 cleanupTimers();
-                location.replace("/host.html?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode));
+                location.replace("/host.html?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode) + "&game=hokm");
                 return;
               }
               if(found.matchActive && !leavingPage){
@@ -523,7 +531,7 @@
               "&bots=" + encodeURIComponent(bots) +
               "&targetScore=" + encodeURIComponent(Number(msg.targetScore || 7)) +
               "&turnSec=" + encodeURIComponent(Number(msg.turnSec || 30)) +
-              "&mode=pvp");
+              "&mode=" + (msg.aiMode ? "ai" : "pvp"));
             location.href = "/hokm2.html" + q;
           }
           if(msg.type === "KICKED_FROM_HOST"){
@@ -543,7 +551,7 @@
 
       async function init(){
         if(!token){ location.replace("/login.html"); return; }
-        if(!roomId || !hostCode){ location.replace("/"); return; }
+        if(!roomId || !hostCode){ location.replace("/?game=hokm2"); return; }
         try{
           var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
           if(res.ok){
@@ -562,8 +570,18 @@
       });
       byId("startBtn").addEventListener("click", function(){
         var players = (currentHost && currentHost.players) || [];
-        var allReady = players.length >= 1 && players.every(function(p){ return Boolean(p.ready); });
-        if(!allReady){ alert("همهٔ بازیکنان داخل میز باید ابتدا «آماده‌ام» را بزنند."); return; }
+        var botSeats = (currentHost && currentHost.botSeats) || [];
+        var hasBot = currentRoomIsAi && botSeats.length > 0;
+        var neededHumans = hasBot ? 1 : 2;
+        var seat0Filled = players.some(function(p){ return Number(p.seat) === 0; });
+        var seat1Filled = players.some(function(p){ return Number(p.seat) === 1; }) || (hasBot && botSeats.indexOf(1) !== -1);
+        var allReady = players.length >= neededHumans && players.every(function(p){ return Boolean(p.ready); }) && seat0Filled && seat1Filled;
+        if(!allReady){
+          alert(neededHumans === 2
+            ? "برای شروع حکم دو نفره باید دو بازیکن واقعی روی هر دو صندلی بنشینند و «آماده‌ام» را بزنند."
+            : "همهٔ بازیکنان داخل میز باید ابتدا «آماده‌ام» را بزنند.");
+          return;
+        }
         if(!isCreator()){ alert("فقط سازندهٔ میز می‌تواند بازی را شروع کند."); return; }
         var cfg = getHostSettings();
         window.closeHostSettingsModal();
