@@ -868,7 +868,7 @@
             var playableMap = {};
             var pIds = Array.isArray(srv.playableIds) ? srv.playableIds : [];
             for(var pi = 0; pi < pIds.length; pi++) playableMap[pIds[pi]] = 1;
-            var myTurnPlay = srv.phase === 'playing' && Number(srv.turn) === Number(mySeat);
+            var myTurnPlay = srv.phase === 'playing' && Number(srv.turn) === Number(mySeat) && (!Array.isArray(srv.trick) || srv.trick.length < 4);
             var handCards = Array.isArray(state.hands[0]) ? state.hands[0] : (Array.isArray(srv.myHand) ? srv.myHand : []);
             byId('handRow').innerHTML = handCards.map(function(c){
               if(!c || !c.id) return '';
@@ -879,10 +879,9 @@
             byId('handRow').innerHTML = '';
           }
 
-          // Always force-open trump modal for the human player when phase is trump
+          // Open the trump modal only for the actual hakem of this hand
           var amHakem = (Number(srv.hakem) === Number(mySeat));
-          var amHumanSeat0 = (Number(mySeat) === 0);
-          var shouldOpenTrump = (srv.phase === 'trump') && (amHakem || amHumanSeat0);
+          var shouldOpenTrump = (srv.phase === 'trump') && amHakem;
           if(shouldOpenTrump){
             try { renderTrumpButtons(); } catch(e){}
             setModalOpen('trumpModal', true);
@@ -1127,6 +1126,7 @@
         if(isObserver()) return;
         if(isSharedMatch){
           if(p!==0||!serverMatch||serverMatch.phase!=='playing'||serverMatch.turn!==mySeat)return;
+          if(Array.isArray(serverMatch.trick) && serverMatch.trick.length>=4)return;
           sendWs({ type:"MATCH_ACTION", hostCode:hostCode, name:playerName, action:{ type:"play_card", cardId:id } });
           return;
         }

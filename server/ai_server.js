@@ -343,7 +343,7 @@ function trickWinnerSeat(match) {
 function applyAiTrumpPick(room, host, seat, rule, suit) {
   const m = host.match;
   if (!m || m.phase !== "trump") return;
-  if (m.hakem !== seat && !(seat === 0 && m.seats[0] && !m.seats[0].isBot)) return;
+  if (m.hakem !== seat) return;
 
   const validRule = ["normal", "nars", "tak_nars", "saras"].includes(rule) ? rule : "normal";
   if (validRule === "normal" && !m.specials.normal) return;
@@ -372,6 +372,7 @@ function applyAiTrumpPick(room, host, seat, rule, suit) {
 function applyAiPlayCard(room, host, seat, cardId) {
   const m = host.match;
   if (!m || m.phase !== "playing" || m.turn !== seat) return;
+  if (m.trick.length >= 4) return;
   const hand = m.hands[seat] || [];
   const idx = hand.findIndex((c) => c.id === cardId);
   if (idx === -1) return;

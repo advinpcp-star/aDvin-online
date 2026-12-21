@@ -2997,7 +2997,7 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
 
   const isObserver = role === "observer";
   const myHand = isObserver ? [] : (match.hands[seatIndex] || []);
-  const isMyTurn = !isObserver && match.phase === "playing" && match.turn === seatIndex;
+  const isMyTurn = !isObserver && match.phase === "playing" && match.turn === seatIndex && match.trick.length < 4;
   const playableIds = isMyTurn ? allowedCardsServer(match, seatIndex).map((c) => c.id) : [];
 
   return {
@@ -3134,13 +3134,7 @@ function dealMatchRound(room, host, match) {
 function applyTrumpPick(room, host, seat, rule, suit) {
   const match = host.match;
   if (!match || match.phase !== "trump") return;
-  if (match.hakem !== seat) {
-    if (match.isAiMatch && seat === 0 && match.seats && match.seats[0] && !match.seats[0].isBot) {
-      match.hakem = 0;
-    } else {
-      return;
-    }
-  }
+  if (match.hakem !== seat) return;
 
   const validRule = ["normal", "nars", "tak_nars", "saras"].includes(rule) ? rule : "normal";
   if (validRule === "normal" && !match.specials.normal) return;
@@ -3169,6 +3163,7 @@ function applyTrumpPick(room, host, seat, rule, suit) {
 function applyPlayCard(room, host, seat, cardId) {
   const match = host.match;
   if (!match || match.phase !== "playing" || match.turn !== seat) return;
+  if (match.trick.length >= 4) return;
 
   const allow = allowedCardsServer(match, seat);
   const idx = match.hands[seat].findIndex((c) => c.id === cardId);

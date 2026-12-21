@@ -848,7 +848,7 @@
           var playableMap = {};
           var pIds = Array.isArray(srv.playableIds) ? srv.playableIds : [];
           for(var pi = 0; pi < pIds.length; pi++) playableMap[pIds[pi]] = 1;
-          var myTurnPlay = srv.phase === 'playing' && srv.turn === mySeat;
+          var myTurnPlay = srv.phase === 'playing' && srv.turn === mySeat && trickArr.length < 4;
           byId('handRow').innerHTML = state.hands[0].map(function(c){
             return renderPatternCard(c, myTurnPlay ? (playableMap[c.id] ? 'playable' : 'dim') : 'normal');
           }).join('');
@@ -1068,6 +1068,7 @@
         if(isObserver()) return;
         if(isSharedMatch){
           if(p!==0||!serverMatch||serverMatch.phase!=='playing'||serverMatch.turn!==mySeat)return;
+          if(Array.isArray(serverMatch.trick) && serverMatch.trick.length>=4)return;
           sendWs({ type:"MATCH_ACTION", hostCode:hostCode, name:playerName, action:{ type:"play_card", cardId:id } });
           return;
         }
