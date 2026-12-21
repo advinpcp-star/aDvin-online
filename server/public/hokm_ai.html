@@ -301,6 +301,7 @@
     var p = new URLSearchParams(location.search);
     if (!p.get("ai")) p.set("ai", "1");
     if (!p.get("aiMode")) p.set("aiMode", "1");
+    if (p.get("mode") === "pvp") p.set("mode", "ai");
     if (p.get("role") === "observer" && p.get("seat") === "-1") {
       p.set("role", "player");
       p.set("seat", "0");
@@ -442,7 +443,7 @@
       var urlParams = new URLSearchParams(location.search);
       var roomCode = urlParams.get("room") || "";
       var hostCode = urlParams.get("host") || "";
-      var gameMode = urlParams.get("mode") || (hostCode ? "pvp" : "ai");
+      var gameMode = (urlParams.get("ai") === "1" || urlParams.get("aiMode") === "1") ? "ai" : (urlParams.get("mode") || (hostCode ? "pvp" : "ai"));
       var isSharedMatch = Boolean(hostCode);
       var playerName = urlParams.get("name") || localStorage.getItem("advin_username") || "بازیکن";
       var isAdminSeat0 = urlParams.get("admin") === "1";
