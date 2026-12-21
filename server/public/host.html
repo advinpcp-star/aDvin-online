@@ -4,7 +4,188 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>aDvin — اتاق هاست و انتخاب یار</title>
-  <link rel="stylesheet" href="host.css?v=97" />
+  <style>
+    :root{
+      --bg:#120607;--panel:#230a0c;--panel2:#340d11;--gold:#f3c44b;--ink:#fff;--muted:#d9bfc2;
+    }
+    *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
+    body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#380d12,#120607 65%);color:var(--ink);display:flex;flex-direction:column}
+    header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;background:rgba(20,5,7,.92);border-bottom:1px solid #6e2228}
+    .brand{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .logo{background:linear-gradient(180deg,#e0252f,#7a0c12);border:1px solid #ff979d;border-radius:3px;padding:4px 12px;font-weight:900}
+    .pill{background:#190608;border:1px solid #6e2b30;padding:4px 9px;border-radius:3px;font-size:11px;font-weight:800}
+    .pill.ok{border-color:#2c9e57;color:#7ef5a8}
+    button{cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e}
+    button:hover{filter:brightness(1.07)}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    button.dark{color:#fff;background:linear-gradient(180deg,#4b2326,#240d0f);border:1px solid #7d454a}
+    button.red{color:#fff;background:linear-gradient(180deg,#c4212c,#640a10);border:1px solid #f2838a}
+    button.ai{color:#e6fffa;background:linear-gradient(180deg,#0f766e,#115e59);border:1px solid #5eead4}
+    button.obs{color:#f3e8ff;background:linear-gradient(180deg,#6b21a8,#3b0764);border:1px solid #d8b4fe}
+    .wrap{flex:1;max-width:1060px;width:100%;margin:0 auto;padding:14px;display:grid;grid-template-columns:1fr 300px;gap:12px}
+    .card{background:var(--panel);border:1px solid #6e282d;border-radius:4px;padding:12px;display:flex;flex-direction:column;gap:10px}
+    .settings-box{background:#1a0709;border:1px solid #9a6b22;border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:11px}
+    .settings-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+    .checks{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .checks label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#ffe494;font-weight:800}
+    .teams-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .team-box{background:var(--panel2);border:1px solid #7c3339;border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:8px}
+    .team-box.ally{border-color:var(--gold)}
+    .team-title{font-weight:900;font-size:12px;color:#ffe494;display:flex;justify-content:space-between}
+    .seat{background:#150506;border:1px solid #5d252a;border-radius:4px;padding:9px;display:flex;flex-direction:column;gap:6px}
+    .seat.mine{border-color:#7ef5a8;background:#102418}
+    .seat.bot{border-color:#5eead4;background:#0a2224}
+    .seat-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:900;gap:6px}
+    .seat-actions{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+    .tag{font-size:10px;padding:2px 6px;border-radius:3px;background:#2f1114;color:#ffe494;border:1px solid #8c5a22}
+    .tag.ready{background:#123b22;color:#7ef5a8;border-color:#2c9e57}
+    .tag.bot{background:#0d3b3e;color:#5eead4;border-color:#2dd4bf}
+    .tag.obs{background:#2e1065;color:#e9d5ff;border-color:#a855f7}
+    .obs-box{background:#17081c;border:1px solid #6b21a8;border-radius:4px;padding:9px;display:flex;flex-direction:column;gap:7px;font-size:11px}
+    .obs-list{display:flex;flex-wrap:wrap;gap:6px}
+    .obs-chip{background:#260d33;border:1px solid #8b5cf6;border-radius:3px;padding:4px 8px;display:inline-flex;align-items:center;gap:6px;font-size:11px}
+    .obs-chip.me{border-color:#7ef5a8;color:#bbf7d0}
+    .invite-box{background:#190709;border:1px dashed #9a6b22;border-radius:4px;padding:9px;display:flex;flex-direction:column;gap:6px;font-size:11px}
+    .invite-row{display:flex;gap:6px;flex-wrap:wrap}
+    .chat-box{flex:1;min-height:170px;max-height:280px;overflow-y:auto;background:#120405;border:1px solid #5d252a;padding:8px;font-size:11px}
+    .xp-summary-box{margin-top:6px;background:rgba(15,4,6,.85);border:1px solid #f3c44b;border-radius:6px;padding:10px;font-size:11px;overflow-x:auto}
+    .xp-summary-title{display:flex;justify-content:space-between;font-weight:900;color:#ffe494;margin-bottom:6px;gap:8px;flex-wrap:wrap}
+    .xp-table{width:100%;border-collapse:collapse;font-size:11px}
+    .xp-table th,.xp-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap;text-align:right}
+    .xp-table th{background:#340d11;color:#ffe494}
+    .xp-gain{color:#7ef5a8;font-weight:900;direction:ltr;display:inline-block}
+    .xp-gain.zero{color:#fca5a5}
+    .ladder-gain{color:#ffe494;font-weight:900;direction:ltr;display:inline-block}
+    .ladder-gain.neg{color:#fca5a5}
+    .xp-win{color:#7ef5a8;font-weight:900}
+    .xp-lose{color:#fca5a5;font-weight:800}
+    input,select{background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:3px;padding:6px 8px;font-size:11px}
+    @media (max-width:900px){.wrap{grid-template-columns:1fr}.teams-grid{grid-template-columns:1fr}}
+  
+    .ctx-menu{
+      position:fixed;z-index:9999;min-width:228px;
+      background:linear-gradient(165deg, rgba(32,9,13,.96), rgba(16,4,7,.98));
+      backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+      border:1px solid rgba(212,175,55,.55);
+      border-radius:14px;padding:8px;
+      box-shadow:0 18px 44px rgba(0,0,0,.78), 0 0 0 1px rgba(255,255,255,.04) inset;
+      display:none;font-size:11.5px;direction:rtl;
+      animation:ctxPop .14s cubic-bezier(.2,.8,.2,1);
+    }
+    @keyframes ctxPop{from{opacity:0;transform:scale(.94) translateY(-4px)}to{opacity:1;transform:scale(1) translateY(0)}}
+    .ctx-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 8px;border-bottom:1px solid rgba(212,175,55,.2);margin-bottom:6px}
+    .ctx-title{color:#fde68a;font-weight:900;font-size:12px}
+    .ctx-sub{font-size:10px;color:#cbd5e1;opacity:.85}
+    .ctx-sec{font-size:10px;font-weight:800;color:#d4af37;padding:4px 8px 3px;letter-spacing:.2px;opacity:.9}
+    .ctx-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px}
+    .ctx-menu button{
+      display:flex;align-items:center;justify-content:center;gap:4px;
+      width:100%;text-align:center;
+      background:rgba(255,255,255,.04);color:#f8fafc;
+      border:1px solid rgba(255,255,255,.07);
+      padding:6px 8px;border-radius:8px;cursor:pointer;
+      font-size:11px;font-weight:700;transition:all .14s ease;
+    }
+    .ctx-menu button:hover{background:rgba(212,175,55,.2);border-color:rgba(212,175,55,.55);color:#fff7d6;transform:translateY(-1px)}
+    .ctx-menu button.ctx-unmute{background:rgba(22,163,74,.18);border-color:rgba(34,197,94,.45);color:#bbf7d0;grid-column:1 / -1}
+    .ctx-menu button.ctx-unmute:hover{background:rgba(22,163,74,.32);color:#ecfdf5}
+    .ctx-menu button.danger{background:rgba(153,27,27,.2);border-color:rgba(248,113,113,.3);color:#fecaca}
+    .ctx-menu button.danger:hover{background:rgba(185,28,28,.45);border-color:rgba(248,113,113,.75);color:#fff}
+    .ctx-menu .sep{height:1px;background:rgba(255,255,255,.08);margin:6px 0}
+    .seat-card.ready{border-color:#22c55e!important;box-shadow:0 0 0 1px rgba(34,197,94,.45),0 0 14px rgba(34,197,94,.22)}
+
+  
+    .chat-sender-btn{
+      background:rgba(212,175,55,.12);border:1px solid rgba(212,175,55,.35);
+      color:#fde68a;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:800;
+      cursor:pointer;display:inline-flex;align-items:center;gap:3px;transition:all .14s ease
+    }
+    .chat-sender-btn:hover{background:rgba(212,175,55,.26);border-color:rgba(212,175,55,.7);color:#fff}
+    .chat-msg-row{margin-bottom:5px;padding:3px 5px;border-radius:6px;transition:background .12s ease}
+    .chat-msg-row:hover{background:rgba(255,255,255,.04)}
+
+  
+    :root{
+      --bg-a:#120406;--bg-b:#24080d;--card-bg:rgba(29,8,13,.86);
+      --gold:#d4af37;--gold-soft:rgba(212,175,55,.28);--text:#f8f3e8;
+    }
+    body{
+      background:radial-gradient(circle at 18% 12%, rgba(212,175,55,.11), transparent 42%),
+                 radial-gradient(circle at 85% 80%, rgba(153,27,27,.18), transparent 48%),
+                 linear-gradient(155deg, var(--bg-a), var(--bg-b));
+      color:var(--text);
+    }
+    .card,.obs-box,.invite-box,.chat-panel{
+      background:var(--card-bg);backdrop-filter:blur(10px);
+      border:1px solid var(--gold-soft);border-radius:16px;
+      box-shadow:0 14px 36px rgba(0,0,0,.45);
+    }
+    .seat-card{
+      background:linear-gradient(160deg,rgba(45,12,18,.9),rgba(20,5,8,.96))!important;
+      border:1px solid rgba(212,175,55,.32)!important;border-radius:14px!important;
+      transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease!important;
+    }
+    .seat-card:hover{transform:translateY(-2px);border-color:rgba(212,175,55,.72)!important;box-shadow:0 10px 24px rgba(0,0,0,.5)}
+    .chat-ts{
+      font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+      font-size:10px;color:#cbd5e1;background:rgba(255,255,255,.06);
+      border:1px solid rgba(255,255,255,.08);border-radius:5px;padding:1px 5px;
+      margin-left:4px;vertical-align:middle;
+    }
+    .settings-modal-backdrop{
+      position:fixed;inset:0;z-index:10050;display:none;align-items:center;justify-content:center;
+      background:rgba(0,0,0,.72);backdrop-filter:blur(6px);padding:16px;
+    }
+    .settings-modal-backdrop.open{display:flex}
+    .settings-modal{
+      width:min(540px,96vw);background:linear-gradient(165deg,#25090e,#130407);
+      border:1px solid rgba(212,175,55,.6);border-radius:18px;padding:18px;
+      box-shadow:0 24px 60px rgba(0,0,0,.8);direction:rtl;
+    }
+    .settings-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid rgba(212,175,55,.22)}
+    .settings-open-btn{
+      background:linear-gradient(135deg,rgba(212,175,55,.22),rgba(212,175,55,.08));
+      border:1px solid rgba(212,175,55,.58);color:#fde68a;border-radius:10px;
+      padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer;transition:all .15s ease;
+    }
+    .settings-open-btn:hover{background:rgba(212,175,55,.32);transform:translateY(-1px)}
+
+  
+    .settings-modal .settings-row{display:flex;flex-direction:column;gap:14px}
+    .settings-modal .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+    .settings-modal .checks label{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(212,175,55,.22);cursor:pointer;font-size:12px}
+    .settings-modal select{background:#1b060a;color:#fef3c7;border:1px solid rgba(212,175,55,.45);border-radius:8px;padding:6px 10px;font-size:12px}
+
+  
+    .seat.ready-seat{
+      background:linear-gradient(145deg,rgba(126,34,206,.45),rgba(76,29,149,.65)) !important;
+      border-color:rgba(192,132,252,.88) !important;
+      box-shadow:0 0 0 1px rgba(192,132,252,.35),0 10px 24px rgba(88,28,135,.45);
+    }
+    .seat.ready-seat .tag.ready{
+      background:rgba(168,85,247,.32);
+      border-color:rgba(216,180,254,.8);
+      color:#f3e8ff;
+    }
+
+  
+    .hokm-row{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      flex-wrap:wrap;padding:8px 10px;border-radius:10px;
+      background:rgba(255,255,255,.03);border:1px solid rgba(212,175,55,.22);
+    }
+    .hokm-row-title{font-size:12px;font-weight:800;color:#fde68a;white-space:nowrap}
+    .hokm-checks-inline{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;overflow-x:auto}
+    .hokm-checks-inline label{
+      display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+      padding:4px 8px;border-radius:8px;font-size:11px;
+      background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.12);cursor:pointer;
+    }
+    .hokm-checks-inline label.locked{
+      opacity:.95;border-color:rgba(212,175,55,.55);background:rgba(212,175,55,.14);cursor:not-allowed;
+    }
+
+  </style>
 
 <script>
 (function(){
@@ -125,7 +306,678 @@
     </aside>
   </div>
 
-  <script src="host.js?v=97"></script>
+  <script>
+    (function(){
+      var params = new URLSearchParams(location.search);
+      var roomId = (params.get("room") || "").trim();
+      var hostCode = (params.get("host") || "").trim();
+      var token = localStorage.getItem("mode_token") || "";
+      var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
+      var isAdmin = false, isReady = false, currentHost = null, roomMembers = [], currentRoomIsAi = false;
+      var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
+
+      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
+
+      function byId(id){ return document.getElementById(id); }
+      function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
+      function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
+      function norm(s){ return String(s||"").trim().toLowerCase(); }
+      function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
+      function cleanupTimers(){ clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer); reconnectTimer = null; hostMissingTimer = null; }
+      function lobbyUrl(rId){ return rId ? ("/?room=" + encodeURIComponent(rId)) : "/"; }
+      function navigateAfterSend(payload, targetUrl){
+        var done = false;
+        function go(){
+          if(done) return;
+          done = true;
+          try{ if(ws) ws.close(); }catch(e){}
+          location.replace(targetUrl);
+        }
+        if(ws && ws.readyState === WebSocket.OPEN){
+          ws.send(JSON.stringify(payload));
+          setTimeout(go, 120);
+        } else {
+          go();
+        }
+      }
+
+      function getRealHostOwner(){
+        if(!currentHost) return "";
+        return currentHost.hostOwner || currentHost.ownerKey || currentHost.hostName || (currentHost.code && fixedHostOwnerByCode[currentHost.code]) || "";
+      }
+      function isCreator(){
+        var owner = getRealHostOwner();
+        if(owner && norm(owner) === norm(username)) return true;
+        if(currentHost && Array.isArray(currentHost.players)){
+          var seat0 = currentHost.players.find(function(p){ return Number(p.seat) === 0; });
+          if(seat0 && norm(seat0.name) === norm(username)) return true;
+        }
+        return false;
+      }
+
+      function getHostSettings(){
+        var targetScore = Number(byId("targetScoreSel").value) || 7;
+        if([3,5,7].indexOf(targetScore) === -1) targetScore = 7;
+        var turnSec = Number(byId("turnSecSel").value) || 30;
+        if([3,5,8,10,15,20,30,45].indexOf(turnSec) === -1) turnSec = 30;
+        var optNormEl = byId("optNormal");
+        if(optNormEl){ optNormEl.checked = true; optNormEl.disabled = true; }
+        var normal = true;
+        var nars = Boolean(byId("optNars").checked);
+        var tak_nars = Boolean(byId("optTakNars").checked);
+        var saras = Boolean(byId("optSaras").checked);
+        return { targetScore: targetScore, turnSec: turnSec, specials: { normal: normal, nars: nars, tak_nars: tak_nars, saras: saras } };
+      }
+
+      function syncSettingsLock(){
+        var creator = isCreator();
+        ["targetScoreSel","turnSecSel","optNars","optTakNars","optSaras"].forEach(function(id){
+          var el = byId(id);
+          if(el) el.disabled = !creator;
+        });
+        var optNorm = byId("optNormal");
+        if(optNorm){ optNorm.checked = true; optNorm.disabled = true; }
+        var note = byId("settingsLockNote");
+        if(note) note.textContent = creator ? "قابل تنظیم توسط شما (حکم اصلی اجباری است)" : "فقط هاست می‌تواند تغییر دهد";
+      }
+
+      function isObserverMe(){
+        var obs = (currentHost && currentHost.observers) || [];
+        return obs.some(function(o){ return norm(o.name) === norm(username); });
+      }
+
+      var chatSeq = 0;
+      var chatCtxTarget = null;
+      function closeChatCtxMenu(){ var m = byId("chatCtxMenu"); if(m) m.style.display = "none"; }
+      function canModerateHostChat(){
+        var ownerName = (typeof getRealHostOwner === "function") ? getRealHostOwner() : ((currentHost && (currentHost.hostOwner || currentHost.hostName)) || "");
+        return Boolean(isAdmin) || Boolean(ownerName && norm(ownerName) === norm(username));
+      }
+      window.openChatCtxMenu = function(ev, msgId, senderName){
+        if(ev && ev.preventDefault) ev.preventDefault();
+        if(ev && ev.stopPropagation) ev.stopPropagation();
+        closeHostCtxMenu();
+        if(!canModerateHostChat()) return;
+        if(!senderName || norm(senderName) === norm(username)) return;
+        chatCtxTarget = { msgId: msgId || "", sender: senderName };
+        var menu = byId("chatCtxMenu");
+        if(!menu) return;
+        var html = '<div class="ctx-head">' +
+            '<span class="ctx-title">' + esc(senderName) + '</span>' +
+            '<span class="ctx-sub">مدیریت چت</span>' +
+          '</div>';
+        html += '<div class="ctx-sec">🧹 پاک‌سازی پیام‌ها</div>';
+        if(msgId){
+          html += '<button type="button" class="danger" style="margin-bottom:4px" onclick="window.chatModAction(\'one\')">پاک کردن فقط همین پیام</button>';
+        }
+        html += '<button type="button" class="danger" onclick="window.chatModAction(\'all\')">پاک کردن تمام پیام‌های این کاربر</button>';
+        menu.innerHTML = html;
+        var x = (ev && typeof ev.clientX === "number" && ev.clientX > 0) ? ev.clientX : 120;
+        var y = (ev && typeof ev.clientY === "number" && ev.clientY > 0) ? ev.clientY : 120;
+        if(ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect && (!ev.clientX && !ev.clientY)){
+          var r = ev.currentTarget.getBoundingClientRect();
+          x = r.left; y = r.bottom + 6;
+        }
+        menu.style.pointerEvents = "auto";
+        menu.style.display = "block";
+        var rect = menu.getBoundingClientRect();
+        menu.style.left = Math.max(8, Math.min(x, window.innerWidth - (rect.width || 228) - 8)) + "px";
+        menu.style.top = Math.max(8, Math.min(y, window.innerHeight - (rect.height || 150) - 8)) + "px";
+      };
+      window.chatModAction = function(mode){
+        var ctx = chatCtxTarget;
+        closeChatCtxMenu();
+        if(!ctx || !currentHost || !currentHost.code) return;
+        sendWs({
+          type: "HOST_DELETE_CHAT",
+          roomId: roomId,
+          hostCode: currentHost.code,
+          mode: mode === "all" ? "all" : "one",
+          msgId: ctx.msgId || "",
+          targetName: ctx.sender || "",
+          name: username
+        });
+      };
+      window.removeChatMessagesUI = function(mode, msgId, targetName){
+        var box = byId("chatBox");
+        if(!box) return;
+        var tKey = norm(targetName || "");
+        Array.prototype.slice.call(box.querySelectorAll(".chat-msg-row")).forEach(function(row){
+          var rId = row.getAttribute("data-msg-id") || "";
+          var rSender = norm(row.getAttribute("data-sender") || "");
+          if(mode === "one" && msgId && rId === msgId){
+            row.remove();
+          } else if(mode === "all" && tKey && rSender === tKey){
+            row.remove();
+          }
+        });
+      };
+      function appendChat(from, text, msgId){
+        var box = byId("chatBox");
+        if(!box) return;
+        var id = msgId || ("m_" + Date.now() + "_" + (++chatSeq));
+        var d = document.createElement("div");
+        d.className = "chat-msg-row";
+        d.setAttribute("data-msg-id", id);
+        d.setAttribute("data-sender", from || "");
+        var isSystem = norm(from) === norm("سیستم");
+        var isSelf = norm(from) === norm(username);
+        var senderHtml;
+        if(!isSystem && !isSelf && canModerateHostChat()){
+          senderHtml = '<button type="button" class="chat-sender-btn" data-msg-id="' + esc(id) + '" data-sender="' + esc(from) + '" onclick="window.openChatCtxMenu(event,this.getAttribute(\'data-msg-id\'),this.getAttribute(\'data-sender\'))" oncontextmenu="event.preventDefault();return false;">' + esc(from) + ' ▾</button>';
+        } else {
+          senderHtml = '<strong style="color:#f3c44b">' + esc(from) + '</strong>';
+        }
+        var nowT = new Date();
+        var pad2 = function(n){ return n < 10 ? "0" + n : "" + n; };
+        var ts = pad2(nowT.getHours()) + ":" + pad2(nowT.getMinutes()) + ":" + pad2(nowT.getSeconds());
+        d.innerHTML = '<span class="chat-ts" dir="ltr">' + ts + '</span> ' + senderHtml + ': ' + esc(text);
+        box.appendChild(d);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function renderXpSummary(state, myName){
+        var box = byId("xpSummaryBox");
+        var summary = state && state.xpSummary;
+        if(!box || !summary || !Array.isArray(summary.players) || !summary.players.length){
+          if(box){ box.style.display = "none"; box.innerHTML = ""; }
+          return;
+        }
+        var meKey = norm(myName || localStorage.getItem("advin_username"));
+        var kotTag = summary.isKot ? " (کُت)" : "";
+        var rowsHtml = summary.players.map(function(p, idx){
+          var gain = Number(p.deltaXp || 0);
+          var ladderDelta = Number(p.ladderDelta || 0);
+          var ladderTotal = Number(p.ladderPoints || 0);
+          var isMe = !p.isBot && meKey && norm(p.name) === meKey;
+          if(isMe){
+            localStorage.setItem("advin_level", String(p.level || 1));
+            localStorage.setItem("advin_xp", String(p.xp || 0));
+            localStorage.setItem("advin_next_xp", String(p.nextLevelXp || 0));
+            localStorage.setItem("advin_xp_pct", String(p.xpPct || 0));
+            localStorage.setItem("advin_ladder_pts", String(ladderTotal));
+            if(typeof p.onlinePoints === "number") localStorage.setItem("advin_online_pts", String(p.onlinePoints));
+          }
+          var uidText = p.uid != null && String(p.uid) !== "" ? String(p.uid) : "-";
+          var botTag = p.isBot ? ' <span style="color:#5eead4">[بات]</span>' : "";
+          return '<tr>' +
+            '<td><strong>#' + (idx + 1) + ' ' + esc(p.name) + '</strong>' + botTag + '</td>' +
+            '<td style="direction:ltr;text-align:right">' + esc(uidText) + '</td>' +
+            '<td>Lv.' + (p.level || 1) + '</td>' +
+            '<td class="' + (p.won ? "xp-win" : "xp-lose") + '">' + (p.won ? "برد" : "باخت") + '</td>' +
+            '<td><span class="xp-gain ' + (gain === 0 ? "zero" : "") + '">+' + gain + ' XP</span></td>' +
+            '<td><span class="ladder-gain ' + (ladderDelta < 0 ? "neg" : "") + '">' + fmtSigned(ladderDelta) + '</span></td>' +
+            '<td><strong>' + ladderTotal + '</strong></td>' +
+          '</tr>';
+        }).join("");
+        box.innerHTML =
+          '<div class="xp-summary-title"><span>نتیجه، XP و لدر بازیکنان' + kotTag + '</span><span>تا Lv.50</span></div>' +
+          '<table class="xp-table">' +
+            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>XP</th><th>تغییر لدر</th><th>کل لدر</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>';
+        box.style.display = "block";
+      }
+
+      
+      var hostCtxTarget = null;
+      var fixedHostOwnerByCode = {};
+      
+      function closeHostCtxMenu(){ var m = byId('hostCtxMenu'); if(m) m.style.display = 'none'; }
+      
+      document.addEventListener("click", function(e){
+        var menu = byId("hostCtxMenu");
+        if(menu && !menu.contains(e.target)) menu.style.display = "none"; var cMenu = byId("chatCtxMenu"); if(cMenu && !cMenu.contains(e.target)) cMenu.style.display = "none";
+      });
+      window.unbanHostUser = function(targetName){
+        sendWs({ type: "HOST_UNBAN", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username });
+      };
+
+
+      function renderHostLobbyMembers(players, observers){
+        if(currentHost && currentHost.code && currentHost.hostOwner){ fixedHostOwnerByCode[currentHost.code] = currentHost.hostOwner; }
+        var ownerName = (currentHost && currentHost.code && fixedHostOwnerByCode[currentHost.code]) || (currentHost && currentHost.hostOwner) || (currentHost && currentHost.hostName) || "";
+        var mutedList = (currentHost && Array.isArray(currentHost.mutedUsers)) ? currentHost.mutedUsers.map(norm) : [];
+        var merged = [];
+        var seen = {};
+        function addEntry(name, role, seat, ready){
+          if(!name) return;
+          var k = norm(name);
+          if(seen[k]) return;
+          seen[k] = true;
+          merged.push({ name: name, role: role, seat: seat, ready: Boolean(ready) });
+        }
+        (players || []).forEach(function(p){ addEntry(p.name, "seated", p.seat, p.ready); });
+        (observers || []).forEach(function(o){ addEntry(o.name, "standing", -1, false); });
+        if(currentHost && Array.isArray(currentHost.hostMembers)){
+          currentHost.hostMembers.forEach(function(m){ addEntry(m.name, m.role || "standing", m.seat, m.ready); });
+        }
+        if(Array.isArray(roomMembers)){
+          roomMembers.forEach(function(m){
+            if(m && m.hostCode === hostCode) addEntry(m.name, "standing", -1, m.ready);
+          });
+        }
+        if(username) addEntry(username, (players || []).some(function(p){ return norm(p.name) === norm(username); }) ? "seated" : "standing", -1, isReady);
+        var amHostMgr = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
+        var rows = merged.map(function(entry){
+          var k = norm(entry.name);
+          var isOwner = ownerName && k === norm(ownerName);
+          var isSelf = k === norm(username);
+          var canClickTarget = Boolean(amHostMgr && !isOwner && !isSelf);
+          var isMuted = mutedList.indexOf(k) !== -1;
+          var badge = entry.role === "seated"
+            ? ('<span class="tag ' + (entry.ready ? 'ready' : '') + '">صندلی ' + entry.seat + (entry.ready ? ' · آماده' : '') + '</span>')
+            : '<span class="tag">تماشاچی</span>';
+          var muteBadge = isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpires && currentHost.muteExpires[k]; if(!exp) return ''; var rem = Math.max(0, Math.ceil((exp - Date.now())/60000)); return rem ? (' ' + rem + 'د') : ''; })() + '</span>') : '';
+          var leftPart = canClickTarget
+            ? ('<button type="button" class="host-user-btn" data-host-user="' + esc(entry.name) + '" onclick="window.openHostCtxMenu(event,this.getAttribute(\'data-host-user\'))" oncontextmenu="event.preventDefault();window.openHostCtxMenu(event,this.getAttribute(\'data-host-user\'));return false;" style="background:rgba(212,175,55,.14);border:1px solid rgba(212,175,55,.45);color:#fef3c7;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:800;cursor:pointer">' + esc(entry.name) + ' ▾</button>')
+            : ('<span style="font-weight:700">' + esc(entry.name) + '</span>');
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.06)">' +
+            '<span style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">' + leftPart + ' ' + badge +
+            (isOwner ? ' <span class="tag host">هاست</span>' : '') +
+            muteBadge + '</span></div>';
+        });
+        var box = byId("hostMembersList");
+        if(box) box.innerHTML = rows.length ? rows.join("") : "کاربری در هاست نیست.";
+        var hint = byId("hostModRoleHint");
+        if(hint){
+          var amOwnerNow = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
+          hint.textContent = amOwnerNow ? ("شما هاست هستید (" + (ownerName || username) + ") — کلیک چپ برای میوت/اخراج") : ("هاست: " + (ownerName || "-"));
+        }
+        var banned = (currentHost && Array.isArray(currentHost.bannedUsers)) ? currentHost.bannedUsers : [];
+        var bBox = byId("hostBannedList");
+        if(bBox){
+          if(banned.length && norm(ownerName) === norm(username)){
+            bBox.innerHTML = "اخراج‌شده‌ها: " + banned.map(function(u){
+              return '<span style="display:inline-flex;align-items:center;gap:4px;margin:2px;padding:2px 6px;border-radius:6px;background:rgba(127,29,29,.45)">' + esc(u) + ' <button type="button" data-unban-user="' + esc(u) + '" onclick="window.unbanHostUser(this.getAttribute(\'data-unban-user\'))" style="padding:1px 5px;font-size:9px">رفع اخراج</button></span>';
+            }).join(" ");
+          } else {
+            bBox.innerHTML = "";
+          }
+        }
+      }
+
+      function renderSeats(){
+        var players = (currentHost && currentHost.players) || [];
+        var observers = (currentHost && currentHost.observers) || [];
+        var maxObs = Number((currentHost && currentHost.maxObservers) || 5);
+        var botSeats = (currentHost && currentHost.botSeats) || [];
+        var botNames = (currentHost && currentHost.botNames) || [];
+        var myPlayer = players.find(function(p){ return norm(p.name) === norm(username); });
+        var mySeat = myPlayer ? Number(myPlayer.seat) : -1;
+        var amObserver = !myPlayer && isObserverMe();
+        var creator = isCreator(), botIdx = 0;
+        var hostOwner = (typeof getRealHostOwner === "function") ? getRealHostOwner() : ((currentHost && (currentHost.hostOwner || currentHost.hostName)) || "");
+        if(typeof window.syncHostSettingsBtn === 'function') window.syncHostSettingsBtn(creator);
+
+        syncSettingsLock();
+
+        if(myPlayer){
+          isReady = Boolean(myPlayer.ready);
+          byId("readyBtn").disabled = false;
+          byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
+        } else {
+          isReady = false;
+          byId("readyBtn").disabled = true;
+          byId("readyBtn").textContent = amObserver ? "ناظر (نیاز به آماده‌باش نیست)" : "آماده‌ام";
+        }
+
+        var matchRunning = Boolean(currentHost && currentHost.matchActive);
+        
+        
+
+        for(var s = 0; s < 4; s++){
+          var el = byId("seat" + s);
+          var p = players.find(function(item){ return Number(item.seat) === s; });
+          var isBot = !p && botSeats.indexOf(s) !== -1;
+          var label = (s === 0 || s === 2) ? "تیم الف" : "تیم ب";
+          var isReadySeat = Boolean(p && p.ready);
+          el.className = "seat" + (p && norm(p.name) === norm(username) ? " mine" : "") + (isReadySeat ? " ready-seat" : "") + (isBot ? " bot" : "");
+          if(p){
+            var realOwner = getRealHostOwner();
+            var isHostSeat = realOwner && norm(realOwner) === norm(p.name);
+            var stateText = p.ready ? "آماده بازی" : "در انتظار";
+            var badgeLabel = isHostSeat ? (p.ready ? "هاست · آماده بازی" : "هاست · در انتظار") : stateText;
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></div><div class="seat-actions"><span style="font-size:10px;color:' + (isReadySeat ? '#f3e8ff' : '#d9bfc2') + '">' + (isReadySeat ? 'آماده بازی' : 'صندلی پر است') + '</span></div>';
+          } else if(isBot){
+            var bName = botNames[botIdx++] || ("بات " + (s + 1));
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
+          } else {
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">خالی</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
+          }
+        }
+
+        byId("obsTitle").textContent = "ناظرها / تماشاچی‌ها (" + observers.length + " / " + maxObs + ")";
+        
+          var mutedSet = (currentHost && Array.isArray(currentHost.mutedUsers)) ? currentHost.mutedUsers.map(norm) : [];
+          var memberRows = [];
+          players.forEach(function(p){
+            var isHostCreator = norm(p.name) === norm(hostOwner);
+            var isMuted = mutedSet.indexOf(norm(p.name)) !== -1;
+            var actions = "";
+            actions = '';
+            memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(p.name) + ' <span class="tag">صندلی ' + p.seat + '</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[norm(p.name)]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span><span>' + actions + '</span></div>');
+          });
+          observers.forEach(function(o){
+            var isHostCreator = norm(o.name) === norm(hostOwner);
+            var isMuted = mutedSet.indexOf(norm(o.name)) !== -1;
+            var actions = "";
+            actions = '';
+            memberRows.push('<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06)"><span>' + esc(o.name) + ' <span class="tag">ایستاده / ناظر</span>' + (isHostCreator ? ' <span class="tag host">سازنده</span>' : '') + (isMuted ? (' <span class="tag" style="background:#7f1d1d;color:#fecaca">میوت' + (function(){ var exp = currentHost && currentHost.muteExpiries && currentHost.muteExpiries[norm(o.name)]; if(!exp) return ' (تا پایان بازی)'; var rem = Math.max(0, Math.ceil((exp - Date.now()) / 60000)); return ' (' + rem + 'د)'; })() + '</span>') : '') + '</span><span>' + actions + '</span></div>');
+          });
+          renderHostLobbyMembers(players, observers);
+
+          if(byId("obsList")){byId("obsList").innerHTML= observers.length ? observers.map(function(o){
+          var isMe = norm(o.name) === norm(username);
+          return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' + (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" data-kick-user="' + esc(o.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">اخراج</button>' : '') + '</span>';
+        }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';}
+
+        var sel = byId("memberSelect");
+        var candidates = roomMembers.filter(function(m){ return norm(m.name) !== norm(username); });
+        sel.innerHTML = candidates.length ? candidates.map(function(m){ return '<option value="' + esc(m.name) + '">' + esc(m.name) + (m.hostCode ? ' (هاست #' + esc(m.hostCode) + ')' : '') + '</option>'; }).join("") : '<option value="">عضو دیگری در روم نیست</option>';
+
+        var totalHumans = players.length;
+        var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
+        var allHumansReady = totalHumans >= 1 && readyHumans === totalHumans;
+        var readyChip = byId("readyCountChip"); if(readyChip){ readyChip.textContent = "آماده: " + readyHumans + " / " + totalHumans; readyChip.className = "pill" + (allHumansReady ? " ok" : ""); }
+
+        var partnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
+        var partnerPlayer = players.find(function(item){ return Number(item.seat) === partnerSeat; });
+        var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
+        byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + "/" + maxObs + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
+        var canStart = creator || (currentRoomIsAi && currentHost && Array.isArray(currentHost.players) && currentHost.players.some(function(p){ return norm(p.name) === norm(username); }));
+        byId("startBtn").disabled = !canStart || !allHumansReady;
+        byId("startBtn").textContent = creator ? "شروع بازی" : "شروع بازی (فقط هاست)";
+      }
+
+      window.pickSeat = function(seat){ sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
+      window.standUp = function(){ sendWs({ type: "STAND_UP", roomId: roomId, hostCode: hostCode, name: username }); };
+      window.toggleBot = function(seat){
+        if(!currentRoomIsAi){
+          alert("قرار دادن بات فقط در اتاق‌های AI مجاز است.");
+          return;
+        } sendWs({ type: "TOGGLE_BOT_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
+      window.toggleHostMute = function(targetName, mute){ if(!targetName) return; sendWs({ type: mute ? "HOST_MUTE" : "HOST_UNMUTE", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username }); };
+      
+      var hostCtxTarget = null;
+      var fixedHostOwner = "";
+      
+      
+      window.syncHostSettingsBtn = function(isCreator){
+        var show = Boolean(isCreator);
+        ["openHostSettingsBtn","openHostSettingsTopBtn"].forEach(function(id){
+          var b = byId(id);
+          if(b) b.style.display = show ? "inline-flex" : "none";
+        });
+      };
+
+      window.openHostSettingsModal = function(){
+        var m = byId("hostSettingsModal");
+        if(!m) return;
+        m.classList.add("open");
+        m.style.display = "flex";
+        m.style.pointerEvents = "auto";
+        if(typeof syncSettingsLock === "function") syncSettingsLock();
+      };
+      window.closeHostSettingsModal = function(){
+        var m = byId("hostSettingsModal");
+        if(!m) return;
+        m.classList.remove("open");
+        m.style.display = "none";
+        m.style.pointerEvents = "none";
+      };
+
+      window.openHostCtxMenu = function(ev, targetName){
+        if(ev && ev.preventDefault) ev.preventDefault();
+        if(ev && ev.stopPropagation) ev.stopPropagation();
+        var ownerName = (typeof getRealHostOwner === "function") ? getRealHostOwner() : ((currentHost && (currentHost.hostOwner || currentHost.hostName)) || "");
+        var canManage = Boolean(isAdmin) || (ownerName && norm(ownerName) === norm(username));
+        if(!canManage) return;
+        if(!targetName || norm(targetName) === norm(username)) return;
+        hostCtxTarget = targetName;
+        var menu = byId("hostCtxMenu");
+        if(!menu) return;
+        var mutedList = (currentHost && Array.isArray(currentHost.mutedUsers)) ? currentHost.mutedUsers.map(norm) : [];
+        var isMuted = mutedList.indexOf(norm(targetName)) !== -1;
+        var html = '<div class="ctx-head">' +
+            '<span class="ctx-title">' + esc(targetName) + '</span>' +
+            '<span class="ctx-sub">' + (isMuted ? 'وضعیت: میوت' : 'مدیریت کاربر') + '</span>' +
+          '</div>';
+        html += '<div class="ctx-sec">🔇 کنترل چت (میوت)</div>';
+        html += '<div class="ctx-grid">';
+        if(isMuted){
+          html += '<button type="button" class="ctx-unmute" onclick="window.ctxAction(\'unmute\')">خارج کردن از میوت</button>';
+        } else {
+          html += '<button type="button" onclick="window.ctxAction(\'mute\',60000)">۱ دقیقه</button>';
+          html += '<button type="button" onclick="window.ctxAction(\'mute\',300000)">۵ دقیقه</button>';
+          html += '<button type="button" onclick="window.ctxAction(\'mute\',900000)">۱۵ دقیقه</button>';
+          html += '<button type="button" onclick="window.ctxAction(\'mute\',3600000)">۱ ساعت</button>';
+          html += '<button type="button" onclick="window.ctxAction(\'mute\',86400000)">۱ روز</button>';
+          html += '<button type="button" onclick="window.ctxAction(\'mute\',172800000)">۲ روز</button>';
+          html += '<button type="button" class="ctx-unmute" style="background:rgba(212,175,55,.16);border-color:rgba(212,175,55,.55);color:#fde68a" data-ctx-action="mute" data-ctx-dur="match" onclick=\'window.ctxAction(this.getAttribute("data-ctx-action"),this.getAttribute("data-ctx-dur"))\'>میوت تا آخر بازی</button>';
+        }
+        html += '</div><div class="sep"></div>';
+        html += '<div class="ctx-sec">⛔ اخراج زمان‌دار از هاست</div>';
+        html += '<div class="ctx-grid">';
+        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',900000)">۱۵ دقیقه</button>';
+        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',3600000)">۱ ساعت</button>';
+        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',86400000)">۱ روز</button>';
+        html += '<button type="button" class="danger" onclick="window.ctxAction(\'kick\',172800000)">۲ روز</button>';
+        html += '</div>';
+        menu.innerHTML = html;
+        var x = (ev && typeof ev.clientX === "number" && ev.clientX > 0) ? ev.clientX : 120;
+        var y = (ev && typeof ev.clientY === "number" && ev.clientY > 0) ? ev.clientY : 120;
+        if (ev && ev.currentTarget && ev.currentTarget.getBoundingClientRect && (!ev.clientX && !ev.clientY)) {
+          var rBtn = ev.currentTarget.getBoundingClientRect();
+          x = rBtn.left;
+          y = rBtn.bottom + 6;
+        }
+        menu.style.pointerEvents = "auto";
+        menu.style.display = "block";
+        var rect = menu.getBoundingClientRect();
+        var left = Math.max(8, Math.min(x, window.innerWidth - (rect.width || 228) - 8));
+        var top = Math.max(8, Math.min(y, window.innerHeight - (rect.height || 260) - 8));
+        menu.style.left = left + "px";
+        menu.style.top = top + "px";
+      };
+      window.ctxAction = function(action, durationMs){
+        var menu = byId("hostCtxMenu");
+        if(menu) menu.style.display = "none";
+        if(!hostCtxTarget) return;
+        if(action === "unmute"){
+          sendWs({ type: "HOST_UNMUTE", roomId: roomId, hostCode: hostCode, targetName: hostCtxTarget, name: username });
+        } else if(action === "mute"){
+          sendWs({ type: "HOST_MUTE", roomId: roomId, hostCode: hostCode, targetName: hostCtxTarget, durationMs: durationMs || 0, name: username });
+        } else if(action === "kick"){
+          sendWs({ type: "HOST_KICK_TIMED", roomId: roomId, hostCode: hostCode, targetName: hostCtxTarget, durationMs: durationMs || 900000, name: username });
+        }
+        hostCtxTarget = null;
+      };
+      document.addEventListener("click", function(e){
+        var menu = byId("hostCtxMenu");
+        if(menu && !menu.contains(e.target)) menu.style.display = "none"; var cMenu = byId("chatCtxMenu"); if(cMenu && !cMenu.contains(e.target)) cMenu.style.display = "none";
+      });
+      window.unbanHostUser = function(targetName){
+        sendWs({ type: "HOST_UNBAN", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username });
+      };
+
+      window.kickMember = function(targetName){ if(targetName) sendWs({ type: "KICK_FROM_HOST", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username }); };
+
+      function connect(){
+        if(leavingPage) return;
+        clearTimeout(reconnectTimer);
+        ws = new WebSocket(WS_URL);
+        ws.onopen = function(){
+          byId("wsChip").className = "pill ok";
+          byId("wsChip").textContent = "● متصل";
+          if(roomId) sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username });
+          if(hostCode) sendWs({ type: "JOIN_HOST", code: hostCode, name: username });
+        };
+        ws.onmessage = function(ev){
+          var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+          if(msg.type === "ROOM_STATE"){
+            if(roomId && msg.roomId && msg.roomId !== roomId) return;
+            roomMembers = msg.members || [];
+            
+            currentRoomIsAi = Boolean(msg.isAiRoom) || /\bai\b/i.test(String(msg.roomName || msg.roomId || roomId || ""));
+            if(currentRoomIsAi && !leavingPage){
+              leavingPage = true;
+              cleanupTimers();
+              location.replace("/host_ai.html?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode));
+              return;
+            }
+
+            byId("roomChip").textContent = "روم: " + (msg.roomName || roomId);
+            var found = (msg.hosts || []).find(function(h){ return h.code === hostCode; });
+            if(found){
+              clearTimeout(hostMissingTimer);
+              currentHost = found;
+              if(typeof renderHostLobbyMembers === "function"){ renderHostLobbyMembers(found.players || [], found.observers || []); }
+              var ownerLabel = found.hostOwner || found.hostName || username;
+              byId("hostTitleChip").textContent = "هاست " + ownerLabel;
+              if(byId("hostCodeChip")){ byId("hostCodeChip").textContent = "شخصی • " + (found.code || ""); }
+              if(found.matchActive && !leavingPage){
+                leavingPage = true;
+                cleanupTimers();
+                var myPlayer = (found.players || []).find(function(p){ return norm(p.name) === norm(username); });
+                var role = myPlayer ? "player" : "observer";
+                var seat = myPlayer ? Number(myPlayer.seat ?? 0) : -1;
+                var bots = Number(found.botCount || (found.botSeats && found.botSeats.length) || 0);
+                var sp = found.specials || {};
+                var q = "?name=" + encodeURIComponent(username) +
+                  "&admin=" + (isAdmin ? "1" : "0") +
+                  "&role=" + encodeURIComponent(role) +
+                  "&seat=" + encodeURIComponent(seat) +
+                  "&room=" + encodeURIComponent(roomId) +
+                  "&host=" + encodeURIComponent(hostCode) +
+                  "&bots=" + encodeURIComponent(bots) +
+                  "&targetScore=" + encodeURIComponent(Number(found.targetScore || 7)) +
+                  "&turnSec=" + encodeURIComponent(Number(found.turnSec || 30)) +
+                  "&normal=" + (sp.normal === false ? "0" : "1") +
+                  "&nars=" + (sp.nars === false ? "0" : "1") +
+                  "&tak_nars=" + (sp.tak_nars === false ? "0" : "1") +
+                  "&saras=" + (sp.saras === false ? "0" : "1") +
+                  "&live=1";
+                location.replace("hokm.html" + q);
+              }
+            } else if(!currentHost && hostCode){
+              clearTimeout(hostMissingTimer);
+              hostMissingTimer = setTimeout(function(){
+                if(!currentHost && !leavingPage){
+                  leavingPage = true;
+                  alert("این هاست بسته شده یا در این روم وجود ندارد.");
+                  location.replace(lobbyUrl(roomId));
+                }
+              }, 8000);
+            }
+            renderSeats();
+          }
+          if(msg.type === "MATCH_STATE" && msg.state && msg.state.phase === "ended"){
+            renderXpSummary(msg.state, username);
+          }
+          if(msg.type === "HOST_MUTE_UPDATE" && msg.hostCode === hostCode){ if(currentHost){ currentHost.mutedUsers = msg.mutedUsers || []; } appendChat("سیستم", (msg.targetName || "کاربر") + (msg.muted ? " توسط هاست میوت شد." : " توسط هاست آن‌میوت شد.")); renderSeats(); }
+          if(msg.type === "ERROR"){ alert(msg.message || "خطا"); }
+          if(msg.type === "HOST_CHAT_DELETED" && msg.roomId === roomId){ window.removeChatMessagesUI(msg.mode, msg.msgId, msg.targetName); }
+          if(msg.type === "KICKED_FROM_HOST"){
+            leavingPage = true;
+            cleanupTimers();
+            alert(msg.reason || "شما از هاست اخراج شدید.");
+            location.replace(lobbyUrl(roomId));
+          }
+          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text, msg.msgId);
+          if(msg.type === "MATCH_START"){
+            leavingPage = true;
+            cleanupTimers();
+            var bots = Number(msg.bots || 0);
+            var role = msg.role === "observer" ? "observer" : "player";
+            var sp = msg.specials || {};
+            var q = "?name=" + encodeURIComponent(username) +
+              "&admin=" + (isAdmin ? "1" : "0") +
+              "&role=" + encodeURIComponent(role) +
+              "&seat=" + encodeURIComponent(Number(msg.seat ?? 0)) +
+              "&room=" + encodeURIComponent(roomId) +
+              "&host=" + encodeURIComponent(hostCode) +
+              "&bots=" + encodeURIComponent(bots) +
+              "&targetScore=" + encodeURIComponent(Number(msg.targetScore || 7)) +
+              "&turnSec=" + encodeURIComponent(Number(msg.turnSec || 30)) +
+              "&normal=" + (sp.normal === false ? "0" : "1") +
+              "&nars=" + (sp.nars === false ? "0" : "1") +
+              "&tak_nars=" + (sp.tak_nars === false ? "0" : "1") +
+              "&saras=" + (sp.saras === false ? "0" : "1") +
+              "&mode=pvp";
+            location.href = "/hokm.html" + q;
+          }
+          if(msg.type === "ERROR" && msg.message) alert(msg.message);
+        };
+        ws.onclose = function(){
+          byId("wsChip").className = "pill";
+          byId("wsChip").textContent = "✕ قطع";
+          if(!leavingPage) reconnectTimer = setTimeout(connect, 2500);
+        };
+      }
+
+      async function init(){
+        if(!token){ location.replace("/login.html"); return; }
+        if(!roomId || !hostCode){ location.replace("/"); return; }
+        try{
+          var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
+          if(res.ok){
+            var data = await res.json();
+            username = data.username || username;
+            isAdmin = Boolean(data.isAdmin);
+          }
+        }catch(e){}
+        connect();
+      }
+      byId("readyBtn").addEventListener("click", function(){
+        isReady = !isReady;
+        byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
+        sendWs({ type: "SET_READY", roomId: roomId, hostCode: hostCode, ready: isReady, name: username });
+      });
+      byId("startBtn").addEventListener("click", function(){
+        var players = (currentHost && currentHost.players) || [];
+        var allReady = players.length >= 1 && players.every(function(p){ return Boolean(p.ready); });
+        if(!allReady){ alert("همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند."); return; }
+        if(!creator){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
+        var cfg = getHostSettings();
+        sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
+      });
+      byId("invitePartnerBtn").addEventListener("click", function(){
+        var targetName = byId("memberSelect").value;
+        if(!targetName) return;
+        var players = (currentHost && currentHost.players) || [];
+        var me = players.find(function(p){ return norm(p.name) === norm(username); });
+        var mySeat = me ? Number(me.seat) : 0;
+        var partnerSeat = (mySeat === 0 || mySeat === 2) ? (mySeat === 0 ? 2 : 0) : (mySeat === 1 ? 3 : 1);
+        sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: "دعوت به یاری: " + targetName + " بیا روی صندلی " + partnerSeat });
+        alert("دعوت در چت روم فرستاده شد؛ از " + targetName + " بخواه روی صندلی " + partnerSeat + " بنشیند.");
+      });
+      byId("copyCodeBtn").addEventListener("click", function(){
+        if(navigator.clipboard && hostCode) navigator.clipboard.writeText(hostCode).catch(function(){});
+        alert("کد هاست: " + hostCode);
+      });
+      byId("backLobbyBtn").addEventListener("click", function(){
+        leavingPage = true; cleanupTimers();
+        location.replace(lobbyUrl(roomId));
+      });
+      byId("leaveHostBtn").addEventListener("click", function(){
+        leavingPage = true; cleanupTimers();
+        navigateAfterSend({ type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl(roomId));
+      });
+      byId("chatForm").addEventListener("submit", function(e){
+        e.preventDefault();
+        var txt = byId("chatInput").value.trim();
+        if(!txt) return;
+        sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: txt });
+        byId("chatInput").value = "";
+      });
+      window.addEventListener("beforeunload", function(){
+        leavingPage = true;
+        cleanupTimers();
+      });
+      init();
+    })();
+  </script>
 
   <div class="ctx-menu" id="hostCtxMenu"></div>
     <div class="ctx-menu" id="chatCtxMenu"></div>

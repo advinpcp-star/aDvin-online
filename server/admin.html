@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>پنل مدیریت | کنترل لدر، برد و باخت</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #182032;
+      --border: #273249;
+      --text: #eef3fb;
+      --muted: #93a3bd;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --success: #22c55e;
+      --success-soft: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --gold: #f5c85c;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Tahoma, "Vazirmatn", sans-serif;
+      background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.08), transparent 45%), var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .hidden { display: none !important; }
+
+    .auth-wrap {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .auth-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #bae6fd;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      margin-bottom: 14px;
+    }
+
+    .auth-card h1 { margin: 0 0 6px; font-size: 21px; }
+    .auth-card p { margin: 0 0 20px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+    .field input, .field select {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { width: 100%; background: linear-gradient(135deg, #0284c7, #2563eb); border-color: transparent; color: #fff; }
+    .btn-danger { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.25); border-color: var(--danger); }
+    .btn-ok { background: var(--success-soft); border-color: rgba(34, 197, 94, 0.45); color: #bbf7d0; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+
+    .alert { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.6; }
+    .alert-err { background: var(--danger-soft); color: #fecaca; border: 1px solid rgba(239,68,68,0.35); }
+    .alert-ok { background: var(--success-soft); color: #bbf7d0; border: 1px solid rgba(34,197,94,0.35); }
+
+    .shell { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
+    .sidebar {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 22px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    .brand-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--success); box-shadow: 0 0 12px var(--success); }
+    .nav-btn { width: 100%; text-align: right; justify-content: flex-start; background: transparent; border-color: transparent; }
+    .nav-btn.active { background: var(--accent-soft); border-color: rgba(56, 189, 248, 0.35); color: #bae6fd; }
+    .sidebar-footer { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+    .admin-chip { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 12px; color: var(--muted); }
+
+    .main { padding: 26px; max-width: 1220px; width: 100%; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .topbar h2 { margin: 0; font-size: 22px; }
+    .topbar .sub { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-val { font-size: 24px; font-weight: 800; margin-top: 6px; color: var(--accent); }
+
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 18px; }
+    .panel h3 { margin: 0 0 10px; font-size: 16px; }
+    .panel p.desc { margin: 0 0 16px; font-size: 13px; color: var(--muted); line-height: 1.7; }
+
+    .reset-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; align-items: end; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; }
+    th, td { padding: 11px 14px; text-align: right; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: middle; }
+    th { background: rgba(255,255,255,0.03); color: var(--muted); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+
+    .mini-input {
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+    }
+    .mini-input:focus { border-color: var(--accent); }
+
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+    .badge-lock { background: rgba(245, 200, 92, 0.16); color: var(--gold); }
+    .badge-on { background: var(--success-soft); color: #86efac; }
+    .badge-ban { background: var(--danger-soft); color: #fca5a5; }
+    .badge-mute { background: rgba(245, 158, 11, 0.16); color: #fde68a; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: grid; place-items: center; padding: 20px; z-index: 50; }
+    .modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid rgba(239, 68, 68, 0.45); border-radius: var(--radius); padding: 24px; }
+    .modal h3 { margin: 0 0 8px; color: #fca5a5; }
+    .modal p { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.7; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { border-left: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <section id="authView" class="auth-wrap">
+    <form id="loginForm" class="auth-card" autocomplete="off">
+      <div class="auth-badge">دسترسی محدود مدیر سیستم</div>
+      <h1>ورود به پنل مدیریت</h1>
+      <p>این بخش کاملاً مستقل از حساب کاربری عادی است و برای ریست لدر، برد و باخت و مدیریت لابی استفاده می‌شود.</p>
+
+      <div class="field">
+        <label for="adminUser">نام کاربری مدیر</label>
+        <input id="adminUser" name="username" type="text" required placeholder="نام کاربری ادمین" />
+      </div>
+
+      <div class="field">
+        <label for="adminPass">رمز عبور مدیر</label>
+        <input id="adminPass" name="password" type="password" required placeholder="رمز عبور" />
+      </div>
+
+      <div id="otpField" class="field hidden">
+        <label for="adminOtp">کد تایید دومرحله‌ای (2FA / TOTP)</label>
+        <input id="adminOtp" name="otp" type="text" inputmode="numeric" maxlength="8" placeholder="کد ۶ رقمی" />
+      </div>
+
+      <button id="loginBtn" class="btn btn-primary" type="submit">ورود امن به پنل</button>
+      <div id="authMsg" class="alert hidden" role="alert"></div>
+    </form>
+  </section>
+
+  <section id="dashView" class="shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <div style="font-weight:800;font-size:15px;">پنل مدیریت</div>
+          <div style="font-size:11px;color:var(--muted);">لدر، روم‌ها و کاربران</div>
+        </div>
+      </div>
+
+      <nav style="display:flex;flex-direction:column;gap:6px;">
+        <button class="btn nav-btn active" type="button" data-tab="overview">نمای کلی و ریست</button>
+        <button class="btn nav-btn" type="button" data-tab="rooms">مدیریت روم‌ها</button>
+        <button class="btn nav-btn" type="button" data-tab="regions">کشورها و مناطق</button>
+        <button class="btn nav-btn" type="button" data-tab="users">کاربران و بن</button>
+        <button class="btn nav-btn" type="button" data-tab="kicks">لیست اخراج‌شده‌ها</button>
+        <button class="btn nav-btn" type="button" data-tab="mutes">لیست میوت‌شده‌ها</button>
+        <button class="btn nav-btn" type="button" data-tab="archives">آرشیو فصل‌ها</button>
+        <a class="btn nav-btn" href="/ladder.html">مشاهده لدر عمومی</a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-chip" id="adminSessionInfo">مدیر: —</div>
+        <button id="logoutBtn" class="btn" type="button">خروج از پنل</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <h2 id="viewTitle">نمای کلی و ریست لدر</h2>
+          <p class="sub">XP، لول و تایم آنلاین کاربران کاملاً دائمی و بدون تغییر می‌مانند.</p>
+        </div>
+        <button id="refreshBtn" class="btn" type="button">به‌روزرسانی داده‌ها</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">تعداد بازیکنان ثبت‌شده</div>
+          <div class="stat-val" id="statPlayers">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">فصل فعال حکم</div>
+          <div class="stat-val" id="statSeason">1</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">تعداد آرشیوهای ذخیره‌شده</div>
+          <div class="stat-val" id="statArchives">0</div>
+        </div>
+      </div>
+
+      <div id="tabOverview">
+        <div class="panel">
+          <h3>ریست امتیاز لدر، برد و باخت</h3>
+          <p class="desc">
+            با اجرای این عملیات، امتیاز لدر بازی انتخاب‌شده به مقدار پایه برمی‌گردد، برد و باخت صفر می‌شود و شماره فصل یک واحد افزایش می‌یابد.
+          </p>
+
+          <div class="reset-form">
+            <div class="field" style="margin:0;">
+              <label for="gameSelect">انتخاب بازی</label>
+              <select id="gameSelect">
+                <option value="hokm">حکم (hokm)</option>
+              </select>
+            </div>
+
+            <div class="field" style="margin:0;">
+              <label for="basePointsInput">امتیاز پایه پس از ریست</label>
+              <input id="basePointsInput" type="number" min="0" max="10000" value="1000" />
+            </div>
+
+            <label class="check-row">
+              <input id="archiveCheck" type="checkbox" checked />
+              <span>ثبت بکاپ/آرشیو فصل قبل</span>
+            </label>
+
+            <button id="openResetModalBtn" class="btn btn-danger" type="button">
+              ریست لدر، برد و باخت
+            </button>
+          </div>
+
+          <div id="dashMsg" class="alert hidden"></div>
+        </div>
+      </div>
+
+      <div id="tabRooms" class="hidden">
+        <div class="panel">
+          <h3>ساخت روم جدید</h3>
+          <div class="grid-3">
+            <div class="field" style="margin:0;">
+              <label for="newRoomName">نام روم</label>
+              <input id="newRoomName" type="text" placeholder="مثلاً Iran Room 03" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="newRoomCont">قاره</label>
+              <input id="newRoomCont" type="text" value="Asia" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="newRoomSub">منطقه</label>
+              <input id="newRoomSub" type="text" value="Middle East" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="newRoomCountry">کشور</label>
+              <input id="newRoomCountry" type="text" value="Iran" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="newRoomMinLvl">حداقل لول</label>
+              <input id="newRoomMinLvl" type="number" min="1" max="50" value="1" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="newRoomCap">ظرفیت</label>
+              <input id="newRoomCap" type="number" min="4" max="48" value="12" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <input id="newRoomPass" class="mini-input" type="password" placeholder="پسورد روم (اختیاری)" style="min-width:200px;height:36px;" />
+            <label class="check-row" style="padding:6px 10px;">
+              <input id="newRoomAi" type="checkbox" />
+              <span>روم AI</span>
+            </label>
+            <button id="createRoomBtn" class="btn btn-ok" type="button">ساخت روم</button>
+          </div>
+          <div id="roomMsg" class="alert hidden"></div>
+        </div>
+
+        <div class="panel">
+          <h3>لیست روم‌ها (لول، ظرفیت، پسورد و حذف)</h3>
+          <div id="roomMutesBox" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px;color:var(--muted);">
+            میوت‌های فعال این روم: <span id="roomMutesList">در حال بررسی...</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>نام روم</th>
+                  <th>مسیر</th>
+                  <th>ظرفیت</th>
+                  <th>حداقل لول</th>
+                  <th>رمز</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="roomsBody">
+                <tr><td colspan="6" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="tabRegions" class="hidden">
+        <div class="panel">
+          <h3>مدیریت درخت کشورها و مناطق</h3>
+          <div class="grid-3">
+            <div class="field" style="margin:0;">
+              <label for="contInput">قاره</label>
+              <input id="contInput" type="text" value="Asia" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="subInput">منطقه</label>
+              <input id="subInput" type="text" value="Middle East" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="countryInput">کشور</label>
+              <input id="countryInput" type="text" placeholder="مثلاً Turkey" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <input id="countryLabelInput" class="mini-input" type="text" placeholder="برچسب (اختیاری)" style="flex:1;min-width:200px;height:36px;" />
+            <button id="addCountryBtn" class="btn btn-ok" type="button">افزودن کشور</button>
+          </div>
+          <div class="row" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+            <input id="removeCountryInput" class="mini-input" type="text" placeholder="نام کشور برای حذف (مثلاً France)" style="flex:1;min-width:200px;height:36px;" />
+            <button id="removeCountryBtn" class="btn btn-danger" type="button">حذف کشور</button>
+          </div>
+          <div id="regionMsg" class="alert hidden"></div>
+        </div>
+      </div>
+
+      <div id="tabUsers" class="hidden">
+        <div class="panel">
+          <h3>اخراج و میوت فقط در یک روم مشخص</h3>
+          <div class="row" style="margin-bottom:14px;">
+            <select id="modRoomSelect" class="mini-input" style="min-width:220px;height:36px;">
+              <option value="">انتخاب روم...</option>
+            </select>
+            <input id="kickUserInput" class="mini-input" type="text" placeholder="نام کاربری برای اخراج از روم" style="min-width:200px;height:36px;" />
+            <input id="kickReasonInput" class="mini-input" type="text" placeholder="دلیل اخراج (اختیاری)" style="min-width:190px;height:36px;" />
+            <select id="kickCooldownSec" class="mini-input" style="height:36px;">
+              <option value="300">اخراج ۵ دقیقه</option>
+              <option value="900">اخراج ۱۵ دقیقه</option>
+              <option value="3600">اخراج ۱ ساعت</option>
+              <option value="86400">اخراج ۲۴ ساعت</option>
+              <option value="0">اخراج دائم از روم</option>
+            </select>
+            <button id="kickBtn" class="btn btn-danger" type="button">اخراج از روم</button>
+          </div>
+          <div class="row" style="margin-bottom:14px;padding-top:12px;border-top:1px solid var(--border);">
+            <select id="muteRoomSelect" class="mini-input" style="min-width:220px;height:36px;">
+              <option value="">انتخاب روم میوت...</option>
+            </select>
+            <input id="muteUserInput" class="mini-input" type="text" placeholder="نام کاربری برای میوت در روم" style="min-width:200px;height:36px;" />
+            <input id="muteReasonInput" class="mini-input" type="text" placeholder="دلیل میوت (اختیاری)" style="min-width:200px;height:36px;" />
+            <select id="muteDurationSec" class="mini-input" style="height:36px;">
+              <option value="900">میوت ۱۵ دقیقه</option>
+              <option value="3600">میوت ۱ ساعت</option>
+              <option value="86400">میوت ۲۴ ساعت</option>
+              <option value="0">میوت دائم</option>
+            </select>
+            <input id="muteCustomVal" class="mini-input" type="number" min="1" max="43200" placeholder="تایم دلخواه" style="width:110px;height:36px;" />
+            <select id="muteCustomUnit" class="mini-input" style="height:36px;">
+              <option value="60">دقیقه</option>
+              <option value="3600">ساعت</option>
+              <option value="1">ثانیه</option>
+            </select>
+            <button id="muteBtn" class="btn" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button">میوت در روم</button>
+            
+          </div>
+          <div id="userRoomMutesBox" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border);font-size:12.5px;color:var(--muted);">
+            میوت‌های فعال این روم: <span id="userRoomMutesList">در حال بررسی...</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>UID</th>
+                  <th>لول</th>
+                  <th>لدر</th>
+                  <th>وضعیت</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="usersBody">
+                <tr><td colspan="6" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="userMsg" class="alert hidden"></div>
+        </div>
+      </div>
+
+      <div id="tabKicks" class="hidden">
+        <div class="panel">
+          <h3>لیست کاربران اخراج‌شده از روم‌ها</h3>
+          <p class="desc">در این بخش می‌توانید اخراج موقت یا دائم یک کاربر را از روم مشخص بردارید تا دوباره بتواند وارد همان روم شود.</p>
+          <div class="row" style="margin-bottom:14px;">
+            <select id="kicksFilterRoom" class="mini-input" style="min-width:240px;height:36px;">
+              <option value="">همه روم‌ها</option>
+            </select>
+            <button id="refreshKicksBtn" class="btn" type="button">به‌روزرسانی لیست اخراج‌ها</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>روم</th>
+                  <th>دلیل</th>
+                  <th>وضعیت / زمان باقیمانده</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="kicksBody">
+                <tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="kickListMsg" class="alert hidden"></div>
+        </div>
+
+        <div class="panel">
+          <h3>لیست اخراج از کلاینت</h3>
+          <p class="desc">کاربرانی که از کل سیستم / همه روم‌ها اخراج دائم شده‌اند در این جدول نمایش داده می‌شوند و از همین‌جا می‌توانید از اخراج درشان بیاورید.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>نوع اخراج</th>
+                  <th>دلیل</th>
+                  <th>وضعیت</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="globalBansBody">
+                <tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="globalBanMsg" class="alert hidden"></div>
+        </div>
+
+        <div class="panel">
+          <h3>لیست اخراج از همه روم‌ها</h3>
+          <p class="desc">این کاربران از کلاینت اخراج نمی‌شوند اما اجازه ورود به هیچ رومی را ندارند و از همین‌جا می‌توانید از اخراج درشان بیاورید.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>نوع اخراج</th>
+                  <th>دلیل</th>
+                  <th>وضعیت</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="allRoomsBansBody">
+                <tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="allRoomsBanMsg" class="alert hidden"></div>
+        </div>
+      </div>
+
+      <div id="tabMutes" class="hidden">
+        <div class="panel">
+          <h3>لیست کاربران میوت‌شده (سراسری و روم‌ها)</h3>
+          <p class="desc">کاربرانی که میوت می‌شوند (چه سراسری و چه در روم مشخص) در این لیست قرار می‌گیرند و از همین‌جا می‌توانید میوت آن‌ها را بردارید.</p>
+          <div class="row" style="margin-bottom:14px;">
+            <button id="refreshMutesBtn" class="btn" type="button">به‌روزرسانی لیست میوت‌ها</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>نوع</th>
+                  <th>روم</th>
+                  <th>دلیل</th>
+                  <th>وضعیت / زمان باقیمانده</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="mutesBody">
+                <tr><td colspan="6" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="muteListMsg" class="alert hidden"></div>
+        </div>
+      </div>
+
+      <div id="tabArchives" class="hidden">
+        <div class="panel">
+          <h3>آرشیو فصل‌های ریست‌شده</h3>
+          <p class="desc">آخرین اسنپ‌شات‌های ثبت‌شده پیش از ریست لدر.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>تاریخ</th>
+                  <th>بازی</th>
+                  <th>تعداد بازیکن</th>
+                  <th>امتیاز پایه</th>
+                  <th>انجام‌دهنده</th>
+                </tr>
+              </thead>
+              <tbody id="archivesBody">
+                <tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <div id="resetModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>تایید نهایی ریست لدر</h3>
+      <p>
+        این کار امتیاز لدر، برد و باخت همه بازیکنان در بازی انتخاب‌شده را ریست می‌کند. برای ادامه عبارت
+        <strong style="color:#fff;">RESET</strong> را وارد کنید.
+      </p>
+      <div class="field">
+        <label for="confirmPhrase">عبارت تایید</label>
+        <input id="confirmPhrase" type="text" placeholder="RESET" autocomplete="off" />
+      </div>
+      <div class="modal-actions">
+        <button id="cancelResetBtn" class="btn" type="button">انصراف</button>
+        <button id="confirmResetBtn" class="btn btn-danger" type="button">تایید و اجرا</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOKEN_KEY = "admin_panel_token_v1";
+    let adminToken = sessionStorage.getItem(TOKEN_KEY) || "";
+    let archivesCache = [];
+
+    const authView = document.getElementById("authView");
+    const dashView = document.getElementById("dashView");
+    const loginForm = document.getElementById("loginForm");
+    const otpField = document.getElementById("otpField");
+    const authMsg = document.getElementById("authMsg");
+    const dashMsg = document.getElementById("dashMsg");
+    const roomMsg = document.getElementById("roomMsg");
+    const regionMsg = document.getElementById("regionMsg");
+    const userMsg = document.getElementById("userMsg");
+    const resetModal = document.getElementById("resetModal");
+    const confirmPhrase = document.getElementById("confirmPhrase");
+    const roomsBody = document.getElementById("roomsBody");
+    const usersBody = document.getElementById("usersBody");
+
+    const TAB_TITLES = {
+      overview: "نمای کلی و ریست لدر",
+      rooms: "مدیریت روم‌ها",
+      regions: "کشورها و مناطق",
+      users: "کاربران و بن",
+      archives: "آرشیو فصل‌های ریست‌شده",
+      kicks: "لیست اخراج‌شده‌ها",
+      mutes: "لیست میوت‌شده‌ها",
+    };
+
+    function setAlert(el, type, text) {
+      el.className = "alert " + (type === "ok" ? "alert-ok" : "alert-err");
+      el.textContent = text;
+      el.classList.remove("hidden");
+    }
+
+    function clearAlert(el) {
+      el.classList.add("hidden");
+      el.textContent = "";
+    }
+
+    function esc(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function adminFetch(url, options = {}) {
+      const headers = Object.assign({}, options.headers || {}, {
+        Authorization: "Bearer " + adminToken,
+        "Content-Type": "application/json",
+      });
+      const res = await fetch(url, Object.assign({}, options, { headers, cache: "no-store" }));
+      if (res.status === 401 || res.status === 403) {
+        adminToken = "";
+        sessionStorage.removeItem(TOKEN_KEY);
+        showAuth("نشست مدیریت منقضی شد یا نامعتبر است. دوباره وارد شوید.");
+        throw new Error("UNAUTHORIZED");
+      }
+      return res;
+    }
+
+    function showAuth(msgText = "") {
+      dashView.classList.add("hidden");
+      authView.classList.remove("hidden");
+      if (msgText) setAlert(authMsg, "err", msgText);
+      else clearAlert(authMsg);
+    }
+
+    function showDash() {
+      authView.classList.add("hidden");
+      dashView.classList.remove("hidden");
+      clearAlert(dashMsg);
+    }
+
+    function renderArchives(list) {
+      const body = document.getElementById("archivesBody");
+      if (!Array.isArray(list) || !list.length) {
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هنوز آرشیوی ثبت نشده است.</td></tr>';
+        return;
+      }
+      body.innerHTML = list.map((item) => `
+        <tr>
+          <td>${esc(item.archivedAt ? new Date(item.archivedAt).toLocaleString("fa-IR") : "—")}</td>
+          <td>${esc(item.game || "hokm")}</td>
+          <td>${Number(item.playersCount || 0)}</td>
+          <td>${Number(item.resetPointsTo || 1000)}</td>
+          <td>${esc(item.actor || "admin")}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadRooms() {
+      const res = await adminFetch("/api/admin/lobby-config");
+      const data = await res.json().catch(() => ({}));
+      const rooms = Array.isArray(data.rooms) ? data.rooms : [];
+      if (!rooms.length) {
+        roomsBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">رومی ثبت نشده است.</td></tr>';
+        return;
+      }
+      const roomOptionsHtml = '<option value="">انتخاب روم...</option>' + rooms.map((r) =>
+        `<option value="${esc(r.id)}">${esc(r.name)} (${esc(r.id)})</option>`
+      ).join("");
+      const modRoomSelect = document.getElementById("modRoomSelect");
+      const muteRoomSelect = document.getElementById("muteRoomSelect");
+      if (modRoomSelect) {
+        const prev = modRoomSelect.value;
+        modRoomSelect.innerHTML = roomOptionsHtml;
+        if (prev && rooms.some((r) => String(r.id) === prev)) modRoomSelect.value = prev;
+        else if (rooms.length) modRoomSelect.value = String(rooms[0].id);
+      }
+      if (muteRoomSelect) {
+        const prevMute = muteRoomSelect.value || modRoomSelect?.value || "";
+        muteRoomSelect.innerHTML = '<option value="">انتخاب روم میوت...</option>' + rooms.map((r) =>
+          `<option value="${esc(r.id)}">${esc(r.name)} (${esc(r.id)})</option>`
+        ).join("");
+        if (prevMute && rooms.some((r) => String(r.id) === prevMute)) muteRoomSelect.value = prevMute;
+        else if (rooms.length) muteRoomSelect.value = String(rooms[0].id);
+      }
+      roomsBody.innerHTML = rooms.map((r) => `
+        <tr data-room-id="${esc(r.id)}">
+          <td><strong>${esc(r.name)}</strong> ${r.isAiRoom ? '<span class="badge">AI</span>' : ''}</td>
+          <td style="color:var(--muted);">${esc(r.continent)} / ${esc(r.subregion)} / ${esc(r.country)}</td>
+          <td><input class="mini-input room-cap" type="number" min="4" max="48" value="${Number(r.maxPlayers || 12)}" style="width:70px;" /></td>
+          <td><input class="mini-input room-lvl" type="number" min="1" max="50" value="${Number(r.minLevel || 1)}" style="width:66px;" /></td>
+          <td>${r.hasPassword ? '<span class="badge badge-lock">قفل</span>' : '<span style="color:var(--muted);">باز</span>'}</td>
+          <td>
+            <div class="row">
+              <input class="mini-input room-pass" type="password" placeholder="رمز جدید" style="width:96px;" />
+              <button class="btn btn-ok btn-sm" type="button" data-room-action="save">ذخیره</button>
+              <button class="btn btn-sm" type="button" data-room-action="clear-pass">حذف رمز</button>
+              <button class="btn btn-danger btn-sm" type="button" data-room-action="delete">حذف</button>
+            </div>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadUsers() {
+      const res = await adminFetch("/api/admin/users");
+      const data = await res.json().catch(() => ({}));
+      const users = Array.isArray(data.users) ? data.users : [];
+      if (!users.length) {
+        usersBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">کاربری یافت نشد.</td></tr>';
+        return;
+      }
+      usersBody.innerHTML = users.map((u) => {
+        const badges = [];
+        if (u.banned) badges.push(`<span class="badge badge-ban">بن (${esc(u.banReason || "بدون دلیل")})</span>`);
+        if (u.muted) badges.push(`<span class="badge badge-mute">میوت</span>`);
+        badges.push(u.online ? '<span class="badge badge-on">آنلاین</span>' : '<span style="color:var(--muted);">آفلاین</span>');
+
+        const actionButtons = [];
+        if (u.banned) {
+          actionButtons.push('<span class="badge badge-ban">اخراج از کلاینت</span>');
+        } else {
+          actionButtons.push('<button class="btn btn-danger btn-sm" type="button" data-user-action="kick">اخراج از کلاینت</button>');
+        }
+        if (u.allRoomsBanned) {
+          actionButtons.push('<span class="badge badge-ban">همه روم‌ها</span>');
+        } else {
+          actionButtons.push('<button class="btn btn-danger btn-sm" type="button" data-user-action="ban-all-rooms">همه روم‌ها</button>');
+        }
+        if (!u.muted) {
+          actionButtons.push('<button class="btn btn-sm" style="background:rgba(245,158,11,0.16);border-color:rgba(245,158,11,0.5);color:#fde68a;" type="button" data-user-action="mute">میوت دائم</button>');
+        } else {
+          actionButtons.push('<button class="btn btn-ok btn-sm" type="button" data-user-action="unmute">رفع میوت</button>');
+        }
+
+        return `
+          <tr data-username="${esc(u.username)}">
+            <td><strong>${esc(u.username)}</strong></td>
+            <td>${esc(u.uid ?? "-")}</td>
+            <td>${Number(u.level || 1)}</td>
+            <td>${Number(u.ladderPoints ?? 1000)}</td>
+            <td><div class="row" style="gap:4px;">${badges.join(" ")}</div></td>
+            <td><div class="row" style="gap:6px;">${actionButtons.join(" ")}</div></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    roomsBody.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-room-action]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-room-id]");
+      const roomId = tr?.dataset.roomId;
+      if (!roomId) return;
+      const action = btn.dataset.roomAction;
+      clearAlert(roomMsg);
+
+      if (action === "save" || action === "clear-pass") {
+        const maxPlayers = Number(tr.querySelector(".room-cap")?.value || 12);
+        const minLevel = Number(tr.querySelector(".room-lvl")?.value || 1);
+        const password = action === "clear-pass" ? "" : (tr.querySelector(".room-pass")?.value || "");
+        const clearPassword = action === "clear-pass";
+        try {
+          const res = await adminFetch("/api/admin/rooms/update", {
+            method: "POST",
+            body: JSON.stringify({ roomId, maxPlayers, minLevel, password, clearPassword }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(roomMsg, "err", data.error || "خطا در ذخیره روم.");
+          if (tr.querySelector(".room-pass")) tr.querySelector(".room-pass").value = "";
+          setAlert(roomMsg, "ok", "تنظیمات روم ذخیره شد.");
+          await loadRooms();
+        } catch (err) {
+          if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در ذخیره روم.");
+        }
+      } else if (action === "delete") {
+        if (!confirm(`روم «${roomId}» حذف شود؟`)) return;
+        try {
+          const res = await adminFetch("/api/admin/rooms/delete", {
+            method: "POST",
+            body: JSON.stringify({ roomId }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(roomMsg, "err", data.error || "حذف روم انجام نشد.");
+          setAlert(roomMsg, "ok", "روم حذف شد.");
+          await loadRooms();
+        } catch (err) {
+          if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در حذف روم.");
+        }
+      }
+    });
+
+    usersBody.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-user-action]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-username]");
+      const username = tr?.dataset.username;
+      if (!username) return;
+      const action = btn.dataset.userAction;
+      clearAlert(userMsg);
+
+      try {
+        if (action === "kick") {
+          const res = await adminFetch("/api/admin/users/kick", {
+            method: "POST",
+            body: JSON.stringify({ username, banDurationSec: 0, reason: "توسط مدیر به صورت همیشگی اخراج شدید." }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "اخراج انجام نشد.");
+          setAlert(userMsg, "ok", `کاربر ${username} به صورت همیشگی اخراج شد. برای رفع اخراج از لیست اخراج شدگان اقدام کنید.`);
+        } else if (action === "unban") {
+          const res = await adminFetch("/api/admin/users/unban", {
+            method: "POST",
+            body: JSON.stringify({ username }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع بن انجام نشد.");
+          setAlert(userMsg, "ok", `بن کاربر ${username} برداشته شد.`);
+        } else if (action === "mute") {
+          const res = await adminFetch("/api/admin/users/mute", {
+            method: "POST",
+            body: JSON.stringify({ username, durationSec: 0, reason: "توسط مدیر به صورت همیشگی در چت روم میوت شدید." }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "میوت انجام نشد.");
+          setAlert(userMsg, "ok", `کاربر ${username} میوت شد.`);
+        } else if (action === "unmute") {
+          const res = await adminFetch("/api/admin/users/unmute", {
+            method: "POST",
+            body: JSON.stringify({ username }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "رفع میوت انجام نشد.");
+          setAlert(userMsg, "ok", `میوت کاربر ${username} برداشته شد.`);
+        } else if (action === "ban-all-rooms") {
+          const res = await adminFetch("/api/admin/users/ban-all-rooms", {
+            method: "POST",
+            body: JSON.stringify({ username, reason: "توسط مدیر ورود به همه روم‌ها برای شما مسدود شد." }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return setAlert(userMsg, "err", data.error || "اخراج از همه روم‌ها انجام نشد.");
+          setAlert(userMsg, "ok", `ورود کاربر ${username} به همه روم‌ها مسدود شد. برای رفع آن از لیست اخراج‌شده‌ها اقدام کنید.`);
+        }
+        await loadUsers();
+        await loadRoomMutes();
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در انجام عملیات کاربر.");
+      }
+    });
+
+    async function loadDashboard() {
+      if (!adminToken) return showAuth();
+      try {
+        const [meRes, ladderRes, archRes] = await Promise.all([
+          adminFetch("/api/admin/me"),
+          adminFetch("/api/admin/ladder-summary?game=hokm"),
+          adminFetch("/api/admin/ladder-archives"),
+        ]);
+        if (!meRes.ok || !ladderRes.ok) throw new Error("LOAD_FAILED");
+
+        const me = await meRes.json();
+        const summary = await ladderRes.json();
+        archivesCache = archRes.ok ? await archRes.json() : [];
+        if (!Array.isArray(archivesCache)) archivesCache = archivesCache?.archives || [];
+
+        document.getElementById("adminSessionInfo").textContent = "مدیر: " + (me.username || "ادمین");
+        document.getElementById("statPlayers").textContent = String(summary.playersCount ?? 0);
+        document.getElementById("statSeason").textContent = String(summary.currentSeason ?? 1);
+        document.getElementById("statArchives").textContent = String(archivesCache.length);
+        renderArchives(archivesCache);
+        await Promise.all([
+          loadRooms().catch(() => {}),
+          loadUsers().catch(() => {}),
+          loadRoomKicks().catch(() => {}),
+          loadGlobalBans().catch(() => {}),
+          loadAllRoomsBans().catch(() => {}),
+          loadAllMutes().catch(() => {}),
+        ]);
+        showDash();
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") {
+          setAlert(dashMsg, "err", "خطا در دریافت اطلاعات پنل مدیریت.");
+        }
+      }
+    }
+
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearAlert(authMsg);
+      const username = document.getElementById("adminUser").value.trim();
+      const password = document.getElementById("adminPass").value;
+      const otp = document.getElementById("adminOtp").value.trim();
+      const loginBtn = document.getElementById("loginBtn");
+      loginBtn.disabled = true;
+
+      try {
+        const res = await fetch("/api/admin/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password, otp: otp || undefined }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 428 || data.requiresOtp || data.requires2fa || data.step === "2fa") {
+          otpField.classList.remove("hidden");
+          document.getElementById("adminOtp").focus();
+          setAlert(authMsg, "err", data.message || "کد تایید دومرحله‌ای را وارد کنید.");
+          return;
+        }
+        if (!res.ok || !data.token) {
+          setAlert(authMsg, "err", data.error || "ورود ناموفق بود.");
+          return;
+        }
+        adminToken = data.token;
+        sessionStorage.setItem(TOKEN_KEY, adminToken);
+        document.getElementById("adminPass").value = "";
+        document.getElementById("adminOtp").value = "";
+        otpField.classList.add("hidden");
+        await loadDashboard();
+      } catch {
+        setAlert(authMsg, "err", "ارتباط با سرور برقرار نشد.");
+      } finally {
+        loginBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      try {
+        if (adminToken) await adminFetch("/api/admin/logout", { method: "POST" });
+      } catch {}
+      adminToken = "";
+      sessionStorage.removeItem(TOKEN_KEY);
+      otpField.classList.add("hidden");
+      showAuth();
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", loadDashboard);
+
+    document.querySelectorAll(".nav-btn[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".nav-btn[data-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.getElementById("tabOverview").classList.toggle("hidden", tab !== "overview");
+        document.getElementById("tabRooms").classList.toggle("hidden", tab !== "rooms");
+        document.getElementById("tabRegions").classList.toggle("hidden", tab !== "regions");
+        document.getElementById("tabUsers").classList.toggle("hidden", tab !== "users");
+        document.getElementById("tabKicks").classList.toggle("hidden", tab !== "kicks");
+        document.getElementById("tabMutes").classList.toggle("hidden", tab !== "mutes");
+        document.getElementById("tabArchives").classList.toggle("hidden", tab !== "archives");
+        document.getElementById("viewTitle").textContent = TAB_TITLES[tab] || "پنل مدیریت";
+        if (tab === "kicks") loadRoomKicks();
+        if (tab === "mutes") loadAllMutes();
+        if (tab === "users") { loadUsers(); loadRoomMutes(); }
+      });
+    });
+
+    document.getElementById("createRoomBtn").addEventListener("click", async () => {
+      clearAlert(roomMsg);
+      try {
+        const res = await adminFetch("/api/admin/rooms/create", {
+          method: "POST",
+          body: JSON.stringify({
+            name: document.getElementById("newRoomName").value.trim(),
+            continent: document.getElementById("newRoomCont").value.trim(),
+            subregion: document.getElementById("newRoomSub").value.trim(),
+            country: document.getElementById("newRoomCountry").value.trim(),
+            minLevel: Number(document.getElementById("newRoomMinLvl").value) || 1,
+            maxPlayers: Number(document.getElementById("newRoomCap").value) || 12,
+            password: document.getElementById("newRoomPass").value,
+            isAiRoom: document.getElementById("newRoomAi").checked,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(roomMsg, "err", data.error || "ساخت روم انجام نشد.");
+        document.getElementById("newRoomName").value = "";
+        document.getElementById("newRoomPass").value = "";
+        setAlert(roomMsg, "ok", "روم ساخته شد.");
+        await loadRooms();
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در ساخت روم.");
+      }
+    });
+
+    document.getElementById("addCountryBtn").addEventListener("click", async () => {
+      clearAlert(regionMsg);
+      try {
+        const res = await adminFetch("/api/admin/regions/add-country", {
+          method: "POST",
+          body: JSON.stringify({
+            continent: document.getElementById("contInput").value.trim(),
+            subregion: document.getElementById("subInput").value.trim(),
+            country: document.getElementById("countryInput").value.trim(),
+            label: document.getElementById("countryLabelInput").value.trim(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(regionMsg, "err", data.error || "افزودن کشور انجام نشد.");
+        document.getElementById("countryInput").value = "";
+        document.getElementById("countryLabelInput").value = "";
+        setAlert(regionMsg, "ok", "کشور اضافه شد.");
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(regionMsg, "err", "خطا در افزودن کشور.");
+      }
+    });
+
+    document.getElementById("removeCountryBtn").addEventListener("click", async () => {
+      const country = document.getElementById("removeCountryInput").value.trim();
+      if (!country) return;
+      clearAlert(regionMsg);
+      try {
+        const res = await adminFetch("/api/admin/regions/remove-country", {
+          method: "POST",
+          body: JSON.stringify({ country }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(regionMsg, "err", data.error || "حذف کشور انجام نشد.");
+        document.getElementById("removeCountryInput").value = "";
+        setAlert(regionMsg, "ok", "کشور حذف شد.");
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(regionMsg, "err", "خطا در حذف کشور.");
+      }
+    });
+
+    document.getElementById("kickBtn").addEventListener("click", async () => {
+      const roomId = document.getElementById("modRoomSelect")?.value || "";
+      const username = document.getElementById("kickUserInput").value.trim();
+      if (!roomId) return setAlert(userMsg, "err", "ابتدا روم مورد نظر را انتخاب کنید.");
+      if (!username) return;
+      clearAlert(userMsg);
+      try {
+        const res = await adminFetch("/api/admin/rooms/kick", {
+          method: "POST",
+          body: JSON.stringify({
+            roomId,
+            username,
+            reason: document.getElementById("kickReasonInput").value.trim(),
+            cooldownSec: Number(document.getElementById("kickCooldownSec")?.value ?? 300),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(userMsg, "err", data.error || "اخراج از روم انجام نشد.");
+        document.getElementById("kickUserInput").value = "";
+        document.getElementById("kickReasonInput").value = "";
+        setAlert(userMsg, "ok", `کاربر ${username} از روم اخراج شد (خارج‌شده: ${data.kickedMembers ?? 0})`);
+        await loadUsers();
+        await loadRoomMutes();
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در اخراج کاربر از روم.");
+      }
+    });
+
+    document.getElementById("openResetModalBtn").addEventListener("click", () => {
+      confirmPhrase.value = "";
+      resetModal.classList.remove("hidden");
+      confirmPhrase.focus();
+    });
+
+    document.getElementById("cancelResetBtn").addEventListener("click", () => {
+      resetModal.classList.add("hidden");
+    });
+
+    document.getElementById("confirmResetBtn").addEventListener("click", async () => {
+      if (confirmPhrase.value.trim() !== "RESET") {
+        setAlert(dashMsg, "err", "برای تایید، دقیقاً عبارت RESET را وارد کنید.");
+        return;
+      }
+      const confirmBtn = document.getElementById("confirmResetBtn");
+      confirmBtn.disabled = true;
+      try {
+        const res = await adminFetch("/api/admin/ladder/reset", {
+          method: "POST",
+          body: JSON.stringify({
+            game: document.getElementById("gameSelect").value,
+            resetPointsTo: Number(document.getElementById("basePointsInput").value) || 1000,
+            archiveSeason: document.getElementById("archiveCheck").checked,
+            confirm: "RESET",
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setAlert(dashMsg, "err", data.error || "ریست لدر انجام نشد.");
+          return;
+        }
+        resetModal.classList.add("hidden");
+        setAlert(dashMsg, "ok", `ریست با موفقیت انجام شد. تعداد کاربران به‌روزشده: ${data.affected ?? 0}`);
+        await loadDashboard();
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") {
+          setAlert(dashMsg, "err", "خطا در اجرای ریست لدر.");
+        }
+      } finally {
+        confirmBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("muteBtn")?.addEventListener("click", async () => {
+      const roomId = document.getElementById("muteRoomSelect")?.value || document.getElementById("modRoomSelect")?.value || "";
+      const username = document.getElementById("muteUserInput").value.trim();
+      if (!roomId) return setAlert(userMsg, "err", "ابتدا روم مورد نظر را انتخاب کنید.");
+      if (!username) return;
+      clearAlert(userMsg);
+      try {
+        const res = await adminFetch("/api/admin/rooms/mute", {
+          method: "POST",
+          body: JSON.stringify({
+            roomId,
+            username,
+            reason: document.getElementById("muteReasonInput").value.trim(),
+            durationSec: (() => {
+              const customVal = Number(document.getElementById("muteCustomVal")?.value || 0);
+              const unitSec = Number(document.getElementById("muteCustomUnit")?.value || 60);
+              if (customVal > 0) return Math.round(customVal * unitSec);
+              return Number(document.getElementById("muteDurationSec").value || 0);
+            })(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(userMsg, "err", data.error || "میوت در روم انجام نشد.");
+        setAlert(userMsg, "ok", `کاربر ${username} در روم میوت شد.`);
+        await Promise.all([loadUsers(), loadRoomMutes(), loadAllMutes()]);
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(userMsg, "err", "خطا در میوت کردن کاربر در روم.");
+      }
+    });
+
+
+
+
+    async function loadRoomMutes() {
+      const roomId = document.getElementById("muteRoomSelect")?.value || document.getElementById("modRoomSelect")?.value || "";
+      const els = [
+        document.getElementById("userRoomMutesList"),
+        document.getElementById("roomMutesList"),
+      ].filter(Boolean);
+      if (!els.length) return;
+      if (!roomId) {
+        els.forEach((el) => { el.textContent = "رومی انتخاب نشده است."; });
+        return;
+      }
+      try {
+        const res = await adminFetch("/api/admin/rooms/mutes", {
+          method: "POST",
+          body: JSON.stringify({ roomId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data.mutes) ? data.mutes : [];
+        if (!list.length) {
+          els.forEach((el) => { el.textContent = "هیچ کاربر میوت‌شده‌ای در این روم نیست."; });
+          return;
+        }
+        const html = list.map((m) => {
+          const rem = m.expiresAt ? `${Math.max(1, Math.ceil(m.remainingSec / 60))} دقیقه باقی‌مانده` : "دائم";
+          return `<span class="badge badge-mute" style="margin-left:6px;">${esc(m.username)} (${rem})</span>`;
+        }).join(" ");
+        els.forEach((el) => { el.innerHTML = html; });
+      } catch {
+        els.forEach((el) => { el.textContent = "خطا در دریافت لیست میوت‌ها."; });
+      }
+    }
+
+    document.getElementById('modRoomSelect')?.addEventListener('change', () => {
+      const m = document.getElementById('muteRoomSelect');
+      const k = document.getElementById('modRoomSelect');
+      if (m && k && k.value) m.value = k.value;
+      loadRoomMutes();
+    });
+    document.getElementById('muteRoomSelect')?.addEventListener('change', () => {
+      const m = document.getElementById('muteRoomSelect');
+      const k = document.getElementById('modRoomSelect');
+      if (m && k && m.value) k.value = m.value;
+      loadRoomMutes();
+    });
+    async function loadRoomKicks() {
+      const body = document.getElementById("kicksBody");
+      const roomId = document.getElementById("kicksFilterRoom")?.value || "";
+      if (!body) return;
+      try {
+        const res = await adminFetch("/api/admin/rooms/kicks", {
+          method: "POST",
+          body: JSON.stringify({ roomId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        const list = Array.isArray(data.kicks) ? data.kicks : [];
+        if (!list.length) {
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هیچ کاربر اخراج‌شده فعالی وجود ندارد.</td></tr>';
+          return;
+        }
+        body.innerHTML = list.map((k) => {
+          const remText = k.expiresAt
+            ? `${Math.max(1, Math.ceil((k.remainingSec || 0) / 60))} دقیقه باقی‌مانده`
+            : "دائم";
+          return `
+            <tr data-kick-room="${esc(k.roomId)}" data-kick-user="${esc(k.username)}">
+              <td><strong>${esc(k.username)}</strong></td>
+              <td>${esc(k.roomId)}</td>
+              <td style="color:var(--muted);">${esc(k.reason || "—")}</td>
+              <td><span class="badge badge-ban">${esc(remText)}</span></td>
+              <td><button class="btn btn-ok btn-sm" type="button" data-unkick-btn="1">رفع اخراج</button></td>
+            </tr>
+          `;
+        }).join("");
+      } catch {
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">خطا در دریافت لیست اخراج‌شده‌ها.</td></tr>';
+      }
+    }
+
+    document.getElementById("refreshKicksBtn")?.addEventListener("click", loadRoomKicks);
+    document.getElementById("kicksFilterRoom")?.addEventListener("change", loadRoomKicks);
+    document.getElementById("kicksBody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-unkick-btn]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-kick-room][data-kick-user]");
+      const roomId = tr?.dataset.kickRoom || "";
+      const username = tr?.dataset.kickUser || "";
+      const msgEl = document.getElementById("kickListMsg");
+      if (!roomId || !username) return;
+      try {
+        const res = await adminFetch("/api/admin/rooms/unkick", {
+          method: "POST",
+          body: JSON.stringify({ roomId, username }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(msgEl, "err", data.error || "رفع اخراج انجام نشد.");
+        setAlert(msgEl, "ok", `اخراج کاربر ${username} از روم ${roomId} برداشته شد.`);
+        await loadRoomKicks();
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(msgEl, "err", "خطا در رفع اخراج.");
+      }
+    });
+
+    async function loadGlobalBans() {
+      const body = document.getElementById("globalBansBody");
+      if (!body) return;
+      try {
+        const res = await adminFetch("/api/admin/users");
+        const data = await res.json().catch(() => ({}));
+        const list = (Array.isArray(data.users) ? data.users : []).filter((u) => u.banned);
+        if (!list.length) {
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هیچ کاربر اخراج دائمی فعالی وجود ندارد.</td></tr>';
+          return;
+        }
+        body.innerHTML = list.map((u) => `
+          <tr data-ban-user="${esc(u.username)}">
+            <td><strong>${esc(u.username)}</strong></td>
+            <td><span class="badge badge-ban">اخراج از کلاینت</span></td>
+            <td style="color:var(--muted);">${esc(u.banReason || "توسط مدیر")}</td>
+            <td><span class="badge badge-ban">دائم</span></td>
+            <td><button class="btn btn-ok btn-sm" type="button" data-unban-global-btn="1">خارج کردن از اخراج</button></td>
+          </tr>
+        `).join("");
+      } catch {
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">خطا در دریافت لیست اخراج دائمی.</td></tr>';
+      }
+    }
+
+    document.getElementById("globalBansBody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-unban-global-btn]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-ban-user]");
+      const username = tr?.dataset.banUser || "";
+      const msgEl = document.getElementById("globalBanMsg");
+      if (!username) return;
+      try {
+        const res = await adminFetch("/api/admin/users/unban", {
+          method: "POST",
+          body: JSON.stringify({ username }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(msgEl, "err", data.error || "خارج کردن از اخراج انجام نشد.");
+        setAlert(msgEl, "ok", `کاربر ${username} از لیست اخراج دائمی خارج شد.`);
+        await Promise.all([loadGlobalBans(), loadUsers(), loadRoomKicks()]);
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(msgEl, "err", "خطا در خارج کردن از اخراج.");
+      }
+    });
+
+    async function loadAllRoomsBans() {
+      const body = document.getElementById("allRoomsBansBody");
+      if (!body) return;
+      try {
+        const res = await adminFetch("/api/admin/users/all-rooms-bans", { method: "GET" });
+        const data = await res.json().catch(() => ({}));
+        let list = Array.isArray(data.bans) ? data.bans : [];
+        if (!list.length) {
+          const uRes = await adminFetch("/api/admin/users", { method: "GET" }).catch(() => null);
+          const uData = uRes ? await uRes.json().catch(() => ({})) : {};
+          list = (Array.isArray(uData.users) ? uData.users : [])
+            .filter((u) => u && u.allRoomsBanned)
+            .map((u) => ({
+              username: u.username,
+              reason: u.allRoomsBanReason || "توسط مدیر",
+              expiresAt: 0,
+            }));
+        }
+        if (!list.length) {
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هیچ کاربری از همه روم‌ها اخراج نشده است.</td></tr>';
+          return;
+        }
+        body.innerHTML = list.map((b) => `
+          <tr data-allrooms-user="${esc(b.username)}">
+            <td><strong>${esc(b.username)}</strong></td>
+            <td><span class="badge badge-ban">همه روم‌ها</span></td>
+            <td style="color:var(--muted);">${esc(b.reason || "توسط مدیر")}</td>
+            <td><span class="badge badge-ban">دائم</span></td>
+            <td><button class="btn btn-ok btn-sm" type="button" data-unban-allrooms-btn="1">خارج کردن از اخراج</button></td>
+          </tr>
+        `).join("");
+      } catch {
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">خطا در دریافت لیست اخراج از همه روم‌ها.</td></tr>';
+      }
+    }
+
+    document.getElementById("allRoomsBansBody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-unban-allrooms-btn]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-allrooms-user]");
+      const username = tr?.dataset.allroomsUser || "";
+      const msgEl = document.getElementById("allRoomsBanMsg");
+      if (!username) return;
+      try {
+        const res = await adminFetch("/api/admin/users/unban-all-rooms", {
+          method: "POST",
+          body: JSON.stringify({ username }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(msgEl, "err", data.error || "خارج کردن از اخراج انجام نشد.");
+        setAlert(msgEl, "ok", `کاربر ${username} از لیست اخراج همه روم‌ها خارج شد.`);
+        await Promise.all([loadAllRoomsBans(), loadUsers()]);
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(msgEl, "err", "خطا در خارج کردن از اخراج.");
+      }
+    });
+
+    document.querySelector('[data-tab="kicks"]')?.addEventListener("click", () => {
+      loadRoomKicks();
+      loadGlobalBans();
+      loadAllRoomsBans();
+    });
+    document.getElementById("refreshKicksBtn")?.addEventListener("click", () => {
+      loadGlobalBans();
+      loadAllRoomsBans();
+    });
+
+    async function loadAllMutes() {
+      const body = document.getElementById("mutesBody");
+      if (!body) return;
+      try {
+        const res = await adminFetch("/api/admin/users/mutes", { method: "GET" });
+        const data = await res.json().catch(() => ({}));
+        const gList = Array.isArray(data.globalMutes) ? data.globalMutes : [];
+        const rList = Array.isArray(data.roomMutes) ? data.roomMutes : [];
+        const all = [...gList, ...rList];
+        if (!all.length) {
+          body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">هیچ کاربر میوت‌شده فعالی وجود ندارد.</td></tr>';
+          return;
+        }
+        body.innerHTML = all.map((m) => {
+          const isGlobal = m.scope === "global";
+          const remText = m.expiresAt
+            ? `${Math.max(1, Math.ceil((m.remainingSec || 0) / 60))} دقیقه باقی‌مانده`
+            : "دائم";
+          return `
+            <tr data-mute-scope="${esc(m.scope)}" data-mute-room="${esc(m.roomId || "")}" data-mute-user="${esc(m.username)}">
+              <td><strong>${esc(m.username)}</strong></td>
+              <td>${isGlobal ? '<span class="badge badge-mute">سراسری</span>' : '<span class="badge">روم</span>'}</td>
+              <td>${isGlobal ? "همه روم‌ها" : esc(m.roomId)}</td>
+              <td style="color:var(--muted);">${esc(m.reason || "—")}</td>
+              <td><span class="badge badge-mute">${esc(remText)}</span></td>
+              <td><button class="btn btn-ok btn-sm" type="button" data-unmute-btn="1">رفع میوت</button></td>
+            </tr>
+          `;
+        }).join("");
+      } catch {
+        body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">خطا در دریافت لیست میوت‌شده‌ها.</td></tr>';
+      }
+    }
+
+    document.getElementById("refreshMutesBtn")?.addEventListener("click", loadAllMutes);
+    document.getElementById("mutesBody")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-unmute-btn]");
+      if (!btn) return;
+      const tr = btn.closest("tr[data-mute-scope][data-mute-user]");
+      const scope = tr?.dataset.muteScope || "global";
+      const roomId = tr?.dataset.muteRoom || "";
+      const username = tr?.dataset.muteUser || "";
+      const msgEl = document.getElementById("muteListMsg");
+      if (!username) return;
+      try {
+        const endpoint = scope === "room" ? "/api/admin/rooms/unmute" : "/api/admin/users/unmute";
+        const payload = scope === "room" ? { roomId, username } : { username };
+        const res = await adminFetch(endpoint, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(msgEl, "err", data.error || "رفع میوت انجام نشد.");
+        setAlert(msgEl, "ok", `میوت کاربر ${username} برداشته شد.`);
+        await Promise.all([loadAllMutes(), loadUsers(), loadRoomMutes()]);
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(msgEl, "err", "خطا در رفع میوت.");
+      }
+    });
+
+
+        if (adminToken) loadDashboard();
+    else showAuth();
+  </script>
+</body>
+</html>

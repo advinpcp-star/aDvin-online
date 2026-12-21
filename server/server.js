@@ -5,17 +5,6 @@ const crypto = require("crypto");
 const WebSocket = require("ws");
 const { pool, initDb, loadLobbySettings, saveLobbySettings , loadHostModerationDb, saveHostModerationDb} = require("./db");
 const aiMatchEngine = require("./ai_match_engine");
-const aiBotEngine = require("./ai_bot_engine");
-const hokmCore = require("./public/hokm-core.js");
-
-let eventLoopDelayHist = null;
-try {
-  const { monitorEventLoopDelay } = require("perf_hooks");
-  if (typeof monitorEventLoopDelay === "function") {
-    eventLoopDelayHist = monitorEventLoopDelay({ resolution: 20 });
-    eventLoopDelayHist.enable();
-  }
-} catch (_) {}
 
 let createAdminGuard = null;
 let createAdminRoutes = null;
@@ -110,6 +99,12 @@ function saveHostModStore() {
       }
     }
   } catch (_) {}
+}
+
+function getHostModKey(roomId, hostOwnerOrCode) {
+  const r = String(roomId || "default").trim().toLowerCase();
+  const h = String(hostOwnerOrCode || "").trim().toLowerCase();
+  return `${r}::${h}`;
 }
 
 function pruneExpiredHostMod(entry, now = Date.now()) {
@@ -216,7 +211,10 @@ const BOT_NAME_POOL = [
   "بات آرش",
 ];
 
-const { SUITS, RANKS, NARS_RANK, TAK_NARS } = hokmCore;
+const SUITS = ["diamond", "heart", "spade", "club"];
+const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+const NARS_RANK = { 2: 14, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1, 14: 2 };
+const TAK_NARS = { 14: 14, 2: 13, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1 };
 
 const PAGE_ROUTES = {
   "/": ["index.html", "index_2.html"],
@@ -230,8 +228,6 @@ const PAGE_ROUTES = {
   "/hokm_ai.html": ["hokm_ai.html", "hokm.html"],
   "/host": ["host.html", "host_2.html"],
   "/host.html": ["host.html", "host_2.html"],
-  "/host_ai": ["host_ai.html"],
-  "/host_ai.html": ["host_ai.html"],
   "/ladder": ["ladder.html", "ladder_2.html"],
   "/ladder.html": ["ladder.html", "ladder_2.html"],
 };
@@ -1049,25 +1045,14 @@ function normalizeUsersStore(parsed) {
   return { nextUid, users };
 }
 
-let usersStoreCache = null;
-let dataDirReady = false;
-
 function ensureUsersStore() {
-  if (!dataDirReady) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    dataDirReady = true;
-  }
+  fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(USERS_FILE)) {
     const initial = { nextUid: 1, users: {} };
     writeJsonAtomic(USERS_FILE, initial);
     return initial;
   }
   try {
-    const st = fs.statSync(USERS_FILE);
-    const cacheKey = `${st.mtimeMs}:${st.size}`;
-    if (usersStoreCache && usersStoreCache.key === cacheKey) {
-      return usersStoreCache.store;
-    }
     const raw = JSON.parse(fs.readFileSync(USERS_FILE, "utf8"));
     const normalized = normalizeUsersStore(raw);
     const hadMissing =
@@ -1084,8 +1069,6 @@ function ensureUsersStore() {
       );
     if (hadMissing) {
       saveUsersStore(normalized);
-    } else {
-      usersStoreCache = { key: cacheKey, store: normalized };
     }
     return normalized;
   } catch {
@@ -1100,12 +1083,6 @@ function loadUsersStore() {
 function saveUsersStore(store) {
   const normalized = normalizeUsersStore(store);
   writeJsonAtomic(USERS_FILE, normalized);
-  try {
-    const st = fs.statSync(USERS_FILE);
-    usersStoreCache = { key: `${st.mtimeMs}:${st.size}`, store: normalized };
-  } catch {
-    usersStoreCache = null;
-  }
 }
 
 function normalizeUserKey(username) {
@@ -2509,20 +2486,13 @@ function resolveSafeFileIn(baseDir, relName) {
   return filePath;
 }
 
-const ROOT_CLIENT_ASSETS = new Set([
-  "hokm.css", "hokm-game.js", "hokm-core.js", "hokm_ai.css", "hokm_ai-game.js",
-  "host.css", "host.js", "host_ai.css", "host_ai.js", "index.css", "index.js",
-]);
-
 function resolveSafePublicFile(relName) {
   const publicCandidate = resolveSafeFileIn(PUBLIC_DIR, relName);
   if (!publicCandidate) return null;
   if (fs.existsSync(publicCandidate)) return publicCandidate;
-  // HTML pages and split client assets live at the project root when there is no public/ folder.
-  const cleanRel = String(relName || "").replace(/\\/g, "/").replace(/^\/+/, "");
-  const ext = path.extname(cleanRel).toLowerCase();
-  if (ext !== ".html" && !ROOT_CLIENT_ASSETS.has(cleanRel)) return publicCandidate;
-  const rootCandidate = resolveSafeFileIn(__dirname, cleanRel);
+  // HTML pages live at the project root when there is no public/ folder.
+  if (path.extname(relName).toLowerCase() !== ".html") return publicCandidate;
+  const rootCandidate = resolveSafeFileIn(__dirname, relName);
   if (rootCandidate && fs.existsSync(rootCandidate)) return rootCandidate;
   return publicCandidate;
 }
@@ -2638,15 +2608,27 @@ function send(ws, payload) {
 }
 
 function makeUniqueDeck() {
-  return hokmCore.makeDeck();
+  const deck = [];
+  for (const suit of SUITS) {
+    for (const rank of RANKS) {
+      deck.push({ suit, rank, id: `${suit}_${rank}` });
+    }
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
 }
 
 function powerOf(rule, rank) {
-  return hokmCore.powerOf(rule, rank);
+  if (rule === "nars") return NARS_RANK[rank] || rank;
+  if (rule === "tak_nars") return TAK_NARS[rank] || rank;
+  return rank;
 }
 
 function isNoCutRule(rule) {
-  return hokmCore.isNoCutRule(rule);
+  return rule === "nars" || rule === "tak_nars" || rule === "saras";
 }
 
 function buildSeatsForHost(host) {
@@ -2885,38 +2867,124 @@ function cancelHostCleanup(room, code) {
   }
 }
 
-function botThinkDelayServer(kind) {
-  return aiBotEngine.thinkDelay(kind);
-}
-const TRICK_RESOLVE_DELAY_MS = aiBotEngine.trickResolveDelayMs();
-
-function ensureBotMemoryServer(match) {
-  return aiBotEngine.ensureMemory(match);
-}
-
 function chooseBotTrumpServer(match, hakem) {
-  return aiBotEngine.chooseTrump(match, hakem);
+  const h = match.hands[hakem] || [];
+  const stats = {};
+  for (const s of SUITS) stats[s] = { score: 0, count: 0 };
+  for (const c of h) {
+    const st = stats[c.suit];
+    st.count++;
+    st.score += c.rank >= 14 ? 5 : c.rank >= 13 ? 3.5 : c.rank >= 11 ? 2 : 1;
+  }
+  const bestSuit = SUITS.slice().sort((a, b) => (stats[b].score - stats[a].score) || (stats[b].count - stats[a].count))[0];
+  if (match.specials.nars && h.some((c) => c.rank === 2) && (stats[bestSuit].score < 10 || !match.specials.normal)) {
+    return { rule: "nars", suit: null };
+  }
+  if (match.specials.tak_nars && h.some((c) => c.rank === 14) && (stats[bestSuit].score < 10 || !match.specials.normal)) {
+    return { rule: "tak_nars", suit: null };
+  }
+  if (match.specials.saras && !match.specials.normal) {
+    return { rule: "saras", suit: null };
+  }
+  if (!match.specials.normal) {
+    if (match.specials.nars) return { rule: "nars", suit: null };
+    if (match.specials.tak_nars) return { rule: "tak_nars", suit: null };
+    if (match.specials.saras) return { rule: "saras", suit: null };
+  }
+  return { rule: "normal", suit: bestSuit };
 }
 
 function allowedCardsServer(match, seat) {
-  return hokmCore.allowedCards((match.hands && match.hands[seat]) || [], match.lead);
+  const hand = match.hands[seat] || [];
+  if (!match.lead) return hand;
+  const same = hand.filter((c) => c.suit === match.lead);
+  return same.length ? same : hand;
 }
 
 function isTrickEntryBetterServer(match, cur, win) {
-  return hokmCore.isTrickEntryBetter(match, cur, win);
+  if (!win) return true;
+  if (isNoCutRule(match.rule)) {
+    return (
+      cur.card.suit === match.lead &&
+      (win.card.suit !== match.lead ||
+        powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank))
+    );
+  }
+  const curIsTrump = cur.card.suit === match.trump;
+  const winIsTrump = win.card.suit === match.trump;
+  if (curIsTrump && !winIsTrump) return true;
+  if (!curIsTrump && winIsTrump) return false;
+  if (cur.card.suit !== win.card.suit) return false;
+  return powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank);
 }
 
 function trickWinnerServer(match) {
-  if (!match.trick || !match.trick.length) return null;
-  return hokmCore.trickWinner(match);
+  if (!match.trick.length) return null;
+  let win = match.trick[0];
+  for (let i = 1; i < match.trick.length; i++) {
+    if (isTrickEntryBetterServer(match, match.trick[i], win)) {
+      win = match.trick[i];
+    }
+  }
+  return win;
 }
 
 function pickBotCardServer(match, seat) {
-  return aiBotEngine.chooseCard(match, seat);
+  const allow = allowedCardsServer(match, seat);
+  if (!allow.length) return null;
+
+  const byPowerAsc = (a, b) => powerOf(match.rule, a.rank) - powerOf(match.rule, b.rank);
+  const noCut = isNoCutRule(match.rule);
+  const isTrumpCard = (c) => !noCut && match.trump && c.suit === match.trump;
+
+  const sortedAllow = allow.slice().sort((a, b) => {
+    const aT = isTrumpCard(a) ? 1 : 0;
+    const bT = isTrumpCard(b) ? 1 : 0;
+    if (aT !== bT) return aT - bT;
+    return byPowerAsc(a, b);
+  });
+
+  if (!match.trick.length) {
+    const nonTrump = sortedAllow.filter((c) => !isTrumpCard(c));
+    const pool = nonTrump.length ? nonTrump : sortedAllow;
+    return pool[0];
+  }
+
+  const currentWin = trickWinnerServer(match);
+  const partnerIsWinning = currentWin && currentWin.player % 2 === seat % 2;
+  const partnerCutWithTrump =
+    partnerIsWinning && !noCut && match.trump && currentWin.card.suit === match.trump;
+
+  if (partnerIsWinning) {
+    if (partnerCutWithTrump) {
+      const nonTrump = allow.filter((c) => !isTrumpCard(c)).sort(byPowerAsc);
+      return (nonTrump.length ? nonTrump : allow.slice().sort(byPowerAsc))[0];
+    }
+    const sameSuit = allow.filter((c) => c.suit === match.lead).sort(byPowerAsc);
+    if (sameSuit.length) return sameSuit[0];
+    const nonTrump = allow.filter((c) => !isTrumpCard(c)).sort(byPowerAsc);
+    return (nonTrump.length ? nonTrump : allow.slice().sort(byPowerAsc))[0];
+  }
+
+  const winningCandidates = allow.filter((c) =>
+    isTrickEntryBetterServer(match, { player: seat, card: c }, currentWin)
+  );
+
+  if (winningCandidates.length) {
+    winningCandidates.sort((a, b) => {
+      const aT = isTrumpCard(a) ? 1 : 0;
+      const bT = isTrumpCard(b) ? 1 : 0;
+      if (aT !== bT) return aT - bT;
+      return byPowerAsc(a, b);
+    });
+    return winningCandidates[0];
+  }
+
+  const nonTrump = allow.filter((c) => !isTrumpCard(c)).sort(byPowerAsc);
+  return (nonTrump.length ? nonTrump : allow.slice().sort(byPowerAsc))[0];
 }
 
-// Shared per-broadcast snapshot: built once, reused for every recipient.
-function buildMatchStateBase(room, host) {
+function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
   const match = host.match;
   const publicSeats = match.seats.map((s) => ({
     seat: s.seat,
@@ -2926,111 +2994,120 @@ function buildMatchStateBase(room, host) {
     handCount: (match.hands[s.seat] || []).length,
     connected: s.isBot ? true : Boolean(s.ws && s.ws.readyState === WebSocket.OPEN),
   }));
-  const cancelVotes = match.cancelVotes;
-  const cancelVotesSeats = [];
-  if (cancelVotes && cancelVotes.size) {
-    for (const p of host.players || []) {
-      if (cancelVotes.has(normalizeUserKey(p.name))) cancelVotesSeats.push(Number(p.seat));
-    }
-  }
-  const baseState = {
-    phase: match.phase,
-    targetScore: match.targetScore,
-    turnSec: match.turnSec,
-    turnDeadline: match.turnDeadline || 0,
-    specials: match.specials,
-    seats: publicSeats,
-    teamA: match.teamA,
-    teamB: match.teamB,
-    hakem: match.hakem,
-    rule: match.rule,
-    trump: match.trump,
-    trick: match.trick,
-    lead: match.lead,
-    turn: match.turn,
-    tricksA: match.tricksA,
-    tricksB: match.tricksB,
-    tricksP: match.tricksP,
-    totalTricksP: match.totalTricksP || [0, 0, 0, 0],
-    winnerTeam: match.winnerTeam,
-    isKot: Boolean(match.isKot),
-    xpSummary: match.xpSummary || null,
-    statusText: match.statusText,
-    observersCount: (host.observers || []).length,
-    cancelVotesCount: (cancelVotes && cancelVotes.size) || 0,
-    cancelVotesRequired: CANCEL_VOTES_REQUIRED,
-    cancelVotesSeats,
-  };
-  return { baseState, envelope: { type: "MATCH_STATE", roomId: room.id, hostCode: host.code } };
-}
 
-function buildPublicMatchPayload(room, host, seatIndex, role = "player", built = null) {
-  const match = host.match;
-  const { baseState, envelope } = built || buildMatchStateBase(room, host);
   const isObserver = role === "observer";
   const myHand = isObserver ? [] : (match.hands[seatIndex] || []);
   const isMyTurn = !isObserver && match.phase === "playing" && match.turn === seatIndex && match.trick.length < 4;
   const playableIds = isMyTurn ? allowedCardsServer(match, seatIndex).map((c) => c.id) : [];
+
   return {
-    ...envelope,
+    type: "MATCH_STATE",
+    roomId: room.id,
+    hostCode: host.code,
     role,
     mySeat: isObserver ? -1 : seatIndex,
-    state: { ...baseState, myHand, playableIds },
+    state: {
+      phase: match.phase,
+      targetScore: match.targetScore,
+      turnSec: match.turnSec,
+      turnDeadline: match.turnDeadline || 0,
+      specials: match.specials,
+      seats: publicSeats,
+      myHand,
+      playableIds,
+      teamA: match.teamA,
+      teamB: match.teamB,
+      hakem: match.hakem,
+      rule: match.rule,
+      trump: match.trump,
+      trick: match.trick,
+      lead: match.lead,
+      turn: match.turn,
+      tricksA: match.tricksA,
+      tricksB: match.tricksB,
+      tricksP: match.tricksP,
+      totalTricksP: match.totalTricksP || [0, 0, 0, 0],
+      winnerTeam: match.winnerTeam,
+      isKot: Boolean(match.isKot),
+      xpSummary: match.xpSummary || null,
+      statusText: match.statusText,
+      observersCount: (host.observers || []).length,
+      cancelVotesCount: (match.cancelVotes && match.cancelVotes.size) || 0,
+      cancelVotesRequired: CANCEL_VOTES_REQUIRED,
+      cancelVotesSeats: (host.players || []).filter((p) => match.cancelVotes && match.cancelVotes.has(normalizeUserKey(p.name))).map((p) => Number(p.seat)),
+    },
   };
 }
 
-// A client whose socket is already backed up will receive the next snapshot anyway,
-// so skip the intermediate one instead of piling serialized JSON into memory.
-const WS_BACKPRESSURE_LIMIT = 64 * 1024;
-
-function sendMatchStateToSeat(room, host, seatObj, built = null) {
+function sendMatchStateToSeat(room, host, seatObj) {
   const match = host.match;
-  if (!match || seatObj.isBot) return;
-  const ws = seatObj.ws;
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
-  if (ws.bufferedAmount > WS_BACKPRESSURE_LIMIT) return;
-  send(ws, buildPublicMatchPayload(room, host, seatObj.seat, "player", built));
+  if (!match || seatObj.isBot || !seatObj.ws || seatObj.ws.readyState !== WebSocket.OPEN) return;
+  send(seatObj.ws, buildPublicMatchPayload(room, host, seatObj.seat, "player"));
 }
 
-function flushMatchStateBroadcast(room, host) {
+function broadcastMatchState(room, host) {
   const match = host.match;
   if (!match) return;
-  const built = buildMatchStateBase(room, host);
   for (const s of match.seats) {
-    sendMatchStateToSeat(room, host, s, built);
+    sendMatchStateToSeat(room, host, s);
   }
-  const observers = host.observers || [];
-  if (!observers.length) return;
-  let obsJson = null;
-  for (const obs of observers) {
-    const ws = obs.ws;
-    if (!ws || ws.readyState !== WebSocket.OPEN) continue;
-    if (ws.bufferedAmount > WS_BACKPRESSURE_LIMIT) continue;
-    if (obsJson === null) obsJson = JSON.stringify(buildPublicMatchPayload(room, host, -1, "observer", built));
-    try { ws.send(obsJson); } catch (_) {}
+  for (const obs of host.observers || []) {
+    if (obs.ws && obs.ws.readyState === WebSocket.OPEN) {
+      send(obs.ws, buildPublicMatchPayload(room, host, -1, "observer"));
+    }
   }
-}
-
-// Coalesces multiple broadcasts requested in the same tick into one flush,
-// so each state change produces a single MATCH_STATE per client.
-function broadcastMatchState(room, host) {
-  if (!host || !host.match) return;
-  if (host.matchStateFlushQueued) return;
-  host.matchStateFlushQueued = true;
-  setImmediate(() => {
-    host.matchStateFlushQueued = false;
-    if (!host.match) return;
-    flushMatchStateBroadcast(room, host);
-  });
 }
 
 function scheduleMatchBotIfNeeded(room, host) {
-  aiBotEngine.scheduleNextTurn(room, host, {
-    applyTrumpPick,
-    applyPlayCard,
-    broadcastMatchState,
-    clearMatchTimer,
-  });
+  const match = host.match;
+  if (!match || match.phase === "ended") return;
+  clearMatchTimer(match);
+
+  if (match.phase === "trump") {
+    const hakemSeat = match.seats[match.hakem];
+    if (!hakemSeat) return;
+    if (hakemSeat.isBot) {
+      match.turnDeadline = 0;
+      match.botTimer = setTimeout(() => {
+        if (!host.match || host.match !== match || match.phase !== "trump") return;
+        const pick = chooseBotTrumpServer(match, match.hakem);
+        applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
+      }, 650);
+    } else {
+      const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
+      match.turnDeadline = Date.now() + delayMs;
+      broadcastMatchState(room, host);
+      match.botTimer = setTimeout(() => {
+        if (!host.match || host.match !== match || match.phase !== "trump") return;
+        const pick = chooseBotTrumpServer(match, match.hakem);
+        applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
+      }, delayMs);
+    }
+    return;
+  }
+
+  if (match.phase === "playing") {
+    const curSeat = match.seats[match.turn];
+    const curHand = match.hands[match.turn] || [];
+    if (!curSeat || curHand.length === 0) return;
+
+    const autoPlayTurn = () => {
+      if (!host.match || host.match !== match || match.phase !== "playing") return;
+      if (!match.hands[match.turn] || match.hands[match.turn].length === 0) return;
+      const card = pickBotCardServer(match, match.turn);
+      if (card) applyPlayCard(room, host, match.turn, card.id);
+    };
+
+    if (curSeat.isBot) {
+      match.turnDeadline = 0;
+      match.botTimer = setTimeout(autoPlayTurn, 500);
+    } else {
+      const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
+      match.turnDeadline = Date.now() + delayMs;
+      broadcastMatchState(room, host);
+      match.botTimer = setTimeout(autoPlayTurn, delayMs);
+    }
+  }
 }
 
 function dealMatchRound(room, host, match) {
@@ -3042,7 +3119,6 @@ function dealMatchRound(room, host, match) {
   match.trump = null;
   match.trick = [];
   match.lead = null;
-  match.botMemory = { played: [], voids: [{}, {}, {}, {}] };
   match.tricksA = 0;
   match.tricksB = 0;
   match.tricksP = [0, 0, 0, 0];
@@ -3051,8 +3127,8 @@ function dealMatchRound(room, host, match) {
   match.turnDeadline = 0;
   const hakemName = match.seats[match.hakem]?.name || "حاکم";
   match.statusText = `حاکم این دست: ${hakemName} · ۵ برگ پخش شد؛ حکم بزنید`;
-  scheduleMatchBotIfNeeded(room, host);
   broadcastMatchState(room, host);
+  scheduleMatchBotIfNeeded(room, host);
 }
 
 function applyTrumpPick(room, host, seat, rule, suit) {
@@ -3080,8 +3156,8 @@ function applyTrumpPick(room, host, seat, rule, suit) {
   match.turn = match.hakem;
   match.turnDeadline = 0;
   match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
-  scheduleMatchBotIfNeeded(room, host);
   broadcastMatchState(room, host);
+  scheduleMatchBotIfNeeded(room, host);
 }
 
 function applyPlayCard(room, host, seat, cardId) {
@@ -3094,11 +3170,6 @@ function applyPlayCard(room, host, seat, cardId) {
   if (idx === -1 || !allow.some((c) => c.id === cardId)) return;
 
   const [card] = match.hands[seat].splice(idx, 1);
-  const botMem = ensureBotMemoryServer(match);
-  if (match.trick.length > 0 && card.suit !== match.lead) {
-    botMem.voids[seat][match.lead] = true;
-  }
-  botMem.played.push({ seat, suit: card.suit, rank: card.rank });
   if (!match.lead) match.lead = card.suit;
   match.trick.push({ player: seat, card });
   match.turnDeadline = 0;
@@ -3106,8 +3177,8 @@ function applyPlayCard(room, host, seat, cardId) {
   if (match.trick.length < 4) {
     match.turn = (match.turn + 1) % 4;
     match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
-    scheduleMatchBotIfNeeded(room, host);
     broadcastMatchState(room, host);
+    scheduleMatchBotIfNeeded(room, host);
     return;
   }
 
@@ -3161,9 +3232,9 @@ function applyPlayCard(room, host, seat, cardId) {
 
     match.turn = win.player;
     match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
-    scheduleMatchBotIfNeeded(room, host);
     broadcastMatchState(room, host);
-  }, TRICK_RESOLVE_DELAY_MS);
+    scheduleMatchBotIfNeeded(room, host);
+  }, 650);
 }
 
 
@@ -3484,18 +3555,28 @@ wss.on("connection", (ws, req) => {
       return;
     }
 
+    const store = loadUsersStore();
+    const acc = store.users?.[normalizeUserKey(name)] || null;
+    const profile = buildUserProfile(
+      acc || {
+        level: ws.meta.level ?? 1,
+        xp: ws.meta.xp ?? 0,
+        onlinePoints: ws.meta.onlinePoints ?? 0,
+        ladderPoints: ws.meta.ladderPoints ?? 1000,
+      }
+    );
+
     ws.meta.username = name;
     ws.meta.isAdmin = adminFlag;
+    ws.meta.level = profile.level;
+    ws.meta.xp = profile.xp;
+    ws.meta.xpPct = profile.xpPct;
+    ws.meta.onlinePoints = profile.onlinePoints;
+    ws.meta.ladderPoints = profile.ladderPoints;
     touchOnlineUser(name);
 
     if (msg.type === "PING") {
-      let loopLag = 0;
-      if (eventLoopDelayHist) {
-        const raw = eventLoopDelayHist.max;
-        if (Number.isFinite(raw)) loopLag = Math.min(10000, Math.round(raw / 1e6));
-        eventLoopDelayHist.reset();
-      }
-      return send(ws, { type: "PONG", t: msg.t || Date.now(), loopLag });
+      return send(ws, { type: "PONG", t: msg.t || Date.now() });
     }
 
     if (msg.type === "ADMIN_ROOM_KICK" || msg.type === "ADMIN_ROOM_MUTE") {
@@ -3600,22 +3681,6 @@ wss.on("connection", (ws, req) => {
       if (!room) {
         return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
       }
-
-      const store = loadUsersStore();
-      const acc = store.users?.[normalizeUserKey(name)] || null;
-      const profile = buildUserProfile(
-        acc || {
-          level: ws.meta.level ?? 1,
-          xp: ws.meta.xp ?? 0,
-          onlinePoints: ws.meta.onlinePoints ?? 0,
-          ladderPoints: ws.meta.ladderPoints ?? 1000,
-        }
-      );
-      ws.meta.level = profile.level;
-      ws.meta.xp = profile.xp;
-      ws.meta.xpPct = profile.xpPct;
-      ws.meta.onlinePoints = profile.onlinePoints;
-      ws.meta.ladderPoints = profile.ladderPoints;
 
       const roomKick = !adminFlag ? getActiveRoomKick(room.id, name) : null;
       if (roomKick) {
@@ -4574,17 +4639,11 @@ wss.on("connection", (ws, req) => {
         applyPlayCard(room, host, hp.seat, action.cardId);
       } else if (action.type === "new_match") {
         if (isHostCreator(host, ws, name)) {
-          const nextOpts = {
-            bots: (host.botSeats || []).length,
+          createMatchForHost(room, host, {
             targetScore: action.targetScore || host.match.targetScore,
             turnSec: action.turnSec || host.match.turnSec,
             specials: action.specials || host.match.specials,
-          };
-          if (isRoomAiMode(room) || host.isAiHost) {
-            startAiHostMatch(room, host, ws, name, nextOpts);
-          } else {
-            createMatchForHost(room, host, nextOpts);
-          }
+          });
         }
       }
     }
