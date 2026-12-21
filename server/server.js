@@ -3037,9 +3037,28 @@ function sendMatchStateToSeat(room, host, seatObj) {
 function broadcastMatchState(room, host) {
   const match = host.match;
   if (!match) return;
-  for (const s of match.seats) {
+
+  // Primary: send via match.seats
+  for (const s of match.seats || []) {
     sendMatchStateToSeat(room, host, s);
   }
+
+  // Safety net for AI / Co-op tables: also push state through host.players
+  // in case seat.ws got out of sync with the live websocket.
+  if (host.isAiHost || match.isAiMatch) {
+    for (const p of host.players || []) {
+      if (!p || p.isBot || !p.ws || p.ws.readyState !== 1) continue;
+      const seatNum = Number(p.seat);
+      if (Number.isNaN(seatNum) || seatNum < 0 || seatNum > 3) continue;
+      // Update the seat reference so future broadcasts work
+      if (match.seats[seatNum]) {
+        match.seats[seatNum].ws = p.ws;
+        match.seats[seatNum].name = p.name || match.seats[seatNum].name;
+      }
+      send(p.ws, buildPublicMatchPayload(room, host, seatNum, "player"));
+    }
+  }
+
   for (const obs of host.observers || []) {
     if (obs.ws && obs.ws.readyState === WebSocket.OPEN) {
       send(obs.ws, buildPublicMatchPayload(room, host, -1, "observer"));
@@ -3151,7 +3170,24 @@ function applyTrumpPick(room, host, seat, rule, suit) {
   match.turn = match.hakem;
   match.turnDeadline = 0;
   match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
+
+  // Force-sync the human player's ws into the seat so the broadcast actually reaches them
+  if (Array.isArray(host.players)) {
+    for (const p of host.players) {
+      if (p && !p.isBot && typeof p.seat === "number" && match.seats[p.seat]) {
+        match.seats[p.seat].ws = p.ws || match.seats[p.seat].ws;
+        match.seats[p.seat].name = p.name || match.seats[p.seat].name;
+      }
+    }
+  }
+
   broadcastMatchState(room, host);
+  // Also send directly to any connected players as a safety net
+  for (const p of host.players || []) {
+    if (p && p.ws && p.ws.readyState === 1 && typeof p.seat === "number") {
+      sendMatchStateToSeat(room, host, { seat: p.seat, isBot: false, ws: p.ws });
+    }
+  }
   scheduleMatchBotIfNeeded(room, host);
 }
 
