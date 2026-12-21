@@ -3716,7 +3716,7 @@ wss.on("connection", (ws, req) => {
 
       const activeHost = getAllHostsInRoom(room).find((h) =>
         (h.players || []).some((p) => p.ws === ws)
-      ) : null;
+      ) || null;
       if (activeHost && activeHost.match && activeHost.match.phase !== "ended") {
         applyLeaveMatchPenalty(room, activeHost, ws.meta?.username || name || "بازیکن");
       }
