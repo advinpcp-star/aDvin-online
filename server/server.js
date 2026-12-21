@@ -3141,25 +3141,38 @@ function dealMatchRound(room, host, match) {
 
 function applyTrumpPick(room, host, seat, rule, suit) {
   const match = host.match;
-  if (!match || match.phase !== "trump") return;
+  if (!match) return;
+
+  const isAi = Boolean(match.isAiMatch || host.isAiHost || (room && isRoomAiMode(room)));
+
+  // AI tables: never block on phase / hakem / specials checks
+  if (match.phase !== "trump" && !isAi) return;
+
   if (match.hakem !== seat) {
-    if (match.isAiMatch && seat === 0 && match.seats && match.seats[0] && !match.seats[0].isBot) {
+    if (isAi) {
       match.hakem = 0;
+      seat = 0;
     } else {
       return;
     }
   }
 
   const validRule = ["normal", "nars", "tak_nars", "saras"].includes(rule) ? rule : "normal";
-  if (validRule === "normal" && !match.specials.normal) return;
-  if (validRule === "nars" && !match.specials.nars) return;
-  if (validRule === "tak_nars" && !match.specials.tak_nars) return;
-  if (validRule === "saras" && !match.specials.saras) return;
+  if (!isAi) {
+    if (validRule === "normal" && match.specials && !match.specials.normal) return;
+    if (validRule === "nars" && match.specials && !match.specials.nars) return;
+    if (validRule === "tak_nars" && match.specials && !match.specials.tak_nars) return;
+    if (validRule === "saras" && match.specials && !match.specials.saras) return;
+  }
 
   match.rule = validRule;
-  match.trump = validRule === "normal" && SUITS.includes(suit) ? suit : null;
+  match.trump = (validRule === "normal" && SUITS.includes(suit)) ? suit : (validRule === "normal" ? "spade" : null);
+
+  if (!Array.isArray(match.deckRest)) match.deckRest = [];
+  if (!Array.isArray(match.hands) || match.hands.length < 4) match.hands = [[], [], [], []];
 
   for (let i = 0; i < 4; i++) {
+    if (!Array.isArray(match.hands[i])) match.hands[i] = [];
     const extra = match.deckRest.splice(0, 8);
     match.hands[i] = match.hands[i].concat(extra).sort((a, b) => {
       return (SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)) || (powerOf(match.rule, a.rank) - powerOf(match.rule, b.rank));
@@ -3169,12 +3182,12 @@ function applyTrumpPick(room, host, seat, rule, suit) {
   match.phase = "playing";
   match.turn = match.hakem;
   match.turnDeadline = 0;
-  match.statusText = `نوبت ${match.seats[match.turn]?.name || "بازیکن"}`;
+  match.statusText = `نوبت ${match.seats && match.seats[match.turn] ? match.seats[match.turn].name : "بازیکن"}`;
 
-  // Force-sync the human player's ws into the seat so the broadcast actually reaches them
+  // Force-sync human ws into seats
   if (Array.isArray(host.players)) {
     for (const p of host.players) {
-      if (p && !p.isBot && typeof p.seat === "number" && match.seats[p.seat]) {
+      if (p && !p.isBot && typeof p.seat === "number" && match.seats && match.seats[p.seat]) {
         match.seats[p.seat].ws = p.ws || match.seats[p.seat].ws;
         match.seats[p.seat].name = p.name || match.seats[p.seat].name;
       }
@@ -3182,12 +3195,16 @@ function applyTrumpPick(room, host, seat, rule, suit) {
   }
 
   broadcastMatchState(room, host);
-  // Also send directly to any connected players as a safety net
+
+  // Extra direct push to every connected human
   for (const p of host.players || []) {
     if (p && p.ws && p.ws.readyState === 1 && typeof p.seat === "number") {
-      sendMatchStateToSeat(room, host, { seat: p.seat, isBot: false, ws: p.ws });
+      try {
+        send(p.ws, buildPublicMatchPayload(room, host, p.seat, "player"));
+      } catch (_) {}
     }
   }
+
   scheduleMatchBotIfNeeded(room, host);
 }
 
@@ -4648,7 +4665,18 @@ wss.on("connection", (ws, req) => {
 
       const action = msg.action || {};
       if (action.type === "pick_trump") {
-        applyTrumpPick(room, host, hp.seat, action.rule, action.suit);
+        // For AI / Co-op tables force seat 0 (the only human) so hakem check never fails
+        const pickSeat = (host.isAiHost || host.match.isAiMatch) ? 0 : hp.seat;
+        hp.seat = pickSeat;
+        applyTrumpPick(room, host, pickSeat, action.rule, action.suit);
+
+        // Immediate extra push of current state to this exact websocket
+        if (host.match) {
+          if (host.match.seats && host.match.seats[0]) {
+            host.match.seats[0].ws = ws;
+          }
+          send(ws, buildPublicMatchPayload(room, host, 0, "player"));
+        }
       } else if (action.type === "play_card") {
         applyPlayCard(room, host, hp.seat, action.cardId);
       } else if (action.type === "new_match") {
