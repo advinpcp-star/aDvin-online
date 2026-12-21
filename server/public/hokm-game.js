@@ -23,19 +23,17 @@
         "حریف برا سلامتی فقط بازی میکنه :))"
       ];
 
-      var SUITS=['diamond','heart','spade','club'],SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
+      var CORE = window.HokmCore;
+      if (!CORE) throw new Error('hokm-core.js بارگذاری نشده است');
+      var SUITS=CORE.SUITS,SUIT_NAME={spade:'پیک',heart:'دل',diamond:'خشت',club:'گشنیز'};
       var RULE_NAME={normal:'حکم عادی',nars:'نرس (بدون بریدن)',tak_nars:'تک‌نرس (بدون بریدن)',saras:'سرس (بدون بریدن)'};
-      var RANKS=[2,3,4,5,6,7,8,9,10,11,12,13,14],RLABEL={11:'J',12:'Q',13:'K',14:'A'};
+      var RANKS=CORE.RANKS,RLABEL={11:'J',12:'Q',13:'K',14:'A'};
       var NAMES=[playerName,'بازیکن ۲','یار ۲','بازیکن ۳'];
-      var NARS_RANK={2:14,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1,14:2},TAK_NARS={14:14,2:13,3:12,4:11,5:10,6:9,7:8,8:7,9:6,10:5,11:4,12:3,13:1};
+      var NARS_RANK=CORE.NARS_RANK,TAK_NARS=CORE.TAK_NARS;
 
       var turnSec = Math.max(3, Math.min(120, Number(urlParams.get("turnSec") || 30) || 30));
-      var HUMAN_TURN_MS = turnSec * 1000, TRICK_RESOLVE_MS = 650;
-      function botDelay(kind){
-        var min = kind === 'trump' ? 650 : 750;
-        var span = kind === 'trump' ? 550 : 650;
-        return min + Math.floor(Math.random() * span);
-      }
+      var HUMAN_TURN_MS = turnSec * 1000, TRICK_RESOLVE_MS = CORE.TRICK_RESOLVE_MS;
+      function botDelay(kind){return CORE.botDelay(kind);}
       var targetScore = [3,5,7].indexOf(Number(urlParams.get("targetScore"))) !== -1 ? Number(urlParams.get("targetScore")) : 7;
       var enabledSpecials = {
         normal: urlParams.get("normal") !== "0",
@@ -48,7 +46,7 @@
       var lastHandHtml='',lastObsHtml='',lastHudHtml='',lastSuitHtml='',lastSpecialHtml='';
       var lastHandKey=null;
       var lastSlotHtml=['','','',''];
-      var lagDiag={pingSentAt:0,rtt:null,rttMax:0,lastStateAt:0,gap:null,gapMax:0,renderMs:null,renderMax:0,frameMs:0,frameMax:0,actionAt:0,pendingAction:false,clickToState:null,clickToStateMax:0,expanded:false,lastLine:''};
+      var lagDiag={pingSentAt:0,rtt:null,rttMax:0,loopLag:null,lastStateAt:0,gap:null,gapMax:0,renderMs:null,renderMax:0,frameMs:0,frameMax:0,actionAt:0,pendingAction:false,clickToState:null,clickToStateMax:0,expanded:false,lastLine:''};
       window.__hokmDiag = lagDiag;
       (function(){
         var lastFrame=0;
@@ -66,16 +64,18 @@
       })();
       function diagVerdict(){
         var parts=[];
-        if(lagDiag.rtt!=null && lagDiag.rtt>180) parts.push('شبکه/سرور');
+        var serverBusy=(lagDiag.loopLag!=null && lagDiag.loopLag>250);
+        if(serverBusy) parts.push('سرور پرکار');
+        if(lagDiag.rtt!=null && lagDiag.rtt>180 && !serverBusy) parts.push('شبکه');
         if((lagDiag.renderMs!=null && lagDiag.renderMs>40) || lagDiag.frameMs>70) parts.push('دستگاه/رندر');
-        if(lagDiag.gap!=null && lagDiag.gap>700 && (lagDiag.rtt==null || lagDiag.rtt<=180) && lagDiag.frameMs<=70) parts.push('تایمر بات/سرور');
+        if(lagDiag.gap!=null && lagDiag.gap>2600 && (lagDiag.rtt==null || lagDiag.rtt<=180) && !serverBusy && lagDiag.frameMs<=70) parts.push('تایمر بات/سرور');
         return parts.length ? parts.join(' + ') : 'سالم';
       }
       function renderLagDiag(){
         var el=byId('lagDiag'); if(!el) return;
         var fmt=function(v){ return v==null ? '—' : Math.round(v)+'ms'; };
         var verdict=diagVerdict();
-        var line='شبکه '+fmt(lagDiag.rtt)+' • رندر '+fmt(lagDiag.renderMs)+' • فریم '+fmt(lagDiag.frameMs)+' • سرور/بات '+fmt(lagDiag.gap)+' | منبع: '+verdict;
+        var line='شبکه '+fmt(lagDiag.rtt)+' • بار سرور '+fmt(lagDiag.loopLag)+' • رندر '+fmt(lagDiag.renderMs)+' • فریم '+fmt(lagDiag.frameMs)+' • فاصله استیت '+fmt(lagDiag.gap)+' | منبع: '+verdict;
         if(lagDiag.expanded){
           line+=' || کلیک→پاسخ '+fmt(lagDiag.clickToState)+' • حداکثر: پینگ '+fmt(lagDiag.rttMax)+' رندر '+fmt(lagDiag.renderMax)+' فریم '+fmt(lagDiag.frameMax)+' فاصله '+fmt(lagDiag.gapMax);
         }
@@ -357,14 +357,9 @@
         turnTick = setInterval(tick, 250);
       }
 
-      function powerOf(r){if(!state)return r;if(state.rule==='nars')return NARS_RANK[r]||r;if(state.rule==='tak_nars')return TAK_NARS[r]||r;return r;}
-      function isNoCutRule(){return state&&(state.rule==='nars'||state.rule==='tak_nars'||state.rule==='saras');}
-      function makeUniqueDeck(){
-        var d=[],seen={};
-        for(var s=0;s<SUITS.length;s++)for(var r=0;r<RANKS.length;r++){var id=SUITS[s]+'_'+RANKS[r];if(!seen[id]){seen[id]=true;d.push({suit:SUITS[s],rank:RANKS[r],id:id});}}
-        for(var i=d.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=d[i];d[i]=d[j];d[j]=t;}
-        return d.slice(0,52);
-      }
+      function powerOf(r){return CORE.powerOf(state&&state.rule,r);}
+      function isNoCutRule(){return CORE.isNoCutRule(state&&state.rule);}
+      function makeUniqueDeck(){return CORE.makeDeck();}
 
       function openEndModal(team1Won, xpSummary){
         var box=byId('endBox'),icon=byId('endIcon'),title=byId('endTitle'),sub=byId('endSub');
@@ -555,6 +550,7 @@
           ws.onmessage = function(ev){
             var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
             if(msg && msg.type === "PONG"){
+              if(typeof msg.loopLag === "number") lagDiag.loopLag = msg.loopLag;
               if(lagDiag.pingSentAt){
                 var rttNow=Math.max(0, performance.now()-lagDiag.pingSentAt);
                 lagDiag.pingSentAt=0;
@@ -595,7 +591,7 @@
                 if(stateGap > 0 && stateGap < 60000){
                   lagDiag.gap = stateGap;
                   if(stateGap > lagDiag.gapMax) lagDiag.gapMax = stateGap;
-                  if(stateGap > 900){ try{ console.debug('[LAG][server/bot-timer] gap between MATCH_STATE '+Math.round(stateGap)+'ms'); }catch(e){} }
+                  if(stateGap > 2600){ try{ console.debug('[LAG][server/bot-timer] gap between MATCH_STATE '+Math.round(stateGap)+'ms'); }catch(e){} }
                 }
               }
               lagDiag.lastStateAt = nowP;
@@ -692,169 +688,14 @@
             return (SUITS.indexOf(a.suit)-SUITS.indexOf(b.suit))||(powerOf(a.rank)-powerOf(b.rank));
           });
         }
-        state.turn=state.hakem;state.busy=false;state.dealing=false;updateUi();nextTurn();
+        state.turn=state.hakem;state.busy=false;state.dealing=false;nextTurn();
       }
 
-      function allowedCards(p){var h=state.hands[p];if(!state.lead)return h;var same=h.filter(function(c){return c.suit===state.lead;});return same.length?same:h;}
-      function isTrickEntryBetter(cur, win){
-        if(!win)return true;
-        if(isNoCutRule()){
-          return cur.card.suit===state.lead &&
-            (win.card.suit!==state.lead || powerOf(cur.card.rank)>powerOf(win.card.rank));
-        }
-        var curT=cur.card.suit===state.trump, winT=win.card.suit===state.trump;
-        if(curT&&!winT)return true;
-        if(!curT&&winT)return false;
-        if(cur.card.suit!==win.card.suit)return false;
-        return powerOf(cur.card.rank)>powerOf(win.card.rank);
-      }
-      function trickWinner(){
-        var win=state.trick[0];
-        for(var i=1;i<state.trick.length;i++){
-          if(isTrickEntryBetter(state.trick[i],win))win=state.trick[i];
-        }
-        return win;
-      }
-      function powerOfRule(rule,r){
-        if(rule==='nars')return NARS_RANK[r]||r;
-        if(rule==='tak_nars')return TAK_NARS[r]||r;
-        return r;
-      }
-      function chooseBotTrumpLocal(hand,specials){
-        hand=Array.isArray(hand)?hand:[];
-        specials=specials||{};
-        var suitStats={};
-        for(var si=0;si<SUITS.length;si++)suitStats[SUITS[si]]={score:0,count:0};
-        for(var i=0;i<hand.length;i++){
-          var c=hand[i],st=suitStats[c.suit];
-          st.count++;
-          st.score+=c.rank>=14?6:c.rank>=13?4.5:c.rank>=12?3:c.rank>=11?2.5:c.rank>=10?1.8:1;
-        }
-        var bestSuit=SUITS[0],bestScore=-1;
-        for(var s2=0;s2<SUITS.length;s2++){
-          var su=SUITS[s2],total=suitStats[su].score+suitStats[su].count*1.6;
-          if(total>bestScore){bestScore=total;bestSuit=su;}
-        }
-        var narsScore=0,takScore=0,hasNarsTop=false,hasTakTop=false;
-        for(var j=0;j<hand.length;j++){
-          var card=hand[j],pn=powerOfRule('nars',card.rank),pt=powerOfRule('tak_nars',card.rank);
-          narsScore+=pn>=10?3:pn>=8?1.2:pn>=5?0.4:0;
-          takScore+=pt>=10?3:pt>=8?1.2:pt>=5?0.4:0;
-          if(card.rank===2)hasNarsTop=true;
-          if(card.rank===14)hasTakTop=true;
-        }
-        if(hasNarsTop)narsScore+=3;
-        if(hasTakTop)takScore+=3;
-        var options=[];
-        if(specials.normal!==false)options.push({rule:'normal',suit:bestSuit,score:bestScore+0.8});
-        if(specials.nars!==false)options.push({rule:'nars',suit:null,score:narsScore+(hasNarsTop?0.6:-2)});
-        if(specials.tak_nars!==false)options.push({rule:'tak_nars',suit:null,score:takScore+(hasTakTop?0.6:-2)});
-        if(specials.saras!==false)options.push({rule:'saras',suit:null,score:bestScore-3});
-        options.sort(function(a,b){return b.score-a.score;});
-        var best=options[0];
-        if(!best)return{rule:'normal',suit:bestSuit};
-        return{rule:best.rule,suit:best.rule==='normal'?best.suit:null};
-      }
-      function pickBotCard(p){
-        var allow=allowedCards(p);
-        if(!allow.length)return null;
-        var rule=(state&&state.rule)||'normal';
-        var noCut=isNoCutRule();
-        var trump=!noCut&&state.trump?state.trump:null;
-        var hand=state.hands[p]||[];
-        var powR=function(r){return powerOfRule(rule,r);};
-        var pow=function(c){return powR(c.rank);};
-        var isTrumpCard=function(c){return Boolean(trump&&c.suit===trump);};
-        var byPowerAsc=function(a,b){return pow(a)-pow(b)||a.rank-b.rank;};
-        var playedSet={},trumpPlayed=0,pl=Array.isArray(state.playLog)?state.playLog:[];
-        for(var i=0;i<pl.length;i++){var pp=pl[i];if(!pp)continue;playedSet[pp.suit+'_'+pp.rank]=1;if(trump&&pp.suit===trump)trumpPlayed++;}
-        var ownSet={},suitCount={};
-        for(var hi=0;hi<hand.length;hi++){var hc=hand[hi];ownSet[hc.suit+'_'+hc.rank]=1;suitCount[hc.suit]=(suitCount[hc.suit]||0)+1;}
-        var myTrumps=trump?hand.filter(isTrumpCard).length:0;
-        var trumpsLeft=trump?Math.max(0,13-trumpPlayed-myTrumps):0;
-        var voids=Array.isArray(state.voids)?state.voids:[{},{},{},{}];
-        var isBoss=function(card){
-          var pc=pow(card);
-          for(var r=2;r<=14;r++){
-            if(powR(r)<=pc)continue;
-            var key=card.suit+'_'+r;
-            if(ownSet[key]||playedSet[key])continue;
-            return false;
-          }
-          return true;
-        };
-        var discardValue=function(c){
-          var v=pow(c);
-          if(isTrumpCard(c))v+=25;
-          if(isBoss(c))v+=isTrumpCard(c)?5:8;
-          if(!isTrumpCard(c)&&(suitCount[c.suit]||1)===1&&!isBoss(c))v-=2;
-          return v;
-        };
-        var pickDiscard=function(){return allow.slice().sort(function(a,b){return discardValue(a)-discardValue(b)||byPowerAsc(a,b);})[0];};
-        if(!state.trick.length){
-          var sideCards=allow.filter(function(c){return !isTrumpCard(c);});
-          var pool=sideCards.length?sideCards:allow;
-          var leadScore=function(c){
-            var pc=pow(c),boss=isBoss(c),sc=suitCount[c.suit]||1;
-            if(isTrumpCard(c)){
-              var s=-30;
-              if(boss)s=55;
-              else if(pc>=powR(12))s=38;
-              else if(myTrumps>=3)s=22-pc*0.5;
-              if(myTrumps>=4)s+=8;
-              return s;
-            }
-            var oppVoid=false;
-            if(trump&&trumpsLeft>0){
-              var opps=[(p+1)%4,(p+3)%4];
-              for(var oi=0;oi<opps.length;oi++){if(voids[opps[oi]]&&voids[opps[oi]][c.suit])oppVoid=true;}
-            }
-            if(boss)return oppVoid?18:62;
-            var sc2=20-pc*1.4;
-            if(sc<=1)sc2+=4;
-            if(sc>=3)sc2+=4;
-            if(oppVoid)sc2-=26;
-            return sc2;
-          };
-          return pool.slice().sort(function(a,b){return leadScore(b)-leadScore(a)||byPowerAsc(a,b);})[0];
-        }
-        var currentWin=trickWinner();
-        if(!currentWin)return pickDiscard();
-        var partnerIsWinning=currentWin.player%2===p%2;
-        var lastPlayer=state.trick[state.trick.length-1].player;
-        var playersAfter=[];
-        for(var ai=1;ai<=4-state.trick.length;ai++)playersAfter.push((lastPlayer+ai)%4);
-        var isLast=playersAfter.length===0;
-        var isSecond=state.trick.length===1;
-        var winners=allow.filter(function(c){return isTrickEntryBetter({player:p,card:c},currentWin);});
-        var isSecure=function(c){
-          if(!isBoss(c))return false;
-          if(isTrumpCard(c)||noCut||!trump||trumpsLeft<=0)return true;
-          for(var pi2=0;pi2<playersAfter.length;pi2++){
-            var ps=playersAfter[pi2];
-            if(ps%2!==p%2&&voids[ps]&&voids[ps][c.suit])return false;
-          }
-          return true;
-        };
-        var sortCheapest=function(arr){return arr.slice().sort(function(a,b){var at=isTrumpCard(a)?1:0,bt=isTrumpCard(b)?1:0;if(at!==bt)return at-bt;return byPowerAsc(a,b);});};
-        if(partnerIsWinning){
-          if(isLast)return pickDiscard();
-          var securePartner=sortCheapest(winners.filter(function(c){return isSecure(c)&&!isTrumpCard(c);}));
-          if(securePartner.length)return securePartner[0];
-          return pickDiscard();
-        }
-        if(!winners.length)return pickDiscard();
-        var cheapest=sortCheapest(winners)[0];
-        var secureWinners=sortCheapest(winners.filter(isSecure));
-        if(isLast)return cheapest;
-        if(isSecond){
-          if(!isTrumpCard(cheapest)&&pow(cheapest)<=11)return cheapest;
-          return pickDiscard();
-        }
-        if(secureWinners.length)return secureWinners[0];
-        if(pow(cheapest)<=13)return cheapest;
-        return pickDiscard();
-      }
+      function allowedCards(p){return CORE.allowedCards(state.hands[p],state.lead);}
+      function isTrickEntryBetter(cur,win){return CORE.isTrickEntryBetter(state,cur,win);}
+      function trickWinner(){return CORE.trickWinner(state);}
+      function chooseBotTrumpLocal(hand,specials){return CORE.chooseBotTrump(hand,specials);}
+      function pickBotCard(p){return CORE.pickBotCard(state,p);}
       function playCard(p,id){
         if(isObserver()) return;
         if(isSharedMatch){
@@ -877,8 +718,7 @@
         state.playLog.push({seat:p,suit:card.suit,rank:card.rank});
         if(!state.lead)state.lead=card.suit;
         state.trick.push({player:p,card:card});
-        updateUi();
-        if(state.trick.length===4){state.busy=true;var seq=matchSeq;botTimer=setTimeout(function(){if(seq===matchSeq)resolveTrick();},TRICK_RESOLVE_MS);}
+        if(state.trick.length===4){updateUi();state.busy=true;var seq=matchSeq;botTimer=setTimeout(function(){if(seq===matchSeq)resolveTrick();},TRICK_RESOLVE_MS);}
         else{state.turn=(state.turn+1)%4;nextTurn();}
       }
       function resolveTrick(){
@@ -925,7 +765,7 @@
           }
           dealRound();return;
         }
-        state.turn=win.player;state.busy=false;updateUi();nextTurn();
+        state.turn=win.player;state.busy=false;nextTurn();
       }
       function dealRound(){
         var seq=matchSeq;clearTurnTimers();freshCardIds={};var deck=makeUniqueDeck();
@@ -1055,7 +895,6 @@
         }
       }
       window.pickHokmTrump=function(rule,suit){if(!isObserver())finalizeRound(rule,suit);};
-      window.playHokmCard=function(id){if(!isObserver())playCard(0,id);};
       byId('startBtn').addEventListener('click',function(){
         syncSelectionsFromUi();
         setModalOpen('startModal',false);

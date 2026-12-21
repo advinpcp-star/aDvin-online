@@ -5,6 +5,17 @@ const crypto = require("crypto");
 const WebSocket = require("ws");
 const { pool, initDb, loadLobbySettings, saveLobbySettings , loadHostModerationDb, saveHostModerationDb} = require("./db");
 const aiMatchEngine = require("./ai_match_engine");
+const aiBotEngine = require("./ai_bot_engine");
+const hokmCore = require("./public/hokm-core.js");
+
+let eventLoopDelayHist = null;
+try {
+  const { monitorEventLoopDelay } = require("perf_hooks");
+  if (typeof monitorEventLoopDelay === "function") {
+    eventLoopDelayHist = monitorEventLoopDelay({ resolution: 20 });
+    eventLoopDelayHist.enable();
+  }
+} catch (_) {}
 
 let createAdminGuard = null;
 let createAdminRoutes = null;
@@ -99,12 +110,6 @@ function saveHostModStore() {
       }
     }
   } catch (_) {}
-}
-
-function getHostModKey(roomId, hostOwnerOrCode) {
-  const r = String(roomId || "default").trim().toLowerCase();
-  const h = String(hostOwnerOrCode || "").trim().toLowerCase();
-  return `${r}::${h}`;
 }
 
 function pruneExpiredHostMod(entry, now = Date.now()) {
@@ -211,10 +216,7 @@ const BOT_NAME_POOL = [
   "بات آرش",
 ];
 
-const SUITS = ["diamond", "heart", "spade", "club"];
-const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
-const NARS_RANK = { 2: 14, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1, 14: 2 };
-const TAK_NARS = { 14: 14, 2: 13, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1 };
+const { SUITS, RANKS, NARS_RANK, TAK_NARS } = hokmCore;
 
 const PAGE_ROUTES = {
   "/": ["index.html", "index_2.html"],
@@ -2507,7 +2509,10 @@ function resolveSafeFileIn(baseDir, relName) {
   return filePath;
 }
 
-const ROOT_CLIENT_ASSETS = new Set(["hokm.css", "hokm-game.js", "hokm_ai.css", "hokm_ai-game.js"]);
+const ROOT_CLIENT_ASSETS = new Set([
+  "hokm.css", "hokm-game.js", "hokm-core.js", "hokm_ai.css", "hokm_ai-game.js",
+  "host.css", "host.js", "host_ai.css", "host_ai.js", "index.css", "index.js",
+]);
 
 function resolveSafePublicFile(relName) {
   const publicCandidate = resolveSafeFileIn(PUBLIC_DIR, relName);
@@ -2633,27 +2638,15 @@ function send(ws, payload) {
 }
 
 function makeUniqueDeck() {
-  const deck = [];
-  for (const suit of SUITS) {
-    for (const rank of RANKS) {
-      deck.push({ suit, rank, id: `${suit}_${rank}` });
-    }
-  }
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
+  return hokmCore.makeDeck();
 }
 
 function powerOf(rule, rank) {
-  if (rule === "nars") return NARS_RANK[rank] || rank;
-  if (rule === "tak_nars") return TAK_NARS[rank] || rank;
-  return rank;
+  return hokmCore.powerOf(rule, rank);
 }
 
 function isNoCutRule(rule) {
-  return rule === "nars" || rule === "tak_nars" || rule === "saras";
+  return hokmCore.isNoCutRule(rule);
 }
 
 function buildSeatsForHost(host) {
@@ -2893,229 +2886,37 @@ function cancelHostCleanup(room, code) {
 }
 
 function botThinkDelayServer(kind) {
-  const min = kind === "trump" ? 650 : 750;
-  const span = kind === "trump" ? 550 : 650;
-  return min + Math.floor(Math.random() * span);
+  return aiBotEngine.thinkDelay(kind);
 }
-const TRICK_RESOLVE_DELAY_MS = 650;
+const TRICK_RESOLVE_DELAY_MS = aiBotEngine.trickResolveDelayMs();
 
 function ensureBotMemoryServer(match) {
-  if (!match.botMemory || typeof match.botMemory !== "object") {
-    match.botMemory = { played: [], voids: [{}, {}, {}, {}] };
-  }
-  if (!Array.isArray(match.botMemory.played)) match.botMemory.played = [];
-  if (!Array.isArray(match.botMemory.voids)) match.botMemory.voids = [{}, {}, {}, {}];
-  return match.botMemory;
+  return aiBotEngine.ensureMemory(match);
 }
 
 function chooseBotTrumpServer(match, hakem) {
-  const hand = (match.hands && match.hands[hakem]) || [];
-  const specials = match.specials || {};
-  const suitStats = {};
-  for (const s of SUITS) suitStats[s] = { score: 0, count: 0 };
-  for (const c of hand) {
-    const st = suitStats[c.suit];
-    st.count++;
-    st.score += c.rank >= 14 ? 6 : c.rank >= 13 ? 4.5 : c.rank >= 12 ? 3 : c.rank >= 11 ? 2.5 : c.rank >= 10 ? 1.8 : 1;
-  }
-  let bestSuit = SUITS[0];
-  let bestScore = -1;
-  for (const s of SUITS) {
-    const total = suitStats[s].score + suitStats[s].count * 1.6;
-    if (total > bestScore) {
-      bestScore = total;
-      bestSuit = s;
-    }
-  }
-  let narsScore = 0;
-  let takScore = 0;
-  for (const c of hand) {
-    const pn = powerOf("nars", c.rank);
-    const pt = powerOf("tak_nars", c.rank);
-    narsScore += pn >= 10 ? 3 : pn >= 8 ? 1.2 : pn >= 5 ? 0.4 : 0;
-    takScore += pt >= 10 ? 3 : pt >= 8 ? 1.2 : pt >= 5 ? 0.4 : 0;
-  }
-  const hasNarsTop = hand.some((c) => c.rank === 2);
-  const hasTakTop = hand.some((c) => c.rank === 14);
-  if (hasNarsTop) narsScore += 3;
-  if (hasTakTop) takScore += 3;
-
-  const options = [];
-  if (specials.normal !== false) options.push({ rule: "normal", suit: bestSuit, score: bestScore + 0.8 });
-  if (specials.nars !== false) options.push({ rule: "nars", suit: null, score: narsScore + (hasNarsTop ? 0.6 : -2) });
-  if (specials.tak_nars !== false) options.push({ rule: "tak_nars", suit: null, score: takScore + (hasTakTop ? 0.6 : -2) });
-  if (specials.saras !== false) options.push({ rule: "saras", suit: null, score: bestScore - 3 });
-  options.sort((a, b) => b.score - a.score);
-  const best = options[0];
-  if (!best) return { rule: "normal", suit: bestSuit };
-  return { rule: best.rule, suit: best.rule === "normal" ? best.suit : null };
+  return aiBotEngine.chooseTrump(match, hakem);
 }
 
 function allowedCardsServer(match, seat) {
-  const hand = match.hands[seat] || [];
-  if (!match.lead) return hand;
-  const same = hand.filter((c) => c.suit === match.lead);
-  return same.length ? same : hand;
+  return hokmCore.allowedCards((match.hands && match.hands[seat]) || [], match.lead);
 }
 
 function isTrickEntryBetterServer(match, cur, win) {
-  if (!win) return true;
-  if (isNoCutRule(match.rule)) {
-    return (
-      cur.card.suit === match.lead &&
-      (win.card.suit !== match.lead ||
-        powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank))
-    );
-  }
-  const curIsTrump = cur.card.suit === match.trump;
-  const winIsTrump = win.card.suit === match.trump;
-  if (curIsTrump && !winIsTrump) return true;
-  if (!curIsTrump && winIsTrump) return false;
-  if (cur.card.suit !== win.card.suit) return false;
-  return powerOf(match.rule, cur.card.rank) > powerOf(match.rule, win.card.rank);
+  return hokmCore.isTrickEntryBetter(match, cur, win);
 }
 
 function trickWinnerServer(match) {
-  if (!match.trick.length) return null;
-  let win = match.trick[0];
-  for (let i = 1; i < match.trick.length; i++) {
-    if (isTrickEntryBetterServer(match, match.trick[i], win)) {
-      win = match.trick[i];
-    }
-  }
-  return win;
+  if (!match.trick || !match.trick.length) return null;
+  return hokmCore.trickWinner(match);
 }
 
 function pickBotCardServer(match, seat) {
-  const allow = allowedCardsServer(match, seat);
-  if (!allow.length) return null;
-
-  const rule = match.rule;
-  const noCut = isNoCutRule(rule);
-  const trump = !noCut && match.trump ? match.trump : null;
-  const hand = match.hands[seat] || [];
-  const mem = ensureBotMemoryServer(match);
-  const pow = (c) => powerOf(rule, c.rank);
-  const isTrumpCard = (c) => Boolean(trump && c.suit === trump);
-  const byPowerAsc = (a, b) => pow(a) - pow(b) || a.rank - b.rank;
-
-  const playedSet = {};
-  let trumpPlayed = 0;
-  for (const p of mem.played) {
-    playedSet[p.suit + "_" + p.rank] = 1;
-    if (trump && p.suit === trump) trumpPlayed++;
-  }
-  const ownSet = {};
-  const suitCount = {};
-  for (const c of hand) {
-    ownSet[c.suit + "_" + c.rank] = 1;
-    suitCount[c.suit] = (suitCount[c.suit] || 0) + 1;
-  }
-  const myTrumps = trump ? hand.filter(isTrumpCard).length : 0;
-  const trumpsLeft = trump ? Math.max(0, 13 - trumpPlayed - myTrumps) : 0;
-
-  const isBoss = (card) => {
-    const p = pow(card);
-    for (let r = 2; r <= 14; r++) {
-      if (powerOf(rule, r) <= p) continue;
-      const key = card.suit + "_" + r;
-      if (ownSet[key] || playedSet[key]) continue;
-      return false;
-    }
-    return true;
-  };
-
-  const discardValue = (c) => {
-    let v = pow(c);
-    if (isTrumpCard(c)) v += 25;
-    if (isBoss(c)) v += isTrumpCard(c) ? 5 : 8;
-    if (!isTrumpCard(c) && (suitCount[c.suit] || 1) === 1 && !isBoss(c)) v -= 2;
-    return v;
-  };
-  const pickDiscard = () => {
-    return allow.slice().sort((a, b) => discardValue(a) - discardValue(b) || byPowerAsc(a, b))[0];
-  };
-
-  if (!match.trick.length) {
-    const sideCards = allow.filter((c) => !isTrumpCard(c));
-    const pool = sideCards.length ? sideCards : allow;
-    const leadScore = (c) => {
-      const p = pow(c);
-      const boss = isBoss(c);
-      const sc = suitCount[c.suit] || 1;
-      if (isTrumpCard(c)) {
-        let s = -30;
-        if (boss) s = 55;
-        else if (p >= powerOf(rule, 12)) s = 38;
-        else if (myTrumps >= 3) s = 22 - p * 0.5;
-        if (myTrumps >= 4) s += 8;
-        return s;
-      }
-      let oppVoid = false;
-      if (trump && trumpsLeft > 0) {
-        for (const os of [(seat + 1) % 4, (seat + 3) % 4]) {
-          if (mem.voids[os] && mem.voids[os][c.suit]) oppVoid = true;
-        }
-      }
-      if (boss) return oppVoid ? 18 : 62;
-      let s = 20 - p * 1.4;
-      if (sc <= 1) s += 4;
-      if (sc >= 3) s += 4;
-      if (oppVoid) s -= 26;
-      return s;
-    };
-    const sorted = pool.slice().sort((a, b) => leadScore(b) - leadScore(a) || byPowerAsc(a, b));
-    return sorted[0];
-  }
-
-  const currentWin = trickWinnerServer(match);
-  if (!currentWin) return pickDiscard();
-  const partnerIsWinning = currentWin.player % 2 === seat % 2;
-
-  const lastPlayer = match.trick[match.trick.length - 1].player;
-  const playersAfter = [];
-  for (let i = 1; i <= 4 - match.trick.length; i++) {
-    playersAfter.push((lastPlayer + i) % 4);
-  }
-  const isLast = playersAfter.length === 0;
-  const isSecond = match.trick.length === 1;
-  const winners = allow.filter((c) => isTrickEntryBetterServer(match, { player: seat, card: c }, currentWin));
-  const isSecure = (c) => {
-    if (!isBoss(c)) return false;
-    if (isTrumpCard(c) || noCut || !trump || trumpsLeft <= 0) return true;
-    for (const ps of playersAfter) {
-      if (ps % 2 !== seat % 2 && mem.voids[ps] && mem.voids[ps][c.suit]) return false;
-    }
-    return true;
-  };
-  const sortCheapest = (arr) => arr.slice().sort((a, b) => {
-    const at = isTrumpCard(a) ? 1 : 0;
-    const bt = isTrumpCard(b) ? 1 : 0;
-    if (at !== bt) return at - bt;
-    return byPowerAsc(a, b);
-  });
-
-  if (partnerIsWinning) {
-    if (isLast) return pickDiscard();
-    const secureWinners = sortCheapest(winners.filter((c) => isSecure(c) && !isTrumpCard(c)));
-    if (secureWinners.length) return secureWinners[0];
-    return pickDiscard();
-  }
-
-  if (!winners.length) return pickDiscard();
-  const cheapest = sortCheapest(winners)[0];
-  const secureWinners = sortCheapest(winners.filter(isSecure));
-  if (isLast) return cheapest;
-  if (isSecond) {
-    if (!isTrumpCard(cheapest) && pow(cheapest) <= 11) return cheapest;
-    return pickDiscard();
-  }
-  if (secureWinners.length) return secureWinners[0];
-  if (pow(cheapest) <= 13) return cheapest;
-  return pickDiscard();
+  return aiBotEngine.chooseCard(match, seat);
 }
 
-function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
+// Shared per-broadcast snapshot: built once, reused for every recipient.
+function buildMatchStateBase(room, host) {
   const match = host.match;
   const publicSeats = match.seats.map((s) => ({
     seat: s.seat,
@@ -3125,119 +2926,111 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
     handCount: (match.hands[s.seat] || []).length,
     connected: s.isBot ? true : Boolean(s.ws && s.ws.readyState === WebSocket.OPEN),
   }));
+  const cancelVotes = match.cancelVotes;
+  const cancelVotesSeats = [];
+  if (cancelVotes && cancelVotes.size) {
+    for (const p of host.players || []) {
+      if (cancelVotes.has(normalizeUserKey(p.name))) cancelVotesSeats.push(Number(p.seat));
+    }
+  }
+  const baseState = {
+    phase: match.phase,
+    targetScore: match.targetScore,
+    turnSec: match.turnSec,
+    turnDeadline: match.turnDeadline || 0,
+    specials: match.specials,
+    seats: publicSeats,
+    teamA: match.teamA,
+    teamB: match.teamB,
+    hakem: match.hakem,
+    rule: match.rule,
+    trump: match.trump,
+    trick: match.trick,
+    lead: match.lead,
+    turn: match.turn,
+    tricksA: match.tricksA,
+    tricksB: match.tricksB,
+    tricksP: match.tricksP,
+    totalTricksP: match.totalTricksP || [0, 0, 0, 0],
+    winnerTeam: match.winnerTeam,
+    isKot: Boolean(match.isKot),
+    xpSummary: match.xpSummary || null,
+    statusText: match.statusText,
+    observersCount: (host.observers || []).length,
+    cancelVotesCount: (cancelVotes && cancelVotes.size) || 0,
+    cancelVotesRequired: CANCEL_VOTES_REQUIRED,
+    cancelVotesSeats,
+  };
+  return { baseState, envelope: { type: "MATCH_STATE", roomId: room.id, hostCode: host.code } };
+}
 
+function buildPublicMatchPayload(room, host, seatIndex, role = "player", built = null) {
+  const match = host.match;
+  const { baseState, envelope } = built || buildMatchStateBase(room, host);
   const isObserver = role === "observer";
   const myHand = isObserver ? [] : (match.hands[seatIndex] || []);
   const isMyTurn = !isObserver && match.phase === "playing" && match.turn === seatIndex && match.trick.length < 4;
   const playableIds = isMyTurn ? allowedCardsServer(match, seatIndex).map((c) => c.id) : [];
-
   return {
-    type: "MATCH_STATE",
-    roomId: room.id,
-    hostCode: host.code,
+    ...envelope,
     role,
     mySeat: isObserver ? -1 : seatIndex,
-    state: {
-      phase: match.phase,
-      targetScore: match.targetScore,
-      turnSec: match.turnSec,
-      turnDeadline: match.turnDeadline || 0,
-      specials: match.specials,
-      seats: publicSeats,
-      myHand,
-      playableIds,
-      teamA: match.teamA,
-      teamB: match.teamB,
-      hakem: match.hakem,
-      rule: match.rule,
-      trump: match.trump,
-      trick: match.trick,
-      lead: match.lead,
-      turn: match.turn,
-      tricksA: match.tricksA,
-      tricksB: match.tricksB,
-      tricksP: match.tricksP,
-      totalTricksP: match.totalTricksP || [0, 0, 0, 0],
-      winnerTeam: match.winnerTeam,
-      isKot: Boolean(match.isKot),
-      xpSummary: match.xpSummary || null,
-      statusText: match.statusText,
-      observersCount: (host.observers || []).length,
-      cancelVotesCount: (match.cancelVotes && match.cancelVotes.size) || 0,
-      cancelVotesRequired: CANCEL_VOTES_REQUIRED,
-      cancelVotesSeats: (host.players || []).filter((p) => match.cancelVotes && match.cancelVotes.has(normalizeUserKey(p.name))).map((p) => Number(p.seat)),
-    },
+    state: { ...baseState, myHand, playableIds },
   };
 }
 
-function sendMatchStateToSeat(room, host, seatObj) {
+// A client whose socket is already backed up will receive the next snapshot anyway,
+// so skip the intermediate one instead of piling serialized JSON into memory.
+const WS_BACKPRESSURE_LIMIT = 64 * 1024;
+
+function sendMatchStateToSeat(room, host, seatObj, built = null) {
   const match = host.match;
-  if (!match || seatObj.isBot || !seatObj.ws || seatObj.ws.readyState !== WebSocket.OPEN) return;
-  send(seatObj.ws, buildPublicMatchPayload(room, host, seatObj.seat, "player"));
+  if (!match || seatObj.isBot) return;
+  const ws = seatObj.ws;
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if (ws.bufferedAmount > WS_BACKPRESSURE_LIMIT) return;
+  send(ws, buildPublicMatchPayload(room, host, seatObj.seat, "player", built));
 }
 
-function broadcastMatchState(room, host) {
+function flushMatchStateBroadcast(room, host) {
   const match = host.match;
   if (!match) return;
+  const built = buildMatchStateBase(room, host);
   for (const s of match.seats) {
-    sendMatchStateToSeat(room, host, s);
+    sendMatchStateToSeat(room, host, s, built);
   }
-  for (const obs of host.observers || []) {
-    if (obs.ws && obs.ws.readyState === WebSocket.OPEN) {
-      send(obs.ws, buildPublicMatchPayload(room, host, -1, "observer"));
-    }
+  const observers = host.observers || [];
+  if (!observers.length) return;
+  let obsJson = null;
+  for (const obs of observers) {
+    const ws = obs.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) continue;
+    if (ws.bufferedAmount > WS_BACKPRESSURE_LIMIT) continue;
+    if (obsJson === null) obsJson = JSON.stringify(buildPublicMatchPayload(room, host, -1, "observer", built));
+    try { ws.send(obsJson); } catch (_) {}
   }
+}
+
+// Coalesces multiple broadcasts requested in the same tick into one flush,
+// so each state change produces a single MATCH_STATE per client.
+function broadcastMatchState(room, host) {
+  if (!host || !host.match) return;
+  if (host.matchStateFlushQueued) return;
+  host.matchStateFlushQueued = true;
+  setImmediate(() => {
+    host.matchStateFlushQueued = false;
+    if (!host.match) return;
+    flushMatchStateBroadcast(room, host);
+  });
 }
 
 function scheduleMatchBotIfNeeded(room, host) {
-  const match = host.match;
-  if (!match || match.phase === "ended") return;
-  clearMatchTimer(match);
-
-  if (match.phase === "trump") {
-    const hakemSeat = match.seats[match.hakem];
-    if (!hakemSeat) return;
-    if (hakemSeat.isBot) {
-      match.turnDeadline = 0;
-      match.botTimer = setTimeout(() => {
-        if (!host.match || host.match !== match || match.phase !== "trump") return;
-        const pick = chooseBotTrumpServer(match, match.hakem);
-        applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
-      }, botThinkDelayServer("trump"));
-    } else {
-      const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
-      match.turnDeadline = Date.now() + delayMs;
-      broadcastMatchState(room, host);
-      match.botTimer = setTimeout(() => {
-        if (!host.match || host.match !== match || match.phase !== "trump") return;
-        const pick = chooseBotTrumpServer(match, match.hakem);
-        applyTrumpPick(room, host, match.hakem, pick.rule, pick.suit);
-      }, delayMs);
-    }
-    return;
-  }
-
-  if (match.phase === "playing") {
-    const curSeat = match.seats[match.turn];
-    const curHand = match.hands[match.turn] || [];
-    if (!curSeat || curHand.length === 0) return;
-
-    const autoPlayTurn = () => {
-      if (!host.match || host.match !== match || match.phase !== "playing") return;
-      if (!match.hands[match.turn] || match.hands[match.turn].length === 0) return;
-      const card = pickBotCardServer(match, match.turn);
-      if (card) applyPlayCard(room, host, match.turn, card.id);
-    };
-
-    if (curSeat.isBot) {
-      match.turnDeadline = 0;
-      match.botTimer = setTimeout(autoPlayTurn, botThinkDelayServer("card"));
-    } else {
-      const delayMs = Math.max(3000, (Number(match.turnSec) || 30) * 1000);
-      match.turnDeadline = Date.now() + delayMs;
-      match.botTimer = setTimeout(autoPlayTurn, delayMs);
-    }
-  }
+  aiBotEngine.scheduleNextTurn(room, host, {
+    applyTrumpPick,
+    applyPlayCard,
+    broadcastMatchState,
+    clearMatchTimer,
+  });
 }
 
 function dealMatchRound(room, host, match) {
@@ -3696,7 +3489,13 @@ wss.on("connection", (ws, req) => {
     touchOnlineUser(name);
 
     if (msg.type === "PING") {
-      return send(ws, { type: "PONG", t: msg.t || Date.now() });
+      let loopLag = 0;
+      if (eventLoopDelayHist) {
+        const raw = eventLoopDelayHist.max;
+        if (Number.isFinite(raw)) loopLag = Math.min(10000, Math.round(raw / 1e6));
+        eventLoopDelayHist.reset();
+      }
+      return send(ws, { type: "PONG", t: msg.t || Date.now(), loopLag });
     }
 
     if (msg.type === "ADMIN_ROOM_KICK" || msg.type === "ADMIN_ROOM_MUTE") {
