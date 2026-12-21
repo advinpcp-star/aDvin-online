@@ -2667,22 +2667,97 @@ function buildSeatsForHost(host) {
 
 
 function startAiHostMatch(room, host, ws, name, msg = {}) {
-  const match = aiMatchEngine.createAiIsolatedMatch(room, host, ws, name, msg, {
-    makeUniqueDeck,
-    powerOf,
-    defaultBotSeatsForCount,
-    pickRandomBotNames,
-    clearMatchTimer,
-    cancelHostCleanup,
-    broadcastMatchState,
-    broadcastRoomState,
-    send,
-  });
-  // After creating the isolated AI match, schedule the human/bot turn logic
-  // (deadline + auto-pick) so the trump modal can open and the game progresses.
-  if (match) {
-    scheduleMatchBotIfNeeded(room, host);
+  // Clean, self-contained AI match creation (less dependency on fragile paths)
+  const ownerName = String(name || host.owner || host.hostName || "بازیکن").trim() || "بازیکن";
+  const botCount = Math.max(1, Math.min(3, Number(msg.bots || host.botCount || 3)));
+  host.botCount = botCount;
+  host.isAiHost = true;
+
+  if (!Array.isArray(host.botSeats) || host.botSeats.length !== botCount) {
+    host.botSeats = defaultBotSeatsForCount(botCount);
   }
+  if (!Array.isArray(host.botNames) || host.botNames.length < botCount) {
+    host.botNames = pickRandomBotNames(botCount, ownerName);
+  }
+
+  // Ensure player list has the human at seat 0
+  host.players = [{ seat: 0, name: ownerName, ready: true, ws: ws || null }];
+
+  const targetScore = [3, 5, 7].includes(Number(msg.targetScore || host.targetScore)) ? Number(msg.targetScore || host.targetScore) : 7;
+  const turnSec = Math.max(10, Math.min(120, Number(msg.turnSec || host.turnSec || 30)));
+  const spRaw = msg.specials || host.specials || {};
+  const specials = {
+    normal: spRaw.normal !== false,
+    nars: spRaw.nars !== false,
+    tak_nars: spRaw.tak_nars !== false,
+    saras: spRaw.saras !== false,
+  };
+  if (!specials.normal && !specials.nars && !specials.tak_nars && !specials.saras) specials.normal = true;
+
+  const deck = makeUniqueDeck();
+  const seats = [
+    { seat: 0, name: ownerName, isBot: false, isAdmin: false, ws: ws || null },
+    { seat: 1, name: host.botNames[0] || "بات ۱", isBot: true, isAdmin: false, ws: null },
+    { seat: 2, name: host.botNames[1] || "بات ۲", isBot: true, isAdmin: false, ws: null },
+    { seat: 3, name: host.botNames[2] || "بات ۳", isBot: true, isAdmin: false, ws: null },
+  ];
+
+  const match = {
+    roomId: room.id,
+    hostCode: host.code,
+    isAiMatch: true,
+    targetScore,
+    turnSec,
+    turnDeadline: Date.now() + turnSec * 1000,
+    specials,
+    seats,
+    teamA: 0,
+    teamB: 0,
+    hakem: 0,
+    phase: "trump",
+    rule: "normal",
+    trump: null,
+    hands: [deck.slice(0, 5), deck.slice(5, 10), deck.slice(10, 15), deck.slice(15, 20)],
+    deckRest: deck.slice(20, 52),
+    trick: [],
+    lead: null,
+    turn: 0,
+    tricksA: 0,
+    tricksB: 0,
+    tricksP: [0, 0, 0, 0],
+    totalTricksP: [0, 0, 0, 0],
+    winnerTeam: null,
+    isKot: false,
+    xpSummary: null,
+    xpAwardedOnce: false,
+    statusText: `میز AI آماده است (v87)؛ ${ownerName} حکم خود را انتخاب کنید`,
+    botTimer: null,
+    cancelVotes: new Set(),
+  };
+
+  clearMatchTimer(host.match);
+  host.match = match;
+
+  // Direct reliable send to the human player
+  if (ws && ws.readyState === 1) {
+    send(ws, {
+      type: "MATCH_START",
+      aiMode: true,
+      roomId: room.id,
+      hostCode: host.code,
+      role: "player",
+      seat: 0,
+      bots: botCount,
+      aiNames: host.botNames,
+      targetScore,
+      turnSec,
+      specials,
+    });
+    send(ws, buildPublicMatchPayload(room, host, 0, "player"));
+  }
+
+  broadcastMatchState(room, host);
+  scheduleMatchBotIfNeeded(room, host);
   return match;
 }
 
