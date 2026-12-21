@@ -1,11 +1,7 @@
-// Flexible AI / Co-op Room Match Engine (supports 1, 2, or 3 bots)
-// bots=3 -> Solo AI (seat 0 human; seats 1,2,3 bots)
-// bots=2 -> Co-op Team A (seats 0,2 humans; seats 1,3 bots)
-// bots=1 -> 3 humans + 1 bot (seat 3 bot, or seats 0,1,2 humans)
-
+// Dedicated AI Room Match Engine (isolated from human PvP rooms)
 function isAiRoomObj(room) {
   if (!room) return false;
-  return Boolean(room.isAiRoom) || /\b(ai|coop|co-op)\b/i.test(String(room.id || "") + " " + String(room.name || ""));
+  return Boolean(room.isAiRoom) || /\bai\b/i.test(String(room.id || "") + " " + String(room.name || ""));
 }
 
 function ensureAiHostStore(room) {
@@ -13,135 +9,80 @@ function ensureAiHostStore(room) {
   return room.aiHosts;
 }
 
-function computeBotSeats(botsCount) {
-  const n = Math.max(1, Math.min(3, Number(botsCount || 3)));
-  if (n === 3) return [1, 2, 3]; // Solo vs 3 bots
-  if (n === 2) return [1, 3];    // Co-op: seats 0 & 2 humans, seats 1 & 3 bots
-  return [3];                   // 3 humans + 1 bot
-}
-
-function buildFlexibleSeats(host, creatorName, creatorWs, botNames, opts = {}) {
-  const botsCount = Math.max(1, Math.min(3, Number(opts.bots || host.botCount || 3)));
-  const botSeatSet = new Set(computeBotSeats(botsCount));
+function buildAiSeats(host, creatorName, creatorWs, botNames, defaultBotSeats) {
+  const seats = [null, null, null, null];
   const ownerName = String(creatorName || host.owner || host.hostName || "بازیکن").trim() || "بازیکن";
-  const partnerMap = opts.humanPlayers || {}; // seat -> { name, ws }
-  const defaultBotNames = ["بات ۱", "بات ۲", "بات ۳"];
-
-  const seats = [];
+  seats[0] = {
+    seat: 0,
+    name: ownerName,
+    isBot: false,
+    isAdmin: false,
+    ws: creatorWs || null,
+  };
+  const botSet = new Set(Array.isArray(defaultBotSeats) && defaultBotSeats.length ? defaultBotSeats : [1, 2, 3]);
   let bi = 0;
-  for (let s = 0; s < 4; s++) {
-    const team = s % 2 === 0 ? "A" : "B";
-    if (s === 0) {
-      seats.push({
-        seat: 0,
-        team,
-        name: ownerName,
-        isBot: false,
-        isHuman: true,
-        isAi: false,
-        slotType: "human",
-        placedByHost: true,
-        ws: creatorWs || null,
-      });
-    } else if (botSeatSet.has(s)) {
-      const bName = (Array.isArray(botNames) && botNames[bi]) || defaultBotNames[bi] || `بات ${s}`;
-      bi++;
-      seats.push({
+  for (let s = 1; s < 4; s++) {
+    if (botSet.has(s)) {
+      seats[s] = {
         seat: s,
-        team,
-        name: bName,
+        name: (Array.isArray(botNames) && botNames[bi]) || `بات ${s + 1}`,
         isBot: true,
-        isHuman: false,
-        isAi: true,
-        slotType: "ai_bot",
-        placedByHost: true,
+        isAdmin: false,
         ws: null,
-      });
+      };
+      bi++;
     } else {
-      const hp = partnerMap[s];
-      seats.push({
+      seats[s] = {
         seat: s,
-        team,
-        name: hp && hp.name ? hp.name : `صندلی بازیکن ${s + 1} (منتظر)`,
-        isBot: false,
-        isHuman: true,
-        isAi: false,
-        slotType: "human",
-        placedByHost: true,
-        ws: hp ? hp.ws : null,
-        waitingForPartner: !(hp && hp.ws),
-      });
+        name: `صندلی ${s + 1}`,
+        isBot: true,
+        isAdmin: false,
+        ws: null,
+      };
     }
   }
   return seats;
 }
 
-function createAiIsolatedMatch(room, host, ws, name, opts = {}, helpers = {}) {
-  const safeRoom = room || { id: host?.roomId || "ai-room-1" };
-  const safeHelpers = helpers || {};
-  const makeUniqueDeck = safeHelpers.makeUniqueDeck || opts.makeUniqueDeck;
-  const powerOf = safeHelpers.powerOf || opts.powerOf || ((_, r) => r);
-  const cancelHostCleanup = safeHelpers.cancelHostCleanup || (() => {});
-  const clearMatchTimer = safeHelpers.clearMatchTimer || ((m) => { if (m && m.botTimer) clearTimeout(m.botTimer); });
-  const broadcastMatchState = safeHelpers.broadcastMatchState || (() => {});
-  const broadcastRoomState = safeHelpers.broadcastRoomState || (() => {});
-  const send = safeHelpers.send || ((w, obj) => {
-    if (w && w.readyState === 1) {
-      try { w.send(JSON.stringify(obj)); } catch (_) {}
-    }
-  });
+function createAiIsolatedMatch(room, host, ws, name, opts, helpers) {
+  const {
+    makeUniqueDeck,
+    powerOf,
+    defaultBotSeatsForCount,
+    pickRandomBotNames,
+    clearMatchTimer,
+    cancelHostCleanup,
+    broadcastMatchState,
+    broadcastRoomState,
+    send,
+  } = helpers;
 
-  if (typeof makeUniqueDeck !== "function") {
-    throw new Error("makeUniqueDeck helper is required for createAiIsolatedMatch");
-  }
-
-  cancelHostCleanup(safeRoom, host.code);
-
-  const botsCount = Math.max(1, Math.min(3, Number(opts.bots ?? opts.botCount ?? host.botCount ?? 3)));
-  const botSeats = computeBotSeats(botsCount);
+  cancelHostCleanup(room, host.code);
   host.isAiHost = true;
-  host.botCount = botsCount;
-  host.botSeats = botSeats;
-  host.gameMode = botsCount === 3 ? "solo_ai" : botsCount === 2 ? "coop" : "mixed_ai";
-  host.coopMode = botsCount === 2;
 
-  const botNames = Array.isArray(opts.botNames) && opts.botNames.length >= botsCount
-    ? opts.botNames.slice(0, botsCount)
-    : ["بات ۱", "بات ۲", "بات ۳"].slice(0, botsCount);
-  host.botNames = botNames;
+  const botCount = Math.max(1, Math.min(3, Number(opts.bots || host.botCount || 3)));
+  host.botSeats = Array.isArray(host.botSeats) && host.botSeats.length
+    ? Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3))).sort((a, b) => a - b)
+    : defaultBotSeatsForCount(botCount);
+  host.botCount = host.botSeats.length;
 
-  const ownerName = String(name || host.owner || host.hostName || "بازیکن").trim() || "بازیکن";
-  const humanPlayers = {};
-  const players = [];
-
-  players.push({
-    seat: 0,
-    team: "A",
-    name: ownerName,
-    ready: true,
-    isHuman: true,
-    ws: ws || null,
-  });
-  humanPlayers[0] = { name: ownerName, ws: ws || null };
-
-  for (const p of host.players || []) {
-    const s = Number(p.seat);
-    if (s > 0 && s < 4 && !botSeats.includes(s) && p.ws) {
-      players.push({
-        seat: s,
-        team: s % 2 === 0 ? "A" : "B",
-        name: p.name || `بازیکن ${s + 1}`,
-        ready: true,
-        isHuman: true,
-        ws: p.ws,
-      });
-      humanPlayers[s] = { name: p.name || `بازیکن ${s + 1}`, ws: p.ws };
-    }
+  if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
+    const cur = Array.isArray(host.botNames) ? host.botNames.slice() : [];
+    const extra = pickRandomBotNames(host.botSeats.length - cur.length, host.hostName || name);
+    host.botNames = cur.concat(extra);
   }
-  host.players = players;
+
+  const ownerName = String(name || host.owner || host.hostName || "بازیکن").trim();
+  const existingCreator = (host.players || []).find((p) => Number(p.seat) === 0);
+  if (existingCreator) {
+    existingCreator.ws = ws || existingCreator.ws;
+    existingCreator.ready = true;
+  } else if (ws) {
+    host.players = [{ seat: 0, name: ownerName, ready: true, ws }];
+  }
 
   const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
-  const turnSec = Math.max(5, Math.min(120, Number(opts.turnSec) || 30));
+  const turnSec = Math.max(3, Math.min(120, Number(opts.turnSec) || 30));
   const spRaw = opts.specials || {};
   const specials = {
     normal: spRaw.normal !== false,
@@ -154,22 +95,15 @@ function createAiIsolatedMatch(room, host, ws, name, opts = {}, helpers = {}) {
   }
 
   const deck = makeUniqueDeck();
-  const seats = buildFlexibleSeats(host, ownerName, ws, botNames, { bots: botsCount, humanPlayers });
-
   const match = {
-    roomId: safeRoom.id,
+    roomId: room.id,
     hostCode: host.code,
-    mode: host.gameMode,
-    coopMode: botsCount === 2,
-    botCount: botsCount,
-    botSeats,
     isAiMatch: true,
-    hostManagedSeats: true,
     targetScore,
     turnSec,
     turnDeadline: 0,
     specials,
-    seats,
+    seats: buildAiSeats(host, ownerName, ws, host.botNames, host.botSeats),
     teamA: 0,
     teamB: 0,
     hakem: 0,
@@ -190,11 +124,7 @@ function createAiIsolatedMatch(room, host, ws, name, opts = {}, helpers = {}) {
     xpSummary: null,
     xpAwardedOnce: false,
     botProfiles: {},
-    statusText: botsCount === 3
-      ? `تک‌نفره با ۳ بات آماده است؛ ${ownerName} حکم را انتخاب کنید`
-      : botsCount === 2
-        ? `Co-op (۲ بات) آماده است؛ ${ownerName} حکم را انتخاب کنید`
-        : `میز با ۱ بات آماده است؛ ${ownerName} حکم را انتخاب کنید`,
+    statusText: `میز AI آماده است؛ ${ownerName} حکم خود را انتخاب کنید`,
     botTimer: null,
     cancelVotes: new Set(),
   };
@@ -206,16 +136,13 @@ function createAiIsolatedMatch(room, host, ws, name, opts = {}, helpers = {}) {
     if (p && p.ws) {
       send(p.ws, {
         type: "MATCH_START",
-        mode: host.gameMode,
-        coopMode: botsCount === 2,
         aiMode: true,
-        roomId: safeRoom.id,
+        roomId: room.id,
         hostCode: host.code,
         role: "player",
         seat: Number(p.seat ?? 0),
-        bots: botsCount,
-        botSeats,
-        aiNames: botNames,
+        bots: host.botSeats.length,
+        aiNames: host.botNames,
         targetScore,
         turnSec,
         specials,
@@ -223,16 +150,14 @@ function createAiIsolatedMatch(room, host, ws, name, opts = {}, helpers = {}) {
     }
   }
 
-  broadcastMatchState(safeRoom, host);
-  broadcastRoomState(safeRoom);
+  broadcastMatchState(room, host);
+  broadcastRoomState(room);
   return match;
 }
 
 module.exports = {
   isAiRoomObj,
   ensureAiHostStore,
-  computeBotSeats,
-  buildFlexibleSeats,
-  buildAiSeats: buildFlexibleSeats,
+  buildAiSeats,
   createAiIsolatedMatch,
 };

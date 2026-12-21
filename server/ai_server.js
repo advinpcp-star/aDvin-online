@@ -1,8 +1,10 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { WebSocketServer } = require("ws");
-const { createAiIsolatedMatch, computeBotSeats } = require("./ai_match_engine");
+// Note: ai_match_engine is used by the main server.js for hybrid AI rooms.
+// This dedicated AI server implements its own isolated match creation.
 
 const PORT = Number(process.env.AI_PORT || process.env.PORT || 4010);
 const SUITS = ["diamond", "heart", "spade", "club"];
@@ -11,7 +13,9 @@ const RANK_LABEL = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const NARS_ORDER = { 2: 14, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1, 14: 2 };
 const TAK_NARS_ORDER = { 14: 14, 2: 13, 3: 12, 4: 11, 5: 10, 6: 9, 7: 8, 8: 7, 9: 6, 10: 5, 11: 4, 12: 3, 13: 1 };
 
-const BOT_NAMES = ["بات ۱", "بات ۲", "بات ۳"];
+const BOT_NAMES = [
+  "Nova Bot", "Rex Bot", "Kilo Bot", "Zed Bot", "Ali Bot", "بات دارا", "بات رها", "بات آوا"
+];
 
 function norm(s) {
   return String(s || "").trim().toLowerCase();
@@ -49,28 +53,23 @@ function send(ws, obj) {
   } catch (_) {}
 }
 
-function isBotSeat(seatObj) {
-  return Boolean(seatObj && seatObj.isBot === true && !seatObj.isHuman);
-}
-
+// In-memory isolated AI rooms & hosts
 const aiRooms = new Map();
 const aiBotTimers = new Map();
 
 function ensureDefaultAiRooms() {
   const defaults = [
-    { id: "ai-room-1", name: "سالن AI ۱", maxPlayers: 16 },
-    { id: "ai-room-2", name: "سالن AI ۲", maxPlayers: 16 },
+    { id: "ai-room-1", name: "سالن AI ۱", maxPlayers: 12 },
+    { id: "ai-room-2", name: "سالن AI ۲", maxPlayers: 12 },
   ];
   for (const d of defaults) {
     if (!aiRooms.has(d.id)) {
       aiRooms.set(d.id, {
         id: d.id,
         name: d.name,
-        mode: "ai_flexible",
-        isAiRoom: true,
         maxPlayers: d.maxPlayers,
-        members: new Map(),
-        hosts: new Map(),
+        members: new Map(), // ws -> { name, hostCode }
+        hosts: new Map(),   // code -> hostObj
       });
     }
   }
@@ -83,9 +82,7 @@ function getOrCreateAiRoom(roomId) {
     aiRooms.set(key, {
       id: key,
       name: key,
-      mode: "ai_flexible",
-      isAiRoom: true,
-      maxPlayers: 16,
+      maxPlayers: 12,
       members: new Map(),
       hosts: new Map(),
     });
@@ -101,8 +98,7 @@ function serializeRooms() {
     online: r.members.size,
     maxPlayers: r.maxPlayers,
     hostsCount: r.hosts.size,
-    mode: "ai_flexible",
-    isAiRoom: true,
+    mode: "ai",
   }));
 }
 
@@ -133,10 +129,6 @@ function serializeMatchForPlayer(room, host, seat) {
   const m = host.match;
   if (!m) return null;
   return {
-    mode: m.mode,
-    coopMode: m.coopMode,
-    botCount: m.botCount,
-    botSeats: m.botSeats,
     phase: m.phase,
     targetScore: m.targetScore,
     turnSec: m.turnSec,
@@ -151,11 +143,7 @@ function serializeMatchForPlayer(room, host, seat) {
     tricksB: m.tricksB,
     tricksP: m.tricksP,
     totalTricksP: m.totalTricksP,
-    seats: (m.seats || []).map((s) => ({
-      ...s,
-      ws: undefined,
-      placedByHost: true,
-    })),
+    seats: m.seats,
     trick: m.trick,
     myHand: seat >= 0 ? (m.hands[seat] || []) : [],
     playableIds: seat >= 0 && m.phase === "playing" && m.turn === seat ? computePlayableIds(m, seat) : [],
@@ -171,14 +159,10 @@ function broadcastAiMatch(room, host) {
     if (!p.ws || p.ws.readyState !== 1) continue;
     send(p.ws, {
       type: "MATCH_STATE",
-      mode: host.match.mode,
-      coopMode: host.match.coopMode,
-      botCount: host.match.botCount,
       roomId: room.id,
       hostCode: host.code,
       role: "player",
       mySeat: p.seat,
-      team: p.seat % 2 === 0 ? "A" : "B",
       state: serializeMatchForPlayer(room, host, p.seat),
     });
   }
@@ -186,8 +170,7 @@ function broadcastAiMatch(room, host) {
 
 function createAiHost(room, ownerName, opts = {}) {
   const code = String(Math.floor(100000 + Math.random() * 900000));
-  const bots = Math.max(1, Math.min(3, Number(opts.bots ?? opts.botCount ?? 3)));
-  const botSeats = computeBotSeats(bots);
+  const bots = Math.max(1, Math.min(3, Number(opts.bots || 3)));
   const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
   const turnSec = Math.max(10, Math.min(120, Number(opts.turnSec || 30)));
   const specials = {
@@ -202,8 +185,6 @@ function createAiHost(room, ownerName, opts = {}) {
     roomId: room.id,
     owner: String(ownerName || "بازیکن").trim() || "بازیکن",
     botCount: bots,
-    botSeats,
-    coopMode: bots === 2,
     targetScore,
     turnSec,
     specials,
@@ -217,91 +198,119 @@ function createAiHost(room, ownerName, opts = {}) {
   return host;
 }
 
-function hostPlaceHumanInSeat(room, host, ws, playerName, preferredSeat = null) {
-  const cleanName = String(playerName || "بازیکن").trim() || "بازیکن";
-  const botSeats = Array.isArray(host.botSeats) && host.botSeats.length
-    ? host.botSeats
-    : computeBotSeats(host.botCount || 3);
-  const botSet = new Set(botSeats);
-  const humanOrder = [0, 1, 2, 3].filter((s) => !botSet.has(s));
-
-  host.players = Array.isArray(host.players) ? host.players : [];
-  let existing = host.players.find(
-    (p) => p.ws === ws || (p.name && norm(p.name) === norm(cleanName))
-  );
-
-  let targetSeat = existing && !botSet.has(Number(existing.seat)) ? Number(existing.seat) : null;
-  if (targetSeat === null || Number.isNaN(targetSeat)) {
-    if (preferredSeat !== null && humanOrder.includes(Number(preferredSeat))) {
-      const taken = host.players.some((p) => Number(p.seat) === Number(preferredSeat) && p.ws && p.ws !== ws && p.ws.readyState === 1);
-      targetSeat = taken ? (humanOrder.find((s) => !host.players.some((p) => Number(p.seat) === s && p.ws && p.ws.readyState === 1)) ?? humanOrder[0]) : Number(preferredSeat);
+function buildLocalAiSeats(ownerName, creatorWs, botCount, botNames) {
+  const seats = [null, null, null, null];
+  const name = String(ownerName || "بازیکن").trim() || "بازیکن";
+  seats[0] = {
+    seat: 0,
+    name,
+    isBot: false,
+    isAdmin: false,
+    ws: creatorWs || null,
+  };
+  const names = Array.isArray(botNames) && botNames.length ? botNames.slice() : BOT_NAMES.slice();
+  let bi = 0;
+  for (let s = 1; s < 4; s++) {
+    if (s <= botCount) {
+      seats[s] = {
+        seat: s,
+        name: names[bi] || `بات ${s + 1}`,
+        isBot: true,
+        isAdmin: false,
+        ws: null,
+      };
+      bi++;
     } else {
-      targetSeat = humanOrder.find((s) => !host.players.some((p) => Number(p.seat) === s && p.ws && p.ws.readyState === 1)) ?? 0;
+      seats[s] = {
+        seat: s,
+        name: `صندلی ${s + 1}`,
+        isBot: true,
+        isAdmin: false,
+        ws: null,
+      };
     }
   }
-
-  host.players = host.players.filter(
-    (p) => p.ws !== ws && (!p.name || norm(p.name) !== norm(cleanName) || Number(p.seat) === targetSeat)
-  );
-
-  const entry = {
-    seat: targetSeat,
-    team: targetSeat % 2 === 0 ? "A" : "B",
-    name: cleanName,
-    ready: true,
-    isHuman: true,
-    placedByHost: true,
-    ws,
-  };
-  const idx = host.players.findIndex((p) => Number(p.seat) === targetSeat);
-  if (idx >= 0) host.players[idx] = entry;
-  else host.players.push(entry);
-
-  if (host.match && Array.isArray(host.match.seats) && host.match.seats[targetSeat]) {
-    const s = host.match.seats[targetSeat];
-    s.name = cleanName;
-    s.ws = ws;
-    s.isBot = false;
-    s.isHuman = true;
-    s.isAi = false;
-    s.slotType = "human";
-    s.placedByHost = true;
-    s.waitingForPartner = false;
-  }
-
-  return targetSeat;
+  return seats;
 }
 
 function startAiMatch(room, host, ws, playerName) {
   const cleanName = String(playerName || host.owner || "بازیکن").trim() || "بازیکن";
   host.owner = cleanName;
-  const bots = Math.max(1, Math.min(3, Number(host.botCount || 3)));
+  host.players = [{ seat: 0, name: cleanName, ready: true, ws }];
 
-  host.match = createAiIsolatedMatch(
-    room,
-    host,
-    ws,
-    cleanName,
-    {
-      bots,
-      targetScore: host.targetScore || 7,
-      turnSec: host.turnSec || 30,
-      specials: host.specials,
-      makeUniqueDeck,
-      powerOf,
-      botNames: BOT_NAMES,
-    },
-    {
-      makeUniqueDeck,
-      powerOf,
-      cancelHostCleanup: () => {},
-      clearMatchTimer: (m) => { if (m && m.botTimer) clearTimeout(m.botTimer); },
-      broadcastMatchState: (r, h) => broadcastAiMatch(r, h),
-      broadcastRoomState: () => broadcastRooms(),
-      send,
-    }
-  );
+  const botCount = Math.max(1, Math.min(3, Number(host.botCount || 3)));
+  host.botCount = botCount;
 
+  // Shuffle a copy of bot names so each match feels different
+  const availableNames = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
+  const chosenBotNames = availableNames.slice(0, botCount);
+
+  const targetScore = [3, 5, 7].includes(Number(host.targetScore)) ? Number(host.targetScore) : 7;
+  const turnSec = Math.max(10, Math.min(120, Number(host.turnSec || 30)));
+  const specials = host.specials || {
+    normal: true,
+    nars: true,
+    tak_nars: true,
+    saras: true,
+  };
+  if (!specials.normal && !specials.nars && !specials.tak_nars && !specials.saras) {
+    specials.normal = true;
+  }
+
+  const deck = makeUniqueDeck();
+  const match = {
+    roomId: room.id,
+    hostCode: host.code,
+    isAiMatch: true,
+    targetScore,
+    turnSec,
+    turnDeadline: 0,
+    specials,
+    seats: buildLocalAiSeats(cleanName, ws, botCount, chosenBotNames),
+    teamA: 0,
+    teamB: 0,
+    hakem: 0,
+    phase: "trump",
+    rule: "normal",
+    trump: null,
+    hands: [deck.slice(0, 5), deck.slice(5, 10), deck.slice(10, 15), deck.slice(15, 20)],
+    deckRest: deck.slice(20, 52),
+    trick: [],
+    lead: null,
+    turn: 0,
+    tricksA: 0,
+    tricksB: 0,
+    tricksP: [0, 0, 0, 0],
+    totalTricksP: [0, 0, 0, 0],
+    winnerTeam: null,
+    isKot: false,
+    xpSummary: null,
+    xpAwardedOnce: false,
+    botProfiles: {},
+    statusText: `میز AI آماده است؛ ${cleanName} حکم خود را انتخاب کنید`,
+    botTimer: null,
+    cancelVotes: new Set(),
+  };
+
+  clearBotTimer(host.code);
+  host.match = match;
+
+  // Notify the human player
+  send(ws, {
+    type: "MATCH_START",
+    aiMode: true,
+    roomId: room.id,
+    hostCode: host.code,
+    role: "player",
+    seat: 0,
+    bots: botCount,
+    aiNames: chosenBotNames,
+    targetScore,
+    turnSec,
+    specials,
+  });
+
+  broadcastAiMatch(room, host);
   scheduleAiBotTurn(room, host);
 }
 
@@ -334,8 +343,7 @@ function trickWinnerSeat(match) {
 function applyAiTrumpPick(room, host, seat, rule, suit) {
   const m = host.match;
   if (!m || m.phase !== "trump") return;
-  if (isBotSeat(m.seats[seat])) return;
-  if (m.hakem !== seat && !isBotSeat(m.seats[m.hakem])) return;
+  if (m.hakem !== seat && !(seat === 0 && m.seats[0] && !m.seats[0].isBot)) return;
 
   const validRule = ["normal", "nars", "tak_nars", "saras"].includes(rule) ? rule : "normal";
   if (validRule === "normal" && !m.specials.normal) return;
@@ -415,6 +423,7 @@ function applyAiPlayCard(room, host, seat, cardId) {
         return;
       }
 
+      // Next hand
       const prevHakem = m.hakem;
       const nextHakem = trickWinnerTeam === hakemTeam ? prevHakem : (prevHakem + 1) % 4;
       const deck = makeUniqueDeck();
@@ -428,9 +437,7 @@ function applyAiPlayCard(room, host, seat, cardId) {
       m.phase = "trump";
       m.rule = "normal";
       m.trump = null;
-      m.statusText = isBotSeat(m.seats[nextHakem])
-        ? "بات در حال انتخاب حکم است..."
-        : `${m.seats[nextHakem]?.name || "بازیکن"} حکم را انتخاب کنید`;
+      m.statusText = `میز AI آماده است؛ ${m.seats[nextHakem]?.name || "حاکم"} حکم خود را انتخاب کنید`;
       broadcastAiMatch(room, host);
       scheduleAiBotTurn(room, host);
       return;
@@ -452,22 +459,10 @@ function scheduleAiBotTurn(room, host) {
 
   if (m.phase === "trump") {
     const hakemSeat = m.seats[m.hakem];
-    if (isBotSeat(hakemSeat)) {
+    if (hakemSeat && hakemSeat.isBot) {
       const t = setTimeout(() => {
         const suit = SUITS[Math.floor(Math.random() * SUITS.length)];
-        m.rule = "normal";
-        m.trump = suit;
-        for (let i = 0; i < 4; i++) {
-          const extra = m.deckRest.splice(0, 8);
-          m.hands[i] = m.hands[i].concat(extra).sort((a, b) =>
-            (SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)) || (powerOf(m.rule, a.rank) - powerOf(m.rule, b.rank))
-          );
-        }
-        m.phase = "playing";
-        m.turn = m.hakem;
-        m.statusText = `نوبت ${m.seats[m.turn]?.name || "بازیکن"}`;
-        broadcastAiMatch(room, host);
-        scheduleAiBotTurn(room, host);
+        applyAiTrumpPick(room, host, m.hakem, "normal", suit);
       }, 600);
       aiBotTimers.set(host.code, t);
     }
@@ -476,7 +471,7 @@ function scheduleAiBotTurn(room, host) {
 
   if (m.phase === "playing") {
     const curSeat = m.seats[m.turn];
-    if (isBotSeat(curSeat)) {
+    if (curSeat && curSeat.isBot) {
       const t = setTimeout(() => {
         const playable = computePlayableIds(m, m.turn);
         const cardId = playable[0];
@@ -491,7 +486,7 @@ const server = http.createServer((req, res) => {
   const urlPath = (req.url || "/").split("?")[0];
   if (urlPath === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
-    return res.end(JSON.stringify({ ok: true, mode: "ai-flexible-1-2-3-bots", rooms: serializeRooms() }));
+    return res.end(JSON.stringify({ ok: true, mode: "ai-isolated", rooms: serializeRooms() }));
   }
   if (urlPath === "/ai-rooms") {
     res.writeHead(200, { "Content-Type": "application/json" });
@@ -521,7 +516,7 @@ const wss = new WebSocketServer({ server });
 wss.on("connection", (ws) => {
   ensureDefaultAiRooms();
   const defaultRoom = getOrCreateAiRoom("ai-room-1");
-  defaultRoom.members.set(ws, { name: "بازیکن", hostCode: "", seat: 0 });
+  defaultRoom.members.set(ws, { name: "بازیکن", hostCode: "" });
   send(ws, { type: "AI_LOBBY_ROOMS", rooms: serializeRooms() });
 
   ws.on("message", (raw) => {
@@ -532,7 +527,7 @@ wss.on("connection", (ws) => {
     const room = getOrCreateAiRoom(msg.roomId || "ai-room-1");
     let member = room.members.get(ws);
     if (!member) {
-      member = { name: String(msg.name || "بازیکن").trim() || "بازیکن", hostCode: "", seat: 0 };
+      member = { name: String(msg.name || "بازیکن").trim() || "بازیکن", hostCode: "" };
       room.members.set(ws, member);
     }
     if (msg.name) member.name = String(msg.name).trim() || member.name;
@@ -543,12 +538,11 @@ wss.on("connection", (ws) => {
         type: "ROOM_STATE",
         roomId: room.id,
         roomName: room.name,
-        mode: "ai_flexible",
+        mode: "ai",
         hosts: Array.from(room.hosts.values()).map((h) => ({
           code: h.code,
           owner: h.owner,
           botCount: h.botCount,
-          botSeats: h.botSeats,
           targetScore: h.targetScore,
           turnSec: h.turnSec,
           isAiHost: true,
@@ -561,9 +555,8 @@ wss.on("connection", (ws) => {
     if (msg.type === "CREATE_AI_HOST" || msg.type === "CREATE_HOST") {
       const host = createAiHost(room, member.name, msg);
       member.hostCode = host.code;
-      member.seat = 0;
       startAiMatch(room, host, ws, member.name);
-      send(ws, { type: "HOST_CREATED", roomId: room.id, code: host.code, botCount: host.botCount, host });
+      send(ws, { type: "HOST_CREATED", roomId: room.id, code: host.code, host });
       return;
     }
 
@@ -577,14 +570,17 @@ wss.on("connection", (ws) => {
       }
       if (!host) return send(ws, { type: "ERROR", message: "میز AI پیدا نشد." });
       member.hostCode = host.code;
-
-      const preferredSeat = (msg.seat >= 0 && msg.seat <= 3) ? Number(msg.seat) : null;
       if (!host.match) {
         startAiMatch(room, host, ws, member.name);
-        member.seat = hostPlaceHumanInSeat(room, host, ws, member.name, preferredSeat ?? 0);
-        broadcastAiMatch(room, host);
       } else {
-        member.seat = hostPlaceHumanInSeat(room, host, ws, member.name, preferredSeat);
+        const hp = host.players.find((p) => p.seat === 0 || norm(p.name) === norm(member.name));
+        if (hp) {
+          hp.ws = ws;
+          hp.name = member.name;
+          if (host.match.seats[0] && !host.match.seats[0].isBot) {
+            host.match.seats[0].name = member.name;
+          }
+        }
         broadcastAiMatch(room, host);
       }
       return;
@@ -594,12 +590,11 @@ wss.on("connection", (ws) => {
       const code = String(msg.hostCode || member.hostCode || "").trim();
       const host = room.hosts.get(code);
       if (!host || !host.match) return;
-      const seat = Number(member.seat ?? 0);
       const action = msg.action || {};
       if (action.type === "pick_trump") {
-        applyAiTrumpPick(room, host, seat, action.rule, action.suit);
+        applyAiTrumpPick(room, host, 0, action.rule, action.suit);
       } else if (action.type === "play_card") {
-        applyAiPlayCard(room, host, seat, action.cardId);
+        applyAiPlayCard(room, host, 0, action.cardId);
       } else if (action.type === "new_match") {
         startAiMatch(room, host, ws, member.name);
       }
@@ -616,7 +611,7 @@ wss.on("connection", (ws) => {
         hostCode: host.code,
         from: member.name,
         text: String(msg.text || "").slice(0, 240),
-        seat: Number(member.seat ?? 0),
+        seat: 0,
       };
       for (const p of host.players || []) send(p.ws, payload);
     }
@@ -632,5 +627,5 @@ wss.on("connection", (ws) => {
 
 server.listen(PORT, () => {
   ensureDefaultAiRooms();
-  console.log(`Flexible AI Server (1/2/3 bots) listening on port ${PORT}`);
+  console.log(`Dedicated AI Server listening on port ${PORT}`);
 });
