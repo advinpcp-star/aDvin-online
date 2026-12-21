@@ -12,12 +12,18 @@ function ensureAiHostStore(room) {
 function buildAiSeats(host, creatorName, creatorWs, botNames, defaultBotSeats) {
   const seats = [null, null, null, null];
   const ownerName = String(creatorName || host.owner || host.hostName || "بازیکن").trim() || "بازیکن";
+  // Prefer the live ws from host.players if available
+  let liveWs = creatorWs || null;
+  if (!liveWs && Array.isArray(host.players)) {
+    const p0 = host.players.find((p) => Number(p.seat) === 0);
+    if (p0 && p0.ws) liveWs = p0.ws;
+  }
   seats[0] = {
     seat: 0,
     name: ownerName,
     isBot: false,
     isAdmin: false,
-    ws: creatorWs || null,
+    ws: liveWs,
   };
   const botSet = new Set(Array.isArray(defaultBotSeats) && defaultBotSeats.length ? defaultBotSeats : [1, 2, 3]);
   let bi = 0;
@@ -76,9 +82,17 @@ function createAiIsolatedMatch(room, host, ws, name, opts, helpers) {
   const existingCreator = (host.players || []).find((p) => Number(p.seat) === 0);
   if (existingCreator) {
     existingCreator.ws = ws || existingCreator.ws;
+    existingCreator.name = ownerName;
     existingCreator.ready = true;
   } else if (ws) {
     host.players = [{ seat: 0, name: ownerName, ready: true, ws }];
+  } else if (!Array.isArray(host.players) || !host.players.length) {
+    host.players = [{ seat: 0, name: ownerName, ready: true, ws: null }];
+  }
+  // Always ensure the human seat 0 has the latest ws
+  if (ws && Array.isArray(host.players)) {
+    const p0 = host.players.find((p) => Number(p.seat) === 0);
+    if (p0) p0.ws = ws;
   }
 
   const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
