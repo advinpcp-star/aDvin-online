@@ -973,7 +973,8 @@
         if(!allReady && !isReady){ alert("ابتدا «آماده‌ام» را بزنید."); return; }
         var isHostByNameClick = currentHost && norm(currentHost.hostName || currentHost.hostOwner || currentHost.ownerKey || "") === norm(username);
         var myPlayerClick = players.find(function(p){ return norm(p.name) === norm(username); });
-        var canStartClick = Boolean(creator || isHostByNameClick || (myPlayerClick && Number(myPlayerClick.seat) === 0) || (myPlayerClick && isReady));
+        var creatorClick = Boolean(currentHost && (norm(currentHost.hostName || currentHost.hostOwner || currentHost.ownerKey || "") === norm(username) || (currentHost.code && fixedHostOwnerByCode[currentHost.code] && norm(fixedHostOwnerByCode[currentHost.code]) === norm(username))));
+        var canStartClick = Boolean(creatorClick || isHostByNameClick || (myPlayerClick && Number(myPlayerClick.seat) === 0) || (myPlayerClick && isReady));
         if(!canStartClick){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
         var cfg = getHostSettings();
         var syncedBots = Array.isArray(currentHost && currentHost.botSeats) ? currentHost.botSeats.length : Number((currentHost && currentHost.botCount) || 0);
