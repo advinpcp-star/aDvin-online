@@ -986,10 +986,12 @@
         setTimeout(function(){
           if(leavingPage) return;
           var sp = cfg.specials || {};
-          var mySeatClick = myPlayerClick ? Number(myPlayerClick.seat ?? 0) : 0;
+          var mySeatClick = myPlayerClick ? Number(myPlayerClick.seat ?? 0) : -1;
+          var fallbackRole = myPlayerClick ? "player" : "observer";
           var q = "?name=" + encodeURIComponent(username) +
             "&admin=" + (isAdmin ? "1" : "0") +
-            "&role=player&seat=" + encodeURIComponent(mySeatClick) +
+            "&role=" + fallbackRole +
+            "&seat=" + encodeURIComponent(mySeatClick) +
             "&room=" + encodeURIComponent(roomId) +
             "&host=" + encodeURIComponent(hostCode) +
             "&bots=" + encodeURIComponent(syncedBots) +

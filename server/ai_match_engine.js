@@ -34,7 +34,7 @@ function buildAiSeats(host, creatorName, creatorWs, botNames, defaultBotSeats) {
       ws: creatorWs || null,
     };
   }
-  const botSet = new Set(Array.isArray(defaultBotSeats) && defaultBotSeats.length ? defaultBotSeats : [1, 2, 3]);
+  const botSet = new Set(Array.isArray(defaultBotSeats) ? defaultBotSeats : []);
   let bi = 0;
   for (let s = 1; s < 4; s++) {
     if (seats[s]) continue;
@@ -76,10 +76,28 @@ function createAiIsolatedMatch(room, host, ws, name, opts, helpers) {
   cancelHostCleanup(room, host.code);
   host.isAiHost = true;
 
-  const botCount = Math.max(1, Math.min(3, Number(opts.bots || host.botCount || 3)));
-  host.botSeats = Array.isArray(host.botSeats) && host.botSeats.length
-    ? Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3))).sort((a, b) => a - b)
-    : defaultBotSeatsForCount(botCount);
+  const occupiedHumanSeats = new Set(
+    (Array.isArray(host.players) ? host.players : [])
+      .map((p) => Number(p && p.seat))
+      .filter((s) => Number.isInteger(s) && s >= 0 && s <= 3)
+  );
+  const explicitBots = opts.bots !== undefined && opts.bots !== null && opts.bots !== "";
+  const rawBotCount = explicitBots ? Number(opts.bots) : Number(host.botCount ?? 3);
+  const botCount = Math.max(0, Math.min(3, Number.isFinite(rawBotCount) ? rawBotCount : 3));
+  const hadBotSeats = Array.isArray(host.botSeats) && host.botSeats.length > 0;
+  let botSeats = hadBotSeats
+    ? Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3 && !occupiedHumanSeats.has(s)))).sort((a, b) => a - b)
+    : [];
+  if (!botSeats.length && !hadBotSeats && botCount > 0) {
+    const freeSeats = [1, 2, 3].filter((s) => !occupiedHumanSeats.has(s));
+    botSeats = defaultBotSeatsForCount(botCount).filter((s) => freeSeats.includes(s));
+    for (const s of freeSeats) {
+      if (botSeats.length >= botCount) break;
+      if (!botSeats.includes(s)) botSeats.push(s);
+    }
+    botSeats.sort((a, b) => a - b);
+  }
+  host.botSeats = botSeats;
   host.botCount = host.botSeats.length;
 
   if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
@@ -161,6 +179,24 @@ function createAiIsolatedMatch(room, host, ws, name, opts, helpers) {
         hostCode: host.code,
         role: "player",
         seat: Number(p.seat ?? 0),
+        bots: host.botSeats.length,
+        aiNames: host.botNames,
+        targetScore,
+        turnSec,
+        specials,
+      });
+    }
+  }
+
+  for (const obs of host.observers || []) {
+    if (obs && obs.ws) {
+      send(obs.ws, {
+        type: "MATCH_START",
+        aiMode: true,
+        roomId: room.id,
+        hostCode: host.code,
+        role: "observer",
+        seat: -1,
         bots: host.botSeats.length,
         aiNames: host.botNames,
         targetScore,

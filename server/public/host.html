@@ -600,7 +600,8 @@
       function renderSeats(){
         var players = (currentHost && currentHost.players) || [];
         var observers = (currentHost && currentHost.observers) || [];
-        var maxObs = Number((currentHost && currentHost.maxObservers) || 5);
+        var rawMaxObs = Number(currentHost && currentHost.maxObservers);
+        var maxObs = (Number.isFinite(rawMaxObs) && rawMaxObs > 0 && rawMaxObs <= 50) ? rawMaxObs : 5;
         var botSeats = (currentHost && currentHost.botSeats) || [];
         var botNames = (currentHost && currentHost.botNames) || [];
         var myPlayer = players.find(function(p){ return norm(p.name) === norm(username); });

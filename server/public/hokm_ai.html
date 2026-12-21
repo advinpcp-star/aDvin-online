@@ -1021,9 +1021,13 @@
                 leftName + " از بازی خارج شد. همه بازیکنان ۰ امتیاز و ۰ XP از این بازی گرفتند و " + penalty + " امتیاز از " + leftName + " کم شد."
               );
             }
-            if(msg && msg.type === "ERROR" && isSharedMatch && !serverMatch && errorRetryCount < 2){
-              errorRetryCount++;
-              setTimeout(function(){ if(!leavingToRoom && !serverMatch) sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName}); }, 700);
+            if(msg && msg.type === "ERROR" && isSharedMatch){
+              if(!serverMatch && errorRetryCount < 2){
+                errorRetryCount++;
+                setTimeout(function(){ if(!leavingToRoom && !serverMatch) sendWs({type:"SYNC_MATCH", hostCode:hostCode, name:playerName}); }, 700);
+              } else if(msg.message){
+                alert(msg.message);
+              }
             }
           };
           ws.onclose = function(){ wsStatus = "offline"; updateModeHud(); if(!leavingToRoom) reconnectTimer = setTimeout(connectSocket, 3000); };

@@ -228,6 +228,8 @@ const PAGE_ROUTES = {
   "/hokm_ai.html": ["hokm_ai.html", "hokm.html"],
   "/host": ["host.html", "host_2.html"],
   "/host.html": ["host.html", "host_2.html"],
+  "/host_ai": ["host_ai.html"],
+  "/host_ai.html": ["host_ai.html"],
   "/ladder": ["ladder.html", "ladder_2.html"],
   "/ladder.html": ["ladder.html", "ladder_2.html"],
 };
@@ -4639,11 +4641,17 @@ wss.on("connection", (ws, req) => {
         applyPlayCard(room, host, hp.seat, action.cardId);
       } else if (action.type === "new_match") {
         if (isHostCreator(host, ws, name)) {
-          createMatchForHost(room, host, {
+          const nextOpts = {
+            bots: (host.botSeats || []).length,
             targetScore: action.targetScore || host.match.targetScore,
             turnSec: action.turnSec || host.match.turnSec,
             specials: action.specials || host.match.specials,
-          });
+          };
+          if (isRoomAiMode(room) || host.isAiHost) {
+            startAiHostMatch(room, host, ws, name, nextOpts);
+          } else {
+            createMatchForHost(room, host, nextOpts);
+          }
         }
       }
     }
