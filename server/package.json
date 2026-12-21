@@ -1,6 +1,6 @@
 {
   "name": "advin-hokm-coop-suite",
-  "version": "1.5.0-ai-from-clean-host-hokm-v85",
+  "version": "1.6.0-ai-observer-hud-fix-v86",
   "private": true,
   "main": "server.js",
   "scripts": {
