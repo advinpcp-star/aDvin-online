@@ -219,7 +219,7 @@ const MAX_OBSERVERS = Number.MAX_SAFE_INTEGER;
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
-const LADDER_GAMES = ["all", "hokm"];
+const LADDER_GAMES = ["all", "hokm", "hokm2"];
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -863,6 +863,9 @@ function parseCreatedAtMs(val) {
 function normalizeLadderGame(game) {
   const g = String(game || "hokm").trim().toLowerCase();
   if (g === "all" || g === "global") return "all";
+  if (["hokm2", "hokm_2", "hokm-2", "hokm 2", "hokm2p", "2p", "2", "2player", "2-player"].includes(g)) {
+    return "hokm2";
+  }
   if (g === "hokm") return "hokm";
   return "hokm";
 }
@@ -873,9 +876,13 @@ function normalizeLadderSort(sort) {
   return "ladder";
 }
 
+function createDefaultLadderEntry() {
+  return { points: 1000, wins: 0, losses: 0, season: 1 };
+}
+
 function ensureUserGameLadders(user) {
   if (!user || typeof user !== "object") {
-    return { hokm: { points: 1000, wins: 0, losses: 0, season: 1 } };
+    return { hokm: createDefaultLadderEntry(), hokm2: createDefaultLadderEntry() };
   }
   const basePoints = Number.isFinite(Number(user.ladderPoints)) ? Number(user.ladderPoints) : 1000;
   const baseWins = Math.max(0, Number(user.wins) || 0);
@@ -883,7 +890,8 @@ function ensureUserGameLadders(user) {
   if (!user.gameLadders || typeof user.gameLadders !== "object") {
     user.gameLadders = {};
   }
-  if (!user.gameLadders.hokm) {
+  // Hokm 4P ladder: legacy users inherit their existing ladderPoints/wins/losses once.
+  if (!user.gameLadders.hokm || typeof user.gameLadders.hokm !== "object") {
     user.gameLadders.hokm = {
       points: basePoints,
       wins: baseWins,
@@ -897,6 +905,17 @@ function ensureUserGameLadders(user) {
     user.gameLadders.hokm.wins = Math.max(0, Number(user.gameLadders.hokm.wins) || 0);
     user.gameLadders.hokm.losses = Math.max(0, Number(user.gameLadders.hokm.losses) || 0);
     user.gameLadders.hokm.season = Math.max(1, Number(user.gameLadders.hokm.season) || 1);
+  }
+  // Hokm 2P ladder: completely independent and never seeded from the 4P ladder.
+  if (!user.gameLadders.hokm2 || typeof user.gameLadders.hokm2 !== "object") {
+    user.gameLadders.hokm2 = createDefaultLadderEntry();
+  } else {
+    user.gameLadders.hokm2.points = Number.isFinite(Number(user.gameLadders.hokm2.points))
+      ? Number(user.gameLadders.hokm2.points)
+      : 1000;
+    user.gameLadders.hokm2.wins = Math.max(0, Number(user.gameLadders.hokm2.wins) || 0);
+    user.gameLadders.hokm2.losses = Math.max(0, Number(user.gameLadders.hokm2.losses) || 0);
+    user.gameLadders.hokm2.season = Math.max(1, Number(user.gameLadders.hokm2.season) || 1);
   }
   return user.gameLadders;
 }
@@ -915,7 +934,7 @@ function computeUserScores(user, game = "hokm") {
   let season = 1;
 
   if (g === "all") {
-    const entries = Object.values(ladders);
+    const entries = [ladders.hokm, ladders.hokm2].filter(Boolean);
     if (entries.length) {
       ladderPoints = Math.round(
         entries.reduce((acc, e) => acc + (Number.isFinite(Number(e.points)) ? Number(e.points) : 1000), 0) /
@@ -926,7 +945,7 @@ function computeUserScores(user, game = "hokm") {
       season = Math.max(...entries.map((e) => Number(e.season) || 1));
     }
   } else {
-    const entry = ladders[g] || ladders.hokm;
+    const entry = (g === "hokm2" ? ladders.hokm2 : ladders.hokm) || createDefaultLadderEntry();
     ladderPoints = Number.isFinite(Number(entry.points)) ? Number(entry.points) : 1000;
     wins = Number(entry.wins) || 0;
     losses = Number(entry.losses) || 0;
@@ -1017,17 +1036,18 @@ async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsT
         user.ladderPoints = ladders[targetGame].points;
         user.wins = 0;
         user.losses = 0;
+        // The Postgres players table mirrors the 4P (hokm) ladder only.
+        upsertPlayerToPostgres({
+          username: user.username,
+          uid: user.uid ?? null,
+          level: clampRoomLevel(user.level, 1),
+          xp: Math.max(0, Number(user.xp) || 0),
+          ladderPoints: ladders.hokm.points,
+          wins: 0,
+          losses: 0,
+        }).catch(() => {});
       }
       affected++;
-      upsertPlayerToPostgres({
-        username: user.username,
-        uid: user.uid ?? null,
-        level: clampRoomLevel(user.level, 1),
-        xp: Math.max(0, Number(user.xp) || 0),
-        ladderPoints: ladders[targetGame].points,
-        wins: 0,
-        losses: 0,
-      }).catch(() => {});
     }
 
     saveUsersStore(store);
@@ -1157,8 +1177,19 @@ function buildUserProfile(user) {
   const nextLevelXp = getXpNeededForLevel(level);
   const xpPct = computeXpPct(level, xp);
   const onlinePoints = Math.max(0, Number(user?.onlinePoints) || 0);
-  const ladderPoints = Number.isFinite(Number(user?.ladderPoints)) ? Number(user.ladderPoints) : 1000;
-  return { level, xp, nextLevelXp, xpPct, onlinePoints, ladderPoints };
+  const ladders = ensureUserGameLadders(user);
+  const hokmPoints = Number.isFinite(Number(ladders.hokm.points)) ? Number(ladders.hokm.points) : 1000;
+  const hokm2Points = Number.isFinite(Number(ladders.hokm2.points)) ? Number(ladders.hokm2.points) : 1000;
+  return {
+    level,
+    xp,
+    nextLevelXp,
+    xpPct,
+    onlinePoints,
+    ladderPoints: hokmPoints,
+    ladderPointsHokm2: hokm2Points,
+    ladderByGame: { hokm: hokmPoints, hokm2: hokm2Points },
+  };
 }
 
 function getMatchResultLadderDelta(targetScore, won) {
@@ -1258,6 +1289,7 @@ async function saveMatchHistoryRecords(room, host, match, xpSummary) {
     roomName: room?.name || match.roomId || "",
     hostCode: host?.code || match.hostCode || "",
     game: match.game || "hokm",
+    ladderGame: xpSummary.ladderGame || match.game || "hokm",
     rule: match.rule || "normal",
     trump: match.trump || null,
     targetScore: Number(xpSummary.targetScore || match.targetScore || 7),
@@ -1369,6 +1401,7 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
 
   const tricksRankMap = computeTricksRankPointsMap(match);
   const isHokm2 = match.game === "hokm2";
+  const ladderGame = isHokm2 ? GAME_MODE_HOKM2 : GAME_MODE_HOKM;
 
   match.botProfiles = match.botProfiles || {};
   const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : (isHokm2 ? [0, 0] : [0, 0, 0, 0]);
@@ -1413,6 +1446,7 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
           tricksRankPoints,
           matchDelta,
           matchEarnedScore,
+          ladderGame,
           ladderDelta,
           ladderPoints: nextBotLadder,
           level: updatedBot.level,
@@ -1429,26 +1463,29 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
       if (user) {
         const updated = applyXpGain(user.level, user.xp, deltaXp);
         const ladders = ensureUserGameLadders(user);
-        const hokmLadder = ladders.hokm;
+        // Each game mode has its own ladder: hokm2 matches never touch the 4P ladder.
+        const modeLadder = isHokm2 ? ladders.hokm2 : ladders.hokm;
         user.level = updated.level;
         user.xp = updated.xp;
-        hokmLadder.points = (Number(hokmLadder.points) || 1000) + ladderDelta;
-        hokmLadder.wins = (Number(hokmLadder.wins) || 0) + (isWinner ? 1 : 0);
-        hokmLadder.losses = (Number(hokmLadder.losses) || 0) + (isWinner ? 0 : 1);
-        user.ladderPoints = hokmLadder.points;
-        user.wins = hokmLadder.wins;
-        user.losses = hokmLadder.losses;
+        modeLadder.points = (Number(modeLadder.points) || 1000) + ladderDelta;
+        modeLadder.wins = (Number(modeLadder.wins) || 0) + (isWinner ? 1 : 0);
+        modeLadder.losses = (Number(modeLadder.losses) || 0) + (isWinner ? 0 : 1);
+        if (!isHokm2) {
+          // Legacy fields + Postgres players table mirror the 4P ladder only.
+          user.ladderPoints = ladders.hokm.points;
+          user.wins = ladders.hokm.wins;
+          user.losses = ladders.hokm.losses;
+          pgUpserts.push({
+            username: user.username,
+            uid: user.uid ?? null,
+            level: user.level,
+            xp: user.xp,
+            ladderPoints: ladders.hokm.points,
+            wins: ladders.hokm.wins,
+            losses: ladders.hokm.losses,
+          });
+        }
         changed = true;
-
-        pgUpserts.push({
-          username: user.username,
-          uid: user.uid ?? null,
-          level: user.level,
-          xp: user.xp,
-          ladderPoints: user.ladderPoints,
-          wins: user.wins,
-          losses: user.losses,
-        });
 
         playersSummary.push({
           name: s.name,
@@ -1462,8 +1499,9 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
           tricksRankPoints,
           matchDelta,
           matchEarnedScore,
+          ladderGame,
           ladderDelta,
-          ladderPoints: user.ladderPoints,
+          ladderPoints: modeLadder.points,
           onlinePoints: Number(user.onlinePoints) || 0,
           level: updated.level,
           xp: updated.xp,
@@ -1484,6 +1522,7 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
           tricksRankPoints,
           matchDelta,
           matchEarnedScore,
+          ladderGame,
           ladderDelta,
           ladderPoints: 1000 + ladderDelta,
           onlinePoints: 0,
@@ -1517,6 +1556,7 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
     winnerTeam,
     isKot: false,
     targetScore: target,
+    ladderGame,
     winnerXp,
     loserXp,
     totalTricksP: totalTricksP.slice(),
@@ -1741,11 +1781,13 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       const ban = getActiveBan(u.username);
       const mute = getActiveMute(u.username);
       const allRoomsBan = getActiveAllRoomsBan(u.username);
+      const userLadders = ensureUserGameLadders(u);
       return {
         username: u.username,
         uid: u.uid ?? null,
         level: clampRoomLevel(u.level, 1),
-        ladderPoints: Number(u.ladderPoints ?? 1000),
+        ladderPoints: Number(userLadders.hokm.points ?? 1000),
+        ladderPointsHokm2: Number(userLadders.hokm2.points ?? 1000),
         online: onlineKeys.has(key),
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -1769,6 +1811,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         uid: "مهمان",
         level: 1,
         ladderPoints: 1000,
+        ladderPointsHokm2: 1000,
         online: true,
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -2227,6 +2270,21 @@ async function handleApiRoute(req, res, urlPath) {
     }
 
     const profile = buildUserProfile(user);
+    const userLadders = ensureUserGameLadders(user);
+    const playerLadder = {
+      hokm: {
+        points: Number(userLadders.hokm.points) || 1000,
+        wins: Number(userLadders.hokm.wins) || 0,
+        losses: Number(userLadders.hokm.losses) || 0,
+        season: Math.max(1, Number(userLadders.hokm.season) || 1),
+      },
+      hokm2: {
+        points: Number(userLadders.hokm2.points) || 1000,
+        wins: Number(userLadders.hokm2.wins) || 0,
+        losses: Number(userLadders.hokm2.losses) || 0,
+        season: Math.max(1, Number(userLadders.hokm2.season) || 1),
+      },
+    };
     let matches = [];
 
     if (dbReady && process.env.DATABASE_URL) {
@@ -2265,8 +2323,12 @@ async function handleApiRoute(req, res, urlPath) {
         username: user.username,
         uid: user.uid ?? null,
         isAdmin: isAdminUser(user.username),
-        wins: Number(user.wins || 0),
-        losses: Number(user.losses || 0),
+        wins: playerLadder.hokm.wins,
+        losses: playerLadder.hokm.losses,
+        winsHokm2: playerLadder.hokm2.wins,
+        lossesHokm2: playerLadder.hokm2.losses,
+        ladderPointsHokm2: playerLadder.hokm2.points,
+        ladders: playerLadder,
         ...profile,
       },
       matches,
@@ -2374,6 +2436,8 @@ async function handleApiRoute(req, res, urlPath) {
       xpPct: profile.xpPct,
       onlinePoints: profile.onlinePoints,
       ladderPoints: profile.ladderPoints,
+      ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladders: profile.ladderByGame,
       isAdmin: isAdminUser(sess.username),
     });
   }
@@ -2439,6 +2503,7 @@ async function handleApiRoute(req, res, urlPath) {
         losses: 0,
         gameLadders: {
           hokm: { points: 1000, wins: 0, losses: 0, season: 1 },
+          hokm2: { points: 1000, wins: 0, losses: 0, season: 1 },
         },
         matchHistory: [],
         username,
@@ -2477,6 +2542,8 @@ async function handleApiRoute(req, res, urlPath) {
       xpPct: profile.xpPct,
       onlinePoints: profile.onlinePoints,
       ladderPoints: profile.ladderPoints,
+      ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(username),
     });
@@ -2508,6 +2575,8 @@ async function handleApiRoute(req, res, urlPath) {
       xpPct: profile.xpPct,
       onlinePoints: profile.onlinePoints,
       ladderPoints: profile.ladderPoints,
+      ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(user.username),
     });
@@ -2975,9 +3044,10 @@ function applyLeaveMatchPenalty(room, host, leaverName) {
       const user = store.users?.[key];
       if (user) {
         const ladders = ensureUserGameLadders(user);
-        const hokm = ladders.hokm;
-        hokm.points = (Number(hokm.points) || 1000) - LEAVE_PENALTY_POINTS;
-        user.ladderPoints = hokm.points;
+        const ladderGame = roomGameMode(room) === GAME_MODE_HOKM2 ? GAME_MODE_HOKM2 : GAME_MODE_HOKM;
+        const modeLadder = ladders[ladderGame];
+        modeLadder.points = (Number(modeLadder.points) || 1000) - LEAVE_PENALTY_POINTS;
+        if (ladderGame === GAME_MODE_HOKM) user.ladderPoints = modeLadder.points;
         saveUsersStore(store);
       }
     }).catch(() => {});
@@ -4203,6 +4273,8 @@ function serializeRoomMembers(room) {
       xpPct: profile.xpPct,
       onlinePoints: profile.onlinePoints,
       ladderPoints: profile.ladderPoints,
+      ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladders: profile.ladderByGame,
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
       hostCode: info.hostCode || null,
@@ -4457,6 +4529,8 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     existingMember.xpPct = profile.xpPct;
     existingMember.onlinePoints = profile.onlinePoints;
     existingMember.ladderPoints = profile.ladderPoints;
+    existingMember.ladderPointsHokm2 = profile.ladderPointsHokm2;
+    existingMember.ladders = profile.ladderByGame;
     ws.meta.roomId = room.id;
     if (existingMember.hostCode) {
       const h = findHostInRoom(room, existingMember.hostCode);
@@ -4499,6 +4573,8 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     xpPct: profile.xpPct,
     onlinePoints: profile.onlinePoints,
     ladderPoints: profile.ladderPoints,
+    ladderPointsHokm2: profile.ladderPointsHokm2,
+    ladders: profile.ladderByGame,
     ready: false,
     isAdmin: adminFlag,
     hostCode: null,

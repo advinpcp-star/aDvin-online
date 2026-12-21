@@ -260,7 +260,7 @@
           <div class="stat-val" id="statPlayers">0</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">فصل فعال حکم</div>
+          <div class="stat-label">فصل فعال حکم ۴ نفره / ۲ نفره</div>
           <div class="stat-val" id="statSeason">1</div>
         </div>
         <div class="stat-card">
@@ -281,7 +281,8 @@
             <div class="field" style="margin:0;">
               <label for="gameSelect">انتخاب بازی</label>
               <select id="gameSelect">
-                <option value="hokm">حکم (hokm)</option>
+                <option value="hokm">حکم ۴ نفره (hokm)</option>
+                <option value="hokm2">حکم ۲ نفره (hokm2)</option>
               </select>
             </div>
 
@@ -462,7 +463,7 @@
                   <th>کاربر</th>
                   <th>UID</th>
                   <th>لول</th>
-                  <th>لدر</th>
+                  <th>لدر ۴ نفره / ۲ نفره</th>
                   <th>وضعیت</th>
                   <th>عملیات</th>
                 </tr>
@@ -799,7 +800,7 @@
             <td><strong>${esc(u.username)}</strong></td>
             <td>${esc(u.uid ?? "-")}</td>
             <td>${Number(u.level || 1)}</td>
-            <td>${Number(u.ladderPoints ?? 1000)}</td>
+            <td>${Number(u.ladderPoints ?? 1000)} / ${Number(u.ladderPointsHokm2 ?? 1000)}</td>
             <td><div class="row" style="gap:4px;">${badges.join(" ")}</div></td>
             <td><div class="row" style="gap:6px;">${actionButtons.join(" ")}</div></td>
           </tr>
@@ -912,21 +913,24 @@
     async function loadDashboard() {
       if (!adminToken) return showAuth();
       try {
-        const [meRes, ladderRes, archRes] = await Promise.all([
+        const [meRes, ladderRes, ladder2Res, archRes] = await Promise.all([
           adminFetch("/api/admin/me"),
           adminFetch("/api/admin/ladder-summary?game=hokm"),
+          adminFetch("/api/admin/ladder-summary?game=hokm2"),
           adminFetch("/api/admin/ladder-archives"),
         ]);
         if (!meRes.ok || !ladderRes.ok) throw new Error("LOAD_FAILED");
 
         const me = await meRes.json();
         const summary = await ladderRes.json();
+        const summary2 = ladder2Res.ok ? await ladder2Res.json() : {};
         archivesCache = archRes.ok ? await archRes.json() : [];
         if (!Array.isArray(archivesCache)) archivesCache = archivesCache?.archives || [];
 
         document.getElementById("adminSessionInfo").textContent = "مدیر: " + (me.username || "ادمین");
         document.getElementById("statPlayers").textContent = String(summary.playersCount ?? 0);
-        document.getElementById("statSeason").textContent = String(summary.currentSeason ?? 1);
+        document.getElementById("statSeason").textContent =
+          (summary.currentSeason ?? 1) + " / " + (summary2.currentSeason ?? 1);
         document.getElementById("statArchives").textContent = String(archivesCache.length);
         renderArchives(archivesCache);
         await Promise.all([

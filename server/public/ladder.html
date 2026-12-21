@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>لدر و رده‌بندی چندبازی</title>
+  <title>لدر و رده‌بندی حکم ۴ نفره و حکم دو نفره</title>
   <style>
     :root {
       --bg: #0f131a;
@@ -195,8 +195,8 @@
   <div class="container">
     <div class="header">
       <div>
-        <h1 id="pageTitle">جدول رده‌بندی (لدر) حکم</h1>
-        <p class="sub">لدر هر بازی مستقل است؛ XP، لول و تایم آنلاین دائمی و بدون ریست هستند.</p>
+        <h1 id="pageTitle">جدول رده‌بندی (لدر) حکم ۴ نفره (Hokm 4P)</h1>
+        <p class="sub">لدر حکم ۴ نفره (Hokm) و حکم دو نفره (Hokm 2 Players) کاملاً جدا از هم هستند؛ رتبه، امتیاز و برد/باخت هر بازی مستقل است. XP، لول و تایم آنلاین دائمی و بدون ریست هستند.</p>
       </div>
       <div class="actions">
         <button id="refreshBtn" type="button">به‌روزرسانی</button>
@@ -207,7 +207,8 @@
 
     <div class="toolbar">
       <div class="tabs" role="tablist" aria-label="تب بازی‌ها">
-        <button class="tab-btn active" type="button" data-game="hokm">حکم</button>
+        <button class="tab-btn active" type="button" data-game="hokm">حکم ۴ نفره (Hokm 4P)</button>
+        <button class="tab-btn" type="button" data-game="hokm2">حکم دو نفره (Hokm 2 Players)</button>
         <button class="tab-btn" type="button" data-game="all">همه بازی‌ها</button>
       </div>
 
@@ -229,7 +230,7 @@
           <tr>
             <th>رتبه</th>
             <th>بازیکن</th>
-            <th>امتیاز لدر</th>
+            <th id="ladderPointsHead">امتیاز لدر حکم ۴ نفره</th>
             <th>امتیاز لول</th>
             <th>امتیاز XP</th>
             <th>تایم آنلاین</th>
@@ -250,10 +251,21 @@
     const searchInput = document.getElementById("searchInput");
     const refreshBtn = document.getElementById("refreshBtn");
     const pageTitle = document.getElementById("pageTitle");
+    const ladderPointsHead = document.getElementById("ladderPointsHead");
     const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
     const filterButtons = Array.from(document.querySelectorAll(".filter-btn"));
 
-    const VALID_GAMES = new Set(["hokm", "all"]);
+    const GAME_TITLES = {
+      hokm: "جدول رده‌بندی (لدر) حکم ۴ نفره (Hokm 4P)",
+      hokm2: "جدول رده‌بندی (لدر) حکم دو نفره (Hokm 2 Players)",
+      all: "جدول رده‌بندی (همه بازی‌ها)",
+    };
+    const LADDER_HEAD_TITLES = {
+      hokm: "امتیاز لدر حکم ۴ نفره",
+      hokm2: "امتیاز لدر حکم دو نفره",
+      all: "میانگین لدر",
+    };
+    const VALID_GAMES = new Set(["hokm", "hokm2", "all"]);
     const VALID_SORTS = new Set(["ladder", "level", "xp", "online"]);
 
     const params = new URLSearchParams(location.search);
@@ -290,9 +302,8 @@
     }
 
     function syncUrlAndControls() {
-      pageTitle.textContent = currentGame === "all"
-        ? "جدول رده‌بندی (همه بازی‌ها)"
-        : "جدول رده‌بندی (لدر) حکم";
+      pageTitle.textContent = GAME_TITLES[currentGame] || GAME_TITLES.hokm;
+      if (ladderPointsHead) ladderPointsHead.textContent = LADDER_HEAD_TITLES[currentGame] || LADDER_HEAD_TITLES.hokm;
       tabButtons.forEach((b) => b.classList.toggle("active", b.dataset.game === currentGame));
       filterButtons.forEach((b) => b.classList.toggle("active", b.dataset.sort === currentSort));
       const nextUrl = `${location.pathname}?game=${encodeURIComponent(currentGame)}&sort=${encodeURIComponent(currentSort)}`;
@@ -301,7 +312,8 @@
 
     function renderPlayers(players) {
       if (!Array.isArray(players) || players.length === 0) {
-        ladderBody.innerHTML = '<tr><td colspan="9" class="status">هنوز امتیازی ثبت نشده است.</td></tr>';
+        const emptyGameLabel = currentGame === "hokm2" ? "حکم دو نفره" : (currentGame === "all" ? "همه بازی‌ها" : "حکم ۴ نفره");
+        ladderBody.innerHTML = `<tr><td colspan="9" class="status">هنوز امتیازی برای ${emptyGameLabel} ثبت نشده است.</td></tr>`;
         return;
       }
 

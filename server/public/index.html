@@ -620,10 +620,11 @@
   <div class="modal-backdrop" id="ladderModal">
     <div class="modal-card" style="width:min(760px,100%)">
       <div class="modal-head">
-        <strong style="color:var(--gold-soft)">امتیاز کاربران (لدر)</strong>
+        <strong id="ladderModalTitle" style="color:var(--gold-soft)">امتیاز کاربران (لدر)</strong>
         <div style="display:flex;gap:6px;align-items:center">
           <select id="ladderGameSelect">
-            <option value="hokm">حکم (Hokm)</option>
+            <option value="hokm">حکم ۴ نفره (Hokm 4P)</option>
+            <option value="hokm2">حکم دو نفره (Hokm 2 Players)</option>
             <option value="all">همه بازی‌ها</option>
           </select>
           <select id="ladderSortSelect">
@@ -644,7 +645,7 @@
               <th>کاربر</th>
               <th>UID</th>
               <th>لول</th>
-              <th>لدر</th>
+              <th id="ladderPointsHead">لدر</th>
               <th>برد / باخت</th>
               <th>آنلاین (دقیقه)</th>
             </tr>
@@ -754,6 +755,8 @@
       var myXpPct = Math.max(0, Math.min(100, Number(localStorage.getItem("advin_xp_pct") || 0) || 0));
       var myOnlinePoints = Math.max(0, Number(localStorage.getItem("advin_online_pts") || 0) || 0);
       var myLadderPoints = Number(localStorage.getItem("advin_ladder_pts") || 0) || 0;
+      var myLadderPointsHokm2 = Number(localStorage.getItem("advin_ladder_pts_hokm2") || 0) || 0;
+      var myLadders = { hokm: myLadderPoints, hokm2: myLadderPointsHokm2 };
       var currentRoomName = "لیست روم‌ها";
       var currentPingText = "-- ms";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentRoomMinLevel = 1, currentIsAiRoom = false;
@@ -768,6 +771,9 @@
       var activeHistoryMatches = [];
       var selectedGame = String(urlParams.get("game") || "").trim().toLowerCase() === "hokm2" ? "hokm2" : "hokm";
       var currentRoomGameMode = selectedGame;
+      var pendingGameSwitch = "";
+      var leaveSwitchInFlight = false;
+      var leaveWaitTimer = null;
 
       function byId(id){ return document.getElementById(id); }
       function redirectLogin(){
@@ -793,6 +799,40 @@
         var gm = String(r.gameMode || "").trim().toLowerCase();
         if(gm === "hokm2" || gm === "hokm") return gm;
         return /hokm\s*2|hokm2|\b2\s*-?\s*p\b|2\s*-?\s*player|two\s*-?\s*player|دو\s*نفره|۲\s*نفره/i.test(String(r.id || "") + " " + String(r.name || "")) ? "hokm2" : "hokm";
+      }
+
+      function activeLadderMode(){
+        return (currentRoomId ? (currentRoomGameMode || selectedGame) : selectedGame) === "hokm2" ? "hokm2" : "hokm";
+      }
+      function ladderModeTitle(mode){
+        return mode === "hokm2" ? "حکم دو نفره (Hokm 2 Players)" : "حکم ۴ نفره (Hokm 4P)";
+      }
+      function syncMyLaddersFromProfile(data){
+        if(!data || typeof data !== "object") return;
+        var byGame = data.ladders && typeof data.ladders === "object" ? data.ladders : null;
+        var h = byGame && byGame.hokm != null ? Number(byGame.hokm) : Number(data.ladderPoints);
+        var h2 = byGame && byGame.hokm2 != null ? Number(byGame.hokm2) : Number(data.ladderPointsHokm2);
+        if(isFinite(h)) myLadders.hokm = h;
+        if(isFinite(h2)) myLadders.hokm2 = h2;
+        myLadderPoints = myLadders.hokm;
+        myLadderPointsHokm2 = myLadders.hokm2;
+        localStorage.setItem("advin_ladder_pts", String(myLadderPoints));
+        localStorage.setItem("advin_ladder_pts_hokm2", String(myLadderPointsHokm2));
+      }
+      function memberLadderPoints(member, mode){
+        var m = mode === "hokm2" ? "hokm2" : "hokm";
+        if(member){
+          if(member.ladders && typeof member.ladders === "object" && member.ladders[m] != null){
+            var v = Number(member.ladders[m]);
+            if(isFinite(v)) return v;
+          }
+          var direct = m === "hokm2" ? member.ladderPointsHokm2 : member.ladderPoints;
+          if(direct != null){
+            var d = Number(direct);
+            if(isFinite(d)) return d;
+          }
+        }
+        return m === "hokm2" ? myLadders.hokm2 : myLadders.hokm;
       }
 
       function applySelectedGameUi(){
@@ -829,21 +869,66 @@
         if(startBtn) startBtn.textContent = is2p ? "ساخت میز AI حکم دو نفره و ورود به میز" : "ساخت میز AI و ورود به هاست";
       }
 
-      window.selectGame = function(game){
-        var nextGame = String(game || "hokm").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+      function applyGameSelection(nextGame){
         var changed = selectedGame !== nextGame;
         selectedGame = nextGame;
+        currentRoomGameMode = nextGame;
         applySelectedGameUi();
         if(changed){
           // Drop the other mode's rows immediately and ask the server for this
           // mode's own room list (2P and 4P rooms never share a list).
           lobbyRooms = [];
+          renderTree();
           renderLobbyRooms(lobbyRooms);
           sendWs({ type: "LIST_ROOMS", name: username, game: selectedGame });
         } else {
+          renderTree();
           renderLobbyRooms(lobbyRooms);
         }
         Diag.log("select_game", { game: selectedGame, changed: changed });
+      }
+
+      window.selectGame = function(game){
+        var nextGame = String(game || "hokm").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+        // While seated in a room the game switch must go through the server's
+        // leave-room flow first; never jump to the other lobby on top of an
+        // active room subscription.
+        if(currentRoomId){
+          var roomMode = currentRoomGameMode || selectedGame;
+          if(nextGame === roomMode){
+            applySelectedGameUi();
+            return;
+          }
+          if(leaveSwitchInFlight) return;
+          openConfirmModal(
+            "تغییر بازی",
+            "شما در روم «" + (currentRoomName || currentRoomId) + "» (" + ladderModeTitle(roomMode) + ") هستید. برای رفتن به " + ladderModeTitle(nextGame) + " ابتدا از این روم خارج می‌شوید. مطمئنید؟",
+            function(){
+              leaveSwitchInFlight = true;
+              pendingGameSwitch = nextGame;
+              var sent = sendWs({ type: "LEAVE_ROOM", name: username, game: roomMode });
+              if(!sent){
+                pendingGameSwitch = "";
+                leaveSwitchInFlight = false;
+                alert("اتصال به سرور برقرار نیست؛ لطفاً دوباره تلاش کنید.");
+                return;
+              }
+              clearTimeout(leaveWaitTimer);
+              leaveWaitTimer = setTimeout(function(){
+                leaveWaitTimer = null;
+                if(pendingGameSwitch){
+                  // No LEFT_ROOM from the server: stay in the old room state and do not switch.
+                  pendingGameSwitch = "";
+                  leaveSwitchInFlight = false;
+                  Diag.log("select_game_leave_timeout", { roomId: currentRoomId, target: nextGame });
+                  alert("پاسخ خروج از روم از سرور دریافت نشد؛ لطفاً دوباره تلاش کنید.");
+                }
+              }, 6000);
+            }
+          );
+          return;
+        }
+        applyGameSelection(nextGame);
       };
 
       function findHostByCode(code){
@@ -1026,6 +1111,7 @@
         var statusText = esc(opts.status || (isOff ? "آفلاین" : "آنلاین"));
         var onlinePts = Math.max(0, Number(opts.onlinePoints) || 0);
         var ladderPts = Number(opts.ladderPoints) || 0;
+        var ladderLabel = opts.ladderLabel || "امتیاز لدر:";
         var levelNum = Math.max(1, Math.min(50, Number(opts.level) || 1));
         var levelText = hasUid ? String(levelNum) : "-";
         var clanText = hasUid ? "ندارد" : "-";
@@ -1062,7 +1148,7 @@
             '<div class="rmc-status ' + (isOff ? "off" : "") + '">وضعیت: ' + statusText + '</div>' +
             '<div class="rmc-line"><span class="rmc-label">شناسه (UID):</span><span class="rmc-value">' + esc(uidText) + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">امتیاز آنلاین:</span><span class="rmc-value online">' + esc(String(onlinePts)) + '</span></div>' +
-            '<div class="rmc-line"><span class="rmc-label">امتیاز لدر:</span><span class="rmc-value ladder">' + esc(String(ladderPts)) + '</span></div>' +
+            '<div class="rmc-line"><span class="rmc-label">' + esc(ladderLabel) + '</span><span class="rmc-value ladder">' + esc(String(ladderPts)) + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">سطح (Level):</span><span class="rmc-value">' + levelText + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">کلن:</span><span class="rmc-value">' + clanText + '</span></div>' +
             '<div class="rmc-line"><span class="rmc-label">نوع عضویت:</span><span class="rmc-value">' + typeText + '</span></div>' +
@@ -1079,11 +1165,14 @@
           box.innerHTML = '<div style="color:#8ab6f0;padding:8px">کاربری در روم نیست.</div>';
           return;
         }
+        var mode = activeLadderMode();
+        var modePtsLabel = mode === "hokm2" ? "لدر ۲ نفره: " : "لدر ۴ نفره: ";
         box.innerHTML = list.map(function(m, idx){
           var st = m.hostCode ? ("میز #" + m.hostCode) : (m.connected === false ? "آفلاین" : "آنلاین");
+          var pts = memberLadderPoints(m, mode);
           return '<div class="rp-member-row" data-m-idx="' + idx + '">' +
             '<div><strong>' + esc(m.name) + '</strong> <span style="color:#fde68a">Lv.' + (m.level || 1) + '</span></div>' +
-            '<div style="color:#9fd3ff">' + esc(st) + ' · <span class="ltr-num">' + (m.ladderPoints ?? 1000) + '</span></div>' +
+            '<div style="color:#9fd3ff">' + esc(st) + ' · ' + esc(modePtsLabel) + '<span class="ltr-num">' + pts + '</span></div>' +
           '</div>';
         }).join("");
 
@@ -1115,6 +1204,7 @@
           return String(m.name || "").trim().toLowerCase() === meKey;
         });
 
+        var activeMode = activeLadderMode();
         box.innerHTML = renderMemberCardHtml({
           name: username || "شما",
           uid: (meMember && meMember.uid != null) ? meMember.uid : (myUid || null),
@@ -1123,7 +1213,8 @@
           nextLevelXp: myNextLevelXp,
           xpPct: myXpPct,
           onlinePoints: myOnlinePoints,
-          ladderPoints: myLadderPoints,
+          ladderPoints: memberLadderPoints(meMember, activeMode),
+          ladderLabel: activeMode === "hokm2" ? "امتیاز لدر حکم دو نفره:" : "امتیاز لدر حکم ۴ نفره:",
           isAdmin: isAdmin,
           status: meMember && meMember.hostCode ? ("هاست #" + meMember.hostCode) : "آنلاین",
           connected: meMember ? meMember.connected !== false : true
@@ -1307,13 +1398,16 @@
               myNextLevelXp = Math.max(0, Number(meMember.nextLevelXp) || 0);
               myXpPct = Math.max(0, Math.min(100, Number(meMember.xpPct) || 0));
               myOnlinePoints = Math.max(0, Number(meMember.onlinePoints) || 0);
-              myLadderPoints = Number(meMember.ladderPoints) || 0;
+              syncMyLaddersFromProfile({
+                ladders: meMember.ladders,
+                ladderPoints: meMember.ladderPoints,
+                ladderPointsHokm2: meMember.ladderPointsHokm2
+              });
               localStorage.setItem("advin_level", String(myLevel));
               localStorage.setItem("advin_xp", String(myXp));
               localStorage.setItem("advin_next_xp", String(myNextLevelXp));
               localStorage.setItem("advin_xp_pct", String(myXpPct));
               localStorage.setItem("advin_online_pts", String(myOnlinePoints));
-              localStorage.setItem("advin_ladder_pts", String(myLadderPoints));
             }
             currentRoomCap = Number(msg.maxPlayers) || 12;
             currentRoomMinLevel = getRoomMinLevel(msg);
@@ -1383,6 +1477,8 @@
               : " (دائم)";
             var kickMsg = "اخراج از روم «" + kickedRoomLabel + "»: " + (msg.reason || "شما توسط مدیر از این روم اخراج شدید.") + expText;
             if(!msg.roomId || msg.roomId === currentRoomId || !currentRoomId){
+              clearTimeout(leaveWaitTimer); leaveWaitTimer = null;
+              pendingGameSwitch = ""; leaveSwitchInFlight = false;
               userRequestedRoom = false;
               currentRoomId = null;
               currentIsAiRoom = false;
@@ -1411,6 +1507,9 @@
             return;
           }
           if(msg.type === "LEFT_ROOM"){
+            var pendingSwitch = pendingGameSwitch;
+            clearTimeout(leaveWaitTimer); leaveWaitTimer = null;
+            pendingGameSwitch = ""; leaveSwitchInFlight = false;
             currentRoomId = null; currentIsAiRoom = false; activeHost = null; lastMembers = []; isReady = false; pendingJoinHost = ""; clearChat();
             currentRoomName = "لیست روم‌ها";
             var leftMode = String(msg.gameMode || currentRoomGameMode || selectedGame).toLowerCase() === "hokm2" ? "hokm2" : "hokm";
@@ -1420,10 +1519,18 @@
             byId("aiRoomBox").classList.remove("show");
             byId("tabRoom").disabled = true;
             renderActiveHostBanner(); showLobby(); renderMembers([]);
-            // Keep the cached rooms on screen and refresh counts exactly like
-            // the Refresh button (LIST_ROOMS for the room's game mode + ping).
+            // Keep the cached rooms on screen; the Refresh button path below
+            // (LIST_ROOMS for the room's game mode + ping) must stay untouched.
             renderTree(); renderLobbyRooms(lobbyRooms);
-            refreshLobbyNow();
+            if(pendingSwitch && pendingSwitch !== leftMode){
+              // Game switch requested while inside a room: the server has now
+              // confirmed LEFT_ROOM and cleared the old room state, so clear the
+              // old mode's list and subscribe to the target game's lobby.
+              applyGameSelection(pendingSwitch);
+            } else {
+              refreshLobbyNow();
+            }
+            return;
           }
           if(msg.type === "ADMIN_MOD_RESULT"){
             var actLabel = msg.action === "kick" ? "اخراج تایمی از روم" : "میوت تایمی در روم";
@@ -1437,6 +1544,8 @@
         ws.onclose = function(){
           byId("wsChip").className = "pill off"; byId("wsChip").textContent = "✕ قطع";
           setPing(null); renderMembers(lastMembers);
+          clearTimeout(leaveWaitTimer); leaveWaitTimer = null;
+          pendingGameSwitch = ""; leaveSwitchInFlight = false;
           if(!leavingPage) reconnectTimer = setTimeout(connect, 3000);
         };
       }
@@ -1454,14 +1563,13 @@
           myNextLevelXp = Math.max(0, Number(data.nextLevelXp ?? myNextLevelXp ?? 200) || 0);
           myXpPct = Math.max(0, Math.min(100, Number(data.xpPct ?? myXpPct ?? 0) || 0));
           myOnlinePoints = Math.max(0, Number(data.onlinePoints ?? myOnlinePoints ?? 0) || 0);
-          myLadderPoints = Number(data.ladderPoints ?? myLadderPoints ?? 0) || 0;
+          syncMyLaddersFromProfile(data);
           localStorage.setItem("advin_username", username);
           localStorage.setItem("advin_level", String(myLevel));
           localStorage.setItem("advin_xp", String(myXp));
           localStorage.setItem("advin_next_xp", String(myNextLevelXp));
           localStorage.setItem("advin_xp_pct", String(myXpPct));
           localStorage.setItem("advin_online_pts", String(myOnlinePoints));
-          localStorage.setItem("advin_ladder_pts", String(myLadderPoints));
           if(myUid) localStorage.setItem("advin_uid", myUid);
           isAdmin = checkAdmin(username, data.isAdmin);
           applyAdminUI(); connect();
@@ -1497,14 +1605,26 @@
 
       async function loadLadderModal(){
         var game = (byId("ladderGameSelect") && byId("ladderGameSelect").value) || "hokm";
+        if(game !== "hokm" && game !== "hokm2" && game !== "all") game = "hokm";
         var sort = (byId("ladderSortSelect") && byId("ladderSortSelect").value) || "ladder";
+        var ladderTitle = byId("ladderModalTitle");
+        if(ladderTitle){
+          ladderTitle.textContent = game === "hokm2"
+            ? "امتیاز کاربران (لدر حکم دو نفره — Hokm 2 Players)"
+            : (game === "all" ? "امتیاز کاربران (همه بازی‌ها)" : "امتیاز کاربران (لدر حکم ۴ نفره — Hokm 4P)");
+        }
+        var pointsHead = byId("ladderPointsHead");
+        if(pointsHead){
+          pointsHead.textContent = game === "hokm2" ? "لدر حکم دو نفره" : (game === "all" ? "میانگین لدر" : "لدر حکم ۴ نفره");
+        }
         byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">در حال بارگذاری...</td></tr>';
         try{
           var res = await fetch("/api/ladder?game=" + encodeURIComponent(game) + "&sort=" + encodeURIComponent(sort));
           var data = await res.json();
           var list = Array.isArray(data.players) ? data.players : [];
           if(!list.length){
-            byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">هنوز کاربری در لدر ثبت نشده است.</td></tr>';
+            var emptyLabel = game === "hokm2" ? "حکم دو نفره" : (game === "all" ? "همه بازی‌ها" : "حکم ۴ نفره");
+            byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">هنوز کاربری در لدر ' + esc(emptyLabel) + ' ثبت نشده است.</td></tr>';
             return;
           }
           byId("ladderTbody").innerHTML = list.map(function(p, idx){
@@ -1640,11 +1760,22 @@
             return;
           }
           var p = d.player || {};
+          var pLadders = (p.ladders && typeof p.ladders === "object") ? p.ladders : {};
+          var h1L = pLadders.hokm || {};
+          var h2L = pLadders.hokm2 || {};
+          var h1Pts = h1L.points != null ? Number(h1L.points) : Number(p.ladderPoints ?? 1000);
+          var h1Wins = h1L.wins != null ? Number(h1L.wins) : Number(p.wins || 0);
+          var h1Losses = h1L.losses != null ? Number(h1L.losses) : Number(p.losses || 0);
+          var h2Pts = h2L.points != null ? Number(h2L.points) : Number(p.ladderPointsHokm2 ?? 1000);
+          var h2Wins = h2L.wins != null ? Number(h2L.wins) : Number(p.winsHokm2 || 0);
+          var h2Losses = h2L.losses != null ? Number(h2L.losses) : Number(p.lossesHokm2 || 0);
           byId("profileStatsGrid").innerHTML =
             '<div class="stat-box">UID: <strong>' + esc(p.uid ?? "-") + '</strong></div>' +
             '<div class="stat-box">لول: <strong>' + (p.level || 1) + '</strong></div>' +
-            '<div class="stat-box">لدر: <strong class="ltr-num">' + (p.ladderPoints ?? 1000) + '</strong></div>' +
-            '<div class="stat-box">برد/باخت: <strong>' + (p.wins || 0) + ' / ' + (p.losses || 0) + '</strong></div>';
+            '<div class="stat-box">لدر حکم ۴ نفره (Hokm): <strong class="ltr-num">' + h1Pts + '</strong></div>' +
+            '<div class="stat-box">برد/باخت حکم ۴ نفره: <strong>' + h1Wins + ' / ' + h1Losses + '</strong></div>' +
+            '<div class="stat-box">لدر حکم دو نفره (Hokm 2 Players): <strong class="ltr-num">' + h2Pts + '</strong></div>' +
+            '<div class="stat-box">برد/باخت حکم دو نفره: <strong>' + h2Wins + ' / ' + h2Losses + '</strong></div>';
           activeHistoryMatches = Array.isArray(d.matches) ? d.matches : [];
           if(!activeHistoryMatches.length){
             byId("profileHistoryList").innerHTML = '<div style="color:#9fd3ff;font-size:11px">هنوز بازی ثبت‌شده‌ای ندارد.</div>';
@@ -1653,8 +1784,10 @@
           byId("profileHistoryList").innerHTML = activeHistoryMatches.map(function(m, i){
             var earned = Number(m.matchEarnedScore ?? m.ladderDelta ?? 0);
             var sign = earned >= 0 ? "+" : "";
+            var mGame = String(m.game || m.ladderGame || "hokm").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+            var mBadge = mGame === "hokm2" ? "حکم دو نفره" : "حکم ۴ نفره";
             return '<div class="match-item" data-mi="' + i + '">' +
-              '<div><strong>' + (m.won ? "برد" : "باخت") + '</strong> · ' + esc(m.roomName || m.roomId || "حکم") + ' (' + (m.teamA || 0) + '-' + (m.teamB || 0) + ')</div>' +
+              '<div><strong>' + (m.won ? "برد" : "باخت") + '</strong> · ' + mBadge + ' · ' + esc(m.roomName || m.roomId || "حکم") + ' (' + (m.teamA || 0) + '-' + (m.teamB || 0) + ')</div>' +
               '<div>دست: <strong>' + (m.totalTricks || 0) + '</strong> · امتیاز بازی: <strong class="ltr-num">' + sign + earned + '</strong></div>' +
             '</div>';
           }).join("");
@@ -1662,7 +1795,9 @@
             item.addEventListener("click", function(){
               var m = activeHistoryMatches[Number(item.getAttribute("data-mi"))];
               if(!m) return;
-              byId("matchModalTitle").textContent = "خلاصه بازی — " + (m.roomName || m.roomId || "حکم");
+              var mGame = String(m.game || m.ladderGame || "hokm").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
+              var mLadderLabel = mGame === "hokm2" ? "لدر حکم دو نفره" : "لدر حکم ۴ نفره";
+              byId("matchModalTitle").textContent = "خلاصه بازی — " + (m.roomName || m.roomId || "حکم") + " (" + (mGame === "hokm2" ? "حکم دو نفره" : "حکم ۴ نفره") + ")";
               var rows = (m.players || []).map(function(pl, idx){
                 var sc = Number(pl.matchEarnedScore ?? pl.ladderDelta ?? 0);
                 var sgn = sc >= 0 ? "+" : "";
@@ -1677,7 +1812,7 @@
               }).join("");
               byId("matchModalBody").innerHTML =
                 '<div style="margin-bottom:8px;font-size:12px">نتیجه تیم‌ها: <strong>A ' + (m.teamA || 0) + ' - ' + (m.teamB || 0) + ' B</strong> | هدف: ' + (m.targetScore || 7) + '</div>' +
-                '<table style="color:#0c192e"><thead><tr><th>#</th><th>بازیکن</th><th>نتیجه</th><th>کل دست</th><th>امتیاز بازی</th><th>لدر</th></tr></thead><tbody>' + rows + '</tbody></table>';
+                '<table style="color:#0c192e"><thead><tr><th>#</th><th>بازیکن</th><th>نتیجه</th><th>کل دست</th><th>امتیاز بازی</th><th>' + mLadderLabel + '</th></tr></thead><tbody>' + rows + '</tbody></table>';
               byId("matchModal").classList.add("open");
             });
           });
@@ -1698,6 +1833,8 @@
         sendWs({ type: "ROOM_CHAT", name: username, text: txt }); byId("chatInput").value = "";
       });
       byId("ladderBtn").addEventListener("click", function(){
+        var sel = byId("ladderGameSelect");
+        if(sel) sel.value = activeLadderMode();
         byId("ladderModal").classList.add("open");
         loadLadderModal();
       });

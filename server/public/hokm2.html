@@ -332,7 +332,7 @@
   <div class="modal" id="leaveConfirmModal">
     <div class="modal-box">
       <h3 id="leaveConfirmTitle">خروج از بازی</h3>
-      <p class="modal-sub" id="leaveConfirmText">اگر از بازی خارج شوی، ۵۰ امتیاز لدر از تو کم می‌شود و بازی تمام می‌شود. مطمئنی؟</p>
+      <p class="modal-sub" id="leaveConfirmText">اگر از بازی خارج شوی، ۵۰ امتیاز از لدر حکم دو نفره‌ات کم می‌شود و بازی تمام می‌شود. مطمئنی؟</p>
       <div class="confirm-actions">
         <button type="button" class="btn-no" id="confirmLeaveNoBtn">نه، می‌مانم</button>
         <button type="button" class="btn-yes" id="confirmLeaveYesBtn">بله، خارج می‌شوم</button>
@@ -505,7 +505,7 @@
             localStorage.setItem("advin_xp", String(p.xp || 0));
             localStorage.setItem("advin_next_xp", String(p.nextLevelXp || 0));
             localStorage.setItem("advin_xp_pct", String(p.xpPct || 0));
-            localStorage.setItem("advin_ladder_pts", String(ladderTotal));
+            localStorage.setItem("advin_ladder_pts_hokm2", String(ladderTotal));
             if(typeof p.onlinePoints === "number") localStorage.setItem("advin_online_pts", String(p.onlinePoints));
           }
           var uidText = p.uid != null && String(p.uid) !== "" ? String(p.uid) : "-";
@@ -521,9 +521,9 @@
           '</tr>';
         }).join("");
         box.innerHTML =
-          '<div class="xp-summary-title"><span>نتیجه، XP و لدر بازیکنان</span><span>تا Lv.50</span></div>' +
+          '<div class="xp-summary-title"><span>نتیجه، XP و لدر حکم دو نفره بازیکنان</span><span>تا Lv.50</span></div>' +
           '<table class="xp-table">' +
-            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>XP</th><th>تغییر لدر</th><th>کل لدر</th></tr></thead>' +
+            '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>XP</th><th>تغییر لدر ۲ نفره</th><th>کل لدر ۲ نفره</th></tr></thead>' +
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>';
         box.style.display = "block";

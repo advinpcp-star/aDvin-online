@@ -281,9 +281,9 @@
         "</tr>";
     }).join("");
     box.innerHTML =
-      '<div class="xp-summary-title"><span>نتیجه، XP و لدر بازیکنان</span><span>رده‌بندی بر اساس امتیاز بازی</span></div>' +
+      '<div class="xp-summary-title"><span>نتیجه، XP و لدر حکم ۴ نفره بازیکنان</span><span>رده‌بندی بر اساس امتیاز بازی</span></div>' +
       '<table class="xp-table">' +
-        "<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>امتیاز بازی</th><th>کل دست</th><th>نتیجه</th><th>XP</th><th>تغییر لدر</th><th>کل لدر</th></tr></thead>" +
+        "<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>امتیاز بازی</th><th>کل دست</th><th>نتیجه</th><th>XP</th><th>تغییر لدر ۴ نفره</th><th>کل لدر ۴ نفره</th></tr></thead>" +
         "<tbody>" + rowsHtml + "</tbody>" +
       "</table>";
     box.style.display = "block";
