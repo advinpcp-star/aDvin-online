@@ -185,6 +185,48 @@
     .modal p { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.7; }
     .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 
+    /* Countries & regions per game */
+    .region-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .region-head h3 { margin: 0 0 4px; font-size: 17px; }
+    .region-head p.desc { margin: 0; }
+    .region-total { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--accent-soft); border: 1px solid rgba(56, 189, 248, 0.3); color: #bae6fd; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .game-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .game-tab { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-family: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; transition: 0.15s ease; }
+    .game-tab:hover { border-color: var(--accent); color: var(--text); }
+    .game-tab.active { background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(37, 99, 235, 0.18)); border-color: rgba(56, 189, 248, 0.6); color: #e0f2fe; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2) inset; }
+    .game-tab-name { display: inline-flex; align-items: center; gap: 8px; }
+    .game-tab-count { min-width: 28px; text-align: center; padding: 2px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border); font-size: 12px; color: var(--text); }
+    .game-tab.active .game-tab-count { background: rgba(56, 189, 248, 0.25); border-color: rgba(56, 189, 248, 0.45); color: #e0f2fe; }
+    .region-layout { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .region-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .region-card-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; font-size: 13.5px; font-weight: 700; color: var(--text); }
+    .game-pill { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.3); white-space: nowrap; }
+    .region-card .field { margin-bottom: 10px; }
+    .region-card .field input { padding: 9px 11px; font-size: 13px; }
+    .region-add-btn { width: 100%; margin-top: 4px; }
+    .region-list { display: flex; flex-direction: column; gap: 12px; }
+    .region-cont { border: 1px solid var(--border); border-radius: 12px; background: rgba(11, 15, 23, 0.35); overflow: hidden; }
+    .region-cont-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 13px; background: rgba(56, 189, 248, 0.07); border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+    .region-chip-count { font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+    .region-subs { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+    .region-sub-name { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+    .region-countries { display: flex; flex-wrap: wrap; gap: 8px; }
+    .country-chip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 6px 5px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px; }
+    .country-chip-name { font-weight: 700; }
+    .country-chip-id { font-size: 11px; color: var(--muted); direction: ltr; }
+    .country-chip-rooms { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--success-soft); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.3); white-space: nowrap; }
+    .country-chip-rooms.zero { background: rgba(255, 255, 255, 0.04); color: var(--muted); border-color: var(--border); }
+    .country-del { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(239, 68, 68, 0.4); background: var(--danger-soft); color: #fecaca; font-size: 15px; line-height: 1; cursor: pointer; transition: 0.15s ease; font-family: inherit; }
+    .country-del:hover { background: rgba(239, 68, 68, 0.3); border-color: var(--danger); }
+    .region-empty { padding: 26px 16px; text-align: center; color: var(--muted); font-size: 13px; border: 1px dashed var(--border); border-radius: 12px; line-height: 1.8; }
+    #regionMsg { margin-top: 14px; }
+
+    @media (max-width: 980px) {
+      .region-layout { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 620px) {
+      .game-tabs { grid-template-columns: 1fr; }
+    }
     @media (max-width: 860px) {
       .shell { grid-template-columns: 1fr; }
       .sidebar { border-left: none; border-bottom: 1px solid var(--border); }
@@ -288,6 +330,7 @@
                 <option value="hokm">حکم ۴ نفره (hokm)</option>
                 <option value="hokm2">حکم ۲ نفره (hokm2)</option>
                 <option value="quiz">ادوین کوییز (quiz)</option>
+                <option value="backgammon">تخته نرد (backgammon)</option>
               </select>
             </div>
 
@@ -325,6 +368,7 @@
                 <option value="hokm">حکم ۴ نفره (hokm)</option>
                 <option value="hokm2">حکم ۲ نفره (hokm2)</option>
                 <option value="quiz">ادوین کوییز (quiz)</option>
+                <option value="backgammon">تخته نرد (backgammon)</option>
               </select>
             </div>
             <div class="field" style="margin:0;">
@@ -361,7 +405,7 @@
             <button id="createRoomBtn" class="btn btn-ok" type="button">ساخت روم</button>
           </div>
           <p class="desc" style="margin:10px 0 0;">
-            روم‌های حکم ۴ نفره در لیست لابی «حکم» و روم‌های حکم ۲ نفره (عادی و AI) در لیست لابی «حکم دو نفره» نمایش داده می‌شوند. برای روم AI حکم ۲ نفره، کلمه AI باید در نام یا شناسه روم باشد (مثلاً Iran 2P AI 01).
+            روم‌های حکم ۴ نفره در لیست لابی «حکم» و روم‌های حکم ۲ نفره (عادی و AI) در لیست لابی «حکم دو نفره» نمایش داده می‌شوند. روم‌های ادوین کوییز در لابی «ادوین کوییز» و روم‌های تخته نرد (عادی و AI) در لابی «تخته نرد» نمایش داده می‌شوند. برای روم AI حکم ۲ نفره، کلمه AI باید در نام یا شناسه روم باشد (مثلاً Iran 2P AI 01).
           </p>
           <div id="roomMsg" class="alert hidden"></div>
         </div>
@@ -393,28 +437,58 @@
 
       <div id="tabRegions" class="hidden">
         <div class="panel">
-          <h3>مدیریت درخت کشورها و مناطق</h3>
-          <div class="grid-3">
-            <div class="field" style="margin:0;">
-              <label for="contInput">قاره</label>
-              <input id="contInput" type="text" value="Asia" />
+          <div class="region-head">
+            <div>
+              <h3>کشورها و مناطق هر بازی</h3>
+              <p class="desc">هر بازی فهرست کشورهای مستقل خودش را دارد؛ کشور جدید را در تب همان بازی اضافه یا حذف کنید. حذف کشور فقط آن را از لابی همان بازی پنهان می‌کند و روم‌ها حذف نمی‌شوند.</p>
             </div>
-            <div class="field" style="margin:0;">
-              <label for="subInput">منطقه</label>
-              <input id="subInput" type="text" value="Middle East" />
-            </div>
-            <div class="field" style="margin:0;">
-              <label for="countryInput">کشور</label>
-              <input id="countryInput" type="text" placeholder="مثلاً Turkey" />
-            </div>
+            <span class="region-total" id="regionTotalBadge">۰ کشور</span>
           </div>
-          <div class="row" style="margin-top:12px;">
-            <input id="countryLabelInput" class="mini-input" type="text" placeholder="برچسب (اختیاری)" style="flex:1;min-width:200px;height:36px;" />
-            <button id="addCountryBtn" class="btn btn-ok" type="button">افزودن کشور</button>
+          <div class="game-tabs" id="regionGameTabs">
+            <button class="game-tab active" type="button" data-region-game="hokm">
+              <span class="game-tab-name">🃏 حکم ۴ نفره</span>
+              <span class="game-tab-count" id="regionCountHokm">۰</span>
+            </button>
+            <button class="game-tab" type="button" data-region-game="hokm2">
+              <span class="game-tab-name">🎴 حکم ۲ نفره</span>
+              <span class="game-tab-count" id="regionCountHokm2">۰</span>
+            </button>
+            <button class="game-tab" type="button" data-region-game="quiz">
+              <span class="game-tab-name">🎯 ادوین کوییز</span>
+              <span class="game-tab-count" id="regionCountQuiz">۰</span>
+            </button>
+            <button class="game-tab" type="button" data-region-game="backgammon">
+              <span class="game-tab-name">🎲 تخته نرد</span>
+              <span class="game-tab-count" id="regionCountBackgammon">۰</span>
+            </button>
           </div>
-          <div class="row" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
-            <input id="removeCountryInput" class="mini-input" type="text" placeholder="نام کشور برای حذف (مثلاً France)" style="flex:1;min-width:200px;height:36px;" />
-            <button id="removeCountryBtn" class="btn btn-danger" type="button">حذف کشور</button>
+          <div class="region-layout">
+            <div class="region-card region-add-card">
+              <div class="region-card-title"><span>افزودن کشور</span><span class="game-pill" id="regionAddGameName">حکم ۴ نفره</span></div>
+              <div class="field">
+                <label for="contInput">قاره</label>
+                <input id="contInput" type="text" list="regionContList" value="Asia" />
+              </div>
+              <div class="field">
+                <label for="subInput">منطقه</label>
+                <input id="subInput" type="text" list="regionSubList" value="Middle East" />
+              </div>
+              <div class="field">
+                <label for="countryInput">نام کشور (شناسه)</label>
+                <input id="countryInput" type="text" placeholder="مثلاً Turkey" />
+              </div>
+              <div class="field">
+                <label for="countryLabelInput">برچسب نمایشی (اختیاری)</label>
+                <input id="countryLabelInput" type="text" placeholder="مثلاً Turkey (ترکیه)" />
+              </div>
+              <datalist id="regionContList"></datalist>
+              <datalist id="regionSubList"></datalist>
+              <button id="addCountryBtn" class="btn btn-ok region-add-btn" type="button">＋ افزودن کشور به این بازی</button>
+            </div>
+            <div class="region-card region-tree-card">
+              <div class="region-card-title"><span>فهرست کشورها</span><span class="game-pill" id="regionListGameName">حکم ۴ نفره</span></div>
+              <div id="regionGameList" class="region-list"></div>
+            </div>
           </div>
           <div id="regionMsg" class="alert hidden"></div>
         </div>
@@ -469,7 +543,7 @@
                   <th>کاربر</th>
                   <th>UID</th>
                   <th>لول</th>
-                  <th>لدر ۴ نفره / ۲ نفره</th>
+                  <th>لدر حکم ۴ / حکم ۲ / کوییز / تخته نرد</th>
                   <th>وضعیت</th>
                   <th>عملیات</th>
                 </tr>
@@ -632,6 +706,11 @@
     const TOKEN_KEY = "admin_panel_token_v1";
     let adminToken = sessionStorage.getItem(TOKEN_KEY) || "";
     let archivesCache = [];
+    const REGION_GAMES = ["hokm", "hokm2", "quiz", "backgammon"];
+    const REGION_GAME_LABELS = { hokm: "حکم ۴ نفره", hokm2: "حکم ۲ نفره", quiz: "ادوین کوییز", backgammon: "تخته نرد" };
+    let regionTrees = {};
+    let roomsCache = [];
+    let regionActiveGame = "hokm";
 
     const authView = document.getElementById("authView");
     const dashView = document.getElementById("dashView");
@@ -748,10 +827,108 @@
       `).join("");
     }
 
+    function faCount(n) {
+      return Number(n || 0).toLocaleString("fa-IR");
+    }
+
+    function regionGameOfRoom(r) {
+      const gm = String((r && r.gameMode) || "").toLowerCase();
+      return gm === "hokm2" || gm === "quiz" || gm === "backgammon" ? gm : "hokm";
+    }
+
+    function countRegionCountries(tree) {
+      let n = 0;
+      (Array.isArray(tree) ? tree : []).forEach((cont) => {
+        (cont.children || []).forEach((sub) => { n += (sub.countries || []).length; });
+      });
+      return n;
+    }
+
+    function roomsInRegionCountry(game, countryId) {
+      const key = String(countryId || "").toLowerCase();
+      return roomsCache.filter((r) => regionGameOfRoom(r) === game && String(r.country || "").toLowerCase() === key).length;
+    }
+
+    function renderRegions() {
+      const tabsEl = document.getElementById("regionGameTabs");
+      const listEl = document.getElementById("regionGameList");
+      if (!tabsEl || !listEl) return;
+      const activeGame = REGION_GAMES.includes(regionActiveGame) ? regionActiveGame : "hokm";
+      const gameLabel = REGION_GAME_LABELS[activeGame];
+
+      tabsEl.querySelectorAll(".game-tab").forEach((tab) => {
+        tab.classList.toggle("active", tab.dataset.regionGame === activeGame);
+      });
+      const countEls = { hokm: "regionCountHokm", hokm2: "regionCountHokm2", quiz: "regionCountQuiz", backgammon: "regionCountBackgammon" };
+      REGION_GAMES.forEach((gm) => {
+        const el = document.getElementById(countEls[gm]);
+        if (el) el.textContent = faCount(countRegionCountries(regionTrees[gm]));
+      });
+      const totalEl = document.getElementById("regionTotalBadge");
+      if (totalEl) {
+        const total = REGION_GAMES.reduce((acc, gm) => acc + countRegionCountries(regionTrees[gm]), 0);
+        totalEl.textContent = faCount(total) + " کشور در ۴ بازی";
+      }
+      const addNameEl = document.getElementById("regionAddGameName");
+      const listNameEl = document.getElementById("regionListGameName");
+      if (addNameEl) addNameEl.textContent = gameLabel;
+      if (listNameEl) listNameEl.textContent = gameLabel;
+
+      const tree = Array.isArray(regionTrees[activeGame]) ? regionTrees[activeGame] : [];
+      const continents = [];
+      const subregions = [];
+      tree.forEach((cont) => {
+        if (!continents.includes(cont.id)) continents.push(cont.id);
+        (cont.children || []).forEach((sub) => { if (!subregions.includes(sub.id)) subregions.push(sub.id); });
+      });
+      const contList = document.getElementById("regionContList");
+      const subList = document.getElementById("regionSubList");
+      if (contList) contList.innerHTML = continents.map((c) => `<option value="${esc(c)}"></option>`).join("");
+      if (subList) subList.innerHTML = subregions.map((s) => `<option value="${esc(s)}"></option>`).join("");
+
+      if (!tree.length) {
+        listEl.innerHTML = '<div class="region-empty">برای این بازی هنوز قاره یا کشوری ثبت نشده است.<br>از فرم کنار، اولین کشور را اضافه کنید.</div>';
+        return;
+      }
+
+      listEl.innerHTML = tree.map((cont) => {
+        const subs = Array.isArray(cont.children) ? cont.children : [];
+        const contCount = subs.reduce((acc, sub) => acc + (sub.countries || []).length, 0);
+        const subsHtml = subs.map((sub) => {
+          const countries = Array.isArray(sub.countries) ? sub.countries : [];
+          const chips = countries.length ? countries.map((ct) => {
+            const roomCount = roomsInRegionCountry(activeGame, ct.id);
+            const showId = String(ct.label || "") !== String(ct.id || "");
+            return `<span class="country-chip" title="${esc(cont.id + " / " + sub.id + " / " + ct.id)}">
+              <span class="country-chip-name">${esc(ct.label || ct.id)}</span>
+              ${showId ? `<span class="country-chip-id">${esc(ct.id)}</span>` : ""}
+              <span class="country-chip-rooms ${roomCount ? "" : "zero"}">${faCount(roomCount)} روم</span>
+              <button class="country-del" type="button" data-region-del="${esc(ct.id)}" data-region-label="${esc(ct.label || ct.id)}" title="حذف ${esc(ct.label || ct.id)} از ${esc(gameLabel)}" aria-label="حذف ${esc(ct.label || ct.id)}">×</button>
+            </span>`;
+          }).join("") : '<span style="color:var(--muted);font-size:12px;">کشوری ندارد</span>';
+          return `<div class="region-sub">
+            <div class="region-sub-name"><span>📍 ${esc(sub.label || sub.id)}</span><span class="region-chip-count">${faCount(countries.length)} کشور</span></div>
+            <div class="region-countries">${chips}</div>
+          </div>`;
+        }).join("");
+        return `<div class="region-cont">
+          <div class="region-cont-head"><span>🌍 ${esc(cont.label || cont.id)}</span><span class="region-chip-count">${faCount(contCount)} کشور</span></div>
+          <div class="region-subs">${subsHtml || '<span style="color:var(--muted);font-size:12px;">منطقه‌ای ندارد</span>'}</div>
+        </div>`;
+      }).join("");
+    }
+
     async function loadRooms() {
       const res = await adminFetch("/api/admin/lobby-config");
       const data = await res.json().catch(() => ({}));
       const rooms = Array.isArray(data.rooms) ? data.rooms : [];
+      roomsCache = rooms;
+      if (data.regionTrees && typeof data.regionTrees === "object") {
+        regionTrees = data.regionTrees;
+      } else if (Array.isArray(data.regionTree)) {
+        regionTrees = { hokm: data.regionTree, hokm2: data.regionTree, quiz: regionTrees.quiz || [], backgammon: regionTrees.backgammon || data.regionTree };
+      }
+      renderRegions();
       if (!rooms.length) {
         roomsBody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">رومی ثبت نشده است.</td></tr>';
         return;
@@ -777,7 +954,7 @@
       }
       roomsBody.innerHTML = rooms.map((r) => {
         const gm = String(r.gameMode || "").toLowerCase();
-        const modeLabel = gm === "hokm2" ? "حکم ۲ نفره" : gm === "quiz" ? "ادوین کوییز" : "حکم ۴ نفره";
+        const modeLabel = gm === "hokm2" ? "حکم ۲ نفره" : gm === "quiz" ? "ادوین کوییز" : (gm === "backgammon" ? "تخته نرد" : "حکم ۴ نفره");
         return `
         <tr data-room-id="${esc(r.id)}">
           <td><strong>${esc(r.name)}</strong> <span class="badge">${modeLabel}</span> ${r.isAiRoom ? '<span class="badge">AI</span>' : ''}</td>
@@ -834,7 +1011,7 @@
             <td><strong>${esc(u.username)}</strong></td>
             <td>${esc(u.uid ?? "-")}</td>
             <td>${Number(u.level || 1)}</td>
-            <td>${Number(u.ladderPoints ?? 1000)} / ${Number(u.ladderPointsHokm2 ?? 1000)} / ${Number(u.ladderPointsQuiz ?? 1000)}</td>
+            <td>${Number(u.ladderPoints ?? 1000)} / ${Number(u.ladderPointsHokm2 ?? 1000)} / ${Number(u.ladderPointsQuiz ?? 1000)} / ${Number(u.ladderPointsBackgammon ?? 1000)}</td>
             <td><div class="row" style="gap:4px;">${badges.join(" ")}</div></td>
             <td><div class="row" style="gap:6px;">${actionButtons.join(" ")}</div></td>
           </tr>
@@ -947,11 +1124,12 @@
     async function loadDashboard() {
       if (!adminToken) return showAuth();
       try {
-        const [meRes, ladderRes, ladder2Res, ladderQRes, archRes] = await Promise.all([
+        const [meRes, ladderRes, ladder2Res, ladderQRes, ladderBRes, archRes] = await Promise.all([
           adminFetch("/api/admin/me"),
           adminFetch("/api/admin/ladder-summary?game=hokm"),
           adminFetch("/api/admin/ladder-summary?game=hokm2"),
           adminFetch("/api/admin/ladder-summary?game=quiz"),
+          adminFetch("/api/admin/ladder-summary?game=backgammon"),
           adminFetch("/api/admin/ladder-archives"),
         ]);
         if (!meRes.ok || !ladderRes.ok) throw new Error("LOAD_FAILED");
@@ -960,13 +1138,14 @@
         const summary = await ladderRes.json();
         const summary2 = ladder2Res.ok ? await ladder2Res.json() : {};
         const summaryQ = ladderQRes.ok ? await ladderQRes.json() : {};
+        const summaryB = ladderBRes.ok ? await ladderBRes.json() : {};
         archivesCache = archRes.ok ? await archRes.json() : [];
         if (!Array.isArray(archivesCache)) archivesCache = archivesCache?.archives || [];
 
         document.getElementById("adminSessionInfo").textContent = "مدیر: " + (me.username || "ادمین");
         document.getElementById("statPlayers").textContent = String(summary.playersCount ?? 0);
         document.getElementById("statSeason").textContent =
-          (summary.currentSeason ?? 1) + " / " + (summary2.currentSeason ?? 1) + " / " + (summaryQ.currentSeason ?? 1);
+          (summary.currentSeason ?? 1) + " / " + (summary2.currentSeason ?? 1) + " / " + (summaryQ.currentSeason ?? 1) + " / " + (summaryB.currentSeason ?? 1);
         document.getElementById("statArchives").textContent = String(archivesCache.length);
         renderArchives(archivesCache);
         await Promise.all([
@@ -1068,6 +1247,7 @@
         if (tab === "kicks") loadRoomKicks();
         if (tab === "mutes") loadAllMutes();
         if (tab === "users") { loadUsers(); loadRoomMutes(); }
+        if (tab === "regions") renderRegions();
       });
     });
 
@@ -1080,7 +1260,7 @@
       clearAlert(roomMsg);
       try {
         const newRoomGameVal = document.getElementById("newRoomGame").value;
-        const gameMode = newRoomGameVal === "hokm2" ? "hokm2" : newRoomGameVal === "quiz" ? "quiz" : "hokm";
+        const gameMode = newRoomGameVal === "hokm2" ? "hokm2" : newRoomGameVal === "quiz" ? "quiz" : (newRoomGameVal === "backgammon" ? "backgammon" : "hokm");
         const res = await adminFetch("/api/admin/rooms/create", {
           method: "POST",
           body: JSON.stringify({
@@ -1100,50 +1280,79 @@
         document.getElementById("newRoomName").value = "";
         document.getElementById("newRoomPass").value = "";
         const aiSuffix = document.getElementById("newRoomAi").checked ? " (AI)" : "";
-        setAlert(roomMsg, "ok", (gameMode === "hokm2" ? "روم حکم ۲ نفره" : gameMode === "quiz" ? "روم ادوین کوییز" : "روم حکم ۴ نفره") + aiSuffix + " ساخته شد.");
+        setAlert(roomMsg, "ok", (gameMode === "hokm2" ? "روم حکم ۲ نفره" : gameMode === "quiz" ? "روم ادوین کوییز" : (gameMode === "backgammon" ? "روم تخته نرد" : "روم حکم ۴ نفره")) + aiSuffix + " ساخته شد.");
         await loadRooms();
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در ساخت روم.");
       }
     });
 
+    document.querySelectorAll("#regionGameTabs .game-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const gm = tab.dataset.regionGame;
+        if (!REGION_GAMES.includes(gm) || gm === regionActiveGame) return;
+        regionActiveGame = gm;
+        clearAlert(regionMsg);
+        renderRegions();
+      });
+    });
+
+    document.getElementById("regionGameList").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-region-del]");
+      if (!btn) return;
+      const game = regionActiveGame;
+      const country = btn.dataset.regionDel || "";
+      const label = btn.dataset.regionLabel || country;
+      if (!country) return;
+      const hiddenRooms = roomsInRegionCountry(game, country);
+      const confirmText = hiddenRooms
+        ? `کشور «${label}» از فهرست ${REGION_GAME_LABELS[game]} حذف شود؟ ${faCount(hiddenRooms)} روم این کشور در لابی این بازی نمایش داده نمی‌شوند (روم‌ها حذف نمی‌شوند).`
+        : `کشور «${label}» از فهرست ${REGION_GAME_LABELS[game]} حذف شود؟`;
+      if (!window.confirm(confirmText)) return;
+      clearAlert(regionMsg);
+      try {
+        const res = await adminFetch("/api/admin/regions/remove-country", {
+          method: "POST",
+          body: JSON.stringify({ game, country }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return setAlert(regionMsg, "err", data.error || "حذف کشور انجام نشد.");
+        if (data.regionTrees && typeof data.regionTrees === "object") regionTrees = data.regionTrees;
+        renderRegions();
+        const hidden = Number(data.roomsInCountry || 0);
+        setAlert(regionMsg, "ok", `کشور «${label}» از فهرست ${REGION_GAME_LABELS[game]} حذف شد.` + (hidden ? ` ${faCount(hidden)} روم این کشور از لابی این بازی پنهان شد (روم‌ها حذف نشدند).` : ""));
+      } catch (err) {
+        if (err.message !== "UNAUTHORIZED") setAlert(regionMsg, "err", "خطا در حذف کشور.");
+      }
+    });
+
     document.getElementById("addCountryBtn").addEventListener("click", async () => {
+      const game = regionActiveGame;
+      const countryInput = document.getElementById("countryInput");
+      const labelInput = document.getElementById("countryLabelInput");
+      const addedLabel = labelInput.value.trim() || countryInput.value.trim();
       clearAlert(regionMsg);
       try {
         const res = await adminFetch("/api/admin/regions/add-country", {
           method: "POST",
           body: JSON.stringify({
+            game,
             continent: document.getElementById("contInput").value.trim(),
             subregion: document.getElementById("subInput").value.trim(),
-            country: document.getElementById("countryInput").value.trim(),
-            label: document.getElementById("countryLabelInput").value.trim(),
+            country: countryInput.value.trim(),
+            label: labelInput.value.trim(),
           }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return setAlert(regionMsg, "err", data.error || "افزودن کشور انجام نشد.");
-        document.getElementById("countryInput").value = "";
-        document.getElementById("countryLabelInput").value = "";
-        setAlert(regionMsg, "ok", "کشور اضافه شد.");
+        if (data.regionTrees && typeof data.regionTrees === "object") regionTrees = data.regionTrees;
+        countryInput.value = "";
+        labelInput.value = "";
+        renderRegions();
+        if (data.added === false) setAlert(regionMsg, "ok", `کشور «${addedLabel}» از قبل در فهرست ${REGION_GAME_LABELS[game]} وجود داشت.`);
+        else setAlert(regionMsg, "ok", `کشور «${addedLabel}» به فهرست ${REGION_GAME_LABELS[game]} اضافه شد.`);
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(regionMsg, "err", "خطا در افزودن کشور.");
-      }
-    });
-
-    document.getElementById("removeCountryBtn").addEventListener("click", async () => {
-      const country = document.getElementById("removeCountryInput").value.trim();
-      if (!country) return;
-      clearAlert(regionMsg);
-      try {
-        const res = await adminFetch("/api/admin/regions/remove-country", {
-          method: "POST",
-          body: JSON.stringify({ country }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(regionMsg, "err", data.error || "حذف کشور انجام نشد.");
-        document.getElementById("removeCountryInput").value = "";
-        setAlert(regionMsg, "ok", "کشور حذف شد.");
-      } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(regionMsg, "err", "خطا در حذف کشور.");
       }
     });
 

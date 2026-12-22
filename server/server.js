@@ -11,16 +11,18 @@ const hokm2Core = require("./public/hokm2-core.js");
 const quizQuestions = require("./quiz_questions.js");
 const { createQuizQuestionStore } = require("./quiz_question_store.js");
 const { createQuizEngine } = require("./quiz_engine.js");
+const { createBackgammonEngine } = require("./backgammon_engine.js");
 const { createJsonStore } = require("./json_store");
 const { createPerfDiag } = require("./perf_diag");
 const {
   normalizeGameMode,
   inferGameModeForRoom,
   buildDefaultRooms,
-  buildDefaultRegionTree,
+  buildDefaultRegionTrees,
   GAME_MODE_HOKM,
   GAME_MODE_HOKM2,
   GAME_MODE_QUIZ,
+  GAME_MODE_BACKGAMMON,
 } = require("./game_catalog");
 
 let createAdminGuard = null;
@@ -231,7 +233,7 @@ const LIVE_OBSERVER_BLOCKED_MESSAGE =
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
-const LADDER_GAMES = ["all", "hokm", "hokm2", "quiz"];
+const LADDER_GAMES = ["all", "hokm", "hokm2", "quiz", "backgammon"];
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -269,6 +271,13 @@ const PAGE_ROUTES = {
   "/quiz": ["quiz/quiz.html"],
   "/quiz/": ["quiz/quiz.html"],
   "/quiz/quiz.html": ["quiz/quiz.html"],
+  "/host_backgammon": ["host_backgammon.html"],
+  "/host_backgammon.html": ["host_backgammon.html"],
+  "/host_backgammon_ai": ["host_backgammon_ai.html"],
+  "/host_backgammon_ai.html": ["host_backgammon_ai.html"],
+  "/backgammon": ["backgammon.html"],
+  "/backgammon/": ["backgammon.html"],
+  "/backgammon.html": ["backgammon.html"],
   "/ladder": ["ladder.html", "ladder_2.html"],
   "/ladder.html": ["ladder.html", "ladder_2.html"],
 };
@@ -313,13 +322,17 @@ const rooms = new Map();
 const sessions = new Map();
 const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
-let regionTree = buildDefaultRegionTree();
+// Each game mode keeps its own continent/subregion/country tree so countries
+// added or removed for one game never affect the other games' lobbies.
+const REGION_GAME_MODES = [GAME_MODE_HOKM, GAME_MODE_HOKM2, GAME_MODE_QUIZ, GAME_MODE_BACKGAMMON];
+let regionTrees = buildDefaultRegionTrees();
 let bannedUsers = {};
 let mutedUsers = {};
 let dbReady = false;
 let usersWriteQueue = Promise.resolve();
 let wss = null;
 let quizEngine = null;
+let backgammonEngine = null;
 
 function withUsersLock(fn) {
   const next = usersWriteQueue.then(() => fn());
@@ -420,7 +433,7 @@ async function verifyRoomPasswordAsync(password, storedHash) {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-const LOBBY_CATALOG_VERSION = 4;
+const LOBBY_CATALOG_VERSION = 5;
 
 function roomGameMode(room) {
   return room ? normalizeGameMode(room.gameMode) : GAME_MODE_HOKM;
@@ -444,6 +457,33 @@ function makeRoomRecord(r) {
   };
 }
 
+function getRegionTreeForGame(game) {
+  const gm = normalizeGameMode(game);
+  if (!Array.isArray(regionTrees[gm]) || !regionTrees[gm].length) {
+    regionTrees[gm] = buildDefaultRegionTrees()[gm];
+  }
+  return regionTrees[gm];
+}
+
+// Accepts either the new per-game shape { regionTrees: { hokm, hokm2, quiz } }
+// or the legacy single shared `regionTree` (seeds 4P and 2P from it once).
+function normalizeRegionTrees(cfg) {
+  const defaults = buildDefaultRegionTrees();
+  const saved = cfg && cfg.regionTrees && typeof cfg.regionTrees === "object" ? cfg.regionTrees : null;
+  const out = {};
+  for (const gm of REGION_GAME_MODES) {
+    let tree = null;
+    if (saved) tree = saved[gm];
+    else if (gm !== GAME_MODE_QUIZ && cfg && Array.isArray(cfg.regionTree)) tree = cfg.regionTree;
+    out[gm] = Array.isArray(tree) && tree.length ? JSON.parse(JSON.stringify(tree)) : defaults[gm];
+  }
+  return out;
+}
+
+function lobbyConfigMessage() {
+  return { type: "LOBBY_CONFIG", regionTree: regionTrees[GAME_MODE_HOKM] || [], regionTrees };
+}
+
 function buildLobbyConfigPayload() {
   const serializedRooms = [];
   for (const room of rooms.values()) {
@@ -462,21 +502,19 @@ function buildLobbyConfigPayload() {
   }
   return {
     catalogVersion: LOBBY_CATALOG_VERSION,
-    regionTree,
+    regionTree: regionTrees[GAME_MODE_HOKM] || [],
+    regionTrees,
     rooms: serializedRooms,
   };
 }
 
 // Returns true when the resulting catalog should be persisted.
 function applyLobbyConfigPayload(cfg) {
-  if (cfg && Array.isArray(cfg.regionTree) && cfg.regionTree.length) {
-    regionTree = cfg.regionTree;
-  } else {
-    regionTree = buildDefaultRegionTree();
-  }
+  const hadRegionTrees = Boolean(cfg && cfg.regionTrees && typeof cfg.regionTrees === "object");
+  regionTrees = normalizeRegionTrees(cfg);
 
   rooms.clear();
-  let changed = false;
+  let changed = !hadRegionTrees;
   if (cfg && Array.isArray(cfg.rooms) && cfg.rooms.length) {
     for (const r of cfg.rooms) {
       if (!r || !r.id) continue;
@@ -496,11 +534,12 @@ function applyLobbyConfigPayload(cfg) {
       changed = true;
     } else if (savedVersion < LOBBY_CATALOG_VERSION) {
       // v3: add the new default 2P AI rooms. v4: add the default Advin Quiz rooms.
-      // Admin deletions of older rooms are respected.
+      // v5: add the default Backgammon rooms. Admin deletions of older rooms are respected.
       for (const d of buildDefaultRooms()) {
         const isNewHokm2Ai = savedVersion < 3 && d.isAiRoom && d.gameMode === GAME_MODE_HOKM2;
         const isNewQuiz = d.gameMode === GAME_MODE_QUIZ;
-        if (!isNewHokm2Ai && !isNewQuiz) continue;
+        const isNewBackgammon = d.gameMode === GAME_MODE_BACKGAMMON;
+        if (!isNewHokm2Ai && !isNewQuiz && !isNewBackgammon) continue;
         if (rooms.has(d.id)) continue;
         rooms.set(d.id, makeRoomRecord(d));
         changed = true;
@@ -890,6 +929,11 @@ function normalizeLadderGame(game) {
   if (["quiz", "advin_quiz", "advin-quiz", "advinquiz", "quiz2", "کوییز", "کوئیز"].includes(g)) {
     return "quiz";
   }
+  if (
+    ["backgammon", "back_gammon", "back-gammon", "takhteh", "takhteh_nard", "takhteh-nard", "nard", "تخته نرد", "تخته‌نرد", "نرد"].includes(g)
+  ) {
+    return "backgammon";
+  }
   if (g === "hokm") return "hokm";
   return "hokm";
 }
@@ -910,6 +954,7 @@ function ensureUserGameLadders(user) {
       hokm: createDefaultLadderEntry(),
       hokm2: createDefaultLadderEntry(),
       quiz: createDefaultLadderEntry(),
+      backgammon: createDefaultLadderEntry(),
     };
   }
   const basePoints = Number.isFinite(Number(user.ladderPoints)) ? Number(user.ladderPoints) : 1000;
@@ -956,6 +1001,17 @@ function ensureUserGameLadders(user) {
     user.gameLadders.quiz.losses = Math.max(0, Number(user.gameLadders.quiz.losses) || 0);
     user.gameLadders.quiz.season = Math.max(1, Number(user.gameLadders.quiz.season) || 1);
   }
+  // Backgammon ladder: completely independent from the other ladders.
+  if (!user.gameLadders.backgammon || typeof user.gameLadders.backgammon !== "object") {
+    user.gameLadders.backgammon = createDefaultLadderEntry();
+  } else {
+    user.gameLadders.backgammon.points = Number.isFinite(Number(user.gameLadders.backgammon.points))
+      ? Number(user.gameLadders.backgammon.points)
+      : 1000;
+    user.gameLadders.backgammon.wins = Math.max(0, Number(user.gameLadders.backgammon.wins) || 0);
+    user.gameLadders.backgammon.losses = Math.max(0, Number(user.gameLadders.backgammon.losses) || 0);
+    user.gameLadders.backgammon.season = Math.max(1, Number(user.gameLadders.backgammon.season) || 1);
+  }
   return user.gameLadders;
 }
 
@@ -973,7 +1029,7 @@ function computeUserScores(user, game = "hokm") {
   let season = 1;
 
   if (g === "all") {
-    const entries = [ladders.hokm, ladders.hokm2, ladders.quiz].filter(Boolean);
+    const entries = [ladders.hokm, ladders.hokm2, ladders.quiz, ladders.backgammon].filter(Boolean);
     if (entries.length) {
       ladderPoints = Math.round(
         entries.reduce((acc, e) => acc + (Number.isFinite(Number(e.points)) ? Number(e.points) : 1000), 0) /
@@ -1220,6 +1276,7 @@ function buildUserProfile(user) {
   const hokmPoints = Number.isFinite(Number(ladders.hokm.points)) ? Number(ladders.hokm.points) : 1000;
   const hokm2Points = Number.isFinite(Number(ladders.hokm2.points)) ? Number(ladders.hokm2.points) : 1000;
   const quizPoints = Number.isFinite(Number(ladders.quiz.points)) ? Number(ladders.quiz.points) : 1000;
+  const backgammonPoints = Number.isFinite(Number(ladders.backgammon.points)) ? Number(ladders.backgammon.points) : 1000;
   return {
     level,
     xp,
@@ -1229,7 +1286,13 @@ function buildUserProfile(user) {
     ladderPoints: hokmPoints,
     ladderPointsHokm2: hokm2Points,
     ladderPointsQuiz: quizPoints,
-    ladderByGame: { hokm: hokmPoints, hokm2: hokm2Points, quiz: quizPoints },
+    ladderPointsBackgammon: backgammonPoints,
+    ladderByGame: {
+      hokm: hokmPoints,
+      hokm2: hokm2Points,
+      quiz: quizPoints,
+      backgammon: backgammonPoints,
+    },
   };
 }
 
@@ -1834,7 +1897,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 
   if (req.method === "GET" && urlPath === "/api/admin/lobby-config") {
     return sendJson(res, 200, {
-      regionTree,
+      regionTree: regionTrees[GAME_MODE_HOKM] || [],
+      regionTrees,
       rooms: getLobbyRoomsSummary().map((r) => {
         const room = rooms.get(r.id);
         return {
@@ -1862,6 +1926,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPoints: Number(userLadders.hokm.points ?? 1000),
         ladderPointsHokm2: Number(userLadders.hokm2.points ?? 1000),
         ladderPointsQuiz: Number(userLadders.quiz?.points ?? 1000),
+        ladderPointsBackgammon: Number(userLadders.backgammon?.points ?? 1000),
         online: onlineKeys.has(key),
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -1887,6 +1952,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPoints: 1000,
         ladderPointsHokm2: 1000,
         ladderPointsQuiz: 1000,
+        ladderPointsBackgammon: 1000,
         online: true,
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -1957,48 +2023,87 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
   }
 
   if (urlPath === "/api/admin/regions/add-country") {
-    const continentId = String(body?.continent || "").trim();
-    const subregionId = String(body?.subregion || "").trim();
-    const countryId = String(body?.country || "").trim();
-    const countryLabel = String(body?.label || countryId).trim();
+    const game = String(body?.game || GAME_MODE_HOKM).trim().toLowerCase();
+    if (!REGION_GAME_MODES.includes(game)) {
+      return sendJson(res, 400, { error: "بازی انتخاب‌شده نامعتبر است." });
+    }
+    const continentId = String(body?.continent || "").trim().slice(0, 60);
+    const subregionId = String(body?.subregion || "").trim().slice(0, 60);
+    const countryId = String(body?.country || "").trim().slice(0, 60);
+    const countryLabel = String(body?.label || countryId).trim().slice(0, 80) || countryId;
 
     if (!continentId || !subregionId || !countryId) {
       return sendJson(res, 400, { error: "قاره، منطقه و نام کشور الزامی است." });
     }
 
-    let cont = regionTree.find((c) => c.id === continentId);
+    const gameTree = getRegionTreeForGame(game);
+    let cont = gameTree.find((c) => String(c.id || "").toLowerCase() === continentId.toLowerCase());
     if (!cont) {
       cont = { id: continentId, label: continentId, open: true, children: [] };
-      regionTree.push(cont);
+      gameTree.push(cont);
     }
-    let sub = cont.children.find((s) => s.id === subregionId);
+    if (!Array.isArray(cont.children)) cont.children = [];
+    let sub = cont.children.find((s) => String(s.id || "").toLowerCase() === subregionId.toLowerCase());
     if (!sub) {
       sub = { id: subregionId, label: subregionId, open: true, countries: [] };
       cont.children.push(sub);
     }
-    if (!sub.countries.some((ct) => ct.id.toLowerCase() === countryId.toLowerCase())) {
-      sub.countries.push({ id: countryId, label: countryLabel || countryId });
+    if (!Array.isArray(sub.countries)) sub.countries = [];
+    let added = false;
+    if (!sub.countries.some((ct) => String(ct.id || "").toLowerCase() === countryId.toLowerCase())) {
+      sub.countries.push({ id: countryId, label: countryLabel });
+      added = true;
     }
-    saveLobbyConfig();
-    broadcastLobbyConfig();
-    return sendJson(res, 200, { ok: true, regionTree });
+    if (added) {
+      saveLobbyConfig();
+      broadcastLobbyConfig();
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      game,
+      country: countryId,
+      added,
+      regionTree: gameTree,
+      regionTrees,
+    });
   }
 
   if (urlPath === "/api/admin/regions/remove-country") {
-    const countryId = String(body?.country || "").trim();
+    const game = String(body?.game || GAME_MODE_HOKM).trim().toLowerCase();
+    if (!REGION_GAME_MODES.includes(game)) {
+      return sendJson(res, 400, { error: "بازی انتخاب‌شده نامعتبر است." });
+    }
+    const countryId = String(body?.country || "").trim().slice(0, 60);
     if (!countryId) {
       return sendJson(res, 400, { error: "نام کشور الزامی است." });
     }
-    for (const cont of regionTree) {
+    const gameTree = getRegionTreeForGame(game);
+    let removed = 0;
+    for (const cont of gameTree) {
       for (const sub of cont.children || []) {
-        sub.countries = (sub.countries || []).filter(
-          (ct) => ct.id.toLowerCase() !== countryId.toLowerCase()
-        );
+        const list = Array.isArray(sub.countries) ? sub.countries : [];
+        const kept = list.filter((ct) => String(ct.id || "").toLowerCase() !== countryId.toLowerCase());
+        removed += list.length - kept.length;
+        sub.countries = kept;
       }
     }
+    if (!removed) {
+      return sendJson(res, 404, { error: `کشور «${countryId}» در فهرست این بازی پیدا نشد.` });
+    }
+    const roomsInCountry = Array.from(rooms.values()).filter(
+      (rm) => roomGameMode(rm) === game && String(rm.country || "").toLowerCase() === countryId.toLowerCase()
+    ).length;
     saveLobbyConfig();
     broadcastLobbyConfig();
-    return sendJson(res, 200, { ok: true, regionTree });
+    return sendJson(res, 200, {
+      ok: true,
+      game,
+      country: countryId,
+      removed,
+      roomsInCountry,
+      regionTree: gameTree,
+      regionTrees,
+    });
   }
 
   if (urlPath === "/api/admin/rooms/create") {
@@ -2365,6 +2470,12 @@ async function handleApiRoute(req, res, urlPath) {
         losses: Number(userLadders.quiz.losses) || 0,
         season: Math.max(1, Number(userLadders.quiz.season) || 1),
       },
+      backgammon: {
+        points: Number(userLadders.backgammon.points) || 1000,
+        wins: Number(userLadders.backgammon.wins) || 0,
+        losses: Number(userLadders.backgammon.losses) || 0,
+        season: Math.max(1, Number(userLadders.backgammon.season) || 1),
+      },
     };
     let matches = [];
 
@@ -2412,6 +2523,9 @@ async function handleApiRoute(req, res, urlPath) {
         winsQuiz: playerLadder.quiz.wins,
         lossesQuiz: playerLadder.quiz.losses,
         ladderPointsQuiz: playerLadder.quiz.points,
+        winsBackgammon: playerLadder.backgammon.wins,
+        lossesBackgammon: playerLadder.backgammon.losses,
+        ladderPointsBackgammon: playerLadder.backgammon.points,
         ladders: playerLadder,
         ...profile,
       },
@@ -2522,6 +2636,7 @@ async function handleApiRoute(req, res, urlPath) {
       ladderPoints: profile.ladderPoints,
       ladderPointsHokm2: profile.ladderPointsHokm2,
       ladderPointsQuiz: profile.ladderPointsQuiz,
+      ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladders: profile.ladderByGame,
       isAdmin: isAdminUser(sess.username),
     });
@@ -2590,6 +2705,7 @@ async function handleApiRoute(req, res, urlPath) {
           hokm: { points: 1000, wins: 0, losses: 0, season: 1 },
           hokm2: { points: 1000, wins: 0, losses: 0, season: 1 },
           quiz: { points: 1000, wins: 0, losses: 0, season: 1 },
+          backgammon: { points: 1000, wins: 0, losses: 0, season: 1 },
         },
         matchHistory: [],
         username,
@@ -2630,6 +2746,7 @@ async function handleApiRoute(req, res, urlPath) {
       ladderPoints: profile.ladderPoints,
       ladderPointsHokm2: profile.ladderPointsHokm2,
       ladderPointsQuiz: profile.ladderPointsQuiz,
+      ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(username),
@@ -2664,6 +2781,7 @@ async function handleApiRoute(req, res, urlPath) {
       ladderPoints: profile.ladderPoints,
       ladderPointsHokm2: profile.ladderPointsHokm2,
       ladderPointsQuiz: profile.ladderPointsQuiz,
+      ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(user.username),
@@ -3191,6 +3309,11 @@ function applyLeaveMatchPenalty(room, host, leaverName) {
     if (quizEngine) quizEngine.forfeitSeat(room, host, leaverName);
     return;
   }
+  // Backgammon: leaving counts as a loss at the current stake (-20 in PvP only); AI rooms change nothing.
+  if (match.game === "backgammon") {
+    if (backgammonEngine) backgammonEngine.forfeitSeat(room, host, leaverName);
+    return;
+  }
   if (match.phase === "ended" || match.penaltyAppliedOnce) return;
   match.penaltyAppliedOnce = true;
   match.phase = "ended";
@@ -3245,6 +3368,9 @@ function clearMatchTimer(match) {
   if (match && match.game === "quiz" && quizEngine) {
     quizEngine.clearTimers(match);
   }
+  if (match && match.game === "backgammon" && backgammonEngine) {
+    backgammonEngine.clearTimers(match);
+  }
 }
 
 function closeHostNow(room, host) {
@@ -3255,8 +3381,9 @@ function closeHostNow(room, host) {
     hostCleanupTimers.delete(key);
   }
   clearMatchTimer(host.match);
-  if (host.match && host.match.game === "quiz" && quizEngine) {
-    quizEngine.cancelMatch(host.match);
+  if (host.match && (host.match.game === "quiz" || host.match.game === "backgammon")) {
+    if (host.match.game === "quiz" && quizEngine) quizEngine.cancelMatch(host.match);
+    if (host.match.game === "backgammon" && backgammonEngine) backgammonEngine.cancelMatch(host.match);
     const cancelPayload = {
       type: "MATCH_CANCELLED",
       roomId: room.id,
@@ -3416,7 +3543,7 @@ function broadcastMatchState(room, host) {
   const match = host && host.match;
   if (!match) return 0;
   let bytes = 0;
-  if (match.game === "hokm2" || match.game === "quiz") {
+  if (match.game === "hokm2" || match.game === "quiz" || match.game === "backgammon") {
     for (const s of match.seats) bytes += sendMatchStateToSeat(room, host, s);
     let obsRaw = null;
     for (const obs of host.observers || []) {
@@ -3749,6 +3876,10 @@ function refreshMatchSeatsForHost(host) {
     if (quizEngine) quizEngine.refreshSeats(host);
     return;
   }
+  if (host.match.game === "backgammon") {
+    if (backgammonEngine) backgammonEngine.refreshSeats(host);
+    return;
+  }
   if (host.match.game === "hokm2") host.match.seats = buildSeatsForHost2(host);
   else host.match.seats = buildSeatsForHost(host);
 }
@@ -3756,6 +3887,7 @@ function refreshMatchSeatsForHost(host) {
 function buildMatchPayloadFor(room, host, seatIndex, role) {
   const match = host && host.match;
   if (match && match.game === "quiz") return quizEngine.publicPayload(room, host, seatIndex, role || "player");
+  if (match && match.game === "backgammon") return backgammonEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "hokm2") return buildHokm2PublicPayload(room, host, seatIndex, role || "player");
   return buildPublicMatchPayload(room, host, seatIndex, role || "player");
 }
@@ -3764,6 +3896,7 @@ function maxSeatsForHost(host) {
   if (!host) return 4;
   if (host.game === "quiz") return Math.max(1, Math.min(8, Number(host.maxPlayers) || 4));
   if (host.game === "hokm2") return 2;
+  if (host.game === "backgammon") return 2;
   return Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
 }
 
@@ -3781,8 +3914,27 @@ quizEngine = createQuizEngine({
   normalizeUserKey,
   isAdminUser,
   isRoomAiMode,
+  applyXpGain,
   getQuizQuestions: quizQuestionStore.getQuizQuestions,
   logError: (err) => appendAppErrorLog("quiz_engine", err),
+});
+
+// Backgammon engine (fourth gameMode: "backgammon").
+backgammonEngine = createBackgammonEngine({
+  OPEN: WebSocket.OPEN,
+  send,
+  broadcastMatchState,
+  broadcastRoomState,
+  cancelHostCleanup,
+  withUsersLock,
+  loadUsersStore,
+  saveUsersStore,
+  ensureUserGameLadders,
+  normalizeUserKey,
+  isAdminUser,
+  isRoomAiMode,
+  applyXpGain,
+  logError: (err) => appendAppErrorLog("backgammon_engine", err),
 });
 
 // Starts a 2P match with strict PvP/AI separation:
@@ -4398,6 +4550,8 @@ function serializeHost(h) {
         ? (h.title || `میز حکم دو نفره ${hostNameVal || ""}`)
         : h.game === "quiz"
         ? (h.title || `میز ادوین کوییز ${hostNameVal || ""}`)
+        : h.game === GAME_MODE_BACKGAMMON
+        ? (h.title || (h.isAiHost ? `میز AI تخته نرد ${hostNameVal || ""}` : `میز تخته نرد ${hostNameVal || ""}`))
         : `هاست ${hostNameVal || ""}`,
     game: h.game,
     hostName: hostNameVal,
@@ -4419,6 +4573,8 @@ function serializeHost(h) {
     turnSec: h.match?.turnSec ?? h.turnSec ?? 30,
     specials: h.match?.specials || h.specials || null,
     quizConfig: h.game === "quiz" ? (h.quizConfig || h.match?.config || null) : null,
+    backgammonConfig:
+      h.game === GAME_MODE_BACKGAMMON ? (h.backgammonConfig || h.match?.config || null) : null,
     mutedUsers: Array.from((h.mutedUsers instanceof Set ? h.mutedUsers : new Set())),
     bannedUsers: Array.from((h.bannedUsers instanceof Map ? h.bannedUsers.keys() : new Set())),
     players: h.players.map((p) => ({
@@ -4487,6 +4643,7 @@ function serializeRoomMembers(room) {
       ladderPoints: profile.ladderPoints,
       ladderPointsHokm2: profile.ladderPointsHokm2,
       ladderPointsQuiz: profile.ladderPointsQuiz,
+      ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladders: profile.ladderByGame,
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
@@ -4533,12 +4690,14 @@ function buildLobbyRoomsPayloads() {
   const hokm = all.filter((r) => r.gameMode === GAME_MODE_HOKM);
   const hokm2 = all.filter((r) => r.gameMode === GAME_MODE_HOKM2);
   const quiz = all.filter((r) => r.gameMode === GAME_MODE_QUIZ);
+  const backgammon = all.filter((r) => r.gameMode === GAME_MODE_BACKGAMMON);
   return {
-    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, quiz: quiz.length },
+    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, quiz: quiz.length, backgammon: backgammon.length },
     all: JSON.stringify({ type: "LOBBY_ROOMS", rooms: all }),
     hokm: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm }),
     hokm2: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm2 }),
     quiz: JSON.stringify({ type: "LOBBY_ROOMS", rooms: quiz }),
+    backgammon: JSON.stringify({ type: "LOBBY_ROOMS", rooms: backgammon }),
   };
 }
 
@@ -4549,6 +4708,7 @@ function sendLobbyRoomsTo(ws, payloads) {
   const game = ws.meta && ws.meta.lobbyGame;
   if (game === GAME_MODE_HOKM2) ws.send(payloads.hokm2);
   else if (game === GAME_MODE_QUIZ) ws.send(payloads.quiz);
+  else if (game === GAME_MODE_BACKGAMMON) ws.send(payloads.backgammon);
   else if (game === GAME_MODE_HOKM) ws.send(payloads.hokm);
   else ws.send(payloads.all);
   return true;
@@ -4571,7 +4731,7 @@ function broadcastLobbyRoomsNow() {
   perfDiag.timing(
     "lobby_rooms_broadcast",
     t0,
-    { rooms: payloads.counts.all, hokm: payloads.counts.hokm, hokm2: payloads.counts.hokm2, quiz: payloads.counts.quiz, clients, bytes: payloads.all.length },
+    { rooms: payloads.counts.all, hokm: payloads.counts.hokm, hokm2: payloads.counts.hokm2, quiz: payloads.counts.quiz, backgammon: payloads.counts.backgammon, clients, bytes: payloads.all.length },
     3
   );
 }
@@ -4592,7 +4752,7 @@ function broadcastLobbyRooms() {
 
 function broadcastLobbyConfig() {
   if (!wss) return;
-  const payload = JSON.stringify({ type: "LOBBY_CONFIG", regionTree });
+  const payload = JSON.stringify(lobbyConfigMessage());
   for (const client of wss.clients) {
     if (client.readyState === WebSocket.OPEN) {
       client.send(payload);
@@ -4760,6 +4920,7 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     existingMember.ladderPoints = profile.ladderPoints;
     existingMember.ladderPointsHokm2 = profile.ladderPointsHokm2;
     existingMember.ladderPointsQuiz = profile.ladderPointsQuiz;
+    existingMember.ladderPointsBackgammon = profile.ladderPointsBackgammon;
     existingMember.ladders = profile.ladderByGame;
     ws.meta.roomId = room.id;
     if (existingMember.hostCode) {
@@ -4805,6 +4966,7 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     ladderPoints: profile.ladderPoints,
     ladderPointsHokm2: profile.ladderPointsHokm2,
     ladderPointsQuiz: profile.ladderPointsQuiz,
+    ladderPointsBackgammon: profile.ladderPointsBackgammon,
     ladders: profile.ladderByGame,
     ready: false,
     isAdmin: adminFlag,
@@ -4847,7 +5009,7 @@ wss.on("connection", (ws, req) => {
     onlinePoints: 0,
     ladderPoints: 1000,
   };
-  send(ws, { type: "LOBBY_CONFIG", regionTree });
+  send(ws, lobbyConfigMessage());
   send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
 
   ws.on("error", () => {});
@@ -4965,7 +5127,7 @@ wss.on("connection", (ws, req) => {
       }
       const gameFilter = ws.meta.lobbyGame || null;
       const tCfg = perfDiag.nowNs();
-      send(ws, { type: "LOBBY_CONFIG", regionTree });
+      send(ws, lobbyConfigMessage());
       const cfgMs = perfDiag.elapsedMs(tCfg);
       const tRooms = perfDiag.nowNs();
       const roomsList = getLobbyRoomsSummary(gameFilter);
@@ -5034,6 +5196,8 @@ wss.on("connection", (ws, req) => {
             message:
               roomGameMode(room) === GAME_MODE_QUIZ
                 ? "این روم مخصوص «ادوین کوییز» است؛ از بخش «ادوین کوییز» وارد شو."
+                : roomGameMode(room) === GAME_MODE_BACKGAMMON
+                ? "این روم مخصوص «تخته نرد» است؛ از بخش «تخته نرد» وارد شو."
                 : roomGameMode(room) === GAME_MODE_HOKM2
                 ? "این روم مخصوص «حکم دو نفره» است؛ از بخش «حکم دو نفره» وارد شو."
                 : "این روم مخصوص «حکم چهار نفره» است؛ از بخش «حکم» وارد شو.",
@@ -5291,6 +5455,8 @@ wss.on("connection", (ws, req) => {
             message:
               roomMode === GAME_MODE_QUIZ
                 ? "این روم مخصوص «ادوین کوییز» است؛ میز کوییز اینجا ساخته می‌شود."
+                : roomMode === GAME_MODE_BACKGAMMON
+                ? "این روم مخصوص «تخته نرد» است؛ میز تخته نرد اینجا ساخته می‌شود."
                 : roomMode === GAME_MODE_HOKM2
                 ? "این روم مخصوص «حکم دو نفره» است؛ میز دو نفره اینجا ساخته می‌شود."
                 : "در این روم فقط میز حکم چهار نفره ساخته می‌شود؛ برای حکم دو نفره از بخش «حکم دو نفره» وارد شو.",
@@ -5321,6 +5487,50 @@ wss.on("connection", (ws, req) => {
           isAiHost: roomAiMode,
           botNames: [],
           quizConfig: qCfg,
+          players: [{ seat: 0, name, ready: true, ws }],
+          observers: [],
+          kicked: new Set(),
+          match: null,
+        };
+        getHostStore(room, host.isAiHost).set(code, host);
+        cancelHostCleanup(room, code);
+        member.hostCode = code;
+        member.ready = true;
+        send(ws, {
+          type: "HOST_CREATED",
+          roomId: room.id,
+          hostCode: code,
+          host: serializeHost(host),
+        });
+        broadcastRoomState(room);
+        broadcastLobbyRooms();
+        perfDiag.timing("create_host", tCreate, {
+          roomId: room.id,
+          hostCode: code,
+          game: requestedGame,
+          botCount: 0,
+          handlerMs: perfDiag.elapsedMs(tCreate),
+        });
+        return;
+      }
+      if (requestedGame === GAME_MODE_BACKGAMMON) {
+        const bgCfg = backgammonEngine.normalizeBackgammonConfig(msg, {});
+        const defaultBgTitle = roomAiMode ? `میز AI تخته نرد ${name}` : `میز تخته نرد ${name}`;
+        const bgTitle = String(msg.title || msg.roomName || defaultBgTitle).trim().slice(0, 28) || defaultBgTitle;
+        const host = {
+          code,
+          title: bgTitle,
+          game: GAME_MODE_BACKGAMMON,
+          hostName: name,
+          owner: name,
+          creator: name,
+          maxPlayers: 2,
+          humanSlots: 2,
+          botCount: 0,
+          botSeats: [],
+          isAiHost: roomAiMode,
+          botNames: [],
+          backgammonConfig: bgCfg,
           players: [{ seat: 0, name, ready: true, ws }],
           observers: [],
           kicked: new Set(),
@@ -5469,7 +5679,11 @@ wss.on("connection", (ws, req) => {
       let seat = -1;
 
       const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostName || "");
-      if (normalizeUserKey(name) === ownerKey && !taken.has(0) && !botSet.has(0)) {
+      const bgAiReserved =
+        host.game === GAME_MODE_BACKGAMMON && isRoomAiMode(room) && normalizeUserKey(name) !== ownerKey;
+      if (bgAiReserved) {
+        seat = -1;
+      } else if (normalizeUserKey(name) === ownerKey && !taken.has(0) && !botSet.has(0)) {
         seat = 0;
       } else {
         host.players = host.players || [];
@@ -5651,6 +5865,15 @@ wss.on("connection", (ws, req) => {
       }
       const maxSeats = maxSeatsForHost(host);
       let targetSeat = Math.max(0, Math.min(maxSeats - 1, Number(msg.seat)));
+      if (host.game === GAME_MODE_BACKGAMMON && isRoomAiMode(room)) {
+        const bgOwnerKey = normalizeUserKey(host.owner || host.creator || host.hostName || "");
+        if (normalizeUserKey(name) !== bgOwnerKey || targetSeat !== 0) {
+          return send(ws, {
+            type: "ERROR",
+            message: "در میز AI تخته نرد فقط سازندهٔ میز روی صندلی اول می‌نشیند و صندلی دیگر مخصوص بات است.",
+          });
+        }
+      }
       if (host.game === GAME_MODE_QUIZ) {
         const qCap = Math.max(1, Number(host.quizConfig && host.quizConfig.playerCount) || Number(host.maxPlayers) || 4);
         targetSeat = Math.min(targetSeat, qCap - 1);
@@ -5714,6 +5937,9 @@ wss.on("connection", (ws, req) => {
       if (host.game === GAME_MODE_QUIZ) {
         return send(ws, { type: "ERROR", message: "در ادوین کوییز، بات‌ها هنگام شروع بازی به‌صورت خودکار جای صندلی‌های خالی را پر می‌کنند." });
       }
+      if (host.game === GAME_MODE_BACKGAMMON) {
+        return send(ws, { type: "ERROR", message: "در تخته نرد، بات هنگام شروع بازی به‌صورت خودکار صندلی خالی را پر می‌کند." });
+      }
       const isAiRoom = isRoomAiMode(room);
       const isHokm2 = isHokm2Host(host);
       if (!isAiRoom) {
@@ -5771,6 +5997,27 @@ wss.on("connection", (ws, req) => {
       }
       const cfg = quizEngine.normalizeQuizConfig(msg, host.quizConfig || {});
       quizEngine.applyHostConfig(room, host, cfg);
+      broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "SET_BACKGAMMON_CONFIG") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = findHostInRoom(room, code);
+      if (!host) {
+        return send(ws, { type: "ERROR", code: "BG_HOST_NOT_FOUND", message: "هاست پیدا نشد." });
+      }
+      if (host.game !== GAME_MODE_BACKGAMMON) {
+        return send(ws, { type: "ERROR", message: "این میز تخته نرد نیست." });
+      }
+      if (!isHostCreator(host, ws, name)) {
+        return send(ws, { type: "ERROR", message: "فقط سازندهٔ میز می‌تواند تنظیمات بازی را تغییر دهد." });
+      }
+      if (host.match && host.match.phase !== "ended") {
+        return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
+      }
+      const bgCfg = backgammonEngine.normalizeBackgammonConfig(msg, host.backgammonConfig || {});
+      backgammonEngine.applyHostConfig(room, host, bgCfg);
       broadcastRoomState(room);
       return;
     }
@@ -5850,6 +6097,21 @@ wss.on("connection", (ws, req) => {
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
+      if (host.game === GAME_MODE_BACKGAMMON) {
+        if (!isHostCreator(host, ws, name)) {
+          return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
+        }
+        const creatorBg = (host.players || []).find(
+          (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+        );
+        if (creatorBg) {
+          creatorBg.ws = ws;
+          creatorBg.ready = true;
+        }
+        const res = backgammonEngine.startHostMatch(room, host, {}, { aiRoom: true });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
+      }
       if (isHokm2Host(host)) {
         if (!isHostCreator(host, ws, name)) {
           return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
@@ -5889,6 +6151,22 @@ wss.on("connection", (ws, req) => {
 
       if (host.game === GAME_MODE_QUIZ) {
         const res = quizEngine.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room) });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
+      }
+
+      if (host.game === GAME_MODE_BACKGAMMON) {
+        const aiRoomBg = isRoomAiMode(room);
+        if (aiRoomBg) {
+          const creatorBg = (host.players || []).find(
+            (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+          );
+          if (creatorBg) {
+            creatorBg.ws = ws;
+            creatorBg.ready = true;
+          }
+        }
+        const res = backgammonEngine.startHostMatch(room, host, {}, { aiRoom: aiRoomBg });
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
@@ -6003,10 +6281,21 @@ wss.on("connection", (ws, req) => {
         hp.ws = ws;
         member.hostCode = code;
       }
-      if (!host.match && isRoomAiMode(room) && !isHokm2Host(host) && host.game !== GAME_MODE_QUIZ) {
+      if (!host.match && isRoomAiMode(room) && !isHokm2Host(host) && host.game !== GAME_MODE_QUIZ && host.game !== GAME_MODE_BACKGAMMON) {
         startAiHostMatch(room, host, ws, name, { bots: host.botCount || 3 });
       }
       if (!host.match) {
+        if (host.game === GAME_MODE_BACKGAMMON) {
+          return send(
+            ws,
+            backgammonEngine.buildLobbyPayload(
+              room,
+              host,
+              !ho && hp ? Number(hp.seat) : -1,
+              !ho && hp ? "player" : "observer"
+            )
+          );
+        }
         if (host.game === GAME_MODE_QUIZ) {
           return send(
             ws,
@@ -6134,6 +6423,8 @@ wss.on("connection", (ws, req) => {
       const requiredVotes =
         host.match.game === GAME_MODE_QUIZ
           ? quizEngine.cancelVotesRequired(host.match)
+          : host.match.game === GAME_MODE_BACKGAMMON
+          ? backgammonEngine.cancelVotesRequired(host.match)
           : host.match.game === "hokm2"
           ? HOKM2_CANCEL_VOTES_REQUIRED
           : CANCEL_VOTES_REQUIRED;
@@ -6158,6 +6449,10 @@ wss.on("connection", (ws, req) => {
         if (host.match.game === GAME_MODE_QUIZ && quizEngine) {
           quizEngine.cancelMatch(host.match);
           quizEngine.resetHostAfterCancel(host, host.match);
+        }
+        if (host.match.game === GAME_MODE_BACKGAMMON && backgammonEngine) {
+          backgammonEngine.cancelMatch(host.match);
+          backgammonEngine.resetHostAfterCancel(host, host.match);
         }
         const cancelPayload = {
           type: "MATCH_CANCELLED",
@@ -6232,6 +6527,22 @@ wss.on("connection", (ws, req) => {
             const res = quizEngine.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room), forceNew: true });
             logPlayerAction("new_match", res && res.ok ? null : { error: (res && res.code) || "failed" }, "quiz");
           }
+        }
+        return;
+      }
+      if (host.match.game === GAME_MODE_BACKGAMMON) {
+        if (action.type === "new_match") {
+          if (isHostCreator(host, ws, name)) {
+            const res = backgammonEngine.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room), forceNew: true });
+            logPlayerAction("new_match", res && res.ok ? null : { error: (res && res.code) || "failed" }, "backgammon");
+          }
+        } else if (["roll", "move", "offer_double", "accept_double", "decline_double"].includes(action.type)) {
+          const res = backgammonEngine.applyHumanAction(room, host, Number(hp.seat), action);
+          if (!res || !res.ok) {
+            logPlayerAction(String(action.type), { error: (res && res.code) || "failed" }, "backgammon");
+            return send(ws, { type: "ERROR", code: (res && res.code) || "BG_ERROR", message: (res && res.message) || "حرکت نامعتبر است." });
+          }
+          logPlayerAction(String(action.type), null, "backgammon");
         }
         return;
       }
@@ -6324,6 +6635,7 @@ server.listen(PORT, async () => {
     hokmRooms: getLobbyRoomsSummary(GAME_MODE_HOKM).length,
     hokm2Rooms: getLobbyRoomsSummary(GAME_MODE_HOKM2).length,
     quizRooms: getLobbyRoomsSummary(GAME_MODE_QUIZ).length,
+    backgammonRooms: getLobbyRoomsSummary(GAME_MODE_BACKGAMMON).length,
     usersLoaded: Object.keys(loadUsersStore().users || {}).length,
   });
   if (process.env.DATABASE_URL) {

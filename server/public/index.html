@@ -413,7 +413,7 @@
 
   <div class="shell">
     <aside class="games-pane">
-      <div class="pane-cap"><span>بازی‌ها</span><span>3</span></div>
+      <div class="pane-cap"><span>بازی‌ها</span><span>4</span></div>
       <div class="games-list">
         <div class="game-item active" data-game="hokm" onclick="window.selectGame('hokm')">
           <div class="game-thumb">♠</div>
@@ -436,11 +436,11 @@
             <div style="font-size:10px;color:#b9d4f8">Advin Quiz</div>
           </div>
         </div>
-        <div class="game-item disabled" title="به‌زودی">
+        <div class="game-item" data-game="backgammon" onclick="window.selectGame('backgammon')">
           <div class="game-thumb">🎲</div>
           <div>
-            <div style="font-size:11px;font-weight:800;color:#b9d4f8">تخته نرد</div>
-            <div style="font-size:9px;color:#7e9ec9">به‌زودی</div>
+            <div style="font-size:12px;font-weight:900;color:var(--gold-soft)">تخته نرد</div>
+            <div style="font-size:10px;color:#b9d4f8">Backgammon Online</div>
           </div>
         </div>
       </div>
@@ -633,6 +633,7 @@
             <option value="hokm">حکم ۴ نفره (Hokm 4P)</option>
             <option value="hokm2">حکم دو نفره (Hokm 2 Players)</option>
             <option value="quiz">ادوین کوییز (Advin Quiz)</option>
+            <option value="backgammon">تخته نرد (Backgammon)</option>
             <option value="all">همه بازی‌ها</option>
           </select>
           <select id="ladderSortSelect">
@@ -750,6 +751,33 @@
           ]
         }
       ];
+      var QUIZ_REGION_TREE = [
+        {
+          id: "Quiz", label: "Quiz (کوییز)", open: true,
+          children: [
+            {
+              id: "Global", label: "Global (جهانی)", open: true,
+              countries: [ { id: "Global", label: "Global (جهانی)" } ]
+            }
+          ]
+        }
+      ];
+      // Each game mode has its own country tree (server sends them as regionTrees).
+      var REGION_TREES = { hokm: REGION_TREE, hokm2: REGION_TREE, quiz: QUIZ_REGION_TREE, backgammon: REGION_TREE };
+      function currentRegionTree(){
+        var t = REGION_TREES[selectedGame];
+        return Array.isArray(t) && t.length ? t : REGION_TREE;
+      }
+      function regionTreeHasCountry(tree, countryId){
+        for(var a=0;a<tree.length;a++){
+          var subs = tree[a].children || [];
+          for(var b=0;b<subs.length;b++){
+            var cts = subs[b].countries || [];
+            for(var c=0;c<cts.length;c++){ if(cts[c].id === countryId) return true; }
+          }
+        }
+        return false;
+      }
 
       var WS_BASE_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
 
@@ -765,7 +793,8 @@
       var myLadderPoints = Number(localStorage.getItem("advin_ladder_pts") || 0) || 0;
       var myLadderPointsHokm2 = Number(localStorage.getItem("advin_ladder_pts_hokm2") || 0) || 0;
       var myLadderPointsQuiz = Number(localStorage.getItem("advin_ladder_pts_quiz") || 0) || 0;
-      var myLadders = { hokm: myLadderPoints, hokm2: myLadderPointsHokm2, quiz: myLadderPointsQuiz };
+      var myLadderPointsBackgammon = Number(localStorage.getItem("advin_ladder_pts_backgammon") || 0) || 0;
+      var myLadders = { hokm: myLadderPoints, hokm2: myLadderPointsHokm2, quiz: myLadderPointsQuiz, backgammon: myLadderPointsBackgammon };
       var currentRoomName = "لیست روم‌ها";
       var currentPingText = "-- ms";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentRoomMinLevel = 1, currentIsAiRoom = false;
@@ -789,12 +818,13 @@
       function byId(id){ return document.getElementById(id); }
       function normalizeLobbyGame(g){
         var v = String(g || "").trim().toLowerCase();
-        if(v === "hokm2" || v === "quiz") return v;
+        if(v === "hokm2" || v === "quiz" || v === "backgammon") return v;
+        if(/backgammon|takhteh|takhteh[-_ ]?nard|\bnard\b|تخته\s*نرد|تخته‌نرد|نرد/i.test(v)) return "backgammon";
         return "hokm";
       }
       function syncCountryForGame(game){
         if(game === "quiz"){
-          if(selectedCountry !== QUIZ_COUNTRY_ID){ selectedCountry = QUIZ_COUNTRY_ID; filterLabel = QUIZ_FILTER_LABEL; }
+          if(!selectedCountry){ selectedCountry = QUIZ_COUNTRY_ID; filterLabel = QUIZ_FILTER_LABEL; }
         } else if(selectedCountry === QUIZ_COUNTRY_ID){
           selectedCountry = null;
           filterLabel = "کشوری انتخاب نشده";
@@ -823,18 +853,20 @@
       function roomGameMode(r){
         if(!r) return "hokm";
         var gm = String(r.gameMode || "").trim().toLowerCase();
-        if(gm === "hokm2" || gm === "hokm" || gm === "quiz") return gm;
+        if(gm === "hokm2" || gm === "hokm" || gm === "quiz" || gm === "backgammon") return gm;
         var txt = String(r.id || "") + " " + String(r.name || "");
         if(/quiz|کوییز|کوئیز/i.test(txt)) return "quiz";
+        if(/backgammon|takhteh|takhteh[-_ ]?nard|\bnard\b|تخته\s*نرد|تخته‌نرد|نرد/i.test(txt)) return "backgammon";
         return /hokm\s*2|hokm2|\b2\s*-?\s*p\b|2\s*-?\s*player|two\s*-?\s*player|دو\s*نفره|۲\s*نفره/i.test(txt) ? "hokm2" : "hokm";
       }
 
       function activeLadderMode(){
         var m = currentRoomId ? (currentRoomGameMode || selectedGame) : selectedGame;
-        return m === "hokm2" ? "hokm2" : (m === "quiz" ? "quiz" : "hokm");
+        return m === "hokm2" ? "hokm2" : (m === "quiz" ? "quiz" : (m === "backgammon" ? "backgammon" : "hokm"));
       }
       function ladderModeTitle(mode){
         if(mode === "quiz") return "ادوین کوییز (Advin Quiz)";
+        if(mode === "backgammon") return "تخته نرد (Backgammon)";
         return mode === "hokm2" ? "حکم دو نفره (Hokm 2 Players)" : "حکم ۴ نفره (Hokm 4P)";
       }
       function syncMyLaddersFromProfile(data){
@@ -843,24 +875,28 @@
         var h = byGame && byGame.hokm != null ? Number(byGame.hokm) : Number(data.ladderPoints);
         var h2 = byGame && byGame.hokm2 != null ? Number(byGame.hokm2) : Number(data.ladderPointsHokm2);
         var q = byGame && byGame.quiz != null ? Number(byGame.quiz) : Number(data.ladderPointsQuiz);
+        var bg = byGame && byGame.backgammon != null ? Number(byGame.backgammon) : Number(data.ladderPointsBackgammon);
         if(data.ladderPoints != null || (byGame && byGame.hokm != null)){ if(isFinite(h)) myLadders.hokm = h; }
         if(data.ladderPointsHokm2 != null || (byGame && byGame.hokm2 != null)){ if(isFinite(h2)) myLadders.hokm2 = h2; }
         if(data.ladderPointsQuiz != null || (byGame && byGame.quiz != null)){ if(isFinite(q)) myLadders.quiz = q; }
+        if(data.ladderPointsBackgammon != null || (byGame && byGame.backgammon != null)){ if(isFinite(bg)) myLadders.backgammon = bg; }
         myLadderPoints = myLadders.hokm;
         myLadderPointsHokm2 = myLadders.hokm2;
         myLadderPointsQuiz = myLadders.quiz;
+        myLadderPointsBackgammon = myLadders.backgammon;
         localStorage.setItem("advin_ladder_pts", String(myLadderPoints));
         localStorage.setItem("advin_ladder_pts_hokm2", String(myLadderPointsHokm2));
         localStorage.setItem("advin_ladder_pts_quiz", String(myLadderPointsQuiz));
+        localStorage.setItem("advin_ladder_pts_backgammon", String(myLadderPointsBackgammon));
       }
       function memberLadderPoints(member, mode){
-        var m = mode === "hokm2" ? "hokm2" : (mode === "quiz" ? "quiz" : "hokm");
+        var m = mode === "hokm2" ? "hokm2" : (mode === "quiz" ? "quiz" : (mode === "backgammon" ? "backgammon" : "hokm"));
         if(member){
           if(member.ladders && typeof member.ladders === "object" && member.ladders[m] != null){
             var v = Number(member.ladders[m]);
             if(isFinite(v)) return v;
           }
-          var direct = m === "hokm2" ? member.ladderPointsHokm2 : (m === "quiz" ? member.ladderPointsQuiz : member.ladderPoints);
+          var direct = m === "hokm2" ? member.ladderPointsHokm2 : (m === "quiz" ? member.ladderPointsQuiz : (m === "backgammon" ? member.ladderPointsBackgammon : member.ladderPoints));
           if(direct != null){
             var d = Number(direct);
             if(isFinite(d)) return d;
@@ -879,7 +915,7 @@
         if(titleInput){
           titleInput.placeholder = selectedGame === "quiz"
             ? "نام میز (مثلاً: میز ادوین کوییز)"
-            : (selectedGame === "hokm2" ? "نام میز (مثلاً: میز حکم دو نفره)" : "نام هاست (مثلاً: میز حکم ۱)");
+            : (selectedGame === "hokm2" ? "نام میز (مثلاً: میز حکم دو نفره)" : (selectedGame === "backgammon" ? "نام میز (مثلاً: میز تخته نرد)" : "نام هاست (مثلاً: میز حکم ۱)"));
         }
         if(capSelect){
           if(selectedGame === "quiz"){
@@ -894,8 +930,8 @@
               capSelect.innerHTML = '<option value="4">۴ نفره (حکم)</option><option value="2">۲ نفره</option>';
               capSelect.setAttribute("data-mode", "hokm");
             }
-            capSelect.disabled = selectedGame === "hokm2";
-            capSelect.value = selectedGame === "hokm2" ? "2" : "4";
+            capSelect.disabled = selectedGame === "hokm2" || selectedGame === "backgammon";
+            capSelect.value = (selectedGame === "hokm2" || selectedGame === "backgammon") ? "2" : "4";
           }
         }
         var roomsTab = byId("rpTabRooms");
@@ -906,6 +942,7 @@
       function updateAiRoomUi(){
         var is2p = selectedGame === "hokm2";
         var isQuiz = selectedGame === "quiz";
+        var isBg = selectedGame === "backgammon";
         var title = byId("aiRoomTitle");
         var hint = byId("aiRoomHint");
         var botsSel = byId("aiBotsSelect");
@@ -915,7 +952,7 @@
           ? "یک بات حریف روبه‌روی شما می‌نشیند؛ با زدن دکمه، میز AI حکم دو نفره ساخته می‌شود و مستقیم وارد میز می‌شوید."
           : "تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.";
         if(botsSel){
-          botsSel.style.display = (is2p || isQuiz) ? "none" : "";
+          botsSel.style.display = (is2p || isQuiz || isBg) ? "none" : "";
           if(is2p) botsSel.value = "1";
         }
         if(isQuiz){
@@ -923,7 +960,11 @@
           if(hint) hint.textContent = "با زدن دکمه، میز AI ادوین کوییز ساخته می‌شود و مستقیم وارد میز می‌شوی؛ صندلی‌های خالی هنگام شروع با بات پر می‌شوند و لدر تغییری نمی‌کند.";
           if(startBtn) startBtn.textContent = "ساخت میز AI ادوین کوییز و ورود به میز";
         }
-        if(startBtn) startBtn.textContent = is2p ? "ساخت میز AI حکم دو نفره و ورود به میز" : "ساخت میز AI و ورود به هاست";
+        if(isBg){
+          if(title) title.textContent = "روم اختصاصی بازی تخته نرد (Backgammon) با هوش مصنوعی این کشور";
+          if(hint) hint.textContent = "با زدن دکمه، میز AI تخته نرد ساخته می‌شود و مستقیم وارد میز می‌شوی؛ حریف بات است و لدر و تجربه تغییری نمی‌کند.";
+        }
+        if(startBtn) startBtn.textContent = isBg ? "ساخت میز AI تخته نرد و ورود به میز" : (is2p ? "ساخت میز AI حکم دو نفره و ورود به میز" : "ساخت میز AI و ورود به هاست");
       }
 
       function applyGameSelection(nextGame){
@@ -931,6 +972,8 @@
         var changed = selectedGame !== nextGame;
         selectedGame = nextGame;
         currentRoomGameMode = nextGame;
+        // Entering a game's lobby starts on its default view: Quiz shows all rooms.
+        if(changed && nextGame === "quiz"){ selectedCountry = QUIZ_COUNTRY_ID; filterLabel = QUIZ_FILTER_LABEL; }
         syncCountryForGame(selectedGame);
         applySelectedGameUi();
         if(changed){
@@ -1019,24 +1062,17 @@
 
       function renderTree(){
         var treeEl = byId("regionTree");
-        if(selectedGame === "quiz"){
-          if(!treeEl) return;
-          var quizCount = lobbyRooms.filter(function(r){ return roomGameMode(r) === "quiz"; }).length;
-          var qActive = selectedCountry === QUIZ_COUNTRY_ID ? "active" : "";
-          treeEl.innerHTML = '<div class="tree-node open"><div class="tree-row ' + qActive + '" data-kind="quiz-all"><span>🎯 Advin Quiz — همه روم‌ها</span><span class="tree-count">' + quizCount + '</span></div></div>';
-          treeEl.querySelectorAll(".tree-row").forEach(function(row){
-            row.addEventListener("click", function(){
-              selectedCountry = QUIZ_COUNTRY_ID;
-              filterLabel = QUIZ_FILTER_LABEL;
-              byId("selectedPathLabel").textContent = filterLabel;
-              renderTree(); renderLobbyRooms(lobbyRooms);
-            });
-          });
-          return;
-        }
+        if(!treeEl) return;
+        var tree = currentRegionTree();
         var html = "";
 
-        REGION_TREE.forEach(function(cont, ci){
+        if(selectedGame === "quiz"){
+          var quizCount = lobbyRooms.filter(function(r){ return roomGameMode(r) === "quiz"; }).length;
+          var qActive = selectedCountry === QUIZ_COUNTRY_ID ? "active" : "";
+          html += '<div class="tree-node open"><div class="tree-row ' + qActive + '" data-kind="quiz-all"><span>🎯 Advin Quiz — همه روم‌ها</span><span class="tree-count">' + quizCount + '</span></div></div>';
+        }
+
+        tree.forEach(function(cont, ci){
           html += '<div class="tree-node ' + (cont.open ? "open" : "") + '">';
           html += '<div class="tree-row is-group" data-kind="continent" data-ci="' + ci + '">' +
             '<span class="tree-toggle">' + (cont.open ? "−" : "+") + '</span>' +
@@ -1065,21 +1101,28 @@
           html += '</div></div>';
         });
 
-        byId("regionTree").innerHTML = html;
+        treeEl.innerHTML = html;
 
-        document.querySelectorAll("#regionTree .tree-row").forEach(function(row){
+        treeEl.querySelectorAll(".tree-row").forEach(function(row){
           row.addEventListener("click", function(){
             var kind = row.getAttribute("data-kind");
             var ci = Number(row.getAttribute("data-ci"));
             var si = Number(row.getAttribute("data-si"));
 
+            if(kind === "quiz-all"){
+              selectedCountry = QUIZ_COUNTRY_ID;
+              filterLabel = QUIZ_FILTER_LABEL;
+              byId("selectedPathLabel").textContent = filterLabel;
+              renderTree(); renderLobbyRooms(lobbyRooms);
+              return;
+            }
             if(kind === "continent"){
-              REGION_TREE[ci].open = !REGION_TREE[ci].open;
+              tree[ci].open = !tree[ci].open;
               renderTree();
               return;
             }
             if(kind === "subregion"){
-              REGION_TREE[ci].children[si].open = !REGION_TREE[ci].children[si].open;
+              tree[ci].children[si].open = !tree[ci].children[si].open;
               renderTree();
               return;
             }
@@ -1108,20 +1151,22 @@
           byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">' +
             (selectedGame === "hokm2"
               ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های حکم دو نفره (عادی و AI) آن نمایش داده شوند."
-              : "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.") +
+              : (selectedGame === "backgammon"
+                ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های تخته نرد (عادی و AI) آن نمایش داده شوند."
+                : "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.")) +
             '</td></tr>';
           return;
         }
 
         var rows = lobbyRooms.filter(function(r){
           if(roomGameMode(r) !== selectedGame) return false;
-          if(selectedGame === "quiz") return true;
+          if(selectedGame === "quiz") return selectedCountry === QUIZ_COUNTRY_ID ? true : r.country === selectedCountry;
           return r.country === selectedCountry;
         });
         if(!rows.length){
           var emptyRoomTxt = selectedGame === "quiz"
-            ? "هنوز رومی برای ادوین کوییز ثبت نشده است."
-            : (selectedGame === "hokm2" ? "برای این کشور هنوز روم حکم دو نفره ثبت نشده." : "برای این کشور هنوز رومی ثبت نشده.");
+            ? (selectedCountry === QUIZ_COUNTRY_ID ? "هنوز رومی برای ادوین کوییز ثبت نشده است." : "برای این کشور هنوز روم ادوین کوییز ثبت نشده است.")
+            : (selectedGame === "hokm2" ? "برای این کشور هنوز روم حکم دو نفره ثبت نشده." : (selectedGame === "backgammon" ? "برای این کشور هنوز روم تخته نرد ثبت نشده." : "برای این کشور هنوز رومی ثبت نشده."));
           byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">' + emptyRoomTxt + '</td></tr>';
           return;
         }
@@ -1131,7 +1176,7 @@
           var lvlOk = isAdmin || myLevel >= reqLvl;
           var full = r.count >= r.maxPlayers;
           var canEnter = !full && lvlOk;
-          var modeBadge = roomGameMode(r) === "hokm2" ? '<span class="ai-pill">🃏 ۲ نفره</span>' : (roomGameMode(r) === "quiz" ? '<span class="ai-pill">🎯 کوییز</span>' : '');
+          var modeBadge = roomGameMode(r) === "hokm2" ? '<span class="ai-pill">🃏 ۲ نفره</span>' : (roomGameMode(r) === "quiz" ? '<span class="ai-pill">🎯 کوییز</span>' : (roomGameMode(r) === "backgammon" ? '<span class="ai-pill">🎲 تخته نرد</span>' : ''));
           var badge = r.isAiRoom ? '<span class="ai-pill">✦ AI</span>' : '';
           var lockBadge = r.locked ? '<span class="lock-pill">🔒 قفل</span>' : '';
           var lvlClass = reqLvl >= 2 ? "lvl-pill vip" : "lvl-pill";
@@ -1247,7 +1292,7 @@
           return;
         }
         var mode = activeLadderMode();
-        var modePtsLabel = mode === "hokm2" ? "لدر ۲ نفره: " : (mode === "quiz" ? "لدر کوییز: " : "لدر ۴ نفره: ");
+        var modePtsLabel = mode === "hokm2" ? "لدر ۲ نفره: " : (mode === "quiz" ? "لدر کوییز: " : (mode === "backgammon" ? "لدر تخته نرد: " : "لدر ۴ نفره: "));
         box.innerHTML = list.map(function(m, idx){
           var st = m.hostCode ? ("میز #" + m.hostCode) : (m.connected === false ? "آفلاین" : "آنلاین");
           var pts = memberLadderPoints(m, mode);
@@ -1295,7 +1340,7 @@
           xpPct: myXpPct,
           onlinePoints: myOnlinePoints,
           ladderPoints: memberLadderPoints(meMember, activeMode),
-          ladderLabel: activeMode === "hokm2" ? "امتیاز لدر حکم دو نفره:" : (activeMode === "quiz" ? "امتیاز لدر ادوین کوییز:" : "امتیاز لدر حکم ۴ نفره:"),
+          ladderLabel: activeMode === "hokm2" ? "امتیاز لدر حکم دو نفره:" : (activeMode === "quiz" ? "امتیاز لدر ادوین کوییز:" : (activeMode === "backgammon" ? "امتیاز لدر تخته نرد:" : "امتیاز لدر حکم ۴ نفره:")),
           isAdmin: isAdmin,
           status: meMember && meMember.hostCode ? ("هاست #" + meMember.hostCode) : "آنلاین",
           connected: meMember ? meMember.connected !== false : true
@@ -1313,12 +1358,13 @@
           var isJoined = activeHost && activeHost.code === h.code;
           var isHokm2 = String(h.game || "").toLowerCase() === "hokm2";
           var isQuiz = String(h.game || "").toLowerCase() === "quiz";
+          var isBg = String(h.game || "").toLowerCase() === "backgammon";
           var botCount = Number(h.botCount || 0);
-          var capFallback = isHokm2 ? 2 : (isQuiz ? (Number(h.quizConfig && h.quizConfig.playerCount) || 4) : 4);
-          var humanSlots = isQuiz ? Number(h.maxPlayers || capFallback) : Number(h.humanSlots || Math.max(1, (Number(h.maxPlayers) || capFallback) - botCount));
-          var full = isQuiz ? (h.count >= humanSlots) : ((h.count + botCount) >= (Number(h.maxPlayers) || capFallback));
+          var capFallback = isBg ? 2 : (isHokm2 ? 2 : (isQuiz ? (Number(h.quizConfig && h.quizConfig.playerCount) || 4) : 4));
+          var humanSlots = isBg ? (Number(h.humanSlots) || 2) : (isQuiz ? Number(h.maxPlayers || capFallback) : Number(h.humanSlots || Math.max(1, (Number(h.maxPlayers) || capFallback) - botCount)));
+          var full = isBg ? (h.count >= humanSlots) : (isQuiz ? (h.count >= humanSlots) : ((h.count + botCount) >= (Number(h.maxPlayers) || capFallback)));
           var botInfo = botCount > 0 ? (" | بات: " + botCount) : "";
-          var gameBadge = isHokm2 ? ' <span style="color:#7dd3fc;font-weight:800">[حکم ۲ نفره]</span>' : (isQuiz ? ' <span style="color:#fca5a5;font-weight:800">[ادوین کوییز]</span>' : '');
+          var gameBadge = isHokm2 ? ' <span style="color:#7dd3fc;font-weight:800">[حکم ۲ نفره]</span>' : (isQuiz ? ' <span style="color:#fca5a5;font-weight:800">[ادوین کوییز]</span>' : (isBg ? ' <span style="color:#c4b5fd;font-weight:800">[تخته نرد]</span>' : ''));
           var matchBadge = h.matchActive ? ' | <span style="color:var(--gold-soft)">در حال بازی</span>' : '';
           var obsCount = Number((h.observers && h.observers.length) || 0);
           // Only pre-start watchers exist: once the match is live nobody from
@@ -1327,7 +1373,7 @@
             ? '<button type="button" class="obs" onclick="window.joinObserver(\'' + esc(h.code) + '\')">تماشا (' + obsCount + ')</button>'
             : '';
           return '<div class="host-card ' + (isJoined ? "joined" : "") + '">' +
-            '<div class="host-top"><span>' + ((isHokm2 || isQuiz) ? esc(h.title || ((isQuiz ? "میز ادوین کوییز " : "میز حکم دو نفره ") + (h.hostName || ""))) : esc(h.hostName ? ('هاست ' + h.hostName) : h.title)) + gameBadge + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
+            '<div class="host-top"><span>' + ((isHokm2 || isQuiz || isBg) ? esc(h.title || ((isQuiz ? "میز ادوین کوییز " : (isBg ? "میز تخته نرد " : "میز حکم دو نفره ")) + (h.hostName || ""))) : esc(h.hostName ? ('هاست ' + h.hostName) : h.title)) + gameBadge + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
             '<div style="color:#b9d4f8">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + matchBadge + '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">' +
               '<span style="color:#86efac">' + esc(h.status) + '</span>' +
@@ -1362,11 +1408,12 @@
         }
         var isHokm2Banner = String(activeHost.game || "").toLowerCase() === "hokm2";
         var isQuizBanner = String(activeHost.game || "").toLowerCase() === "quiz";
+        var isBgBanner = String(activeHost.game || "").toLowerCase() === "backgammon";
         var botCount = Number(activeHost.botCount || 0);
-        var humanSlots = isQuizBanner ? Number(activeHost.maxPlayers || 4) : Number(activeHost.humanSlots || Math.max(1, (Number(activeHost.maxPlayers) || (isHokm2Banner ? 2 : 4)) - botCount));
+        var humanSlots = isBgBanner ? (Number(activeHost.humanSlots) || 2) : (isQuizBanner ? Number(activeHost.maxPlayers || 4) : Number(activeHost.humanSlots || Math.max(1, (Number(activeHost.maxPlayers) || (isHokm2Banner ? 2 : 4)) - botCount)));
         var botInfo = botCount > 0 ? (" + " + botCount + " بات") : "";
         banner.classList.add("show");
-        byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ")" + (isHokm2Banner ? " [حکم ۲ نفره]" : (isQuizBanner ? " [ادوین کوییز]" : "")) + " — " + activeHost.players.length + "/" + humanSlots + " نفر" + botInfo;
+        byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ")" + (isHokm2Banner ? " [حکم ۲ نفره]" : (isQuizBanner ? " [ادوین کوییز]" : (isBgBanner ? " [تخته نرد]" : ""))) + " — " + activeHost.players.length + "/" + humanSlots + " نفر" + botInfo;
         byId("enterHokmBtn").textContent = "ورود به اتاق هاست";
         syncReadyButton();
       }
@@ -1444,9 +1491,33 @@
             Diag.log("ping_rtt", { rttMs: pingRtt, hasSrv: Boolean(msg.srv) });
             renderMembers(lastMembers);
           }
-          if(msg.type === "LOBBY_CONFIG" && Array.isArray(msg.regionTree) && msg.regionTree.length){
-            REGION_TREE = msg.regionTree;
+          if(msg.type === "LOBBY_CONFIG"){
+            var incomingTrees = msg.regionTrees && typeof msg.regionTrees === "object" ? msg.regionTrees : null;
+            if(incomingTrees){
+              if(Array.isArray(msg.regionTree) && msg.regionTree.length) REGION_TREE = msg.regionTree;
+              REGION_TREES = {
+                hokm: Array.isArray(incomingTrees.hokm) && incomingTrees.hokm.length ? incomingTrees.hokm : REGION_TREE,
+                hokm2: Array.isArray(incomingTrees.hokm2) && incomingTrees.hokm2.length ? incomingTrees.hokm2 : REGION_TREE,
+                quiz: Array.isArray(incomingTrees.quiz) && incomingTrees.quiz.length ? incomingTrees.quiz : QUIZ_REGION_TREE,
+                backgammon: Array.isArray(incomingTrees.backgammon) && incomingTrees.backgammon.length ? incomingTrees.backgammon : REGION_TREE
+              };
+            } else if(Array.isArray(msg.regionTree) && msg.regionTree.length){
+              REGION_TREE = msg.regionTree;
+              REGION_TREES = { hokm: REGION_TREE, hokm2: REGION_TREE, quiz: REGION_TREES.quiz || QUIZ_REGION_TREE, backgammon: REGION_TREES.backgammon || REGION_TREE };
+            }
+            if(selectedCountry){
+              if(selectedCountry === QUIZ_COUNTRY_ID){
+                if(selectedGame !== "quiz"){ selectedCountry = null; filterLabel = "کشوری انتخاب نشده"; }
+              } else if(!regionTreeHasCountry(currentRegionTree(), selectedCountry)){
+                // Admin removed the selected country from this game's list.
+                if(selectedGame === "quiz"){ selectedCountry = QUIZ_COUNTRY_ID; filterLabel = QUIZ_FILTER_LABEL; }
+                else { selectedCountry = null; filterLabel = "کشوری انتخاب نشده"; }
+              }
+            }
+            var pathLblEl = byId("selectedPathLabel");
+            if(pathLblEl) pathLblEl.textContent = filterLabel;
             renderTree();
+            if(lobbyRooms.length) renderLobbyRooms(lobbyRooms);
           }
           if(msg.type === "LOBBY_ROOMS"){
             Diag.log("lobby_rooms", { count: Array.isArray(msg.rooms) ? msg.rooms.length : 0, game: msg.game || "all" });
@@ -1485,7 +1556,8 @@
                 ladders: meMember.ladders,
                 ladderPoints: meMember.ladderPoints,
                 ladderPointsHokm2: meMember.ladderPointsHokm2,
-                ladderPointsQuiz: meMember.ladderPointsQuiz
+                ladderPointsQuiz: meMember.ladderPointsQuiz,
+                ladderPointsBackgammon: meMember.ladderPointsBackgammon
               });
               localStorage.setItem("advin_level", String(myLevel));
               localStorage.setItem("advin_xp", String(myXp));
@@ -1519,7 +1591,7 @@
             byId("hostCreateBar").style.display = currentIsAiRoom ? "none" : "flex";
             byId("hostsList").style.display = "grid";
             byId("roomTitle").textContent = msg.roomName + " (Lv." + currentRoomMinLevel + "+ | " + members.length + "/" + currentRoomCap + " نفر)";
-            byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0)) + (selectedGame === "hokm2" ? " | حکم دو نفره" : (selectedGame === "quiz" ? " | ادوین کوییز" : " | حکم چهار نفره"));
+            byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0)) + (selectedGame === "hokm2" ? " | حکم دو نفره" : (selectedGame === "quiz" ? " | ادوین کوییز" : (selectedGame === "backgammon" ? " | تخته نرد" : " | حکم چهار نفره")));
             renderMembers(members); renderHosts(msg.hosts || []); renderActiveHostBanner(); showRoom();
             if(pendingJoinHost){
               var rh = pendingJoinHost;
@@ -1704,7 +1776,7 @@
 
       async function loadLadderModal(){
         var game = (byId("ladderGameSelect") && byId("ladderGameSelect").value) || "hokm";
-        if(game !== "hokm" && game !== "hokm2" && game !== "quiz" && game !== "all") game = "hokm";
+        if(game !== "hokm" && game !== "hokm2" && game !== "quiz" && game !== "backgammon" && game !== "all") game = "hokm";
         var sort = (byId("ladderSortSelect") && byId("ladderSortSelect").value) || "ladder";
         var ladderTitle = byId("ladderModalTitle");
         if(ladderTitle){
@@ -1712,11 +1784,13 @@
             ? "امتیاز کاربران (لدر حکم دو نفره — Hokm 2 Players)"
             : (game === "quiz"
               ? "امتیاز کاربران (لدر ادوین کوییز — Advin Quiz)"
-              : (game === "all" ? "امتیاز کاربران (همه بازی‌ها)" : "امتیاز کاربران (لدر حکم ۴ نفره — Hokm 4P)"));
+              : (game === "backgammon"
+                ? "امتیاز کاربران (لدر تخته نرد — Backgammon)"
+                : (game === "all" ? "امتیاز کاربران (همه بازی‌ها)" : "امتیاز کاربران (لدر حکم ۴ نفره — Hokm 4P)")));
         }
         var pointsHead = byId("ladderPointsHead");
         if(pointsHead){
-          pointsHead.textContent = game === "hokm2" ? "لدر حکم دو نفره" : (game === "quiz" ? "لدر ادوین کوییز" : (game === "all" ? "میانگین لدر" : "لدر حکم ۴ نفره"));
+          pointsHead.textContent = game === "hokm2" ? "لدر حکم دو نفره" : (game === "quiz" ? "لدر ادوین کوییز" : (game === "backgammon" ? "لدر تخته نرد" : (game === "all" ? "میانگین لدر" : "لدر حکم ۴ نفره")));
         }
         byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">در حال بارگذاری...</td></tr>';
         try{
@@ -1724,7 +1798,7 @@
           var data = await res.json();
           var list = Array.isArray(data.players) ? data.players : [];
           if(!list.length){
-            var emptyLabel = game === "hokm2" ? "حکم دو نفره" : (game === "quiz" ? "ادوین کوییز" : (game === "all" ? "همه بازی‌ها" : "حکم ۴ نفره"));
+            var emptyLabel = game === "hokm2" ? "حکم دو نفره" : (game === "quiz" ? "ادوین کوییز" : (game === "backgammon" ? "تخته نرد" : (game === "all" ? "همه بازی‌ها" : "حکم ۴ نفره")));
             byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">هنوز کاربری در لدر ' + esc(emptyLabel) + ' ثبت نشده است.</td></tr>';
             return;
           }
@@ -1784,6 +1858,17 @@
           });
           return;
         }
+        if(roomGame === "backgammon"){
+          sendWs({
+            type: "CREATE_HOST",
+            name: username,
+            game: "backgammon",
+            title: "",
+            maxPlayers: 2,
+            botCount: 0
+          });
+          return;
+        }
         var bots = Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3));
         sendWs({
           type: "CREATE_HOST",
@@ -1803,10 +1888,10 @@
         // The room decides the game; PvP hosts never carry bots.
         var roomGame = currentRoomGameMode || selectedGame;
         var customTitle = byId("hostTitleInput").value;
-        var fallbackTitle = roomGame === "hokm2" ? ("میز حکم دو نفره " + username) : (roomGame === "quiz" ? ("میز ادوین کوییز " + username) : ("هاست " + username));
+        var fallbackTitle = roomGame === "hokm2" ? ("میز حکم دو نفره " + username) : (roomGame === "quiz" ? ("میز ادوین کوییز " + username) : (roomGame === "backgammon" ? ("میز تخته نرد " + username) : ("هاست " + username)));
         var payload = { type: "CREATE_HOST", name: username, game: roomGame, title: customTitle || fallbackTitle, botCount: 0 };
         if(roomGame === "quiz") payload.playerCount = Number(byId("hostCapSelect").value) || 4;
-        else payload.maxPlayers = roomGame === "hokm2" ? 2 : (Number(byId("hostCapSelect").value) || 4);
+        else payload.maxPlayers = (roomGame === "hokm2" || roomGame === "backgammon") ? 2 : (Number(byId("hostCapSelect").value) || 4);
         sendWs(payload);
         byId("hostTitleInput").value = "";
       });
@@ -1890,6 +1975,10 @@
           var qPts = qL.points != null ? Number(qL.points) : Number(p.ladderPointsQuiz ?? 1000);
           var qWins = qL.wins != null ? Number(qL.wins) : Number(p.winsQuiz || 0);
           var qLosses = qL.losses != null ? Number(qL.losses) : Number(p.lossesQuiz || 0);
+          var bgL = pLadders.backgammon || {};
+          var bgPts = bgL.points != null ? Number(bgL.points) : Number(p.ladderPointsBackgammon ?? 1000);
+          var bgWins = bgL.wins != null ? Number(bgL.wins) : Number(p.winsBackgammon || 0);
+          var bgLosses = bgL.losses != null ? Number(bgL.losses) : Number(p.lossesBackgammon || 0);
           byId("profileStatsGrid").innerHTML =
             '<div class="stat-box">UID: <strong>' + esc(p.uid ?? "-") + '</strong></div>' +
             '<div class="stat-box">لول: <strong>' + (p.level || 1) + '</strong></div>' +
@@ -1898,7 +1987,9 @@
             '<div class="stat-box">لدر حکم دو نفره (Hokm 2 Players): <strong class="ltr-num">' + h2Pts + '</strong></div>' +
             '<div class="stat-box">برد/باخت حکم دو نفره: <strong>' + h2Wins + ' / ' + h2Losses + '</strong></div>' +
             '<div class="stat-box">لدر ادوین کوییز (Advin Quiz): <strong class="ltr-num">' + qPts + '</strong></div>' +
-            '<div class="stat-box">برد/باخت ادوین کوییز: <strong>' + qWins + ' / ' + qLosses + '</strong></div>';
+            '<div class="stat-box">برد/باخت ادوین کوییز: <strong>' + qWins + ' / ' + qLosses + '</strong></div>' +
+            '<div class="stat-box">لدر تخته نرد (Backgammon): <strong class="ltr-num">' + bgPts + '</strong></div>' +
+            '<div class="stat-box">برد/باخت تخته نرد: <strong>' + bgWins + ' / ' + bgLosses + '</strong></div>';
           activeHistoryMatches = Array.isArray(d.matches) ? d.matches : [];
           if(!activeHistoryMatches.length){
             byId("profileHistoryList").innerHTML = '<div style="color:#9fd3ff;font-size:11px">هنوز بازی ثبت‌شده‌ای ندارد.</div>';
@@ -1907,20 +1998,27 @@
           byId("profileHistoryList").innerHTML = activeHistoryMatches.map(function(m, i){
             var earned = Number(m.matchEarnedScore ?? m.ladderDelta ?? 0);
             var sign = earned >= 0 ? "+" : "";
-            var mGame = String(m.game || m.ladderGame || "hokm").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
-            var mBadge = mGame === "hokm2" ? "حکم دو نفره" : "حکم ۴ نفره";
+            var mGameRaw = String(m.game || m.ladderGame || "hokm").toLowerCase();
+            var mGame = mGameRaw === "hokm2" ? "hokm2" : (mGameRaw === "quiz" ? "quiz" : (mGameRaw === "backgammon" ? "backgammon" : "hokm"));
+            var mBadge = mGame === "hokm2" ? "حکم دو نفره" : (mGame === "quiz" ? "ادوین کوییز" : (mGame === "backgammon" ? "تخته نرد" : "حکم ۴ نفره"));
+            var scoreTxt = mGame === "backgammon" ? "" : (" (" + (m.teamA || 0) + '-' + (m.teamB || 0) + ")");
+            var detailLine = mGame === "backgammon"
+              ? '<div>تغییر لدر: <strong class="ltr-num">' + sign + earned + '</strong> · تجربه: <strong class="ltr-num">' + (Number(m.deltaXp || 0) >= 0 ? "+" : "") + Number(m.deltaXp || 0) + '</strong></div>'
+              : '<div>دست: <strong>' + (m.totalTricks || 0) + '</strong> · امتیاز بازی: <strong class="ltr-num">' + sign + earned + '</strong></div>';
             return '<div class="match-item" data-mi="' + i + '">' +
-              '<div><strong>' + (m.won ? "برد" : "باخت") + '</strong> · ' + mBadge + ' · ' + esc(m.roomName || m.roomId || "حکم") + ' (' + (m.teamA || 0) + '-' + (m.teamB || 0) + ')</div>' +
-              '<div>دست: <strong>' + (m.totalTricks || 0) + '</strong> · امتیاز بازی: <strong class="ltr-num">' + sign + earned + '</strong></div>' +
+              '<div><strong>' + (m.won ? "برد" : "باخت") + '</strong> · ' + mBadge + ' · ' + esc(m.roomName || m.roomId || "حکم") + scoreTxt + '</div>' +
+              detailLine +
             '</div>';
           }).join("");
           byId("profileHistoryList").querySelectorAll(".match-item").forEach(function(item){
             item.addEventListener("click", function(){
               var m = activeHistoryMatches[Number(item.getAttribute("data-mi"))];
               if(!m) return;
-              var mGame = String(m.game || m.ladderGame || "hokm").toLowerCase() === "hokm2" ? "hokm2" : "hokm";
-              var mLadderLabel = mGame === "hokm2" ? "لدر حکم دو نفره" : "لدر حکم ۴ نفره";
-              byId("matchModalTitle").textContent = "خلاصه بازی — " + (m.roomName || m.roomId || "حکم") + " (" + (mGame === "hokm2" ? "حکم دو نفره" : "حکم ۴ نفره") + ")";
+              var mGameRaw = String(m.game || m.ladderGame || "hokm").toLowerCase();
+              var mGame = mGameRaw === "hokm2" ? "hokm2" : (mGameRaw === "quiz" ? "quiz" : (mGameRaw === "backgammon" ? "backgammon" : "hokm"));
+              var mGameTitle = mGame === "hokm2" ? "حکم دو نفره" : (mGame === "quiz" ? "ادوین کوییز" : (mGame === "backgammon" ? "تخته نرد" : "حکم ۴ نفره"));
+              var mLadderLabel = "لدر " + mGameTitle;
+              byId("matchModalTitle").textContent = "خلاصه بازی — " + (m.roomName || m.roomId || "حکم") + " (" + mGameTitle + ")";
               var rows = (m.players || []).map(function(pl, idx){
                 var sc = Number(pl.matchEarnedScore ?? pl.ladderDelta ?? 0);
                 var sgn = sc >= 0 ? "+" : "";
@@ -1933,8 +2031,11 @@
                   '<td><span class="ltr-num">' + (pl.ladderPoints ?? 1000) + '</span></td>' +
                 '</tr>';
               }).join("");
+              var summaryLine = mGame === "backgammon"
+                ? 'نتیجه: <strong>' + (m.won ? "برد" : "باخت") + '</strong> | تغییر لدر: <strong class="ltr-num">' + sign + earned + '</strong> | تجربه: <strong class="ltr-num">' + (Number(m.deltaXp || 0) >= 0 ? "+" : "") + Number(m.deltaXp || 0) + '</strong>'
+                : 'نتیجه تیم‌ها: <strong>A ' + (m.teamA || 0) + ' - ' + (m.teamB || 0) + ' B</strong> | هدف: ' + (m.targetScore || 7);
               byId("matchModalBody").innerHTML =
-                '<div style="margin-bottom:8px;font-size:12px">نتیجه تیم‌ها: <strong>A ' + (m.teamA || 0) + ' - ' + (m.teamB || 0) + ' B</strong> | هدف: ' + (m.targetScore || 7) + '</div>' +
+                '<div style="margin-bottom:8px;font-size:12px">' + summaryLine + '</div>' +
                 '<table style="color:#0c192e"><thead><tr><th>#</th><th>بازیکن</th><th>نتیجه</th><th>کل دست</th><th>امتیاز بازی</th><th>' + mLadderLabel + '</th></tr></thead><tbody>' + rows + '</tbody></table>';
               byId("matchModal").classList.add("open");
             });
@@ -1986,7 +2087,7 @@
         try{ if(ws) ws.close(); }catch(e){}
       });
 
-      applySelectedGameUi(); renderTree(); applyAdminUI(); setInterval(measurePing, 15000); verify();
+      syncCountryForGame(selectedGame); applySelectedGameUi(); renderTree(); applyAdminUI(); setInterval(measurePing, 15000); verify();
     })();
   
       window.advinHostPageUrl = function(roomId, hostCode, isAi, game){
@@ -1995,6 +2096,11 @@
         var isQuiz = g === "quiz" || /quiz|کوییز|کوئیز/i.test(String(roomId || ""));
         if(isQuiz){
           return "/host_quiz.html?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "") + "&game=quiz";
+        }
+        var isBg = g === "backgammon" || /backgammon|takhteh|takhteh[-_ ]?nard|\bnard\b|تخته\s*نرد|تخته‌نرد|نرد/i.test(String(roomId || ""));
+        if(isBg){
+          var bgPage = flag ? "/host_backgammon_ai.html" : "/host_backgammon.html";
+          return bgPage + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "") + "&game=backgammon";
         }
         var isHokm2 = g === "hokm2" || /\b2\s*-?\s*p\b|دو\s*نفره/i.test(String(roomId || ""));
         var page = isHokm2 ? "/host2.html" : (flag ? "/host_ai.html" : "/host.html");

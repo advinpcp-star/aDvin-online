@@ -11,6 +11,9 @@ const QUIZ_START_DELAY_MS = 3000;
 const QUIZ_REVEAL_DELAY_MS = 4500;
 const QUIZ_LADDER_WIN = 10;
 const QUIZ_LADDER_LOSS = -5;
+// PvP-only XP (same base as Hokm: winner 100, loser 25). AI rooms award 0 XP.
+const QUIZ_XP_WIN = 100;
+const QUIZ_XP_LOSS = 25;
 const QUIZ_PLAYER_COUNTS = [2, 4, 6, 8];
 const QUIZ_QUESTION_COUNTS = [5, 10, 15];
 const QUIZ_BOT_DIFFICULTIES = ["easy", "medium", "hard"];
@@ -602,10 +605,19 @@ function createQuizEngine(deps) {
     const winnerSet = new Set(winners);
     const sharedWin = winners.length > 1;
     const ladderApplied = !match.aiRoom;
+    // XP is PvP-only and needs at least two distinct registered-capable humans.
+    const humanKeys = new Set(
+      match.seats
+        .filter((s) => !s.isBot)
+        .map((s) => normalizeKey(s.name))
+        .filter(Boolean)
+    );
+    const xpApplied = ladderApplied && humanKeys.size >= 2;
     const perSeat = match.seats.map((s) => {
       const isWinner = winnerSet.has(s.seat);
       const left = Boolean(s.left);
       const ladderDelta = ladderApplied ? (isWinner ? QUIZ_LADDER_WIN : QUIZ_LADDER_LOSS) : 0;
+      const xpDelta = xpApplied && !s.isBot ? (isWinner ? QUIZ_XP_WIN : QUIZ_XP_LOSS) : 0;
       return {
         seat: s.seat,
         name: s.name,
@@ -616,6 +628,14 @@ function createQuizEngine(deps) {
         won: isWinner,
         ladderDelta,
         ladderPoints: null,
+        xpDelta,
+        xpAwarded: 0,
+        level: null,
+        xp: null,
+        nextLevelXp: null,
+        xpPct: null,
+        levelBefore: null,
+        xpBefore: null,
         uid: null,
         isGuest: false,
       };
@@ -636,6 +656,20 @@ function createQuizEngine(deps) {
               ql.points = (Number(ql.points) || 1000) + row.ladderDelta;
               ql.wins = (Number(ql.wins) || 0) + (row.won ? 1 : 0);
               ql.losses = (Number(ql.losses) || 0) + (row.won ? 0 : 1);
+              if (row.xpDelta > 0 && deps.applyXpGain) {
+                const beforeLevel = Math.max(1, Number(user.level) || 1);
+                const beforeXp = Math.max(0, Number(user.xp) || 0);
+                const updated = deps.applyXpGain(beforeLevel, beforeXp, row.xpDelta);
+                user.level = updated.level;
+                user.xp = updated.xp;
+                row.levelBefore = beforeLevel;
+                row.xpBefore = beforeXp;
+                row.level = updated.level;
+                row.xp = updated.xp;
+                row.nextLevelXp = updated.nextLevelXp;
+                row.xpPct = updated.xpPct;
+                row.xpAwarded = row.xpDelta;
+              }
               row.ladderPoints = ql.points;
               row.uid = user.uid ?? null;
               changed = true;
@@ -681,6 +715,9 @@ function createQuizEngine(deps) {
       ladderApplied,
       ladderWin: ladderApplied ? QUIZ_LADDER_WIN : 0,
       ladderLoss: ladderApplied ? QUIZ_LADDER_LOSS : 0,
+      xpApplied,
+      xpWin: xpApplied ? QUIZ_XP_WIN : 0,
+      xpLoss: xpApplied ? QUIZ_XP_LOSS : 0,
       rankings: perSeat.slice().sort((a, b) => {
         if (a.won !== b.won) return a.won ? -1 : 1;
         if (b.score !== a.score) return b.score - a.score;
@@ -985,6 +1022,8 @@ module.exports = {
   QUIZ_REVEAL_DELAY_MS,
   QUIZ_LADDER_WIN,
   QUIZ_LADDER_LOSS,
+  QUIZ_XP_WIN,
+  QUIZ_XP_LOSS,
   QUIZ_PLAYER_COUNTS,
   QUIZ_QUESTION_COUNTS,
   QUIZ_BOT_DIFFICULTIES,

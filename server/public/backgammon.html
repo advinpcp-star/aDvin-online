@@ -1,0 +1,1270 @@
+<!--
+  aDvin — تخته نرد آنلاین (Backgammon)
+  Board rendering, stone/dice drawing and WebAudio sound effects adapted from:
+    Backgammon Html — Copyright (C) 2025 - Fatih (https://github.com/99fk)
+    Licensed under the GNU General Public License, version 3 or later (GPL-3.0-or-later).
+    https://www.gnu.org/licenses/
+  All game rules, dice rolls, turn handling and scoring are server-authoritative.
+-->
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>aDvin — تخته نرد</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAa0lEQVR4nMWTwQrAMAhDX/b//5xdprhO2GgL81LNIXmIFWAA20RJyj70TgM4WKw0qAld1dTWYJrAtq6ERKg9oOG9aft20KSMJI+5M5gj6G7g611s38GagaTxWt7mPQThWt2zD6pKV7X/P9MJnF8yHBDMc9sAAAAASUVORK5CYII=">
+<style>
+  :root{
+    --bg:#140b07; --bg2:#23130c; --panel:#2a1710; --panel2:#3a2015;
+    --gold:#e0b040; --gold-soft:rgba(224,176,64,.35); --text:#f6efe2; --muted:#d8c3b4;
+    --cyan:#57e6ff; --yellow:#ffd54f; --green:#6ee7a0; --red:#ff7b7b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100vh; color:var(--text); font-family:Tahoma,Arial,sans-serif; direction:rtl;
+    background:radial-gradient(900px 420px at 50% -5%, #33201a 0%, var(--bg) 58%) fixed;
+  }
+  .hidden{display:none!important}
+
+  /* ---------- header ---------- */
+  #topbar{
+    position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+    padding:8px 12px; background:rgba(18,9,6,.94); border-bottom:1px solid #5a3a22; backdrop-filter:blur(6px);
+  }
+  .brand{display:flex; align-items:center; gap:7px; flex-wrap:wrap}
+  .logo{background:linear-gradient(180deg,#e8aa36,#7a4a0c); border:1px solid #ffd79d; border-radius:4px; padding:3px 11px; font-weight:900; color:#1b1004; font-size:13px}
+  .pill{background:#1d0f08; border:1px solid #6b4a30; padding:4px 9px; border-radius:4px; font-size:11px; font-weight:800; white-space:nowrap}
+  .pill.ok{border-color:#2c9e57; color:#7ef5a8}
+  .pill.warn{border-color:#d99b1c; color:#ffd88a}
+  .pill.goldish{border-color:#b98a2a; color:#ffe1a0}
+  .pill.bgm{border-color:#7a5cc4; color:#d9c6ff}
+  .top-actions{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+  button{cursor:pointer; font-family:inherit; font-weight:800; font-size:12px; border-radius:8px; padding:7px 12px; color:#1a1206; background:linear-gradient(180deg,#f9df86,#c6901f); border:1px solid #ffe99e; transition:filter .12s ease, transform .08s ease}
+  button:hover{filter:brightness(1.07)}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.45; cursor:not-allowed; filter:none}
+  button.dark{color:#fff; background:linear-gradient(180deg,#4a2d22,#24130d); border:1px solid #7d5a4a}
+  button.red{color:#fff; background:linear-gradient(180deg,#c4212c,#640a10); border:1px solid #f2838a}
+  button.gold{color:#1a1206; background:linear-gradient(180deg,#ffe08a,#d09a20); border:1px solid #fff0b8}
+
+  /* ---------- layout ---------- */
+  #stage{max-width:1200px; margin:0 auto; padding:10px 12px 16px; display:flex; gap:14px; align-items:flex-start; justify-content:center; flex-wrap:wrap}
+  #boardCol{flex:1 1 640px; min-width:0; max-width:900px}
+  #playersBar{display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap}
+  .pchip{flex:1 1 220px; border-radius:12px; padding:7px 10px; border:1px solid #5c3d28; background:linear-gradient(160deg,rgba(52,28,18,.9),rgba(24,12,8,.95)); transition:box-shadow .2s ease,border-color .2s ease}
+  .pchip.pw{border-right:4px solid #f1eadb}
+  .pchip.pb{border-right:4px solid #26201c}
+  .pchip.active{border-color:var(--gold); box-shadow:0 0 0 2px rgba(224,176,64,.35), 0 6px 18px rgba(0,0,0,.45)}
+  .pc-main{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px; font-weight:900}
+  .pc-color{font-size:11px; padding:2px 7px; border-radius:4px; background:#120905; border:1px solid #5a3d2a; color:#ffe1a0}
+  .pc-name{font-size:13px}
+  .pc-tag{font-size:10px; padding:1px 6px; border-radius:4px; font-weight:800}
+  .pc-tag.bot{background:#0d3b3e; color:#5eead4; border:1px solid #2dd4bf}
+  .pc-tag.me{background:#123b22; color:#7ef5a8; border:1px solid #2c9e57}
+  .pc-tag.left{background:#4a1010; color:#ffb4b4; border:1px solid #c0392b}
+  .pc-tag.off{background:#3a2a08; color:#ffd88a; border:1px solid #b98a2a}
+  .pc-tag.cube{background:#2e1065; color:#e9d5ff; border:1px solid #a855f7}
+  .pc-stats{font-size:11px; color:var(--muted); margin-top:3px}
+
+  #boardWrap{position:relative; width:100%}
+  canvas#board{
+    width:100%; height:auto; display:block; touch-action:manipulation; cursor:pointer;
+    background:radial-gradient(circle at 50% 35%, #e7d8cc 0%, #ccb2a2 55%, #b59787 100%);
+    border:1px solid rgba(0,0,0,.4); border-radius:18px;
+    box-shadow:0 22px 55px rgba(0,0,0,.55), 0 0 0 10px #5a3e33 inset, 0 0 0 16px rgba(0,0,0,.35) inset;
+  }
+  #statusBar{margin-top:8px; background:rgba(20,10,6,.75); border:1px solid #5a3a22; border-radius:10px; padding:7px 11px; font-size:12px; color:#ffe9c4; line-height:1.9; min-height:34px}
+  #statusBar b{color:#ffd88a}
+
+  /* ---------- side panel ---------- */
+  #side{flex:0 0 214px; display:flex; flex-direction:column; gap:10px; width:214px}
+  .panel{background:linear-gradient(165deg,rgba(46,25,16,.92),rgba(22,11,7,.95)); border:1px solid var(--gold-soft); border-radius:14px; padding:10px; display:flex; flex-direction:column; gap:8px; box-shadow:0 10px 26px rgba(0,0,0,.4)}
+  #dice-visual{display:flex; gap:10px; justify-content:center; direction:ltr}
+  .dice{width:50px; height:50px; border-radius:10px; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); gap:2px; padding:6px;
+    background:linear-gradient(160deg,#ffffff,#e6eef5); border:1px solid rgba(0,0,0,.25); box-shadow:0 4px 12px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.8)}
+  .dice.empty{background:rgba(255,255,255,.07); border:1px dashed rgba(255,255,255,.25); box-shadow:none}
+  .pip{width:9px; height:9px; background:#111; border-radius:50%; justify-self:center; align-self:center}
+  #dice-output{text-align:center; font-size:12px; color:var(--muted); font-weight:800}
+  #btn-roll{font-size:15px; padding:10px 12px; border-radius:11px}
+  #btn-roll.ready-glow{background:linear-gradient(180deg,#ffd666,#ffb300); border-color:#fff0b8; color:#111; animation:pulse 1.1s infinite; box-shadow:0 8px 24px rgba(255,179,0,.4)}
+  @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.04)}100%{transform:scale(1)}}
+  #btn-double{font-size:13px; padding:8px 10px}
+  #btn-vote-cancel{font-size:11px; padding:6px 9px; color:#fff; background:linear-gradient(180deg,#5a2a2a,#341515); border:1px solid #8a4a4a}
+  #btn-vote-cancel.voted{background:linear-gradient(180deg,#8a3a1a,#4a1c0c); border-color:#e08a4a; color:#ffe1c4}
+  #turn-indicator-wrap{display:flex; align-items:center; justify-content:space-between; gap:8px}
+  #turn-indicator{flex:1; text-align:center; font-size:13px; font-weight:900; padding:6px 8px; border-radius:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .turn-white{background:linear-gradient(180deg,#fdfaf2,#d9d0be); color:#17110a; border:1px solid #fff}
+  .turn-black{background:linear-gradient(180deg,#2c2c33,#141418); color:#f2f2f2; border:1px solid #555}
+  .turn-none{background:#2b1a12; color:var(--muted); border:1px solid #5a3a22}
+  #timerChip{font-size:12px; font-weight:900; padding:6px 9px; border-radius:10px; background:#1d0f08; border:1px solid #6b4a30; white-space:nowrap; min-width:74px; text-align:center}
+  #timerChip.urgent{color:#ff9a9a; border-color:#c0392b; animation:pulse .9s infinite}
+
+  #trays{display:flex; gap:8px}
+  .tray{flex:1; background:rgba(0,0,0,.25); border:1px solid rgba(255,255,255,.1); border-radius:12px; display:flex; flex-direction:column; align-items:center; gap:5px; padding:8px 6px; user-select:none; cursor:pointer; transition:box-shadow .15s ease, transform .15s ease}
+  .tray h3{margin:0; font-size:11px; color:var(--muted); font-weight:800}
+  .stone{width:24px; height:24px; border-radius:50%; box-shadow:inset 0 0 4px rgba(0,0,0,.5), 0 0 0 2px rgba(0,0,0,.55); background:radial-gradient(circle at 35% 35%, #fff 0%, #f1ede2 40%, #cfc7b5 100%)}
+  .stone.black{background:radial-gradient(circle at 35% 35%, #5a626c 0%, #2b2f36 45%, #0f1216 100%)}
+  .count{font-weight:900; font-size:16px}
+  .tray.hint{border-color:var(--cyan); box-shadow:0 0 0 2px rgba(87,230,255,.55), 0 0 16px rgba(87,230,255,.35)}
+  .tray.flash{border-color:var(--yellow); box-shadow:0 0 0 3px rgba(255,213,79,.8), 0 0 20px rgba(255,213,79,.55); transform:scale(1.03)}
+
+  /* ---------- toast ---------- */
+  #toast{position:fixed; top:64px; left:50%; transform:translateX(-50%) translateY(-8px); background:rgba(12,7,4,.92); color:#fff; border:1px solid #7a5630; padding:8px 15px; border-radius:10px; font-weight:800; font-size:13px; opacity:0; transition:opacity .22s ease, transform .22s ease; pointer-events:none; z-index:60; max-width:92vw; text-align:center}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:absolute; inset:0; z-index:30; display:none; align-items:center; justify-content:center; padding:14px; border-radius:18px; background:rgba(8,4,2,.78); backdrop-filter:blur(4px); overflow:auto}
+  .overlay.open{display:flex}
+  .ov-card{width:min(640px,96%); max-height:100%; overflow:auto; background:linear-gradient(165deg,#2c170d,#150a05); border:1px solid rgba(224,176,64,.55); border-radius:18px; padding:16px; box-shadow:0 24px 60px rgba(0,0,0,.7); direction:rtl}
+  .ov-title{font-size:19px; font-weight:900; color:#ffe08a; margin:0 0 6px}
+  .ov-sub{font-size:12px; color:var(--muted); line-height:1.9; margin-bottom:10px}
+  .res-chips{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px}
+  .res-chip{font-size:11px; font-weight:800; padding:4px 9px; border-radius:6px; background:#1d0f08; border:1px solid #6b4a30; color:#ffe1a0}
+  .res-chip.gammon{background:#3a2410; border-color:#d99b1c; color:#ffd88a}
+  .res-chip.cube{background:#2e1065; border-color:#a855f7; color:#e9d5ff}
+  table.res-table{width:100%; border-collapse:collapse; margin:8px 0 12px; font-size:12px}
+  table.res-table th{color:var(--muted); font-size:11px; text-align:right; padding:6px 5px; border-bottom:1px solid rgba(224,176,64,.3); white-space:nowrap}
+  table.res-table td{padding:7px 5px; border-bottom:1px solid rgba(255,255,255,.07); vertical-align:middle}
+  table.res-table tr.win td{background:rgba(110,231,160,.06)}
+  table.res-table tr.me td{font-weight:900}
+  .delta{font-weight:900; font-size:13px}
+  .delta.pos{color:var(--green)}
+  .delta.neg{color:var(--red)}
+  .delta.zero{color:var(--muted)}
+  .sub{font-size:10px; color:var(--muted); margin-top:2px}
+  .dot{display:inline-block; width:11px; height:11px; border-radius:50%; margin-left:5px; vertical-align:middle; border:1px solid #000}
+  .dot.dw{background:#f5f1e8}
+  .dot.db{background:#1a1a1a}
+  .ov-actions{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px}
+  .ov-note{font-size:11px; color:#ffe1a0; background:rgba(224,176,64,.09); border:1px solid rgba(224,176,64,.3); border-radius:10px; padding:7px 10px; line-height:1.9; margin:8px 0}
+  .ov-wait{font-size:12px; color:var(--muted); text-align:center; margin-top:8px}
+
+  /* ---------- double modal ---------- */
+  #doubleModal{position:fixed; inset:0; z-index:70; display:none; align-items:center; justify-content:center; padding:16px; background:rgba(0,0,0,.72)}
+  #doubleModal.open{display:flex}
+  .dm-card{width:min(430px,96vw); background:linear-gradient(165deg,#331b0e,#170b05); border:1px solid rgba(224,176,64,.65); border-radius:18px; padding:18px; text-align:center; box-shadow:0 24px 60px rgba(0,0,0,.8)}
+  .dm-title{font-size:15px; color:#ffe08a; font-weight:900; margin-bottom:8px}
+  #doubleModalText{font-size:13px; line-height:2; color:var(--text)}
+  #doubleModalTimer{font-size:12px; color:#ffd88a; font-weight:900; margin:10px 0 12px}
+  .dm-actions{display:flex; gap:8px; justify-content:center; flex-wrap:wrap}
+
+  @media (max-width:860px){
+    #stage{flex-direction:column; align-items:center; padding:8px}
+    #boardCol{flex:none; width:100%}
+    #side{flex-direction:row; flex-wrap:wrap; width:100%; flex-basis:auto; justify-content:center}
+    #side .panel{flex:1 1 250px}
+    #side #trays{flex:1 1 100%}
+  }
+  @media (max-width:480px){
+    .dice{width:40px; height:40px; padding:5px}
+    .pip{width:7px; height:7px}
+    .ov-title{font-size:16px}
+  }
+</style>
+<script>
+(function(){
+  if(window.__advinErrHooked) return;
+  window.__advinErrHooked = true;
+  window.addEventListener("error", function(e){
+    try{
+      var payload = JSON.stringify({ source: "window.error", message: String(e && e.message || ""), page: location.pathname + location.search });
+      if(navigator.sendBeacon) navigator.sendBeacon("/api/client-error", new Blob([payload], { type: "application/json" }));
+    }catch(_){}
+  });
+})();
+</script>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">
+      <div class="logo">aDvin</div>
+      <span class="pill goldish">🎲 تخته نرد</span>
+      <span class="pill" id="roomChip">روم: ---</span>
+      <span class="pill" id="hostCodeChip">کد میز: ---</span>
+      <span class="pill" id="cubeChip">کیوب: خاموش</span>
+      <span class="pill bgm hidden" id="aiChip">🤖 روم AI — بدون لدر و تجربه</span>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="wsChip">در حال اتصال...</span>
+      <button type="button" class="dark" id="btnSound" onclick="window.__bgToggleSound()">🔈 صدا: روشن</button>
+      <button type="button" class="red" onclick="window.__bgExit()">خروج از بازی</button>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div id="boardCol">
+      <div id="playersBar"></div>
+      <div id="boardWrap">
+        <canvas id="board" width="900" height="540"></canvas>
+        <div id="overlay" class="overlay"></div>
+      </div>
+      <div id="statusBar"><span id="statusText">در حال اتصال به سرور...</span></div>
+    </div>
+
+    <aside id="side">
+      <div class="panel">
+        <div id="dice-visual">
+          <div class="dice empty" id="dice1"></div>
+          <div class="dice empty" id="dice2"></div>
+        </div>
+        <div id="dice-output">– / –</div>
+        <button type="button" id="btn-roll" disabled>🎲 ریختن تاس</button>
+        <button type="button" id="btn-double" class="hidden" disabled>دوبرابر (×۲)</button>
+        <button type="button" id="btn-vote-cancel" class="hidden" onclick="window.__bgVoteCancel()">لغو بازی (۰/۲)</button>
+      </div>
+
+      <div class="panel">
+        <div id="turn-indicator-wrap">
+          <div id="turn-indicator" class="turn-none">در انتظار...</div>
+          <div id="timerChip">⏱ —</div>
+        </div>
+        <div id="trays">
+          <div id="tray-white" class="tray" role="button" aria-label="خارج‌شده سفید">
+            <h3>خارج‌شده سفید</h3>
+            <div class="stone"></div>
+            <div class="count" id="count-white">۰</div>
+          </div>
+          <div id="tray-black" class="tray" role="button" aria-label="خارج‌شده سیاه">
+            <h3>خارج‌شده سیاه</h3>
+            <div class="stone black"></div>
+            <div class="count" id="count-black">۰</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="doubleModal">
+    <div class="dm-card" role="dialog" aria-modal="true">
+      <div class="dm-title">🎲 پیشنهاد دوبرابر کردن امتیاز (Doubling Cube)</div>
+      <div id="doubleModalText"></div>
+      <div id="doubleModalTimer"></div>
+      <div class="dm-actions">
+        <button type="button" class="gold" id="btnAcceptDouble" onclick="window.__bgAcceptDouble()">قبول دوبرابر</button>
+        <button type="button" class="red" id="btnDeclineDouble" onclick="window.__bgDeclineDouble()">رد و واگذاری دست</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ================= helpers & globals ================= */
+  var params = new URLSearchParams(location.search);
+  var roomId = (params.get("room") || "").trim();
+  var hostCode = (params.get("host") || "").trim();
+  var token = localStorage.getItem("mode_token") || "";
+  var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
+  var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
+
+  var ws = null, reconnectTimer = null, leavingPage = false, timerLoop = null;
+  var state = null, mySeat = -1, myRole = "player", myColor = null;
+  var hostOwner = "", roomName = "";
+  var selectedSource = null;
+  var deadlineAt = 0;
+  var fatalMessage = "", cancelledMessage = "", doubleRespondedKey = "";
+  var soundEnabled = localStorage.getItem("bg_sound_v1") !== "0";
+
+  function byId(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]; }); }
+  function fa(v) { return String(v == null ? "" : v).replace(/[0-9]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; }); }
+  function faSigned(n) { var v = Number(n) || 0; return fa(v < 0 ? "−" + Math.abs(v) : "+" + v); }
+  function norm(s) { return String(s == null ? "" : s).trim().toLowerCase(); }
+  function sendWs(o) {
+    if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(o)); return true; }
+    return false;
+  }
+  function cleanupTimers() {
+    clearTimeout(reconnectTimer); reconnectTimer = null;
+    if (timerLoop) { clearInterval(timerLoop); timerLoop = null; }
+  }
+  function lobbyUrl() { return "/?game=backgammon" + (roomId ? ("&room=" + encodeURIComponent(roomId)) : ""); }
+  function hostUrl() {
+    var isAi = Boolean(state && state.aiRoom);
+    return (isAi ? "/host_backgammon_ai.html" : "/host_backgammon.html") + "?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode) + "&game=backgammon";
+  }
+  function navigateAfterSend(payload, targetUrl) {
+    var done = false;
+    function go() { if (done) return; done = true; try { if (ws) ws.close(); } catch (e) {} location.replace(targetUrl); }
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify(payload)); } catch (e) {}
+      setTimeout(go, 160);
+    } else go();
+  }
+  var toastTimer = null;
+  function toast(text) {
+    var el = byId("toast");
+    if (!el || !text) return;
+    el.textContent = String(text);
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2400);
+  }
+  function setWsChip(text, cls) {
+    var chip = byId("wsChip");
+    if (!chip) return;
+    chip.textContent = text;
+    chip.className = "pill" + (cls ? " " + cls : "");
+  }
+  function isCreator() {
+    if (hostOwner) return norm(hostOwner) === norm(username);
+    return myRole === "player" && mySeat === 0;
+  }
+  function sendAction(action) {
+    if (!state) return false;
+    var ok = sendWs({ type: "MATCH_ACTION", roomId: roomId, hostCode: hostCode, name: username, action: action });
+    if (!ok) toast("اتصال به سرور برقرار نیست؛ چند لحظه بعد دوباره تلاش کن.");
+    return ok;
+  }
+
+  /* ================= canvas & drawing (adapted from Backgammon Html, GPL-3.0) ================= */
+  var canvas = byId("board");
+  var ctx = canvas.getContext("2d");
+  var W = canvas.width, H = canvas.height;
+  var TRI_W = W / 13, TRI_H = H / 2 - 24;
+  var TRI_COLORS = ["#6d4c41", "#a1887f"];
+  var PIECE_R = 18, PIECE_GAP = 40;
+  var HINT_COLOR = "rgba(0,255,255,0.8)";
+  var SELECT_FILL = "rgba(255,255,0,0.32)", SELECT_STROKE = "rgba(255,255,0,0.9)";
+  var BEAROFF_FILL = "rgba(255,235,59,0.34)", BEAROFF_STROKE = "rgba(255,235,59,0.95)";
+  var geo = [];
+  (function () {
+    for (var i = 0; i < 24; i++) {
+      var up = i >= 12, pos = up ? i - 12 : i, col = up ? pos : 11 - pos;
+      var x = TRI_W * (col + (col >= 6 ? 1 : 0));
+      geo[i] = { index: i, x: x + TRI_W / 2, y: up ? 24 : H - 24, up: up };
+    }
+  })();
+
+  function drawBoardBase() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#8d6e63";
+    ctx.fillRect(W / 2 - 34, 0, 68, H);
+    for (var i = 0; i < 24; i++) {
+      var p = geo[i], x = p.x - TRI_W / 2, y = p.up ? 0 : H, dir = p.up ? 1 : -1;
+      ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(x + TRI_W, y); ctx.lineTo(x + TRI_W / 2, y + dir * TRI_H);
+      ctx.closePath();
+      ctx.fillStyle = TRI_COLORS[i % 2];
+      ctx.fill();
+    }
+    // home boards labels
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,.28)";
+    ctx.font = "bold 13px Tahoma, Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("خانهٔ سیاه", TRI_W * 3, H / 2);
+    ctx.fillText("خانهٔ سفید", W - TRI_W * 3, H / 2);
+    ctx.restore();
+  }
+  function drawStone(x, y, color) {
+    var g = ctx.createRadialGradient(x - 5, y - 5, 5, x, y, PIECE_R);
+    g.addColorStop(0, color === "#fff" ? "#fff" : "#6a727c");
+    g.addColorStop(1, color === "#fff" ? "#d9d2c2" : "#111418");
+    ctx.beginPath();
+    ctx.arc(x, y, PIECE_R, 0, 2 * Math.PI);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#1c1c1c";
+    ctx.stroke();
+  }
+  function drawStacks(stacks) {
+    for (var i = 0; i < 24; i++) {
+      var st = stacks[i], n = st.length, drawN = Math.min(n, 5), p = geo[i];
+      for (var k = 0; k < drawN; k++) {
+        var sy = p.up ? p.y + k * PIECE_GAP : p.y - k * PIECE_GAP;
+        drawStone(p.x, sy, st[k]);
+      }
+      if (n > 5) {
+        var bx = p.x + (TRI_W / 2 - 14);
+        var by = p.up ? (p.y + drawN * PIECE_GAP - 18) : (p.y - drawN * PIECE_GAP + 22);
+        ctx.fillStyle = "rgba(0,0,0,.72)";
+        ctx.beginPath();
+        var r = 8;
+        ctx.moveTo(bx - 14 + r, by - 14);
+        ctx.arcTo(bx + 14, by - 14, bx + 14, by + 14, r);
+        ctx.arcTo(bx + 14, by + 14, bx - 14, by + 14, r);
+        ctx.arcTo(bx - 14, by + 14, bx - 14, by - 14, r);
+        ctx.arcTo(bx - 14, by - 14, bx + 14, by - 14, r);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 14px Tahoma, Arial";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(fa(n), bx, by);
+        ctx.textBaseline = "alphabetic";
+      }
+    }
+  }
+  function drawBar(wCount, bCount, highlightBar) {
+    var xMid = W / 2;
+    var whiteY = H / 2 - PIECE_R - 4;
+    var blackY = H / 2 + PIECE_R + 4;
+    if (highlightBar) {
+      ctx.save();
+      ctx.strokeStyle = SELECT_STROKE;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(xMid - 30, H / 2 - 78, 60, 156);
+      ctx.restore();
+    }
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (wCount > 0) {
+      drawStone(xMid, whiteY, "#fff");
+      ctx.fillStyle = "#111";
+      ctx.font = "bold 17px Tahoma, Arial";
+      ctx.fillText(fa(wCount), xMid, whiteY + 1);
+    }
+    if (bCount > 0) {
+      drawStone(xMid, blackY, "#000");
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 17px Tahoma, Arial";
+      ctx.fillText(fa(bCount), xMid, blackY + 1);
+    }
+    ctx.textBaseline = "alphabetic";
+  }
+  function drawUnderlineHints(indices) {
+    ctx.save();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = HINT_COLOR;
+    ctx.lineCap = "round";
+    for (var i = 0; i < indices.length; i++) {
+      var p = geo[indices[i]];
+      if (!p) continue;
+      var y = p.up ? 2 : H - 2;
+      ctx.beginPath();
+      ctx.moveTo(p.x - TRI_W / 2 + 4, y);
+      ctx.lineTo(p.x + TRI_W / 2 - 4, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawTriangleHighlights(indices, fill, stroke) {
+    ctx.save();
+    for (var i = 0; i < indices.length; i++) {
+      var p = geo[indices[i]];
+      if (!p) continue;
+      var x = p.x - TRI_W / 2, y = p.up ? 0 : H, dir = p.up ? 1 : -1;
+      ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(x + TRI_W, y); ctx.lineTo(x + TRI_W / 2, y + dir * TRI_H);
+      ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = stroke; ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function stacksFromState(st) {
+    var arr = [];
+    for (var i = 0; i < 24; i++) {
+      var v = Number(st.points && st.points[i]) || 0;
+      var n = Math.min(15, Math.abs(v));
+      var color = v > 0 ? "#fff" : "#000";
+      var s = [];
+      for (var k = 0; k < n; k++) s.push(color);
+      arr.push(s);
+    }
+    return arr;
+  }
+  function activeMoves() {
+    var st = state;
+    if (!st || st.phase !== "playing") return [];
+    if (!myColor || st.turn !== myColor) return [];
+    if (st.cube && st.cube.pending) return [];
+    return Array.isArray(st.legalMoves) ? st.legalMoves : [];
+  }
+  function redraw() {
+    drawBoardBase();
+    var st = state;
+    if (!st) {
+      drawBar(0, 0, false);
+      return;
+    }
+    var moves = activeMoves();
+    var hintSet = {}, i;
+    for (i = 0; i < moves.length; i++) if (typeof moves[i].to === "number") hintSet[moves[i].to] = true;
+    var hintList = Object.keys(hintSet).map(Number);
+    if (hintList.length) drawUnderlineHints(hintList);
+    if (selectedSource !== null) {
+      var poss = [];
+      for (i = 0; i < moves.length; i++) {
+        if (String(moves[i].from) === String(selectedSource) && typeof moves[i].to === "number") poss.push(moves[i].to);
+      }
+      if (poss.length) drawTriangleHighlights(poss, SELECT_FILL, SELECT_STROKE);
+      if (typeof selectedSource === "number") drawTriangleHighlights([selectedSource], BEAROFF_FILL, BEAROFF_STROKE);
+    }
+    drawStacks(stacksFromState(st));
+    drawBar(Number(st.bar && st.bar.w) || 0, Number(st.bar && st.bar.b) || 0, selectedSource === "bar");
+    updateTrayDom();
+  }
+  function updateTrayDom() {
+    var st = state;
+    byId("count-white").textContent = fa(st && st.off ? (Number(st.off.w) || 0) : 0);
+    byId("count-black").textContent = fa(st && st.off ? (Number(st.off.b) || 0) : 0);
+    var moves = activeMoves();
+    var canOff = moves.some(function (m) { return m.to === "off"; });
+    var selOff = false;
+    if (selectedSource !== null) selOff = moves.some(function (m) { return m.to === "off" && String(m.from) === String(selectedSource); });
+    var tw = byId("tray-white"), tb = byId("tray-black");
+    tw.classList.toggle("hint", canOff && myColor === "w");
+    tb.classList.toggle("hint", canOff && myColor === "b");
+    tw.classList.toggle("flash", selOff && myColor === "w");
+    tb.classList.toggle("flash", selOff && myColor === "b");
+  }
+
+  /* hit testing */
+  function toCanvasXY(evt) {
+    var rect = canvas.getBoundingClientRect();
+    var sx = canvas.width / rect.width, sy = canvas.height / rect.height;
+    var cx = (evt.clientX != null ? evt.clientX : 0), cy = (evt.clientY != null ? evt.clientY : 0);
+    return { x: (cx - rect.left) * sx, y: (cy - rect.top) * sy };
+  }
+  function hitTriangle(idx, mx, my, expandPx) {
+    var p = geo[idx];
+    var xL = p.x - TRI_W / 2 - expandPx, xR = p.x + TRI_W / 2 + expandPx;
+    var yB = p.up ? 0 : H, dir = p.up ? 1 : -1;
+    var tipY = yB + dir * (TRI_H + expandPx);
+    ctx.beginPath();
+    ctx.moveTo(xL, yB); ctx.lineTo(xR, yB); ctx.lineTo(p.x, tipY);
+    ctx.closePath();
+    return ctx.isPointInPath(mx, my);
+  }
+  function pointAt(mx, my) {
+    var i;
+    for (i = 0; i < 24; i++) if (hitTriangle(i, mx, my, 2)) return i;
+    for (i = 0; i < 24; i++) if (hitTriangle(i, mx, my, 9)) return i;
+    return -1;
+  }
+  function isBarHit(mx, my) {
+    return Math.abs(mx - W / 2) <= 34 && my >= 0 && my <= H;
+  }
+
+  /* ================= sounds (adapted from Backgammon Html, GPL-3.0) ================= */
+  function audioCtx() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      return new AC();
+    } catch (e) { return null; }
+  }
+  function playMoveSound() {
+    if (!soundEnabled) return;
+    var actx = audioCtx(); if (!actx) return;
+    try {
+      var osc = actx.createOscillator(), gain = actx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(400, actx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(150, actx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.28, actx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.1);
+      osc.connect(gain); gain.connect(actx.destination);
+      osc.start(); osc.stop(actx.currentTime + 0.11);
+    } catch (e) {}
+  }
+  function playHitSound() {
+    if (!soundEnabled) return;
+    var actx = audioCtx(); if (!actx) return;
+    try {
+      var t0 = actx.currentTime;
+      var osc = actx.createOscillator(), g = actx.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(220, t0);
+      osc.frequency.exponentialRampToValueAtTime(110, t0 + 0.12);
+      g.gain.setValueAtTime(0.32, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.12);
+      osc.connect(g); g.connect(actx.destination);
+      osc.start(t0); osc.stop(t0 + 0.14);
+      var N = 256, noise = actx.createBufferSource(), buf = actx.createBuffer(1, N, actx.sampleRate), data = buf.getChannelData(0);
+      for (var i = 0; i < N; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / N) * 0.6;
+      noise.buffer = buf;
+      var ng = actx.createGain();
+      ng.gain.setValueAtTime(0.26, t0);
+      ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.07);
+      noise.connect(ng); ng.connect(actx.destination);
+      noise.start(t0 + 0.01);
+    } catch (e) {}
+  }
+  function playWinSound() {
+    if (!soundEnabled) return;
+    var actx = audioCtx(); if (!actx) return;
+    try {
+      var notes = [523.25, 659.25, 783.99, 1046.5], t0 = actx.currentTime;
+      notes.forEach(function (f, i) {
+        var o = actx.createOscillator(), g = actx.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(f, t0 + i * 0.12);
+        g.gain.setValueAtTime(0.0, t0 + i * 0.12);
+        g.gain.linearRampToValueAtTime(0.24, t0 + i * 0.12 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + i * 0.12 + 0.25);
+        o.connect(g); g.connect(actx.destination);
+        o.start(t0 + i * 0.12); o.stop(t0 + i * 0.12 + 0.28);
+      });
+    } catch (e) {}
+  }
+  function playDiceSound() {
+    if (!soundEnabled) return;
+    var actx = audioCtx(); if (!actx) return;
+    try {
+      for (var i = 0; i < 6; i++) {
+        var t = actx.currentTime + i * 0.05 + Math.random() * 0.03;
+        var o = actx.createOscillator(), g = actx.createGain();
+        o.type = "square";
+        o.frequency.setValueAtTime(300 + Math.random() * 100, t);
+        g.gain.setValueAtTime(0.18, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
+        o.connect(g); g.connect(actx.destination);
+        o.start(t); o.stop(t + 0.03);
+      }
+      var N = 512, noise = actx.createBufferSource(), buf = actx.createBuffer(1, N, actx.sampleRate), data = buf.getChannelData(0);
+      for (var k = 0; k < N; k++) data[k] = (Math.random() * 2 - 1) * 0.4;
+      noise.buffer = buf;
+      var ng = actx.createGain();
+      ng.gain.setValueAtTime(0.26, actx.currentTime);
+      ng.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.1);
+      noise.connect(ng); ng.connect(actx.destination);
+      noise.start();
+    } catch (e) {}
+  }
+  function playStateSounds(prev, st) {
+    if (!soundEnabled || !prev) return;
+    if (!prev.roll && st.roll) playDiceSound();
+    if (st.phase === "playing" && prev.phase === "playing" && Number(st.movesCount) > Number(prev.movesCount)) {
+      var barsBefore = (Number(prev.bar && prev.bar.w) || 0) + (Number(prev.bar && prev.bar.b) || 0);
+      var barsAfter = (Number(st.bar && st.bar.w) || 0) + (Number(st.bar && st.bar.b) || 0);
+      if (barsAfter > barsBefore) playHitSound(); else playMoveSound();
+    }
+    if (st.phase === "ended" && prev.phase === "playing" && st.finalResults && st.finalResults.reason === "bearoff") {
+      playWinSound();
+    }
+  }
+
+  /* ================= board interaction ================= */
+  function sendMove(from, to) {
+    sendAction({ type: "move", from: from, to: to });
+  }
+  function handleBoardPoint(idx) {
+    var moves = activeMoves();
+    if (!moves.length) return;
+    if (idx < 0) {
+      if (moves.some(function (m) { return m.from === "bar"; })) {
+        selectedSource = selectedSource === "bar" ? null : "bar";
+        redraw();
+      } else if (selectedSource !== null) {
+        selectedSource = null;
+        redraw();
+      }
+      return;
+    }
+    if (selectedSource !== null) {
+      var mv = null;
+      for (var i = 0; i < moves.length; i++) {
+        if (String(moves[i].from) === String(selectedSource) && moves[i].to === idx) { mv = moves[i]; break; }
+      }
+      if (mv) { sendMove(mv.from, idx); return; }
+    }
+    var ownHasMoves = moves.some(function (m) { return String(m.from) === String(idx); });
+    if (ownHasMoves) { selectedSource = idx; redraw(); return; }
+    var destMoves = moves.filter(function (m) { return m.to === idx; });
+    if (destMoves.length) {
+      var pick = destMoves.filter(function (m) { return m.from === "bar"; })[0] || destMoves[0];
+      sendMove(pick.from, idx);
+      return;
+    }
+    if (selectedSource !== null) { selectedSource = null; redraw(); }
+  }
+  canvas.addEventListener("click", function (e) {
+    if (!state || state.phase !== "playing") return;
+    var moves = activeMoves();
+    if (!moves.length) {
+      if (myColor && state.turn === myColor && state.canRoll) toast("اول تاس بریز 🎲");
+      return;
+    }
+    var xy = toCanvasXY(e);
+    if (isBarHit(xy.x, xy.y)) {
+      if (moves.some(function (m) { return m.from === "bar"; })) handleBoardPoint(-1);
+      return;
+    }
+    var idx = pointAt(xy.x, xy.y);
+    if (idx < 0) { selectedSource = null; redraw(); return; }
+    handleBoardPoint(idx);
+  });
+  function handleTrayClick(color) {
+    if (!state || state.phase !== "playing") return;
+    if (!myColor || myColor !== color || state.turn !== myColor) return;
+    var moves = activeMoves();
+    if (!moves.length) return;
+    var offMoves = moves.filter(function (m) { return m.to === "off"; });
+    if (!offMoves.length) {
+      toast("الان امکان خارج کردن مهره نیست؛ همهٔ مهره‌ها باید در خانه باشند و تاس مناسب بیاید.");
+      return;
+    }
+    var pick = null;
+    if (selectedSource !== null) {
+      pick = offMoves.filter(function (m) { return String(m.from) === String(selectedSource); })[0] || null;
+    }
+    if (!pick) {
+      // pick the checker closest to the edge of the board (23 for white, 0 for black)
+      pick = offMoves.slice().sort(function (a, b) {
+        return color === "w" ? Number(b.from) - Number(a.from) : Number(a.from) - Number(b.from);
+      })[0];
+    }
+    sendMove(pick.from, "off");
+  }
+  byId("tray-white").addEventListener("click", function () { handleTrayClick("w"); });
+  byId("tray-black").addEventListener("click", function () { handleTrayClick("b"); });
+  byId("btn-roll").addEventListener("click", function () {
+    if (!state) return;
+    if (!state.canRoll) return;
+    if (!sendAction({ type: "roll" })) return;
+  });
+  byId("btn-double").addEventListener("click", function () {
+    if (!state || !state.canOfferDouble) return;
+    sendAction({ type: "offer_double" });
+  });
+
+  /* ================= rendering ================= */
+  function actorColor() {
+    if (!state || state.phase !== "playing") return null;
+    if (state.cube && state.cube.pending) return state.cube.pending.by === "w" ? "b" : "w";
+    return state.turn === "b" ? "b" : "w";
+  }
+  function renderPlayers() {
+    var st = state;
+    var seats = (st && st.seats) || [];
+    var actor = actorColor();
+    function chip(seatIdx, ck) {
+      var s = null;
+      for (var i = 0; i < seats.length; i++) if (seats[i] && Number(seats[i].seat) === seatIdx) { s = seats[i]; break; }
+      var cls = "pchip " + (ck === "w" ? "pw" : "pb");
+      if (actor === ck) cls += " active";
+      var name = s && s.name ? s.name : (ck === "w" ? "سفید" : "سیاه");
+      var tags = "";
+      if (s && s.isBot) tags += ' <span class="pc-tag bot">🤖 بات</span>';
+      if (myColor === ck && s && !s.isBot) tags += ' <span class="pc-tag me">شما</span>';
+      if (s && s.left) tags += ' <span class="pc-tag left">ترک کرده</span>';
+      else if (s && !s.isBot && !s.connected) tags += ' <span class="pc-tag off">قطع</span>';
+      var off = st && st.off ? (Number(st.off[ck]) || 0) : 0;
+      var barCnt = st && st.bar ? (Number(st.bar[ck]) || 0) : 0;
+      var extra = "";
+      if (st && st.cube && st.cube.enabled && st.cube.owner === ck) extra += ' · دارندهٔ کیوب ×' + fa(st.cube.value);
+      return '<div class="' + cls + '">' +
+        '<div class="pc-main"><span class="pc-color">' + (ck === "w" ? "⚪ سفید" : "⚫ سیاه") + '</span><span class="pc-name">' + esc(name) + '</span>' + tags + '</div>' +
+        '<div class="pc-stats">خارج‌شده: ' + fa(off) + ' از ۱۵' + (barCnt ? " · روی بار: " + fa(barCnt) : "") + extra + '</div></div>';
+    }
+    byId("playersBar").innerHTML = chip(0, "w") + chip(1, "b");
+  }
+  var PIP_MAP = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  function renderDie(el, val) {
+    if (!el) return;
+    el.innerHTML = "";
+    if (!val || !PIP_MAP[val]) { el.classList.add("empty"); return; }
+    el.classList.remove("empty");
+    for (var i = 0; i < 9; i++) {
+      var d = document.createElement("div");
+      if (PIP_MAP[val].indexOf(i) !== -1) d.className = "pip";
+      el.appendChild(d);
+    }
+  }
+  function renderDice() {
+    var st = state;
+    var dice = [];
+    if (st && st.phase === "playing") {
+      if (st.diceLeft && st.diceLeft.length) dice = st.diceLeft.slice(0, 2);
+      else if (st.roll && st.roll.length) dice = st.roll.slice(0, 2);
+    }
+    renderDie(byId("dice1"), dice[0]);
+    renderDie(byId("dice2"), dice[1]);
+    var out = byId("dice-output");
+    if (!dice.length) { out.textContent = "– / –"; return; }
+    var isDbl = Boolean(st && st.roll && st.roll[0] === st.roll[1] && st.diceLeft && st.diceLeft.length === 4);
+    out.textContent = fa(dice[0]) + " / " + fa(dice[1]) + (isDbl ? " (دابل! ۴ حرکت)" : "");
+  }
+  function renderButtons() {
+    var st = state;
+    var playing = Boolean(st && st.phase === "playing");
+    var rollBtn = byId("btn-roll");
+    var canRoll = Boolean(st && st.canRoll);
+    rollBtn.classList.toggle("hidden", !(playing && myColor));
+    rollBtn.disabled = !canRoll;
+    rollBtn.classList.toggle("ready-glow", canRoll);
+    var myMoves = activeMoves();
+    rollBtn.textContent = (playing && myColor && state.turn === myColor && !canRoll && myMoves.length) ? "حرکت را انجام بده" : "🎲 ریختن تاس";
+    var dblBtn = byId("btn-double");
+    var showDbl = Boolean(playing && myColor && st.cube && st.cube.enabled);
+    dblBtn.classList.toggle("hidden", !showDbl);
+    dblBtn.disabled = !(st && st.canOfferDouble);
+    var nextVal = Math.min(64, ((st && st.cube && Number(st.cube.value)) || 1) * 2);
+    dblBtn.textContent = "دوبرابر (×" + fa(nextVal) + ")";
+    var voteBtn = byId("btn-vote-cancel");
+    var canVote = Boolean(playing && myRole === "player" && mySeat >= 0 && !st.aiRoom);
+    voteBtn.classList.toggle("hidden", !canVote);
+    if (canVote) {
+      var votes = Array.isArray(st.cancelVotesSeats) ? st.cancelVotesSeats : [];
+      var mine = votes.indexOf(mySeat) !== -1;
+      var cnt = Number(st.cancelVotesCount) || votes.length || 0;
+      var req = Number(st.cancelVotesRequired) || 2;
+      voteBtn.textContent = (mine ? "لغو رأی بازی (" : "لغو بازی (") + fa(cnt) + "/" + fa(req) + ")";
+      voteBtn.classList.toggle("voted", mine);
+    }
+    var aiChip = byId("aiChip");
+    aiChip.classList.toggle("hidden", !(st && st.aiRoom));
+  }
+  function renderCube() {
+    var chip = byId("cubeChip");
+    var st = state;
+    if (!st || !st.cube || !st.cube.enabled) { chip.textContent = "کیوب: خاموش"; chip.className = "pill"; return; }
+    var c = st.cube;
+    var ownerTxt = !c.owner ? "بی‌صاحب" : (c.owner === "w" ? "سفید" : "سیاه");
+    chip.textContent = "کیوب: ×" + fa(c.value) + " · " + ownerTxt + (c.pending ? " · پیشنهاد ×" + fa(c.pending.value) + " در انتظار" : "");
+    chip.className = "pill " + (c.pending ? "warn" : "goldish");
+  }
+  function renderStatus() {
+    var st = state;
+    var el = byId("statusText");
+    if (!st) {
+      el.textContent = fatalMessage || cancelledMessage || "در حال اتصال به سرور...";
+      return;
+    }
+    var prefix = myRole === "observer" ? "👁 حالت تماشاچی | " : "";
+    el.textContent = prefix + (st.statusText || "");
+  }
+  function remainingSec() {
+    if (!state || state.phase !== "playing" || !deadlineAt) return 0;
+    return Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000));
+  }
+  function updateTimerChip() {
+    var chip = byId("timerChip");
+    var st = state;
+    var ind = byId("turn-indicator");
+    if (!st) {
+      chip.textContent = "⏱ —";
+      chip.classList.remove("urgent");
+      ind.textContent = "در انتظار...";
+      ind.className = "turn-none";
+      return;
+    }
+    var actor = actorColor();
+    if (st.phase === "playing" && actor) {
+      var pending = Boolean(st.cube && st.cube.pending);
+      var who = pending ? (actor === "w" ? "سفید" : "سیاه") + " (پاسخ دوبرابر)" : (actor === "w" ? "نوبت سفید" : "نوبت سیاه");
+      if (myColor && st.turn === myColor && !pending) who = "نوبت شما (سفید)";
+      else if (myColor && st.turn === myColor && pending) who = "نوبت شما (سفید)";
+      ind.textContent = who;
+      ind.className = actor === "w" ? "turn-white" : "turn-black";
+      if (st.turnDeadline) {
+        var rem = remainingSec();
+        chip.textContent = rem > 0 ? "⏱ " + fa(rem) + " ثانیه" : "⏱ تمام شد";
+        chip.classList.toggle("urgent", rem <= 5);
+      } else {
+        chip.textContent = "⏱ —";
+        chip.classList.remove("urgent");
+      }
+    } else if (st.phase === "ended") {
+      ind.textContent = "پایان بازی";
+      ind.className = "turn-none";
+      chip.textContent = "⏱ —";
+      chip.classList.remove("urgent");
+    } else {
+      ind.textContent = "در انتظار شروع...";
+      ind.className = "turn-none";
+      chip.textContent = "⏱ —";
+      chip.classList.remove("urgent");
+    }
+    var dmt = byId("doubleModalTimer");
+    if (dmt && byId("doubleModal").classList.contains("open")) {
+      var r2 = remainingSec();
+      dmt.textContent = r2 > 0 ? "⏱ زمان پاسخ: " + fa(r2) + " ثانیه (با پایان زمان، دست واگذار می‌شود)" : "⏱ زمان پاسخ تمام شد...";
+    }
+  }
+  function renderDoubleModal() {
+    var modal = byId("doubleModal");
+    var st = state;
+    var pending = Boolean(st && st.phase === "playing" && st.cube && st.cube.pending);
+    var show = Boolean(pending && st.canRespondDouble);
+    if (!pending) doubleRespondedKey = "";
+    if (!show) { modal.classList.remove("open"); return; }
+    var p = st.cube.pending;
+    var byName = p.by === "w" ? "سفید" : "سیاه";
+    for (var i = 0; i < (st.seats || []).length; i++) {
+      if (st.seats[i] && st.seats[i].color === p.by && st.seats[i].name) byName = st.seats[i].name;
+    }
+    var key = p.by + ":" + p.value + ":" + (st.movesCount || 0);
+    byId("doubleModalText").innerHTML = '<strong>' + esc(byName) + '</strong> پیشنهاد دوبرابر کردن امتیاز این دست را به <strong>×' + fa(p.value) + '</strong> داد.<br>قبول می‌کنی؟';
+    var btnA = byId("btnAcceptDouble"), btnD = byId("btnDeclineDouble");
+    var locked = doubleRespondedKey === key;
+    btnA.disabled = locked;
+    btnD.disabled = locked;
+    modal.classList.add("open");
+    updateTimerChip();
+  }
+  function buildResultsHtml(fr) {
+    var iWon = mySeat >= 0 && Number(fr.winnerSeat) === mySeat;
+    var title = iWon
+      ? "🎉 شما برنده شدید!"
+      : (mySeat >= 0 ? "🏆 " + esc(fr.winnerName) + " برنده شد" : "🏆 برنده: " + esc(fr.winnerName));
+    var chips = '<span class="res-chip">ضریب دست: ×' + fa(fr.multiplier || 1) + "</span>";
+    if (fr.gammon) chips += '<span class="res-chip gammon">مارش (×۲)</span>';
+    if (Number(fr.cubeValue) > 1) chips += '<span class="res-chip cube">کیوب ×' + fa(fr.cubeValue) + "</span>";
+    var rows = (fr.rankings || []).map(function (r) {
+      var deltaCls = r.ladderDelta > 0 ? "pos" : (r.ladderDelta < 0 ? "neg" : "zero");
+      var ladderCell;
+      if (fr.ladderApplied) {
+        ladderCell = '<span class="delta ' + deltaCls + '">' + faSigned(r.ladderDelta) + '</span>' +
+          (r.ladderPoints != null ? '<div class="sub">امتیاز لدر: ' + fa(r.ladderPoints) + '</div>' : '');
+      } else {
+        ladderCell = '<span class="delta zero">۰</span><div class="sub">بدون تغییر</div>';
+      }
+      var xpCell;
+      if (fr.xpApplied && !r.isBot && r.xpDelta > 0) {
+        xpCell = '<span class="delta pos">+' + fa(r.xpDelta) + ' تجربه</span>';
+        if (r.level != null) {
+          var up = r.levelBefore != null && Number(r.level) > Number(r.levelBefore);
+          xpCell += '<div class="sub">سطح ' + fa(r.level) + (up ? ' · ⬆️ ارتقای سطح!' : '') + '</div>';
+        }
+      } else {
+        xpCell = '<span class="delta zero">۰</span><div class="sub">' + (r.isBot ? "بات" : "بدون تجربه") + '</div>';
+      }
+      return '<tr class="' + (r.won ? "win" : "lose") + (mySeat >= 0 && mySeat === r.seat ? " me" : "") + '">' +
+        '<td><span class="dot ' + (r.color === "w" ? "dw" : "db") + '"></span>' + esc(r.name) + (r.isBot ? ' <span class="pc-tag bot">بات</span>' : '') + '</td>' +
+        '<td>' + (r.won ? "برنده" : "بازنده") + '</td>' +
+        '<td>' + ladderCell + '</td>' +
+        '<td>' + xpCell + '</td>' +
+        '<td>' + fa(r.checkersOff != null ? r.checkersOff : 0) + '</td>' +
+        '</tr>';
+    }).join("");
+    var note = "";
+    if (!fr.ladderApplied) {
+      note = '<div class="ov-note">🤖 این بازی در روم AI بود یا دو بازیکن واقعی مجزا نداشت؛ لدر و تجربه تغییری نکرد.</div>';
+    } else {
+      note = '<div class="ov-note">امتیاز لدر تخته نرد: برد +۵۰ و باخت −۲۰ (در صورت روشن بودن مارش یا کیوب، ضریبی). تجربه فقط در بازی‌های PvP اعطا می‌شود: برنده +۱۰۰ و بازنده +۲۵.</div>';
+    }
+    var creator = isCreator();
+    var actions = "";
+    if (creator) actions += '<button type="button" class="gold" onclick="window.__bgNewMatch()">🔁 بازی دوباره</button>';
+    actions += '<button type="button" onclick="window.__bgGoHost()">بازگشت به میز</button>';
+    actions += '<button type="button" class="dark" onclick="window.__bgLeaveToLobby()">بازگشت به لابی</button>';
+    var waitNote = creator ? "" : '<div class="ov-wait">برای بازی دوباره منتظر بمان تا سازندهٔ میز شروع کند.</div>';
+    return '<div class="ov-card">' +
+      '<h2 class="ov-title">' + title + '</h2>' +
+      '<div class="ov-sub">' + esc(fr.message || "") + '</div>' +
+      '<div class="res-chips">' + chips + '</div>' +
+      '<table class="res-table"><thead><tr><th>بازیکن</th><th>نتیجه</th><th>لدر</th><th>تجربه</th><th>خارج‌شده</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      note +
+      '<div class="ov-actions">' + actions + '</div>' + waitNote +
+      '</div>';
+  }
+  var overlayKey = "";
+  function setOverlay(key, html) {
+    var ov = byId("overlay");
+    if (!html) {
+      if (overlayKey !== "") { ov.classList.remove("open"); ov.innerHTML = ""; overlayKey = ""; }
+      return;
+    }
+    if (overlayKey === key) return;
+    overlayKey = key;
+    ov.innerHTML = html;
+    ov.classList.add("open");
+  }
+  function renderOverlay() {
+    var st = state;
+    if (cancelledMessage) {
+      setOverlay("cancelled:" + cancelledMessage,
+        '<div class="ov-card">' +
+        '<h2 class="ov-title">بازی لغو شد</h2>' +
+        '<div class="ov-sub">' + esc(cancelledMessage) + '</div>' +
+        '<div class="ov-actions">' +
+        '<button type="button" onclick="window.__bgGoHost()">بازگشت به میز</button>' +
+        '<button type="button" class="dark" onclick="window.__bgLeaveToLobby()">بازگشت به لابی</button>' +
+        '</div></div>');
+      return;
+    }
+    if (!st) {
+      if (fatalMessage) {
+        setOverlay("fatal:" + fatalMessage,
+          '<div class="ov-card">' +
+          '<h2 class="ov-title">بازی در دسترس نیست</h2>' +
+          '<div class="ov-sub">' + esc(fatalMessage) + '</div>' +
+          '<div class="ov-actions"><button type="button" class="dark" onclick="window.__bgLeaveToLobby()">بازگشت به لابی</button></div>' +
+          '</div>');
+      } else {
+        setOverlay("", null);
+      }
+      return;
+    }
+    if (st.phase === "lobby") {
+      setOverlay("lobby",
+        '<div class="ov-card" style="text-align:center">' +
+        '<h2 class="ov-title">در انتظار شروع بازی...</h2>' +
+        '<div class="ov-sub">' + esc(st.statusText || "در انتظار شروع بازی توسط سازندهٔ میز...") + '</div>' +
+        '<div class="ov-actions">' +
+        '<button type="button" onclick="window.__bgGoHost()">بازگشت به میز</button>' +
+        '<button type="button" class="dark" onclick="window.__bgLeaveToLobby()">بازگشت به لابی</button>' +
+        '</div></div>');
+      return;
+    }
+    if (st.phase === "ended") {
+      var fr = st.finalResults;
+      if (fr) {
+        setOverlay("ended:" + (fr.finishedAt || 0) + ":" + (fr.winnerSeat) + ":" + (fr.multiplier || 1), buildResultsHtml(fr));
+      } else {
+        setOverlay("ended-generic",
+          '<div class="ov-card" style="text-align:center"><h2 class="ov-title">بازی تمام شد</h2>' +
+          '<div class="ov-actions">' +
+          '<button type="button" onclick="window.__bgGoHost()">بازگشت به میز</button>' +
+          '<button type="button" class="dark" onclick="window.__bgLeaveToLobby()">بازگشت به لابی</button>' +
+          '</div></div>');
+      }
+      return;
+    }
+    setOverlay("", null);
+  }
+  function renderAll() {
+    renderPlayers();
+    renderDice();
+    renderButtons();
+    renderCube();
+    renderStatus();
+    updateTimerChip();
+    renderDoubleModal();
+    renderOverlay();
+    redraw();
+  }
+
+  /* ================= websocket ================= */
+  function scheduleReconnect() {
+    if (leavingPage) return;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, 1800);
+  }
+  function syncSelection(st) {
+    var moves = st.legalMoves || [];
+    var sources = [];
+    for (var i = 0; i < moves.length; i++) {
+      var k = String(moves[i].from);
+      if (sources.indexOf(k) === -1) sources.push(k);
+    }
+    if (!moves.length) { selectedSource = null; return; }
+    if (selectedSource === null || sources.indexOf(String(selectedSource)) === -1) {
+      if (sources.length === 1) selectedSource = sources[0] === "bar" ? "bar" : Number(sources[0]);
+      else selectedSource = null;
+    }
+  }
+  function handleMatchState(msg) {
+    if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+    if (msg.roomId && roomId && msg.roomId !== roomId) return;
+    var st = msg.state;
+    if (!st || st.game !== "backgammon") return;
+    var prev = state;
+    state = st;
+    mySeat = Number(msg.mySeat);
+    if (!isFinite(mySeat)) mySeat = -1;
+    myRole = msg.role === "observer" ? "observer" : "player";
+    myColor = myRole === "observer" ? null : (st.myColor || (mySeat === 0 ? "w" : mySeat === 1 ? "b" : null));
+    deadlineAt = (st.phase === "playing" && Number(st.turnDeadline) > 0)
+      ? Date.now() + (Number(st.turnDeadline) - Number(st.serverTime || Date.now()))
+      : 0;
+    if (st.phase === "playing" || st.phase === "ended") { cancelledMessage = ""; }
+    fatalMessage = "";
+    if (!(st.cube && st.cube.pending)) doubleRespondedKey = "";
+    syncSelection(st);
+    playStateSounds(prev, st);
+    renderAll();
+  }
+  function handleRoomState(msg) {
+    if (msg.roomId && roomId && msg.roomId !== roomId) return;
+    roomName = msg.roomName || roomName;
+    byId("roomChip").textContent = "روم: " + (roomName || roomId);
+    var hosts = msg.hosts || [];
+    for (var i = 0; i < hosts.length; i++) {
+      if (hosts[i] && hosts[i].code === hostCode) {
+        hostOwner = hosts[i].owner || hosts[i].hostName || hostOwner || "";
+        break;
+      }
+    }
+    byId("hostCodeChip").textContent = "کد میز: " + (hostCode || "---");
+  }
+  function connect() {
+    if (leavingPage) return;
+    clearTimeout(reconnectTimer);
+    setWsChip("در حال اتصال...", "");
+    try { ws = new WebSocket(WS_URL); } catch (e) { scheduleReconnect(); return; }
+    ws.onopen = function () {
+      setWsChip("● متصل", "ok");
+      sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username, game: "backgammon" });
+      sendWs({ type: "JOIN_HOST", code: hostCode, name: username });
+      sendWs({ type: "SYNC_MATCH", hostCode: hostCode, name: username });
+    };
+    ws.onmessage = function (ev) {
+      var msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (!msg || !msg.type) return;
+
+      if (msg.type === "ROOM_STATE") { handleRoomState(msg); return; }
+
+      if (msg.type === "MATCH_STATE") { handleMatchState(msg); return; }
+
+      if (msg.type === "MATCH_START") {
+        if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+        if (msg.game && msg.game !== "backgammon") return;
+        cancelledMessage = "";
+        fatalMessage = "";
+        doubleRespondedKey = "";
+        selectedSource = null;
+        return;
+      }
+
+      if (msg.type === "MATCH_CANCELLED") {
+        if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+        cancelledMessage = msg.message || "بازی لغو شد.";
+        state = null;
+        selectedSource = null;
+        deadlineAt = 0;
+        renderAll();
+        return;
+      }
+
+      if (msg.type === "CANCEL_VOTE_UPDATE") {
+        if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+        if (state) {
+          state.cancelVotesCount = Number(msg.votesCount) || 0;
+          state.cancelVotesRequired = Number(msg.required) || state.cancelVotesRequired || 2;
+          state.cancelVotesSeats = Array.isArray(msg.cancelVotesSeats) ? msg.cancelVotesSeats : (state.cancelVotesSeats || []);
+          if (msg.voter && norm(msg.voter) !== norm(username)) {
+            toast((msg.revoked ? "لغو رأی لغو بازی: " : "درخواست لغو بازی: ") + msg.voter + " (" + fa(state.cancelVotesCount) + "/" + fa(state.cancelVotesRequired) + ")");
+          } else if (msg.voter && norm(msg.voter) === norm(username)) {
+            toast(msg.revoked ? "رأی لغو بازی پس گرفته شد." : "رأی لغو بازی ثبت شد؛ منتظر تأیید حریف...");
+          }
+          renderButtons();
+          renderStatus();
+        }
+        return;
+      }
+
+      if (msg.type === "KICKED_FROM_HOST") {
+        toast(msg.reason || "از میز اخراج شدید.");
+        leavingPage = true;
+        cleanupTimers();
+        setTimeout(function () { location.replace(lobbyUrl()); }, 1300);
+        return;
+      }
+
+      if (msg.type === "ERROR" && msg.message) {
+        if (!state) {
+          fatalMessage = msg.message;
+          leavingPage = true;
+          clearTimeout(reconnectTimer);
+          renderAll();
+        } else {
+          toast(msg.message);
+        }
+        return;
+      }
+    };
+    ws.onclose = function () {
+      if (leavingPage) return;
+      setWsChip("✕ قطع — اتصال مجدد...", "warn");
+      scheduleReconnect();
+    };
+    ws.onerror = function () {};
+  }
+
+  /* ================= global actions ================= */
+  window.__bgToggleSound = function () {
+    soundEnabled = !soundEnabled;
+    localStorage.setItem("bg_sound_v1", soundEnabled ? "1" : "0");
+    byId("btnSound").textContent = soundEnabled ? "🔈 صدا: روشن" : "🔇 صدا: خاموش";
+    if (soundEnabled) playMoveSound();
+  };
+  window.__bgVoteCancel = function () {
+    if (!state || state.phase !== "playing") return;
+    sendWs({ type: "VOTE_CANCEL_MATCH", roomId: roomId, hostCode: hostCode, name: username });
+  };
+  window.__bgAcceptDouble = function () {
+    if (!state || !state.cube || !state.cube.pending || !state.canRespondDouble) return;
+    var p = state.cube.pending;
+    var key = p.by + ":" + p.value + ":" + (state.movesCount || 0);
+    if (doubleRespondedKey === key) return;
+    doubleRespondedKey = key;
+    renderDoubleModal();
+    sendAction({ type: "accept_double" });
+  };
+  window.__bgDeclineDouble = function () {
+    if (!state || !state.cube || !state.cube.pending || !state.canRespondDouble) return;
+    var p = state.cube.pending;
+    var key = p.by + ":" + p.value + ":" + (state.movesCount || 0);
+    if (doubleRespondedKey === key) return;
+    doubleRespondedKey = key;
+    renderDoubleModal();
+    sendAction({ type: "decline_double" });
+  };
+  window.__bgNewMatch = function () {
+    if (!isCreator()) { toast("فقط سازندهٔ میز می‌تواند بازی دوباره شروع کند."); return; }
+    sendAction({ type: "new_match" });
+  };
+  window.__bgGoHost = function () {
+    leavingPage = true;
+    cleanupTimers();
+    try { if (ws) ws.close(); } catch (e) {}
+    location.replace(hostUrl());
+  };
+  window.__bgLeaveToLobby = function () {
+    leavingPage = true;
+    cleanupTimers();
+    var creator = isCreator();
+    var payload = creator
+      ? { type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username }
+      : { type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username };
+    navigateAfterSend(payload, lobbyUrl());
+  };
+  window.__bgExit = function () {
+    var playing = Boolean(state && state.phase === "playing");
+    var ai = Boolean(state && state.aiRoom);
+    if (playing) {
+      var msg = ai
+        ? "بازی با هوش مصنوعی را ترک می‌کنی؟ لدر و تجربه تغییری نمی‌کند."
+        : "اگر بازی را ترک کنی، دست را واگذار می‌کنی، باخت ثبت می‌شود و امتیاز لدر (باخت با ضریب فعلی کیوب، بدون مارش) کم می‌شود. مطمئنی؟";
+      if (!window.confirm(msg)) return;
+    }
+    leavingPage = true;
+    cleanupTimers();
+    navigateAfterSend({ type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl());
+  };
+
+  /* ================= boot ================= */
+  function startTimerLoop() {
+    if (timerLoop) return;
+    timerLoop = setInterval(function () {
+      updateTimerChip();
+    }, 250);
+  }
+  async function init() {
+    byId("btnSound").textContent = soundEnabled ? "🔈 صدا: روشن" : "🔇 صدا: خاموش";
+    if (!token) { location.replace("/login.html"); return; }
+    if (!roomId || !hostCode) { location.replace("/?game=backgammon"); return; }
+    byId("roomChip").textContent = "روم: " + roomId;
+    byId("hostCodeChip").textContent = "کد میز: " + hostCode;
+    try {
+      var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
+      if (res.ok) {
+        var data = await res.json();
+        username = data.username || username;
+      }
+    } catch (e) {}
+    connect();
+    startTimerLoop();
+    renderAll();
+  }
+  window.addEventListener("beforeunload", function () {
+    leavingPage = true;
+    cleanupTimers();
+  });
+  init();
+})();
+</script>
+</body>
+</html>

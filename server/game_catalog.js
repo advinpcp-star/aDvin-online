@@ -1,10 +1,11 @@
-// Shared room catalog + gameMode helpers (Hokm 4-player, Hokm 2-player, Advin Quiz).
+// Shared room catalog + gameMode helpers (Hokm 4-player, Hokm 2-player, Advin Quiz, Backgammon).
 // A room belongs to exactly one game mode; hosts/tables inherit the room mode,
 // so rooms of different games never leak into each other's lobby list.
 
 const GAME_MODE_HOKM = "hokm";
 const GAME_MODE_HOKM2 = "hokm2";
 const GAME_MODE_QUIZ = "quiz";
+const GAME_MODE_BACKGAMMON = "backgammon";
 
 function normalizeGameMode(value) {
   const raw = String(value || "").trim().toLowerCase();
@@ -20,6 +21,20 @@ function normalizeGameMode(value) {
   ) {
     return GAME_MODE_QUIZ;
   }
+  if (
+    raw === GAME_MODE_BACKGAMMON ||
+    raw === "back_gammon" ||
+    raw === "back-gammon" ||
+    raw === "takhteh" ||
+    raw === "takhteh_nard" ||
+    raw === "takhteh-nard" ||
+    raw === "nard" ||
+    raw === "تخته نرد" ||
+    raw === "تخته‌نرد" ||
+    raw === "نرد"
+  ) {
+    return GAME_MODE_BACKGAMMON;
+  }
   return GAME_MODE_HOKM;
 }
 
@@ -31,13 +46,19 @@ function isQuizText(text) {
   return /quiz|advin\s*quiz|کوییز|کوئیز/i.test(String(text || ""));
 }
 
+function isBackgammonText(text) {
+  return /backgammon|takhteh|takh?te\s*nard|\bnard\b|تخته\s*نرد|تخته‌نرد|نرد/i.test(String(text || ""));
+}
+
 // Legacy rooms saved before gameMode existed: infer 2P from id/name, else 4P.
 function inferGameModeForRoom(room) {
   if (!room) return GAME_MODE_HOKM;
   const explicit = String(room.gameMode || "").trim().toLowerCase();
   if (explicit === GAME_MODE_HOKM2 || explicit === GAME_MODE_HOKM || explicit === GAME_MODE_QUIZ) return explicit;
+  if (explicit === GAME_MODE_BACKGAMMON) return GAME_MODE_BACKGAMMON;
   const label = `${room.id || ""} ${room.name || ""}`;
   if (isQuizText(label)) return GAME_MODE_QUIZ;
+  if (isBackgammonText(label)) return GAME_MODE_BACKGAMMON;
   return isHokm2Text(label) ? GAME_MODE_HOKM2 : GAME_MODE_HOKM;
 }
 
@@ -94,6 +115,23 @@ const REGION_TREE = [
           { id: "USA", label: "USA" },
           { id: "Canada", label: "Canada" },
         ],
+      },
+    ],
+  },
+];
+
+// Advin Quiz has its own country list; default quiz rooms live under "Global".
+const QUIZ_REGION_TREE = [
+  {
+    id: "Quiz",
+    label: "Quiz (کوییز)",
+    open: true,
+    children: [
+      {
+        id: "Global",
+        label: "Global (جهانی)",
+        open: true,
+        countries: [{ id: "Global", label: "Global (جهانی)" }],
       },
     ],
   },
@@ -156,11 +194,33 @@ const QUIZ_ROOMS = [
   { id: "Advin Quiz AI 01", name: "Advin Quiz AI 01", continent: "Quiz", subregion: "Global", country: "Global", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
+// Backgammon rooms: dedicated 2-player PvP and AI rooms per country (never mixed).
+const BACKGAMMON_ROOMS = [
+  { id: "Iran Backgammon Room 01", name: "Iran Backgammon Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Backgammon Room 02", name: "Iran Backgammon Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Backgammon AI 01", name: "Iran Backgammon AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UAE Backgammon Room 01", name: "UAE Backgammon Room 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UAE Backgammon AI 01", name: "UAE Backgammon AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Japan Backgammon Room 01", name: "Japan Backgammon Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Japan Backgammon AI 01", name: "Japan Backgammon AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Germany Backgammon Room 01", name: "Germany Backgammon Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Germany Backgammon AI 01", name: "Germany Backgammon AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "France Backgammon Room 01", name: "France Backgammon Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "France Backgammon AI 01", name: "France Backgammon AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UK Backgammon Room 01", name: "UK Backgammon Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UK Backgammon AI 01", name: "UK Backgammon AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "USA Backgammon Room 01", name: "USA Backgammon Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "USA Backgammon AI 01", name: "USA Backgammon AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Canada Backgammon Room 01", name: "Canada Backgammon Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Canada Backgammon AI 01", name: "Canada Backgammon AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+];
+
 function buildDefaultRooms() {
   return [
     ...HOKM_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_HOKM })),
     ...HOKM2_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_HOKM2 })),
     ...QUIZ_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_QUIZ })),
+    ...BACKGAMMON_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_BACKGAMMON })),
   ];
 }
 
@@ -168,17 +228,32 @@ function buildDefaultRegionTree() {
   return JSON.parse(JSON.stringify(REGION_TREE));
 }
 
+function buildDefaultRegionTrees() {
+  return {
+    hokm: buildDefaultRegionTree(),
+    hokm2: buildDefaultRegionTree(),
+    quiz: JSON.parse(JSON.stringify(QUIZ_REGION_TREE)),
+    backgammon: buildDefaultRegionTree(),
+  };
+}
+
 module.exports = {
   GAME_MODE_HOKM,
   GAME_MODE_HOKM2,
   GAME_MODE_QUIZ,
+  GAME_MODE_BACKGAMMON,
   normalizeGameMode,
   isHokm2Text,
   isQuizText,
+  isBackgammonText,
   inferGameModeForRoom,
   buildDefaultRooms,
   buildDefaultRegionTree,
+  buildDefaultRegionTrees,
+  REGION_TREE,
+  QUIZ_REGION_TREE,
   HOKM_ROOMS,
   HOKM2_ROOMS,
   QUIZ_ROOMS,
+  BACKGAMMON_ROOMS,
 };
