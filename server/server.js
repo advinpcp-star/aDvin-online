@@ -8,6 +8,8 @@ const WebSocket = require("ws");
 const { pool, initDb, loadLobbySettings, saveLobbySettings , loadHostModerationDb, saveHostModerationDb} = require("./db");
 const hokmCore = require("./public/hokm-core.js");
 const hokm2Core = require("./public/hokm2-core.js");
+const quizQuestions = require("./quiz_questions.js");
+const { createQuizEngine } = require("./quiz_engine.js");
 const { createJsonStore } = require("./json_store");
 const { createPerfDiag } = require("./perf_diag");
 const {
@@ -17,6 +19,7 @@ const {
   buildDefaultRegionTree,
   GAME_MODE_HOKM,
   GAME_MODE_HOKM2,
+  GAME_MODE_QUIZ,
 } = require("./game_catalog");
 
 let createAdminGuard = null;
@@ -222,7 +225,7 @@ const LIVE_OBSERVER_BLOCKED_MESSAGE =
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
-const LADDER_GAMES = ["all", "hokm", "hokm2"];
+const LADDER_GAMES = ["all", "hokm", "hokm2", "quiz"];
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -255,6 +258,11 @@ const PAGE_ROUTES = {
   "/hokm2.html": ["hokm2.html"],
   "/host2": ["host2.html"],
   "/host2.html": ["host2.html"],
+  "/host_quiz": ["host_quiz.html"],
+  "/host_quiz.html": ["host_quiz.html"],
+  "/quiz": ["quiz/quiz.html"],
+  "/quiz/": ["quiz/quiz.html"],
+  "/quiz/quiz.html": ["quiz/quiz.html"],
   "/ladder": ["ladder.html", "ladder_2.html"],
   "/ladder.html": ["ladder.html", "ladder_2.html"],
 };
@@ -305,6 +313,7 @@ let mutedUsers = {};
 let dbReady = false;
 let usersWriteQueue = Promise.resolve();
 let wss = null;
+let quizEngine = null;
 
 function withUsersLock(fn) {
   const next = usersWriteQueue.then(() => fn());
@@ -405,7 +414,7 @@ async function verifyRoomPasswordAsync(password, storedHash) {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-const LOBBY_CATALOG_VERSION = 3;
+const LOBBY_CATALOG_VERSION = 4;
 
 function roomGameMode(room) {
   return room ? normalizeGameMode(room.gameMode) : GAME_MODE_HOKM;
@@ -480,9 +489,12 @@ function applyLobbyConfigPayload(cfg) {
       }
       changed = true;
     } else if (savedVersion < LOBBY_CATALOG_VERSION) {
-      // v3: only add the new default 2P AI rooms; respect admin deletions of older rooms.
+      // v3: add the new default 2P AI rooms. v4: add the default Advin Quiz rooms.
+      // Admin deletions of older rooms are respected.
       for (const d of buildDefaultRooms()) {
-        if (!d.isAiRoom || d.gameMode !== GAME_MODE_HOKM2) continue;
+        const isNewHokm2Ai = savedVersion < 3 && d.isAiRoom && d.gameMode === GAME_MODE_HOKM2;
+        const isNewQuiz = d.gameMode === GAME_MODE_QUIZ;
+        if (!isNewHokm2Ai && !isNewQuiz) continue;
         if (rooms.has(d.id)) continue;
         rooms.set(d.id, makeRoomRecord(d));
         changed = true;
@@ -869,6 +881,9 @@ function normalizeLadderGame(game) {
   if (["hokm2", "hokm_2", "hokm-2", "hokm 2", "hokm2p", "2p", "2", "2player", "2-player"].includes(g)) {
     return "hokm2";
   }
+  if (["quiz", "advin_quiz", "advin-quiz", "advinquiz", "quiz2", "کوییز", "کوئیز"].includes(g)) {
+    return "quiz";
+  }
   if (g === "hokm") return "hokm";
   return "hokm";
 }
@@ -885,7 +900,11 @@ function createDefaultLadderEntry() {
 
 function ensureUserGameLadders(user) {
   if (!user || typeof user !== "object") {
-    return { hokm: createDefaultLadderEntry(), hokm2: createDefaultLadderEntry() };
+    return {
+      hokm: createDefaultLadderEntry(),
+      hokm2: createDefaultLadderEntry(),
+      quiz: createDefaultLadderEntry(),
+    };
   }
   const basePoints = Number.isFinite(Number(user.ladderPoints)) ? Number(user.ladderPoints) : 1000;
   const baseWins = Math.max(0, Number(user.wins) || 0);
@@ -920,6 +939,17 @@ function ensureUserGameLadders(user) {
     user.gameLadders.hokm2.losses = Math.max(0, Number(user.gameLadders.hokm2.losses) || 0);
     user.gameLadders.hokm2.season = Math.max(1, Number(user.gameLadders.hokm2.season) || 1);
   }
+  // Advin Quiz ladder: completely independent from the Hokm ladders.
+  if (!user.gameLadders.quiz || typeof user.gameLadders.quiz !== "object") {
+    user.gameLadders.quiz = createDefaultLadderEntry();
+  } else {
+    user.gameLadders.quiz.points = Number.isFinite(Number(user.gameLadders.quiz.points))
+      ? Number(user.gameLadders.quiz.points)
+      : 1000;
+    user.gameLadders.quiz.wins = Math.max(0, Number(user.gameLadders.quiz.wins) || 0);
+    user.gameLadders.quiz.losses = Math.max(0, Number(user.gameLadders.quiz.losses) || 0);
+    user.gameLadders.quiz.season = Math.max(1, Number(user.gameLadders.quiz.season) || 1);
+  }
   return user.gameLadders;
 }
 
@@ -937,7 +967,7 @@ function computeUserScores(user, game = "hokm") {
   let season = 1;
 
   if (g === "all") {
-    const entries = [ladders.hokm, ladders.hokm2].filter(Boolean);
+    const entries = [ladders.hokm, ladders.hokm2, ladders.quiz].filter(Boolean);
     if (entries.length) {
       ladderPoints = Math.round(
         entries.reduce((acc, e) => acc + (Number.isFinite(Number(e.points)) ? Number(e.points) : 1000), 0) /
@@ -948,7 +978,7 @@ function computeUserScores(user, game = "hokm") {
       season = Math.max(...entries.map((e) => Number(e.season) || 1));
     }
   } else {
-    const entry = (g === "hokm2" ? ladders.hokm2 : ladders.hokm) || createDefaultLadderEntry();
+    const entry = ladders[g] || ladders.hokm || createDefaultLadderEntry();
     ladderPoints = Number.isFinite(Number(entry.points)) ? Number(entry.points) : 1000;
     wins = Number(entry.wins) || 0;
     losses = Number(entry.losses) || 0;
@@ -1183,6 +1213,7 @@ function buildUserProfile(user) {
   const ladders = ensureUserGameLadders(user);
   const hokmPoints = Number.isFinite(Number(ladders.hokm.points)) ? Number(ladders.hokm.points) : 1000;
   const hokm2Points = Number.isFinite(Number(ladders.hokm2.points)) ? Number(ladders.hokm2.points) : 1000;
+  const quizPoints = Number.isFinite(Number(ladders.quiz.points)) ? Number(ladders.quiz.points) : 1000;
   return {
     level,
     xp,
@@ -1191,7 +1222,8 @@ function buildUserProfile(user) {
     onlinePoints,
     ladderPoints: hokmPoints,
     ladderPointsHokm2: hokm2Points,
-    ladderByGame: { hokm: hokmPoints, hokm2: hokm2Points },
+    ladderPointsQuiz: quizPoints,
+    ladderByGame: { hokm: hokmPoints, hokm2: hokm2Points, quiz: quizPoints },
   };
 }
 
@@ -1791,6 +1823,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         level: clampRoomLevel(u.level, 1),
         ladderPoints: Number(userLadders.hokm.points ?? 1000),
         ladderPointsHokm2: Number(userLadders.hokm2.points ?? 1000),
+        ladderPointsQuiz: Number(userLadders.quiz?.points ?? 1000),
         online: onlineKeys.has(key),
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -1815,6 +1848,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         level: 1,
         ladderPoints: 1000,
         ladderPointsHokm2: 1000,
+        ladderPointsQuiz: 1000,
         online: true,
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -2287,6 +2321,12 @@ async function handleApiRoute(req, res, urlPath) {
         losses: Number(userLadders.hokm2.losses) || 0,
         season: Math.max(1, Number(userLadders.hokm2.season) || 1),
       },
+      quiz: {
+        points: Number(userLadders.quiz.points) || 1000,
+        wins: Number(userLadders.quiz.wins) || 0,
+        losses: Number(userLadders.quiz.losses) || 0,
+        season: Math.max(1, Number(userLadders.quiz.season) || 1),
+      },
     };
     let matches = [];
 
@@ -2331,6 +2371,9 @@ async function handleApiRoute(req, res, urlPath) {
         winsHokm2: playerLadder.hokm2.wins,
         lossesHokm2: playerLadder.hokm2.losses,
         ladderPointsHokm2: playerLadder.hokm2.points,
+        winsQuiz: playerLadder.quiz.wins,
+        lossesQuiz: playerLadder.quiz.losses,
+        ladderPointsQuiz: playerLadder.quiz.points,
         ladders: playerLadder,
         ...profile,
       },
@@ -2440,6 +2483,7 @@ async function handleApiRoute(req, res, urlPath) {
       onlinePoints: profile.onlinePoints,
       ladderPoints: profile.ladderPoints,
       ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladderPointsQuiz: profile.ladderPointsQuiz,
       ladders: profile.ladderByGame,
       isAdmin: isAdminUser(sess.username),
     });
@@ -2507,6 +2551,7 @@ async function handleApiRoute(req, res, urlPath) {
         gameLadders: {
           hokm: { points: 1000, wins: 0, losses: 0, season: 1 },
           hokm2: { points: 1000, wins: 0, losses: 0, season: 1 },
+          quiz: { points: 1000, wins: 0, losses: 0, season: 1 },
         },
         matchHistory: [],
         username,
@@ -2546,6 +2591,7 @@ async function handleApiRoute(req, res, urlPath) {
       onlinePoints: profile.onlinePoints,
       ladderPoints: profile.ladderPoints,
       ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladderPointsQuiz: profile.ladderPointsQuiz,
       ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(username),
@@ -2579,6 +2625,7 @@ async function handleApiRoute(req, res, urlPath) {
       onlinePoints: profile.onlinePoints,
       ladderPoints: profile.ladderPoints,
       ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladderPointsQuiz: profile.ladderPointsQuiz,
       ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(user.username),
@@ -3086,6 +3133,11 @@ const LEAVE_PENALTY_POINTS = 50;
 function applyLeaveMatchPenalty(room, host, leaverName) {
   if (!room || !host || !host.match) return;
   const match = host.match;
+  // Advin Quiz: leaving counts as a loss (ladder -5 in PvP only) with no extra -50 penalty.
+  if (match.game === "quiz") {
+    if (quizEngine) quizEngine.forfeitSeat(room, host, leaverName);
+    return;
+  }
   if (match.phase === "ended" || match.penaltyAppliedOnce) return;
   match.penaltyAppliedOnce = true;
   match.phase = "ended";
@@ -3134,6 +3186,9 @@ function clearMatchTimer(match) {
     clearTimeout(match.botTimer);
     match.botTimer = null;
   }
+  if (match && match.game === "quiz" && quizEngine) {
+    quizEngine.clearTimers(match);
+  }
 }
 
 function closeHostNow(room, host) {
@@ -3144,6 +3199,17 @@ function closeHostNow(room, host) {
     hostCleanupTimers.delete(key);
   }
   clearMatchTimer(host.match);
+  if (host.match && host.match.game === "quiz" && quizEngine) {
+    quizEngine.cancelMatch(host.match);
+    const cancelPayload = {
+      type: "MATCH_CANCELLED",
+      roomId: room.id,
+      hostCode: host.code,
+      message: "میز بسته شد؛ بازی لغو شد و هیچ امتیازی ثبت نشد.",
+    };
+    for (const p of host.players || []) send(p.ws, cancelPayload);
+    for (const obs of host.observers || []) send(obs.ws, cancelPayload);
+  }
   for (const obs of host.observers || []) {
     const obsMember = room.members.get(obs.ws);
     if (obsMember && obsMember.hostCode === host.code) {
@@ -3294,7 +3360,7 @@ function broadcastMatchState(room, host) {
   const match = host && host.match;
   if (!match) return 0;
   let bytes = 0;
-  if (match.game === "hokm2") {
+  if (match.game === "hokm2" || match.game === "quiz") {
     for (const s of match.seats) bytes += sendMatchStateToSeat(room, host, s);
     let obsRaw = null;
     for (const obs of host.observers || []) {
@@ -3303,7 +3369,7 @@ function broadcastMatchState(room, host) {
       obs.ws.send(obsRaw);
       bytes += obsRaw.length;
     }
-    markActive("match_broadcast", { roomId: room.id, hostCode: host.code, detail: `hokm2:${match.phase}` });
+    markActive("match_broadcast", { roomId: room.id, hostCode: host.code, detail: `${match.game}:${match.phase}` });
     match.lastBroadcastBytes = bytes;
     return bytes;
   }
@@ -3623,15 +3689,45 @@ function buildSeatsForHost2(host) {
 
 function refreshMatchSeatsForHost(host) {
   if (!host || !host.match) return;
+  if (host.match.game === "quiz") {
+    if (quizEngine) quizEngine.refreshSeats(host);
+    return;
+  }
   if (host.match.game === "hokm2") host.match.seats = buildSeatsForHost2(host);
   else host.match.seats = buildSeatsForHost(host);
 }
 
 function buildMatchPayloadFor(room, host, seatIndex, role) {
   const match = host && host.match;
+  if (match && match.game === "quiz") return quizEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "hokm2") return buildHokm2PublicPayload(room, host, seatIndex, role || "player");
   return buildPublicMatchPayload(room, host, seatIndex, role || "player");
 }
+
+function maxSeatsForHost(host) {
+  if (!host) return 4;
+  if (host.game === "quiz") return Math.max(1, Math.min(8, Number(host.maxPlayers) || 4));
+  if (host.game === "hokm2") return 2;
+  return Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
+}
+
+// Advin Quiz engine (third gameMode: "quiz"). Hokm 4P / 2P paths never go through it.
+quizEngine = createQuizEngine({
+  OPEN: WebSocket.OPEN,
+  send,
+  broadcastMatchState,
+  broadcastRoomState,
+  cancelHostCleanup,
+  withUsersLock,
+  loadUsersStore,
+  saveUsersStore,
+  ensureUserGameLadders,
+  normalizeUserKey,
+  isAdminUser,
+  isRoomAiMode,
+  getQuizQuestions: quizQuestions.getQuizQuestions,
+  logError: (err) => appendAppErrorLog("quiz_engine", err),
+});
 
 // Starts a 2P match with strict PvP/AI separation:
 // - AI room: the bot takes the first free seat among [0,1] (seat 1 when the
@@ -4236,7 +4332,12 @@ function serializeHost(h) {
     code: h.code,
     ownerKey: resolveHostOwnerKey(h),
     isPersonalHost: true,
-    title: h.game === "hokm2" ? (h.title || `میز حکم دو نفره ${hostNameVal || ""}`) : `هاست ${hostNameVal || ""}`,
+    title:
+      h.game === "hokm2"
+        ? (h.title || `میز حکم دو نفره ${hostNameVal || ""}`)
+        : h.game === "quiz"
+        ? (h.title || `میز ادوین کوییز ${hostNameVal || ""}`)
+        : `هاست ${hostNameVal || ""}`,
     game: h.game,
     hostName: hostNameVal,
     count: h.players.length,
@@ -4256,6 +4357,7 @@ function serializeHost(h) {
     targetScore: h.match?.targetScore ?? h.targetScore ?? 7,
     turnSec: h.match?.turnSec ?? h.turnSec ?? 30,
     specials: h.match?.specials || h.specials || null,
+    quizConfig: h.game === "quiz" ? (h.quizConfig || h.match?.config || null) : null,
     mutedUsers: Array.from((h.mutedUsers instanceof Set ? h.mutedUsers : new Set())),
     bannedUsers: Array.from((h.bannedUsers instanceof Map ? h.bannedUsers.keys() : new Set())),
     players: h.players.map((p) => ({
@@ -4323,6 +4425,7 @@ function serializeRoomMembers(room) {
       onlinePoints: profile.onlinePoints,
       ladderPoints: profile.ladderPoints,
       ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladderPointsQuiz: profile.ladderPointsQuiz,
       ladders: profile.ladderByGame,
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
@@ -4368,11 +4471,13 @@ function buildLobbyRoomsPayloads() {
   const all = getLobbyRoomsSummary();
   const hokm = all.filter((r) => r.gameMode === GAME_MODE_HOKM);
   const hokm2 = all.filter((r) => r.gameMode === GAME_MODE_HOKM2);
+  const quiz = all.filter((r) => r.gameMode === GAME_MODE_QUIZ);
   return {
-    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length },
+    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, quiz: quiz.length },
     all: JSON.stringify({ type: "LOBBY_ROOMS", rooms: all }),
     hokm: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm }),
     hokm2: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm2 }),
+    quiz: JSON.stringify({ type: "LOBBY_ROOMS", rooms: quiz }),
   };
 }
 
@@ -4382,6 +4487,7 @@ function sendLobbyRoomsTo(ws, payloads) {
   if (!ws || ws.readyState !== WebSocket.OPEN) return false;
   const game = ws.meta && ws.meta.lobbyGame;
   if (game === GAME_MODE_HOKM2) ws.send(payloads.hokm2);
+  else if (game === GAME_MODE_QUIZ) ws.send(payloads.quiz);
   else if (game === GAME_MODE_HOKM) ws.send(payloads.hokm);
   else ws.send(payloads.all);
   return true;
@@ -4404,7 +4510,7 @@ function broadcastLobbyRoomsNow() {
   perfDiag.timing(
     "lobby_rooms_broadcast",
     t0,
-    { rooms: payloads.counts.all, hokm: payloads.counts.hokm, hokm2: payloads.counts.hokm2, clients, bytes: payloads.all.length },
+    { rooms: payloads.counts.all, hokm: payloads.counts.hokm, hokm2: payloads.counts.hokm2, quiz: payloads.counts.quiz, clients, bytes: payloads.all.length },
     3
   );
 }
@@ -4592,6 +4698,7 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     existingMember.onlinePoints = profile.onlinePoints;
     existingMember.ladderPoints = profile.ladderPoints;
     existingMember.ladderPointsHokm2 = profile.ladderPointsHokm2;
+    existingMember.ladderPointsQuiz = profile.ladderPointsQuiz;
     existingMember.ladders = profile.ladderByGame;
     ws.meta.roomId = room.id;
     if (existingMember.hostCode) {
@@ -4636,6 +4743,7 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     onlinePoints: profile.onlinePoints,
     ladderPoints: profile.ladderPoints,
     ladderPointsHokm2: profile.ladderPointsHokm2,
+    ladderPointsQuiz: profile.ladderPointsQuiz,
     ladders: profile.ladderByGame,
     ready: false,
     isAdmin: adminFlag,
@@ -4862,9 +4970,12 @@ wss.on("connection", (ws, req) => {
           return send(ws, {
             type: "ERROR",
             code: "ROOM_GAME_MISMATCH",
-            message: roomGameMode(room) === GAME_MODE_HOKM2
-              ? "این روم مخصوص «حکم دو نفره» است؛ از بخش «حکم دو نفره» وارد شو."
-              : "این روم مخصوص «حکم چهار نفره» است؛ از بخش «حکم» وارد شو.",
+            message:
+              roomGameMode(room) === GAME_MODE_QUIZ
+                ? "این روم مخصوص «ادوین کوییز» است؛ از بخش «ادوین کوییز» وارد شو."
+                : roomGameMode(room) === GAME_MODE_HOKM2
+                ? "این روم مخصوص «حکم دو نفره» است؛ از بخش «حکم دو نفره» وارد شو."
+                : "این روم مخصوص «حکم چهار نفره» است؛ از بخش «حکم» وارد شو.",
           });
         }
       }
@@ -5111,14 +5222,17 @@ wss.on("connection", (ws, req) => {
       // Room isolation: the room itself decides the game; a 4P room never hosts
       // a 2P table (and a 2P room never hosts a 4P/AI table).
       if (msg.game !== undefined && msg.game !== null && String(msg.game).trim() !== "") {
-        const wantGame = String(msg.game || msg.gameType || "").toLowerCase() === "hokm2" ? GAME_MODE_HOKM2 : GAME_MODE_HOKM;
+        const wantGame = normalizeGameMode(msg.game || msg.gameType);
         if (wantGame !== roomMode) {
           return send(ws, {
             type: "ERROR",
             code: "ROOM_GAME_MISMATCH",
-            message: roomMode === GAME_MODE_HOKM2
-              ? "این روم مخصوص «حکم دو نفره» است؛ میز دو نفره اینجا ساخته می‌شود."
-              : "در این روم فقط میز حکم چهار نفره ساخته می‌شود؛ برای حکم دو نفره از بخش «حکم دو نفره» وارد شو.",
+            message:
+              roomMode === GAME_MODE_QUIZ
+                ? "این روم مخصوص «ادوین کوییز» است؛ میز کوییز اینجا ساخته می‌شود."
+                : roomMode === GAME_MODE_HOKM2
+                ? "این روم مخصوص «حکم دو نفره» است؛ میز دو نفره اینجا ساخته می‌شود."
+                : "در این روم فقط میز حکم چهار نفره ساخته می‌شود؛ برای حکم دو نفره از بخش «حکم دو نفره» وارد شو.",
           });
         }
       }
@@ -5128,6 +5242,50 @@ wss.on("connection", (ws, req) => {
       while (findHostInRoom(room, code)) code = makeCode();
 
       const requestedGame = roomMode;
+      if (requestedGame === GAME_MODE_QUIZ) {
+        const qCfg = quizEngine.normalizeQuizConfig(msg, {});
+        const defaultQuizTitle = roomAiMode ? `میز AI ادوین کوییز ${name}` : `میز ادوین کوییز ${name}`;
+        const qTitle = String(msg.title || msg.roomName || defaultQuizTitle).trim().slice(0, 28) || defaultQuizTitle;
+        const host = {
+          code,
+          title: qTitle,
+          game: GAME_MODE_QUIZ,
+          hostName: name,
+          owner: name,
+          creator: name,
+          maxPlayers: qCfg.playerCount,
+          humanSlots: qCfg.playerCount,
+          botCount: 0,
+          botSeats: [],
+          isAiHost: roomAiMode,
+          botNames: [],
+          quizConfig: qCfg,
+          players: [{ seat: 0, name, ready: true, ws }],
+          observers: [],
+          kicked: new Set(),
+          match: null,
+        };
+        getHostStore(room, host.isAiHost).set(code, host);
+        cancelHostCleanup(room, code);
+        member.hostCode = code;
+        member.ready = true;
+        send(ws, {
+          type: "HOST_CREATED",
+          roomId: room.id,
+          hostCode: code,
+          host: serializeHost(host),
+        });
+        broadcastRoomState(room);
+        broadcastLobbyRooms();
+        perfDiag.timing("create_host", tCreate, {
+          roomId: room.id,
+          hostCode: code,
+          game: requestedGame,
+          botCount: 0,
+          handlerMs: perfDiag.elapsedMs(tCreate),
+        });
+        return;
+      }
       const isTwoPlayerHost = requestedGame === "hokm2";
       const rawBotCount = Math.max(0, Math.min(3, Number(msg.botCount) || 0));
       // Strict PvP/AI separation: bots only exist inside AI rooms. In a 2P AI
@@ -5255,7 +5413,7 @@ wss.on("connection", (ws, req) => {
       } else {
         host.players = host.players || [];
         const humanSlots = Number(host.humanSlots) || Math.max(1, 4 - botSet.size);
-        const seatLimit = Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
+        const seatLimit = maxSeatsForHost(host);
         if (host.players.length < humanSlots) {
           for (let s = 0; s < seatLimit; s++) {
             if (taken.has(s) || botSet.has(s)) continue;
@@ -5430,8 +5588,12 @@ wss.on("connection", (ws, req) => {
         const minsLeft = Math.max(1, Math.ceil((banExp - Date.now()) / 60000));
         return send(ws, { type: "ERROR", message: `شما توسط سازندهٔ هاست اخراج شده‌اید (${minsLeft} دقیقه باقی‌مانده).` });
       }
-      const maxSeats = Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
-      const targetSeat = Math.max(0, Math.min(maxSeats - 1, Number(msg.seat)));
+      const maxSeats = maxSeatsForHost(host);
+      let targetSeat = Math.max(0, Math.min(maxSeats - 1, Number(msg.seat)));
+      if (host.game === GAME_MODE_QUIZ) {
+        const qCap = Math.max(1, Number(host.quizConfig && host.quizConfig.playerCount) || Number(host.maxPlayers) || 4);
+        targetSeat = Math.min(targetSeat, qCap - 1);
+      }
       const targetKey = normalizeUserKey(name);
       const meBeforeSeat = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === targetKey);
       if (!meBeforeSeat && host.match && host.match.phase !== "ended") {
@@ -5488,6 +5650,9 @@ wss.on("connection", (ws, req) => {
       if (!isHostCreator(host, ws, name)) {
         return send(ws, { type: "ERROR", message: "فقط و فقط سازندهٔ هاست می‌تواند بات اضافه یا حذف کند." });
       }
+      if (host.game === GAME_MODE_QUIZ) {
+        return send(ws, { type: "ERROR", message: "در ادوین کوییز، بات‌ها هنگام شروع بازی به‌صورت خودکار جای صندلی‌های خالی را پر می‌کنند." });
+      }
       const isAiRoom = isRoomAiMode(room);
       const isHokm2 = isHokm2Host(host);
       if (!isAiRoom) {
@@ -5524,6 +5689,27 @@ wss.on("connection", (ws, req) => {
         refreshMatchSeatsForHost(host);
         broadcastMatchState(room, host);
       }
+      broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "SET_QUIZ_CONFIG") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = findHostInRoom(room, code);
+      if (!host) {
+        return send(ws, { type: "ERROR", code: "QUIZ_HOST_NOT_FOUND", message: "هاست پیدا نشد." });
+      }
+      if (host.game !== GAME_MODE_QUIZ) {
+        return send(ws, { type: "ERROR", message: "این میز ادوین کوییز نیست." });
+      }
+      if (!isHostCreator(host, ws, name)) {
+        return send(ws, { type: "ERROR", message: "فقط سازندهٔ میز می‌تواند تنظیمات بازی را تغییر دهد." });
+      }
+      if (host.match && host.match.phase !== "ended") {
+        return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
+      }
+      const cfg = quizEngine.normalizeQuizConfig(msg, host.quizConfig || {});
+      quizEngine.applyHostConfig(room, host, cfg);
       broadcastRoomState(room);
       return;
     }
@@ -5588,6 +5774,21 @@ wss.on("connection", (ws, req) => {
           message: "بازی با هوش مصنوعی فقط در روم‌های AI مجاز است.",
         });
       }
+      if (host.game === GAME_MODE_QUIZ) {
+        if (!isHostCreator(host, ws, name)) {
+          return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
+        }
+        const creatorQ = (host.players || []).find(
+          (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+        );
+        if (creatorQ) {
+          creatorQ.ws = ws;
+          creatorQ.ready = true;
+        }
+        const res = quizEngine.startHostMatch(room, host, {}, { aiRoom: true });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
+      }
       if (isHokm2Host(host)) {
         if (!isHostCreator(host, ws, name)) {
           return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
@@ -5623,6 +5824,12 @@ wss.on("connection", (ws, req) => {
       const seatedInAi = isAiRoomHost && Array.isArray(host.players) && host.players.some((p) => normalizeUserKey(p.name) === normalizeUserKey(name));
       if (!isHostCreator(host, ws, name) && !creatorBySeat0 && !seatedInAi) {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
+      }
+
+      if (host.game === GAME_MODE_QUIZ) {
+        const res = quizEngine.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room) });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
       }
 
       if (isHokm2Host(host)) {
@@ -5735,10 +5942,21 @@ wss.on("connection", (ws, req) => {
         hp.ws = ws;
         member.hostCode = code;
       }
-      if (!host.match && isRoomAiMode(room) && !isHokm2Host(host)) {
+      if (!host.match && isRoomAiMode(room) && !isHokm2Host(host) && host.game !== GAME_MODE_QUIZ) {
         startAiHostMatch(room, host, ws, name, { bots: host.botCount || 3 });
       }
       if (!host.match) {
+        if (host.game === GAME_MODE_QUIZ) {
+          return send(
+            ws,
+            quizEngine.buildLobbyPayload(
+              room,
+              host,
+              !ho && hp ? Number(hp.seat) : -1,
+              !ho && hp ? "player" : "observer"
+            )
+          );
+        }
         const isH2Lobby = isHokm2Host(host);
         const lobbySeats = isH2Lobby ? buildSeatsForHost2(host) : buildSeatsForHost(host);
         return send(ws, {
@@ -5852,7 +6070,12 @@ wss.on("connection", (ws, req) => {
           cancelVotesSeats.push(Number(p.seat));
         }
       }
-      const requiredVotes = host.match.game === "hokm2" ? HOKM2_CANCEL_VOTES_REQUIRED : CANCEL_VOTES_REQUIRED;
+      const requiredVotes =
+        host.match.game === GAME_MODE_QUIZ
+          ? quizEngine.cancelVotesRequired(host.match)
+          : host.match.game === "hokm2"
+          ? HOKM2_CANCEL_VOTES_REQUIRED
+          : CANCEL_VOTES_REQUIRED;
       const updatePayload = {
         type: "CANCEL_VOTE_UPDATE",
         roomId: room.id,
@@ -5871,6 +6094,10 @@ wss.on("connection", (ws, req) => {
       if (votesCount >= requiredVotes) {
         host.match.phase = "ended";
         clearMatchTimer(host.match);
+        if (host.match.game === GAME_MODE_QUIZ && quizEngine) {
+          quizEngine.cancelMatch(host.match);
+          quizEngine.resetHostAfterCancel(host, host.match);
+        }
         const cancelPayload = {
           type: "MATCH_CANCELLED",
           roomId: room.id,
@@ -5891,7 +6118,8 @@ wss.on("connection", (ws, req) => {
           (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
         );
         if (wasPlayer) {
-          applyLeaveMatchPenalty(room, host, name);
+          if (host.match.game === GAME_MODE_QUIZ) quizEngine.forfeitSeat(room, host, name);
+          else applyLeaveMatchPenalty(room, host, name);
         }
       }
       removeFromHost(room, ws);
@@ -5934,6 +6162,18 @@ wss.on("connection", (ws, req) => {
           handlerMs: perfDiag.elapsedMs(tAction),
         });
       };
+      if (host.match.game === GAME_MODE_QUIZ) {
+        if (action.type === "answer") {
+          quizEngine.applyHumanAnswer(room, host, Number(hp.seat), action.option);
+          logPlayerAction("answer", { option: String(action.option ?? "") }, "quiz");
+        } else if (action.type === "new_match") {
+          if (isHostCreator(host, ws, name)) {
+            const res = quizEngine.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room), forceNew: true });
+            logPlayerAction("new_match", res && res.ok ? null : { error: (res && res.code) || "failed" }, "quiz");
+          }
+        }
+        return;
+      }
       if (host.match.game === "hokm2") {
         const seat2 = Number(hp.seat);
         if (seat2 !== 0 && seat2 !== 1) return;
@@ -6022,6 +6262,7 @@ server.listen(PORT, async () => {
     rooms: rooms.size,
     hokmRooms: getLobbyRoomsSummary(GAME_MODE_HOKM).length,
     hokm2Rooms: getLobbyRoomsSummary(GAME_MODE_HOKM2).length,
+    quizRooms: getLobbyRoomsSummary(GAME_MODE_QUIZ).length,
     usersLoaded: Object.keys(loadUsersStore().users || {}).length,
   });
   if (process.env.DATABASE_URL) {

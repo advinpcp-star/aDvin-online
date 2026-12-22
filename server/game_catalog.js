@@ -1,24 +1,43 @@
-// Shared room catalog + gameMode helpers (Hokm 4-player vs Hokm 2-player).
+// Shared room catalog + gameMode helpers (Hokm 4-player, Hokm 2-player, Advin Quiz).
 // A room belongs to exactly one game mode; hosts/tables inherit the room mode,
-// so 2P and 4P rooms never leak into each other's lobby list.
+// so rooms of different games never leak into each other's lobby list.
 
 const GAME_MODE_HOKM = "hokm";
 const GAME_MODE_HOKM2 = "hokm2";
+const GAME_MODE_QUIZ = "quiz";
 
 function normalizeGameMode(value) {
-  return String(value || "").trim().toLowerCase() === GAME_MODE_HOKM2 ? GAME_MODE_HOKM2 : GAME_MODE_HOKM;
+  const raw = String(value || "").trim().toLowerCase();
+  if (raw === GAME_MODE_HOKM2) return GAME_MODE_HOKM2;
+  if (
+    raw === GAME_MODE_QUIZ ||
+    raw === "advin_quiz" ||
+    raw === "advin-quiz" ||
+    raw === "advinquiz" ||
+    raw === "quiz2" ||
+    raw === "کوییز" ||
+    raw === "کوئیز"
+  ) {
+    return GAME_MODE_QUIZ;
+  }
+  return GAME_MODE_HOKM;
 }
 
 function isHokm2Text(text) {
   return /hokm\s*2|hokm2|\b2\s*-?\s*p\b|2\s*-?\s*player|two\s*-?\s*player|دو\s*نفره|۲\s*نفره/i.test(String(text || ""));
 }
 
+function isQuizText(text) {
+  return /quiz|advin\s*quiz|کوییز|کوئیز/i.test(String(text || ""));
+}
+
 // Legacy rooms saved before gameMode existed: infer 2P from id/name, else 4P.
 function inferGameModeForRoom(room) {
   if (!room) return GAME_MODE_HOKM;
   const explicit = String(room.gameMode || "").trim().toLowerCase();
-  if (explicit === GAME_MODE_HOKM2 || explicit === GAME_MODE_HOKM) return explicit;
+  if (explicit === GAME_MODE_HOKM2 || explicit === GAME_MODE_HOKM || explicit === GAME_MODE_QUIZ) return explicit;
   const label = `${room.id || ""} ${room.name || ""}`;
+  if (isQuizText(label)) return GAME_MODE_QUIZ;
   return isHokm2Text(label) ? GAME_MODE_HOKM2 : GAME_MODE_HOKM;
 }
 
@@ -130,10 +149,18 @@ const HOKM2_ROOMS = [
   { id: "Canada 2P AI 01", name: "Canada 2P AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
+// Advin Quiz rooms: no country split, only PvP and AI rooms.
+const QUIZ_ROOMS = [
+  { id: "Advin Quiz Room 01", name: "Advin Quiz Room 01", continent: "Quiz", subregion: "Global", country: "Global", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Advin Quiz Room 02", name: "Advin Quiz Room 02", continent: "Quiz", subregion: "Global", country: "Global", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Advin Quiz AI 01", name: "Advin Quiz AI 01", continent: "Quiz", subregion: "Global", country: "Global", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+];
+
 function buildDefaultRooms() {
   return [
     ...HOKM_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_HOKM })),
     ...HOKM2_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_HOKM2 })),
+    ...QUIZ_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_QUIZ })),
   ];
 }
 
@@ -144,11 +171,14 @@ function buildDefaultRegionTree() {
 module.exports = {
   GAME_MODE_HOKM,
   GAME_MODE_HOKM2,
+  GAME_MODE_QUIZ,
   normalizeGameMode,
   isHokm2Text,
+  isQuizText,
   inferGameModeForRoom,
   buildDefaultRooms,
   buildDefaultRegionTree,
   HOKM_ROOMS,
   HOKM2_ROOMS,
+  QUIZ_ROOMS,
 };

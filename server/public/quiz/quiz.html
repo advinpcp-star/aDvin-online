@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ادوین کوییز — Advin Quiz</title>
+  <link rel="stylesheet" href="/quiz/quiz.css?v=108" />
+</head>
+<body>
+  <header class="qz-header">
+    <div class="qz-brand">
+      <div class="qz-logo">aDvin</div>
+      <span class="qz-pill qz-title-pill">🎯 ادوین کوییز <span dir="ltr">Advin Quiz</span></span>
+      <span class="qz-pill" id="modeChip">—</span>
+      <span class="qz-pill" id="configChip">—</span>
+    </div>
+    <div class="qz-header-side">
+      <span class="qz-pill" id="qChip">—</span>
+      <span class="qz-pill qz-timer" id="timerChip">—</span>
+      <span class="qz-pill" id="wsChip">در حال اتصال...</span>
+    </div>
+  </header>
+
+  <main class="qz-wrap">
+    <section class="qz-card qz-main" id="mainCard">
+      <div class="qz-loading">در حال اتصال به میز ادوین کوییز...</div>
+    </section>
+
+    <aside class="qz-side">
+      <div class="qz-card">
+        <div class="qz-side-head">
+          <strong>🏆 جدول امتیازهای بازی</strong>
+          <span id="playersCountChip" class="qz-mini">—</span>
+        </div>
+        <div id="playersList" class="qz-players"></div>
+        <div id="obsNote" class="qz-obs-note"></div>
+      </div>
+      <div class="qz-card" id="sideActionsCard">
+        <div id="sideActions"></div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toastWrap" class="qz-toast-wrap"></div>
+
+  <script src="/quiz/quiz.js?v=108"></script>
+</body>
+</html>

@@ -209,6 +209,7 @@
       <div class="tabs" role="tablist" aria-label="تب بازی‌ها">
         <button class="tab-btn active" type="button" data-game="hokm">حکم ۴ نفره (Hokm 4P)</button>
         <button class="tab-btn" type="button" data-game="hokm2">حکم دو نفره (Hokm 2 Players)</button>
+        <button class="tab-btn" type="button" data-game="quiz">ادوین کوییز (Advin Quiz)</button>
         <button class="tab-btn" type="button" data-game="all">همه بازی‌ها</button>
       </div>
 
@@ -258,14 +259,16 @@
     const GAME_TITLES = {
       hokm: "جدول رده‌بندی (لدر) حکم ۴ نفره (Hokm 4P)",
       hokm2: "جدول رده‌بندی (لدر) حکم دو نفره (Hokm 2 Players)",
+      quiz: "جدول رده‌بندی (لدر) ادوین کوییز (Advin Quiz)",
       all: "جدول رده‌بندی (همه بازی‌ها)",
     };
     const LADDER_HEAD_TITLES = {
       hokm: "امتیاز لدر حکم ۴ نفره",
       hokm2: "امتیاز لدر حکم دو نفره",
+      quiz: "امتیاز لدر ادوین کوییز",
       all: "میانگین لدر",
     };
-    const VALID_GAMES = new Set(["hokm", "hokm2", "all"]);
+    const VALID_GAMES = new Set(["hokm", "hokm2", "quiz", "all"]);
     const VALID_SORTS = new Set(["ladder", "level", "xp", "online"]);
 
     const params = new URLSearchParams(location.search);
@@ -312,7 +315,7 @@
 
     function renderPlayers(players) {
       if (!Array.isArray(players) || players.length === 0) {
-        const emptyGameLabel = currentGame === "hokm2" ? "حکم دو نفره" : (currentGame === "all" ? "همه بازی‌ها" : "حکم ۴ نفره");
+        const emptyGameLabel = currentGame === "hokm2" ? "حکم دو نفره" : (currentGame === "quiz" ? "ادوین کوییز" : (currentGame === "all" ? "همه بازی‌ها" : "حکم ۴ نفره"));
         ladderBody.innerHTML = `<tr><td colspan="9" class="status">هنوز امتیازی برای ${emptyGameLabel} ثبت نشده است.</td></tr>`;
         return;
       }

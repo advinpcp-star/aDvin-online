@@ -283,6 +283,7 @@
               <select id="gameSelect">
                 <option value="hokm">حکم ۴ نفره (hokm)</option>
                 <option value="hokm2">حکم ۲ نفره (hokm2)</option>
+                <option value="quiz">ادوین کوییز (quiz)</option>
               </select>
             </div>
 
@@ -319,6 +320,7 @@
               <select id="newRoomGame">
                 <option value="hokm">حکم ۴ نفره (hokm)</option>
                 <option value="hokm2">حکم ۲ نفره (hokm2)</option>
+                <option value="quiz">ادوین کوییز (quiz)</option>
               </select>
             </div>
             <div class="field" style="margin:0;">
@@ -743,10 +745,11 @@
         else if (rooms.length) muteRoomSelect.value = String(rooms[0].id);
       }
       roomsBody.innerHTML = rooms.map((r) => {
-        const is2p = String(r.gameMode || "").toLowerCase() === "hokm2";
+        const gm = String(r.gameMode || "").toLowerCase();
+        const modeLabel = gm === "hokm2" ? "حکم ۲ نفره" : gm === "quiz" ? "ادوین کوییز" : "حکم ۴ نفره";
         return `
         <tr data-room-id="${esc(r.id)}">
-          <td><strong>${esc(r.name)}</strong> <span class="badge">${is2p ? "حکم ۲ نفره" : "حکم ۴ نفره"}</span> ${r.isAiRoom ? '<span class="badge">AI</span>' : ''}</td>
+          <td><strong>${esc(r.name)}</strong> <span class="badge">${modeLabel}</span> ${r.isAiRoom ? '<span class="badge">AI</span>' : ''}</td>
           <td style="color:var(--muted);">${esc(r.continent)} / ${esc(r.subregion)} / ${esc(r.country)}</td>
           <td><input class="mini-input room-cap" type="number" min="4" max="48" value="${Number(r.maxPlayers || 12)}" style="width:70px;" /></td>
           <td><input class="mini-input room-lvl" type="number" min="1" max="50" value="${Number(r.minLevel || 1)}" style="width:66px;" /></td>
@@ -800,7 +803,7 @@
             <td><strong>${esc(u.username)}</strong></td>
             <td>${esc(u.uid ?? "-")}</td>
             <td>${Number(u.level || 1)}</td>
-            <td>${Number(u.ladderPoints ?? 1000)} / ${Number(u.ladderPointsHokm2 ?? 1000)}</td>
+            <td>${Number(u.ladderPoints ?? 1000)} / ${Number(u.ladderPointsHokm2 ?? 1000)} / ${Number(u.ladderPointsQuiz ?? 1000)}</td>
             <td><div class="row" style="gap:4px;">${badges.join(" ")}</div></td>
             <td><div class="row" style="gap:6px;">${actionButtons.join(" ")}</div></td>
           </tr>
@@ -913,10 +916,11 @@
     async function loadDashboard() {
       if (!adminToken) return showAuth();
       try {
-        const [meRes, ladderRes, ladder2Res, archRes] = await Promise.all([
+        const [meRes, ladderRes, ladder2Res, ladderQRes, archRes] = await Promise.all([
           adminFetch("/api/admin/me"),
           adminFetch("/api/admin/ladder-summary?game=hokm"),
           adminFetch("/api/admin/ladder-summary?game=hokm2"),
+          adminFetch("/api/admin/ladder-summary?game=quiz"),
           adminFetch("/api/admin/ladder-archives"),
         ]);
         if (!meRes.ok || !ladderRes.ok) throw new Error("LOAD_FAILED");
@@ -924,13 +928,14 @@
         const me = await meRes.json();
         const summary = await ladderRes.json();
         const summary2 = ladder2Res.ok ? await ladder2Res.json() : {};
+        const summaryQ = ladderQRes.ok ? await ladderQRes.json() : {};
         archivesCache = archRes.ok ? await archRes.json() : [];
         if (!Array.isArray(archivesCache)) archivesCache = archivesCache?.archives || [];
 
         document.getElementById("adminSessionInfo").textContent = "مدیر: " + (me.username || "ادمین");
         document.getElementById("statPlayers").textContent = String(summary.playersCount ?? 0);
         document.getElementById("statSeason").textContent =
-          (summary.currentSeason ?? 1) + " / " + (summary2.currentSeason ?? 1);
+          (summary.currentSeason ?? 1) + " / " + (summary2.currentSeason ?? 1) + " / " + (summaryQ.currentSeason ?? 1);
         document.getElementById("statArchives").textContent = String(archivesCache.length);
         renderArchives(archivesCache);
         await Promise.all([
@@ -1026,7 +1031,8 @@
     document.getElementById("createRoomBtn").addEventListener("click", async () => {
       clearAlert(roomMsg);
       try {
-        const gameMode = document.getElementById("newRoomGame").value === "hokm2" ? "hokm2" : "hokm";
+        const newRoomGameVal = document.getElementById("newRoomGame").value;
+        const gameMode = newRoomGameVal === "hokm2" ? "hokm2" : newRoomGameVal === "quiz" ? "quiz" : "hokm";
         const res = await adminFetch("/api/admin/rooms/create", {
           method: "POST",
           body: JSON.stringify({
@@ -1046,7 +1052,7 @@
         document.getElementById("newRoomName").value = "";
         document.getElementById("newRoomPass").value = "";
         const aiSuffix = document.getElementById("newRoomAi").checked ? " (AI)" : "";
-        setAlert(roomMsg, "ok", (gameMode === "hokm2" ? "روم حکم ۲ نفره" : "روم حکم ۴ نفره") + aiSuffix + " ساخته شد.");
+        setAlert(roomMsg, "ok", (gameMode === "hokm2" ? "روم حکم ۲ نفره" : gameMode === "quiz" ? "روم ادوین کوییز" : "روم حکم ۴ نفره") + aiSuffix + " ساخته شد.");
         await loadRooms();
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در ساخت روم.");
