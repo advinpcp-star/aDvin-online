@@ -69,6 +69,10 @@
     .crown{position:absolute;top:-17px;left:50%;transform:translateX(-50%);font-size:18px;color:var(--gold);display:none;text-shadow:0 2px 6px rgba(0,0,0,.6)}
     .player-node.hakem .crown{display:block}
     .tricks-badge{position:absolute;top:-4px;right:-8px;min-width:22px;height:22px;border-radius:999px;background:#fdf8ea;color:#0b2847;border:1px solid var(--gold);font-size:11px;font-weight:900;display:grid;place-items:center;padding:0 5px}
+    .score-chip{display:none;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030;border:1px solid #fff5d6;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:900;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.32)}
+    .score-chip.show{display:inline-block}
+    .team-won-text{display:none;background:rgba(12,59,74,.88);color:#fbe5a6;border:1px solid var(--gold-soft);border-radius:999px;padding:2px 9px;font-size:11px;font-weight:800;white-space:nowrap}
+    .team-won-text.show{display:inline-block}
     .cancel-badge{display:none;position:absolute;top:50%;left:calc(100% + 10px);z-index:80;background:rgba(153,27,27,.98);color:#fecaca;border:1px solid #f87171;border-radius:999px;padding:2px 9px;font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.55);pointer-events:none;transform:translateY(-50%)}
     .cancel-badge.show{display:inline-block}
     .name-tag{background:rgba(7,25,46,.75);border:1px solid var(--gold-soft);padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#f7f1e1}
@@ -229,7 +233,9 @@
             <span class="cancel-badge" id="oppCancelBadge">درخواست لغو بازی</span>
           </div>
           <span class="timer-pill" id="timerPillOpp"><span class="timer-pill" style="border:0;padding:0;background:none" id="timerTextOpp">30s</span><span class="timer-bar"><i id="timerBarOpp"></i></span></span>
+          <span class="score-chip" id="scOpp"></span>
         </div>
+        <span class="team-won-text" id="twOpp"></span>
         <div class="name-tag" id="oppNameTag">حریف <span class="hand-dots" id="oppDots"></span></div>
       </div>
     </div>
@@ -250,7 +256,9 @@
             <span class="cancel-badge" id="meCancelBadge">درخواست لغو بازی</span>
           </div>
           <span class="timer-pill" id="timerPillMe"><span id="timerTextMe">30s</span><span class="timer-bar"><i id="timerBarMe"></i></span></span>
+          <span class="score-chip" id="scMe"></span>
         </div>
+        <span class="team-won-text" id="twMe"></span>
         <div class="name-tag" id="meNameTag">شما (<span id="handCount">0</span>)</div>
       </div>
     </div>
@@ -316,8 +324,8 @@
       <h3 class="end-title" id="endTitle">نتیجه مسابقه</h3>
       <p class="modal-sub" id="endSub">مسابقه به پایان رسید.</p>
       <div class="end-scores">
-        <span class="end-score-pill" id="endScoreMe">شما: ۰ راند</span>
-        <span class="end-score-pill" id="endScoreOpp">حریف: ۰ راند</span>
+        <span class="end-score-pill" id="endScoreMe">شما: ۰ دست</span>
+        <span class="end-score-pill" id="endScoreOpp">حریف: ۰ دست</span>
       </div>
       <div class="xp-summary-box" id="xpSummaryBox" style="display:none"></div>
       <div class="end-actions">
@@ -354,8 +362,8 @@
     </div>
   </div>
 
-  <script src="/hokm-diag.js?v=106"></script>
-  <script src="/hokm2-core.js?v=106"></script>
+  <script src="/hokm-diag.js?v=107"></script>
+  <script src="/hokm2-core.js?v=107"></script>
   <script>
     (function(){
       var Diag = window.HokmDiag || { enabled: false, log: function(){}, measureFrame: function(){}, now: function(){ return Date.now(); }, round2: function(n){ return n; } };
@@ -394,6 +402,11 @@
       function byId(id){ return document.getElementById(id); }
       function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(m){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]; }); }
       function norm(s){ return String(s || "").trim().toLowerCase(); }
+      function setChip(el, txt, cls){
+        if(!el) return;
+        if(el.textContent !== txt) el.textContent = txt;
+        if(el.className !== cls) el.className = cls;
+      }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
       function rlabel(r){ return RANK_LABEL[r] || String(r); }
       function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
@@ -437,7 +450,7 @@
         if(isSharedMatch && !isObserver()) chips.push('<span class="mode-chip">میز ' + esc(hostCode) + '</span>');
         var s = state;
         if(s){
-          chips.push('<span class="mode-chip target">برد: ' + esc(s.targetScore || 7) + ' راند</span>');
+          chips.push('<span class="mode-chip target">برد: ' + esc(s.targetScore || 7) + ' دست</span>');
           if(s.phase !== "lobby"){
             chips.push('<span class="mode-chip">راند ' + esc(s.roundNumber || 1) + '</span>');
             if(s.trump) chips.push('<span class="mode-chip active-trump">حکم: ' + (SUIT_ICON[s.trump] || "") + " " + esc(suitName(s.trump)) + '</span>');
@@ -555,9 +568,9 @@
         else if(won === false) box.classList.add("lose");
         byId("endIcon").textContent = won === false ? "💔" : "🏆";
         byId("endTitle").textContent = won === true ? "برنده شدی!" : (won === false ? "باختی!" : ("برنده: " + winnerName));
-        byId("endSub").textContent = "امتیاز راندها: " + myRounds + " - " + oppRounds + " · مجموع دست‌های برده‌شده: " + myTricks + " - " + oppTricks;
-        byId("endScoreMe").textContent = (isObserver() ? "بازیکن ۱" : "شما") + ": " + myRounds + " راند";
-        byId("endScoreOpp").textContent = (isObserver() ? "بازیکن ۲" : "حریف") + ": " + oppRounds + " راند";
+        byId("endSub").textContent = "دست‌های برده: " + myRounds + " - " + oppRounds + " · مجموع دست‌های گرفته‌شده: " + myTricks + " - " + oppTricks;
+        byId("endScoreMe").textContent = (isObserver() ? "بازیکن ۱" : "شما") + ": " + myRounds + " دست";
+        byId("endScoreOpp").textContent = (isObserver() ? "بازیکن ۲" : "حریف") + ": " + oppRounds + " دست";
         renderXpSummary(s.xpSummary || null);
         var canNew = !isObserver() && Number(mySeat) === 0;
         byId("endNewMatchBtn").style.display = canNew ? "block" : "none";
@@ -595,8 +608,22 @@
         byId("oppAvatar").textContent = String(oppSeatObj.name || "ح").trim().slice(0, 1) || "ح";
 
         var tricksP = Array.isArray(s.tricksP) ? s.tricksP : [0, 0];
-        byId("meTricks").textContent = String(Number(tricksP[myVisSeat]) || 0);
-        byId("oppTricks").textContent = String(Number(tricksP[oppVisSeat]) || 0);
+        var myTricks = Number(tricksP[myVisSeat]) || 0;
+        var oppTricks = Number(tricksP[oppVisSeat]) || 0;
+        byId("meTricks").textContent = String(myTricks);
+        byId("oppTricks").textContent = String(oppTricks);
+
+        var rounds = Array.isArray(s.rounds) ? s.rounds : [0, 0];
+        var totalTricks = Array.isArray(s.totalTricksP) ? s.totalTricksP : [0, 0];
+        var myRounds = Number(rounds[myVisSeat]) || 0;
+        var oppRounds = Number(rounds[oppVisSeat]) || 0;
+        var inGame = Boolean(s.phase && s.phase !== "lobby");
+        var meLbl = isObserver() ? "بازیکن ۱" : "شما";
+        var oppLbl = isObserver() ? "بازیکن ۲" : "حریف";
+        setChip(byId("scMe"), meLbl + ": " + myRounds + " دست", inGame ? "score-chip show" : "score-chip");
+        setChip(byId("scOpp"), oppLbl + ": " + oppRounds + " دست", inGame ? "score-chip show" : "score-chip");
+        setChip(byId("twMe"), myTricks > 0 ? (myTricks + " دست‌های گرفته شده") : "", (inGame && myTricks > 0) ? "team-won-text show" : "team-won-text");
+        setChip(byId("twOpp"), oppTricks > 0 ? (oppTricks + " دست‌های گرفته شده") : "", (inGame && oppTricks > 0) ? "team-won-text show" : "team-won-text");
 
         byId("meNameTag").innerHTML = esc(isObserver() ? mySeatObj.name : "شما") + ' <span style="opacity:.85">(' + esc(mySeatObj.name) + ')</span> · <span id="handCount">' + (isObserver() ? "؟" : (Array.isArray(s.myHand) ? s.myHand.length : 0)) + '</span> برگ';
         var oppHandCount = Number(oppSeatObj.handCount) || 0;
@@ -607,11 +634,7 @@
         byId("meCancelBadge").classList.toggle("show", Boolean(cancelVotedSeats[myVisSeat]));
         byId("oppCancelBadge").classList.toggle("show", Boolean(cancelVotedSeats[oppVisSeat]));
 
-        var rounds = Array.isArray(s.rounds) ? s.rounds : [0, 0];
-        var totalTricks = Array.isArray(s.totalTricksP) ? s.totalTricksP : [0, 0];
         var subParts = [];
-        subParts.push("راندها: " + (Number(rounds[myVisSeat]) || 0) + " - " + (Number(rounds[oppVisSeat]) || 0));
-        subParts.push("دست‌ها: " + (Number(tricksP[myVisSeat]) || 0) + " - " + (Number(tricksP[oppVisSeat]) || 0));
         if(s.phase !== "lobby" && s.phase !== "ended") subParts.push("کل دست‌های مسابقه: " + (Number(totalTricks[myVisSeat]) || 0) + " - " + (Number(totalTricks[oppVisSeat]) || 0));
         return { subParts: subParts, myVisSeat: myVisSeat, oppVisSeat: oppVisSeat, mySeatObj: mySeatObj, oppSeatObj: oppSeatObj };
       }
@@ -655,7 +678,7 @@
         var statusEl = byId("boardStatus");
         var text = s.statusText || "";
         if(s.phase === "lobby") text = "در انتظار شروع بازی توسط میزبان...";
-        statusEl.innerHTML = esc(text) + '<div class="board-sub">' + esc(info.subParts.join(" · ")) + '</div>';
+        statusEl.innerHTML = esc(text) + (info.subParts.length ? ('<div class="board-sub">' + esc(info.subParts.join(" · ")) + '</div>') : "");
       }
 
       function renderHand(s, info){
