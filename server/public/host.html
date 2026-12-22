@@ -268,7 +268,7 @@
 
       <div class="obs-box">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-          <strong style="color:#e9d5ff" id="obsTitle">ناظرها / تماشاچی‌ها (0 / 5)</strong>
+          <strong style="color:#e9d5ff" id="obsTitle">ناظرها / تماشاچی‌ها (0)</strong>
           <span style="color:#d8b4fe">نیاز به آماده‌باش ندارند؛ فقط بازی را می‌بینند.</span>
         </div>
         <div class="obs-list" id="obsList"></div>
@@ -600,7 +600,6 @@
       function renderSeats(){
         var players = (currentHost && currentHost.players) || [];
         var observers = (currentHost && currentHost.observers) || [];
-        var maxObs = Number((currentHost && currentHost.maxObservers) || 5);
         var botSeats = (currentHost && currentHost.botSeats) || [];
         var botNames = (currentHost && currentHost.botNames) || [];
         var myPlayer = players.find(function(p){ return norm(p.name) === norm(username); });
@@ -647,7 +646,7 @@
           }
         }
 
-        byId("obsTitle").textContent = "ناظرها / تماشاچی‌ها (" + observers.length + " / " + maxObs + ")";
+        byId("obsTitle").textContent = "ناظرها / تماشاچی‌ها (" + observers.length + ")";
         
           var mutedSet = (currentHost && Array.isArray(currentHost.mutedUsers)) ? currentHost.mutedUsers.map(norm) : [];
           var memberRows = [];
@@ -694,7 +693,7 @@
         var partnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
         var partnerPlayer = players.find(function(item){ return Number(item.seat) === partnerSeat; });
         var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
-        byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + "/" + maxObs + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + pvpNeedNote + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
+        byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + pvpNeedNote + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
         var canStart = creator || (currentRoomIsAi && currentHost && Array.isArray(currentHost.players) && currentHost.players.some(function(p){ return norm(p.name) === norm(username); }));
         byId("startBtn").disabled = !canStart || !allHumansReady;
         byId("startBtn").textContent = creator ? "شروع بازی" : "شروع بازی (فقط هاست)";

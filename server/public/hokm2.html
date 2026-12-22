@@ -348,8 +348,8 @@
     </div>
   </div>
 
-  <script src="/hokm-diag.js?v=100"></script>
-  <script src="/hokm2-core.js?v=100"></script>
+  <script src="/hokm-diag.js?v=105"></script>
+  <script src="/hokm2-core.js?v=105"></script>
   <script>
     (function(){
       var Diag = window.HokmDiag || { enabled: false, log: function(){}, measureFrame: function(){}, now: function(){ return Date.now(); }, round2: function(n){ return n; } };
@@ -1006,6 +1006,10 @@
               var leftName = msg.leftPlayer || "یک بازیکن";
               var penalty = Number(msg.penalty || 50);
               showNoticeAndExit("خروج بازیکن از بازی", leftName + " از بازی خارج شد. امتیازی ثبت نشد و " + penalty + " امتیاز از " + leftName + " کم شد.");
+            }
+            if(msg && msg.type === "ERROR" && msg.code === "MATCH_LIVE_OBSERVER_BLOCKED"){
+              errorRetryCount = 99;
+              showNoticeAndExit("تماشای زنده مجاز نیست", msg.message || "بازی شروع شده است؛ تماشای زنده فقط برای کسانی است که قبل از شروع بازی داخل هاست بودند.");
             }
             if(msg && msg.type === "ERROR" && isSharedMatch && !serverMatch && errorRetryCount < 2){
               errorRetryCount++;

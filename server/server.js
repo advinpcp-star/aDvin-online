@@ -1,4 +1,5 @@
 const http = require("http");
+const zlib = require("zlib");
 const fs = require("fs");
 const fsp = fs.promises;
 const path = require("path");
@@ -215,7 +216,9 @@ const ADMIN_USERS = new Set(
     .filter(Boolean)
 );
 
-const MAX_OBSERVERS = Number.MAX_SAFE_INTEGER;
+const LIVE_OBSERVER_BLOCKED_CODE = "MATCH_LIVE_OBSERVER_BLOCKED";
+const LIVE_OBSERVER_BLOCKED_MESSAGE =
+  "بازی شروع شده است؛ ورود و تماشای زنده فقط برای کسانی ممکن است که قبل از شروع بازی داخل هاست بودند.";
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
@@ -2663,7 +2666,7 @@ async function findStaticFile(relName) {
   if (!publicCandidate) return null;
   try {
     const st = await fsp.stat(publicCandidate);
-    if (st.isFile()) return { filePath: publicCandidate, size: st.size };
+    if (st.isFile()) return { filePath: publicCandidate, size: st.size, mtimeMs: st.mtimeMs };
   } catch (_) {}
   // HTML pages live at the project root when there is no public/ folder.
   if (path.extname(relName).toLowerCase() !== ".html") return null;
@@ -2671,12 +2674,31 @@ async function findStaticFile(relName) {
   if (!rootCandidate) return null;
   try {
     const st = await fsp.stat(rootCandidate);
-    if (st.isFile()) return { filePath: rootCandidate, size: st.size };
+    if (st.isFile()) return { filePath: rootCandidate, size: st.size, mtimeMs: st.mtimeMs };
   } catch (_) {}
   return null;
 }
 
-async function trySendFiles(candidates, res, index = 0) {
+const STATIC_COMPRESSIBLE_EXT = new Set([".html", ".js", ".css", ".json", ".svg"]);
+// Pages and scripts are served gzip-compressed with ETag revalidation: repeat
+// visits cost a tiny 304 instead of re-downloading the full HTML/JS.
+const staticFileCache = new Map();
+
+function getStaticCacheEntry(found) {
+  const mtime = Math.floor(found.mtimeMs || 0);
+  const etag = 'W/"' + found.size.toString(16) + "-" + mtime.toString(16) + '"';
+  let entry = staticFileCache.get(found.filePath);
+  if (entry && entry.size === found.size && entry.mtime === mtime) return entry;
+  entry = { size: found.size, mtime, etag, gz: null };
+  staticFileCache.set(found.filePath, entry);
+  if (staticFileCache.size > 120) {
+    const oldest = staticFileCache.keys().next().value;
+    staticFileCache.delete(oldest);
+  }
+  return entry;
+}
+
+async function trySendFiles(candidates, res, index = 0, reqHeaders = {}) {
   if (index >= candidates.length) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Not Found");
@@ -2692,12 +2714,44 @@ async function trySendFiles(candidates, res, index = 0) {
 
   const found = await findStaticFile(relName);
   if (!found) {
-    return trySendFiles(candidates, res, index + 1);
+    return trySendFiles(candidates, res, index + 1, reqHeaders);
   }
   const filePath = found.filePath;
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || "application/octet-stream";
-  res.writeHead(200, { "Content-Type": contentType, "Content-Length": found.size });
+  const cacheEntry = getStaticCacheEntry(found);
+  const baseHeaders = {
+    "Cache-Control": "no-cache",
+    "ETag": cacheEntry.etag,
+    "Vary": "Accept-Encoding",
+  };
+  const inm = String(reqHeaders["if-none-match"] || "");
+  if (inm && inm.split(",").some((tag) => tag.trim() === cacheEntry.etag)) {
+    res.writeHead(304, baseHeaders);
+    res.end();
+    return;
+  }
+  const acceptsGzip = /\bgzip\b/.test(String(reqHeaders["accept-encoding"] || ""));
+  if (acceptsGzip && STATIC_COMPRESSIBLE_EXT.has(ext) && found.size >= 1024) {
+    try {
+      if (!cacheEntry.gz) {
+        cacheEntry.gz = zlib.gzipSync(await fsp.readFile(filePath), { level: 6 });
+      }
+      res.writeHead(200, Object.assign({}, baseHeaders, {
+        "Content-Type": contentType,
+        "Content-Length": cacheEntry.gz.length,
+        "Content-Encoding": "gzip",
+      }));
+      res.end(cacheEntry.gz);
+      return;
+    } catch (_) {
+      // Fall through to the uncompressed stream below.
+    }
+  }
+  res.writeHead(200, Object.assign({}, baseHeaders, {
+    "Content-Type": contentType,
+    "Content-Length": found.size,
+  }));
   const stream = fs.createReadStream(filePath);
   stream.on("error", () => {
     try {
@@ -2707,7 +2761,7 @@ async function trySendFiles(candidates, res, index = 0) {
   stream.pipe(res);
 }
 
-function serveStaticFile(reqPath, res) {
+function serveStaticFile(reqPath, res, reqHeaders = {}) {
   let cleanPath;
   try {
     cleanPath = decodeURIComponent((reqPath || "/").split("?")[0]);
@@ -2718,7 +2772,7 @@ function serveStaticFile(reqPath, res) {
   }
 
   if (Object.prototype.hasOwnProperty.call(PAGE_ROUTES, cleanPath)) {
-    trySendFiles(PAGE_ROUTES[cleanPath], res).catch(() => {});
+    trySendFiles(PAGE_ROUTES[cleanPath], res, 0, reqHeaders).catch(() => {});
     return;
   }
 
@@ -2728,7 +2782,7 @@ function serveStaticFile(reqPath, res) {
     candidates.push(`${targetRel}.html`);
     candidates.push(`${targetRel}_2.html`);
   }
-  trySendFiles(candidates, res).catch(() => {});
+  trySendFiles(candidates, res, 0, reqHeaders).catch(() => {});
 }
 
 const server = http.createServer(async (req, res) => {
@@ -2778,7 +2832,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  serveStaticFile(req.url, res);
+  serveStaticFile(req.url, res, req.headers || {});
 });
 
 wss = new WebSocket.Server({ server });
@@ -3242,12 +3296,12 @@ function broadcastMatchState(room, host) {
   let bytes = 0;
   if (match.game === "hokm2") {
     for (const s of match.seats) bytes += sendMatchStateToSeat(room, host, s);
+    let obsRaw = null;
     for (const obs of host.observers || []) {
-      if (obs && obs.ws && obs.ws.readyState === WebSocket.OPEN) {
-        const raw = JSON.stringify(buildMatchPayloadFor(room, host, -1, "observer"));
-        obs.ws.send(raw);
-        bytes += raw.length;
-      }
+      if (!obs || !obs.ws || obs.ws.readyState !== WebSocket.OPEN) continue;
+      if (obsRaw === null) obsRaw = JSON.stringify(buildMatchPayloadFor(room, host, -1, "observer"));
+      obs.ws.send(obsRaw);
+      bytes += obsRaw.length;
     }
     markActive("match_broadcast", { roomId: room.id, hostCode: host.code, detail: `hokm2:${match.phase}` });
     match.lastBroadcastBytes = bytes;
@@ -4198,7 +4252,6 @@ function serializeHost(h) {
     matchActive: Boolean(h.match && h.match.phase !== "ended"),
     status: h.players.length >= humanSlots ? "پر" : "در انتظار",
     botNames: h.botNames || [],
-    maxObservers: MAX_OBSERVERS,
     observers: observers.map((o) => ({
       name: o.name,
       isAdmin: isAdminUser(o.name),
@@ -4408,21 +4461,26 @@ function broadcastRoomState(room) {
     hosts,
   };
   const hostCache = new Map();
+  const rawCache = new Map();
   let maxBytes = 0;
   for (const [clientWs, info] of room.members.entries()) {
     if (!clientWs || clientWs.readyState !== WebSocket.OPEN) continue;
     const code = info.hostCode || "";
-    let activeHost = null;
-    if (code) {
-      if (hostCache.has(code)) {
-        activeHost = hostCache.get(code);
-      } else {
-        const h = findHostInRoom(room, code);
-        activeHost = h ? serializeHost(h) : null;
-        hostCache.set(code, activeHost);
+    let raw = rawCache.get(code);
+    if (raw === undefined) {
+      let activeHost = null;
+      if (code) {
+        if (hostCache.has(code)) {
+          activeHost = hostCache.get(code);
+        } else {
+          const h = findHostInRoom(room, code);
+          activeHost = h ? serializeHost(h) : null;
+          hostCache.set(code, activeHost);
+        }
       }
+      raw = JSON.stringify({ ...base, activeHost });
+      rawCache.set(code, raw);
     }
-    const raw = JSON.stringify({ ...base, activeHost });
     if (raw.length > maxBytes) maxBytes = raw.length;
     clientWs.send(raw);
   }
@@ -4454,7 +4512,15 @@ function removeFromHost(room, ws) {
   } else {
     host.players = host.players.filter((p) => p.ws !== ws);
   }
-  host.observers = (host.observers || []).filter((o) => o.ws !== ws);
+  if (matchActive) {
+    // Keep pre-start observers bound by name while the match is live so they
+    // can re-attach after a reload; nobody new is allowed to become an observer.
+    for (const o of host.observers || []) {
+      if (o.ws === ws) o.ws = null;
+    }
+  } else {
+    host.observers = (host.observers || []).filter((o) => o.ws !== ws);
+  }
 
   if (wasPlayer) {
     const hasConnectedHuman = host.players.some((p) => p && p.ws && p.ws.readyState === 1);
@@ -5175,6 +5241,14 @@ wss.on("connection", (ws, req) => {
         return broadcastRoomState(room);
       }
 
+      if (host.match && host.match.phase !== "ended") {
+        return send(ws, {
+          type: "ERROR",
+          code: LIVE_OBSERVER_BLOCKED_CODE,
+          message: LIVE_OBSERVER_BLOCKED_MESSAGE,
+        });
+      }
+
       const botSet = new Set(host.botSeats || []);
       const taken = new Set((host.players || []).map((p) => Number(p.seat)));
       let seat = -1;
@@ -5197,9 +5271,6 @@ wss.on("connection", (ws, req) => {
 
       if (seat < 0) {
         host.observers = Array.isArray(host.observers) ? host.observers : [];
-        if (host.observers.length >= MAX_OBSERVERS) {
-          return send(ws, { type: "ERROR", message: "هم صندلی‌های بازی و هم ظرفیت ۵ نفرهٔ ناظرها پر است." });
-        }
         removeFromHost(room, ws);
         host.observers.push({ name, ws });
         member.hostCode = code;
@@ -5252,7 +5323,13 @@ wss.on("connection", (ws, req) => {
         return broadcastRoomState(room);
       }
 
-      
+      if (host.match && host.match.phase !== "ended") {
+        return send(ws, {
+          type: "ERROR",
+          code: LIVE_OBSERVER_BLOCKED_CODE,
+          message: LIVE_OBSERVER_BLOCKED_MESSAGE,
+        });
+      }
 
       removeFromHost(room, ws);
       host.observers.push({ name, ws });
@@ -5360,6 +5437,14 @@ wss.on("connection", (ws, req) => {
       const maxSeats = Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
       const targetSeat = Math.max(0, Math.min(maxSeats - 1, Number(msg.seat)));
       const targetKey = normalizeUserKey(name);
+      const meBeforeSeat = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === targetKey);
+      if (!meBeforeSeat && host.match && host.match.phase !== "ended") {
+        return send(ws, {
+          type: "ERROR",
+          code: LIVE_OBSERVER_BLOCKED_CODE,
+          message: LIVE_OBSERVER_BLOCKED_MESSAGE,
+        });
+      }
 
       // Remove user from observers/standing list when taking a seat
       host.observers = (host.observers || []).filter(
@@ -5709,6 +5794,13 @@ wss.on("connection", (ws, req) => {
       } else if (hp) {
         sendMatchStateToSeat(room, host, host.match.seats[hp.seat]);
       } else {
+        if (host.match && host.match.phase !== "ended") {
+          return send(ws, {
+            type: "ERROR",
+            code: LIVE_OBSERVER_BLOCKED_CODE,
+            message: LIVE_OBSERVER_BLOCKED_MESSAGE,
+          });
+        }
         send(ws, buildMatchPayloadFor(room, host, -1, "observer"));
       }
       return;

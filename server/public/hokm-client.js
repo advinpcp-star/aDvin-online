@@ -780,6 +780,12 @@
       return;
     }
 
+    if (t === "ERROR" && msg.code === "MATCH_LIVE_OBSERVER_BLOCKED") {
+      errorRetryCount = 99;
+      showNoticeAndExit("تماشای زنده مجاز نیست", msg.message || "بازی شروع شده است؛ تماشای زنده فقط برای کسانی است که قبل از شروع بازی داخل هاست بودند.");
+      return;
+    }
+
     if (t === "ERROR" && isSharedMatch && !serverMatch && errorRetryCount < 2) {
       errorRetryCount++;
       setTimeout(function () {

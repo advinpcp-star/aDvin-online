@@ -692,7 +692,7 @@
     </div>
   </div>
 
-  <script src="/hokm-diag.js?v=100"></script>
+  <script src="/hokm-diag.js?v=105"></script>
   <script>
     (function(){
       var Diag = window.HokmDiag || { enabled: false, log: function(){}, now: function(){ return (window.performance && performance.now) ? performance.now() : Date.now(); }, round2: function(n){ return Math.round(Number(n || 0) * 100) / 100; } };
@@ -1239,10 +1239,10 @@
           var gameBadge = isHokm2 ? ' <span style="color:#7dd3fc;font-weight:800">[حکم ۲ نفره]</span>' : '';
           var matchBadge = h.matchActive ? ' | <span style="color:var(--gold-soft)">در حال بازی</span>' : '';
           var obsCount = Number((h.observers && h.observers.length) || 0);
-          var maxObs = Number(h.maxObservers || 5);
-          var obsBtn = (!isJoined && (full || h.matchActive))
-            ? '<button type="button" class="obs" ' + (obsCount >= maxObs ? "disabled" : "") +
-              ' onclick="window.joinObserver(\'' + esc(h.code) + '\')">تماشا (' + obsCount + '/' + maxObs + ')</button>'
+          // Only pre-start watchers exist: once the match is live nobody from
+          // outside the host may join as observer (server enforces this too).
+          var obsBtn = (!isJoined && full && !h.matchActive)
+            ? '<button type="button" class="obs" onclick="window.joinObserver(\'' + esc(h.code) + '\')">تماشا (' + obsCount + ')</button>'
             : '';
           return '<div class="host-card ' + (isJoined ? "joined" : "") + '">' +
             '<div class="host-top"><span>' + (isHokm2 ? esc(h.title || ("میز حکم دو نفره " + (h.hostName || ""))) : esc(h.hostName ? ('هاست ' + h.hostName) : h.title)) + gameBadge + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
@@ -1336,7 +1336,7 @@
       }
 
       function connect(){
-        if(leavingPage) return;
+        if(leavingPage || authFailed) return;
         clearTimeout(reconnectTimer);
         if(ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)){
           try{ ws.close(); }catch(e){}
@@ -1539,7 +1539,7 @@
               ? (actLabel + " برای «" + (msg.username || "") + "» به مدت " + mins + " دقیقه ثبت شد.")
               : "انجام عملیات مدیریت ناموفق بود.");
           }
-          if(msg.type === "ERROR"){ userRequestedRoom = false; pendingJoinHost = ""; if(msg.message) alert(msg.message); }
+          if(msg.type === "ERROR"){ userRequestedRoom = false; pendingJoinHost = ""; if(msg.message && !authFailed) alert(msg.message); }
         };
         ws.onclose = function(){
           byId("wsChip").className = "pill off"; byId("wsChip").textContent = "✕ قطع";
@@ -1550,13 +1550,9 @@
         };
       }
 
-      async function verify(){
-        if(!token) return redirectLogin();
-        try{
-          var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
-          if(!res.ok) return redirectLogin();
-          var data = await res.json();
-          username = String(data.username || username || "بازیکن").trim();
+      var authFailed = false;
+      function applyMeProfile(data){
+        username = String(data.username || username || "بازیکن").trim();
           myUid = data.uid != null ? String(data.uid) : "";
           myLevel = Math.max(1, Math.min(50, Number(data.level || myLevel || 1) || 1));
           myXp = Math.max(0, Number(data.xp ?? myXp ?? 0) || 0);
@@ -1571,9 +1567,27 @@
           localStorage.setItem("advin_xp_pct", String(myXpPct));
           localStorage.setItem("advin_online_pts", String(myOnlinePoints));
           if(myUid) localStorage.setItem("advin_uid", myUid);
-          isAdmin = checkAdmin(username, data.isAdmin);
-          applyAdminUI(); connect();
-        }catch(e){ redirectLogin(); }
+        isAdmin = checkAdmin(username, data.isAdmin);
+        applyAdminUI();
+        renderLobbyRooms(lobbyRooms);
+      }
+      function verify(){
+        if(!token) return redirectLogin();
+        // Open the realtime socket right away and fetch the profile in
+        // parallel: the lobby room list arrives over the socket without
+        // waiting for /api/me to finish first.
+        connect();
+        fetch("/api/me", { headers: { Authorization: "Bearer " + token } }).then(function(res){
+          if(!res.ok) throw new Error("unauthorized");
+          return res.json();
+        }).then(function(data){
+          applyMeProfile(data);
+        }).catch(function(){
+          authFailed = true;
+          clearTimeout(reconnectTimer);
+          try{ if(ws) ws.close(); }catch(e){}
+          redirectLogin();
+        });
       }
 
       var pendingConfirmCallback = null;
