@@ -9,6 +9,7 @@ const { pool, initDb, loadLobbySettings, saveLobbySettings , loadHostModerationD
 const hokmCore = require("./public/hokm-core.js");
 const hokm2Core = require("./public/hokm2-core.js");
 const quizQuestions = require("./quiz_questions.js");
+const { createQuizQuestionStore } = require("./quiz_question_store.js");
 const { createQuizEngine } = require("./quiz_engine.js");
 const { createJsonStore } = require("./json_store");
 const { createPerfDiag } = require("./perf_diag");
@@ -24,9 +25,11 @@ const {
 
 let createAdminGuard = null;
 let createAdminRoutes = null;
+let createQuizAdminRoutes = null;
 try {
   ({ createAdminGuard } = require("./admin_guard.cjs"));
   ({ createAdminRoutes } = require("./admin_routes.cjs"));
+  ({ createQuizAdminRoutes } = require("./quiz_admin_routes.cjs"));
 } catch (err) {
   console.warn("Admin guard modules not loaded yet:", err.message);
 }
@@ -211,6 +214,9 @@ const LOBBY_CONFIG_FILE = path.join(DATA_DIR, "lobby_config.json");
 const MODERATION_FILE = path.join(DATA_DIR, "moderation.json");
 const ADMIN_AUTH_FILE = path.join(__dirname, "admin_auth.json");
 const ADMIN_HTML_FILE = path.join(__dirname, "admin.html");
+const QUIZ_ADMIN_AUTH_FILE = path.join(__dirname, "quiz_admin_auth.json");
+const QUIZ_ADMIN_HTML_FILE = path.join(__dirname, "quiz_admin.html");
+const QUIZ_QUESTIONS_FILE = path.join(DATA_DIR, "quiz_questions.json");
 
 const ADMIN_USERS = new Set(
   String(process.env.ADMIN_USERS || "advin,kamyar,admin")
@@ -1437,6 +1443,10 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
   const tricksRankMap = computeTricksRankPointsMap(match);
   const isHokm2 = match.game === "hokm2";
   const ladderGame = isHokm2 ? GAME_MODE_HOKM2 : GAME_MODE_HOKM;
+  // AI/bot matches (4P AI rooms and 2P AI rooms) never touch ladder points,
+  // wins or losses — same rule as Quiz AI rooms. XP/level still applies.
+  const isAiMatch = Boolean(match.isAiMatch || match.aiRoom);
+  const ladderApplied = !isAiMatch;
 
   match.botProfiles = match.botProfiles || {};
   const totalTricksP = Array.isArray(match.totalTricksP) ? match.totalTricksP : (isHokm2 ? [0, 0] : [0, 0, 0, 0]);
@@ -1453,9 +1463,9 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
       const isWinner = winnerTeam === team;
       const deltaXp = isWinner ? winnerXp : loserXp;
       const totalTricks = Number(totalTricksP[s.seat] || 0);
-      const tricksRankPoints = Number(tricksRankMap[s.seat] || 0);
-      const matchDelta = getMatchResultLadderDelta(target, isWinner);
-      const matchEarnedScore = tricksRankPoints + matchDelta;
+      const tricksRankPoints = ladderApplied ? Number(tricksRankMap[s.seat] || 0) : 0;
+      const matchDelta = ladderApplied ? getMatchResultLadderDelta(target, isWinner) : 0;
+      const matchEarnedScore = ladderApplied ? tricksRankPoints + matchDelta : 0;
       const ladderDelta = matchEarnedScore;
 
       if (s.isBot) {
@@ -1502,14 +1512,18 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
         const modeLadder = isHokm2 ? ladders.hokm2 : ladders.hokm;
         user.level = updated.level;
         user.xp = updated.xp;
-        modeLadder.points = (Number(modeLadder.points) || 1000) + ladderDelta;
-        modeLadder.wins = (Number(modeLadder.wins) || 0) + (isWinner ? 1 : 0);
-        modeLadder.losses = (Number(modeLadder.losses) || 0) + (isWinner ? 0 : 1);
+        if (ladderApplied) {
+          modeLadder.points = (Number(modeLadder.points) || 1000) + ladderDelta;
+          modeLadder.wins = (Number(modeLadder.wins) || 0) + (isWinner ? 1 : 0);
+          modeLadder.losses = (Number(modeLadder.losses) || 0) + (isWinner ? 0 : 1);
+        }
         if (!isHokm2) {
           // Legacy fields + Postgres players table mirror the 4P ladder only.
-          user.ladderPoints = ladders.hokm.points;
-          user.wins = ladders.hokm.wins;
-          user.losses = ladders.hokm.losses;
+          if (ladderApplied) {
+            user.ladderPoints = ladders.hokm.points;
+            user.wins = ladders.hokm.wins;
+            user.losses = ladders.hokm.losses;
+          }
           pgUpserts.push({
             username: user.username,
             uid: user.uid ?? null,
@@ -1559,7 +1573,7 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
           matchEarnedScore,
           ladderGame,
           ladderDelta,
-          ladderPoints: 1000 + ladderDelta,
+          ladderPoints: ladderApplied ? 1000 + ladderDelta : 1000,
           onlinePoints: 0,
           level: updatedGuest.level,
           xp: updatedGuest.xp,
@@ -1592,6 +1606,8 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
     isKot: false,
     targetScore: target,
     ladderGame,
+    ladderApplied,
+    aiMatch: isAiMatch,
     winnerXp,
     loserXp,
     totalTricksP: totalTricksP.slice(),
@@ -1767,6 +1783,28 @@ const adminRoutes = adminGuard && createAdminRoutes
       ensureUserGameLadders,
       normalizeLadderGame,
       adminResetGameLadder,
+      sendJson,
+      readJsonBody,
+      getBearerToken,
+    })
+  : null;
+
+// Quiz question bank store (DATA_DIR/quiz_questions.json overrides the built-in bank)
+// + fully isolated quiz-admin guard/routes (separate config, path, sessions and API).
+const quizQuestionStore = createQuizQuestionStore({
+  filePath: QUIZ_QUESTIONS_FILE,
+  defaultBank: quizQuestions.QUIZ_BANK,
+  logError: (err) => appendAppErrorLog("quiz_question_store", err),
+});
+
+const quizAdminGuard = createAdminGuard && fs.existsSync(QUIZ_ADMIN_AUTH_FILE)
+  ? createAdminGuard(QUIZ_ADMIN_AUTH_FILE)
+  : null;
+
+const quizAdminRoutes = quizAdminGuard && createQuizAdminRoutes
+  ? createQuizAdminRoutes({
+      adminGuard: quizAdminGuard,
+      store: quizQuestionStore,
       sendJson,
       readJsonBody,
       getBearerToken,
@@ -2709,6 +2747,8 @@ function resolveSafeFileIn(baseDir, relName) {
 }
 
 async function findStaticFile(relName) {
+  // The isolated quiz question-bank admin page is served only at its secret adminPath.
+  if (String(relName).toLowerCase() === "quiz_admin.html") return null;
   const publicCandidate = resolveSafeFileIn(PUBLIC_DIR, relName);
   if (!publicCandidate) return null;
   try {
@@ -2844,6 +2884,19 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === "/status") {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("aDvin Online WebSocket Server is running");
+    return;
+  }
+
+  if (quizAdminGuard && quizAdminRoutes && urlPath === quizAdminGuard.config?.adminPath) {
+    quizAdminRoutes.serveAdminHtml(res, QUIZ_ADMIN_HTML_FILE);
+    return;
+  }
+
+  if (urlPath.startsWith("/api/quiz-admin/")) {
+    if (!quizAdminRoutes) {
+      return sendJson(res, 503, { error: "ماژول امنیتی مدیریت سؤالات کوییز فعال نیست." });
+    }
+    await quizAdminRoutes.handleQuizAdminApi(req, res, urlPath);
     return;
   }
 
@@ -3143,8 +3196,10 @@ function applyLeaveMatchPenalty(room, host, leaverName) {
   match.phase = "ended";
   clearMatchTimer(match);
 
+  const isAiMatch = Boolean(match.isAiMatch || match.aiRoom);
+  const penaltyPoints = isAiMatch ? 0 : LEAVE_PENALTY_POINTS;
   const key = normalizeUserKey(leaverName);
-  if (key) {
+  if (key && !isAiMatch) {
     withUsersLock(() => {
       const store = loadUsersStore();
       const user = store.users?.[key];
@@ -3164,7 +3219,8 @@ function applyLeaveMatchPenalty(room, host, leaverName) {
     roomId: room.id,
     hostCode: host.code,
     leftPlayer: leaverName,
-    penalty: LEAVE_PENALTY_POINTS,
+    penalty: penaltyPoints,
+    ladderApplied: !isAiMatch,
     pointsEarned: 0,
     xpEarned: 0,
   };
@@ -3725,7 +3781,7 @@ quizEngine = createQuizEngine({
   normalizeUserKey,
   isAdminUser,
   isRoomAiMode,
-  getQuizQuestions: quizQuestions.getQuizQuestions,
+  getQuizQuestions: quizQuestionStore.getQuizQuestions,
   logError: (err) => appendAppErrorLog("quiz_engine", err),
 });
 
@@ -3767,7 +3823,9 @@ function startHokm2HostMatch(room, host, msg = {}, opts = {}) {
     : createHokm2Match(room, host, {
         targetScore: msg.targetScore,
         turnSec: msg.turnSec,
+        aiRoom,
       });
+  if (reuseExisting2) match2.aiRoom = Boolean(aiRoom || match2.aiRoom);
   const matchStartBase = {
     type: "MATCH_START",
     roomId: room.id,
@@ -3815,11 +3873,14 @@ function setHokm2Pending(match, kind, seat) {
 function createHokm2Match(room, host, opts = {}) {
   const targetScore = [3, 5, 7].includes(Number(opts.targetScore)) ? Number(opts.targetScore) : 7;
   const turnSec = Math.max(3, Math.min(120, Number(opts.turnSec) || 30));
+  const aiRoom = Boolean(opts.aiRoom);
   const first = hokm2Core.decideFirstHakem();
   const match = {
     game: "hokm2",
     roomId: room.id,
     hostCode: host.code,
+    aiRoom,
+    isAiMatch: aiRoom,
     targetScore,
     turnSec,
     turnDeadline: 0,

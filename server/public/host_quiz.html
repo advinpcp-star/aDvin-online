@@ -85,8 +85,6 @@
     </div>
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       <span class="pill" id="wsChip">در حال اتصال...</span>
-      <button type="button" class="dark" id="backLobbyBtn">بازگشت به روم</button>
-      <button type="button" class="settings-open-btn" id="openHostSettingsTopBtn" style="display:none" onclick="window.openHostSettingsModal()">⚙️ تنظیمات میز</button>
       <button type="button" class="red" id="leaveHostBtn">خروج از میز</button>
     </div>
   </header>
@@ -359,7 +357,7 @@
         var creator = isCreator();
         var hostOwner = getRealHostOwner();
 
-        ["openHostSettingsBtn","openHostSettingsTopBtn"].forEach(function(id){
+        ["openHostSettingsBtn"].forEach(function(id){
           var b = byId(id);
           if(b) b.style.display = creator ? "inline-flex" : "none";
         });
@@ -608,10 +606,6 @@
       byId("copyCodeBtn").addEventListener("click", function(){
         if(navigator.clipboard && hostCode) navigator.clipboard.writeText(hostCode).catch(function(){});
         alert("کد میز: " + hostCode);
-      });
-      byId("backLobbyBtn").addEventListener("click", function(){
-        leavingPage = true; cleanupTimers();
-        location.replace(lobbyUrl(roomId));
       });
       byId("leaveHostBtn").addEventListener("click", function(){
         leavingPage = true; cleanupTimers();

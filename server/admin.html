@@ -198,22 +198,26 @@
       <h1>ورود به پنل مدیریت</h1>
       <p>این بخش کاملاً مستقل از حساب کاربری عادی است و برای ریست لدر، برد و باخت و مدیریت لابی استفاده می‌شود.</p>
 
-      <div class="field">
-        <label for="adminUser">نام کاربری مدیر</label>
-        <input id="adminUser" name="username" type="text" required placeholder="نام کاربری ادمین" />
-      </div>
+      <div id="credFields">
+        <div class="field">
+          <label for="adminUser">نام کاربری مدیر</label>
+          <input id="adminUser" name="username" type="text" required placeholder="نام کاربری ادمین" />
+        </div>
 
-      <div class="field">
-        <label for="adminPass">رمز عبور مدیر</label>
-        <input id="adminPass" name="password" type="password" required placeholder="رمز عبور" />
+        <div class="field">
+          <label for="adminPass">رمز عبور مدیر</label>
+          <input id="adminPass" name="password" type="password" required placeholder="رمز عبور" />
+        </div>
       </div>
 
       <div id="otpField" class="field hidden">
         <label for="adminOtp">کد تایید دومرحله‌ای (2FA / TOTP)</label>
-        <input id="adminOtp" name="otp" type="text" inputmode="numeric" maxlength="8" placeholder="کد ۶ رقمی" />
+        <input id="adminOtp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="کد ۶ رقمی برنامهٔ Authenticator" />
+        <div style="margin-top:6px;font-size:11.5px;color:var(--muted);line-height:1.7;">کد ۶ رقمی چرخشی را از برنامهٔ Authenticator سازگار با Aegis وارد کنید.</div>
       </div>
 
       <button id="loginBtn" class="btn btn-primary" type="submit">ورود امن به پنل</button>
+      <button id="otpBackBtn" class="btn btn-sm" type="button" style="width:100%;margin-top:8px;display:none;">بازگشت و تغییر نام کاربری / رمز عبور</button>
       <div id="authMsg" class="alert hidden" role="alert"></div>
     </form>
   </section>
@@ -633,8 +637,7 @@
     const dashView = document.getElementById("dashView");
     const loginForm = document.getElementById("loginForm");
     const otpField = document.getElementById("otpField");
-    const authMsg = document.getElementById("authMsg");
-    const dashMsg = document.getElementById("dashMsg");
+    const authMsg = document.getElementById("authMsg");    const dashMsg = document.getElementById("dashMsg");
     const roomMsg = document.getElementById("roomMsg");
     const regionMsg = document.getElementById("regionMsg");
     const userMsg = document.getElementById("userMsg");
@@ -687,9 +690,37 @@
       return res;
     }
 
+    let otpStep = false;
+
+    function resetLoginStep() {
+      otpStep = false;
+      const credFields = document.getElementById("credFields");
+      const otpBackBtn = document.getElementById("otpBackBtn");
+      const loginBtn = document.getElementById("loginBtn");
+      if (credFields) credFields.classList.remove("hidden");
+      otpField.classList.add("hidden");
+      if (otpBackBtn) otpBackBtn.classList.add("hidden");
+      document.getElementById("adminOtp").value = "";
+      if (loginBtn) loginBtn.textContent = "ورود امن به پنل";
+    }
+
+    function enterOtpStep() {
+      otpStep = true;
+      const credFields = document.getElementById("credFields");
+      const otpBackBtn = document.getElementById("otpBackBtn");
+      const loginBtn = document.getElementById("loginBtn");
+      if (credFields) credFields.classList.add("hidden");
+      otpField.classList.remove("hidden");
+      if (otpBackBtn) otpBackBtn.classList.remove("hidden");
+      if (loginBtn) loginBtn.textContent = "تایید کد و ورود";
+      document.getElementById("adminOtp").value = "";
+      document.getElementById("adminOtp").focus();
+    }
+
     function showAuth(msgText = "") {
       dashView.classList.add("hidden");
       authView.classList.remove("hidden");
+      resetLoginStep();
       if (msgText) setAlert(authMsg, "err", msgText);
       else clearAlert(authMsg);
     }
@@ -954,37 +985,54 @@
       }
     }
 
+    document.getElementById("otpBackBtn").addEventListener("click", () => {
+      resetLoginStep();
+      clearAlert(authMsg);
+      document.getElementById("adminPass").focus();
+    });
+
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       clearAlert(authMsg);
       const username = document.getElementById("adminUser").value.trim();
       const password = document.getElementById("adminPass").value;
-      const otp = document.getElementById("adminOtp").value.trim();
+      const otpInput = document.getElementById("adminOtp");
+      const otp = otpInput.value.trim();
       const loginBtn = document.getElementById("loginBtn");
+      if (otpStep && !/^\d{6,8}$/.test(otp)) {
+        setAlert(authMsg, "err", "کد تایید ۶ رقمی برنامهٔ Authenticator را وارد کنید.");
+        otpInput.focus();
+        return;
+      }
       loginBtn.disabled = true;
 
       try {
+        const payload = { username, password };
+        if (otpStep) payload.otp = otp;
         const res = await fetch("/api/admin/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password, otp: otp || undefined }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 428 || data.requiresOtp || data.requires2fa || data.step === "2fa") {
-          otpField.classList.remove("hidden");
-          document.getElementById("adminOtp").focus();
-          setAlert(authMsg, "err", data.message || "کد تایید دومرحله‌ای را وارد کنید.");
+          const wasOtpStep = otpStep;
+          if (!wasOtpStep) enterOtpStep();
+          else { otpInput.value = ""; otpInput.focus(); }
+          setAlert(authMsg, "ok", data.error || "کد تایید دومرحله‌ای (Authenticator) را وارد کنید.");
           return;
         }
         if (!res.ok || !data.token) {
+          if (res.status === 401 && otpStep) {
+            resetLoginStep();
+          }
           setAlert(authMsg, "err", data.error || "ورود ناموفق بود.");
           return;
         }
         adminToken = data.token;
         sessionStorage.setItem(TOKEN_KEY, adminToken);
         document.getElementById("adminPass").value = "";
-        document.getElementById("adminOtp").value = "";
-        otpField.classList.add("hidden");
+        resetLoginStep();
         await loadDashboard();
       } catch {
         setAlert(authMsg, "err", "ارتباط با سرور برقرار نشد.");

@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>مدیریت بانک سؤال ادوین کوییز</title>
+  <style>
+    :root {
+      --bg: #0a0f18;
+      --surface: #111827;
+      --surface-2: #172033;
+      --border: #263248;
+      --text: #eef3fb;
+      --muted: #93a3bd;
+      --accent: #a855f7;
+      --accent-2: #6366f1;
+      --accent-soft: rgba(168, 85, 247, 0.14);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --success: #22c55e;
+      --success-soft: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    .hidden { display: none !important; }
+    body {
+      margin: 0;
+      font-family: Tahoma, "Vazirmatn", sans-serif;
+      background: radial-gradient(circle at top left, rgba(168, 85, 247, 0.09), transparent 45%), var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 14px;
+    }
+
+    .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+    .auth-card {
+      width: 100%; max-width: 430px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: var(--radius); padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    .auth-badge {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+      padding: 5px 10px; border-radius: 999px; background: var(--accent-soft);
+      color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.35); margin-bottom: 14px;
+    }
+    .auth-card h1 { margin: 0 0 6px; font-size: 20px; }
+    .auth-card p { margin: 0 0 20px; color: var(--muted); font-size: 12.5px; line-height: 1.8; }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 14px; font-family: inherit; outline: none;
+    }
+    .field textarea { min-height: 76px; resize: vertical; line-height: 1.8; }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
+    .field .hint { margin-top: 6px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 16px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 13.5px; font-weight: 700;
+      cursor: pointer; text-decoration: none; font-family: inherit; transition: 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { width: 100%; background: linear-gradient(135deg, #7c3aed, #4f46e5); border-color: transparent; color: #fff; }
+    .btn-danger { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.25); border-color: var(--danger); }
+    .btn-ok { background: var(--success-soft); border-color: rgba(34, 197, 94, 0.45); color: #bbf7d0; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+
+    .alert { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.7; }
+    .alert-ok { background: var(--success-soft); border: 1px solid rgba(34, 197, 94, 0.35); color: #bbf7d0; }
+    .alert-err { background: var(--danger-soft); border: 1px solid rgba(239, 68, 68, 0.35); color: #fecaca; }
+
+    .page { max-width: 1100px; margin: 0 auto; padding: 22px 16px 60px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap; margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-dot {
+      width: 34px; height: 34px; border-radius: 11px;
+      background: linear-gradient(135deg, #a855f7, #4f46e5); box-shadow: 0 6px 18px rgba(124, 58, 237, 0.4);
+    }
+    .brand h1 { margin: 0; font-size: 17px; }
+    .brand .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      font-size: 12px; color: var(--muted); background: var(--surface);
+      border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px;
+    }
+
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .stat {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .stat .label { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+    .stat .value { font-size: 20px; font-weight: 800; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; margin-bottom: 14px;
+    }
+    .toolbar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .toolbar-left, .toolbar-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .toolbar select, .toolbar input {
+      padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 13px; font-family: inherit; outline: none;
+    }
+    .toolbar input { min-width: 230px; }
+    .toolbar select:focus, .toolbar input:focus { border-color: var(--accent); }
+
+    .q-list { display: flex; flex-direction: column; gap: 10px; }
+    .q-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .q-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .q-index {
+      display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 26px;
+      border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 12px; color: var(--muted); font-weight: 700; margin-left: 8px;
+    }
+    .q-text { font-size: 14.5px; font-weight: 700; line-height: 1.9; flex: 1; min-width: 200px; }
+    .q-badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .badge { font-size: 11px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+    .badge-iq { background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.35); color: #bae6fd; }
+    .badge-math { background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.35); color: #fde68a; }
+    .q-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 8px; }
+    .q-opt {
+      border: 1px solid var(--border); background: var(--surface-2); border-radius: 10px;
+      padding: 8px 11px; font-size: 13px; line-height: 1.7; display: flex; gap: 8px; align-items: center;
+    }
+    .q-opt.correct { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.1); color: #bbf7d0; font-weight: 700; }
+    .q-opt .num { font-size: 11px; color: var(--muted); min-width: 16px; }
+    .q-opt.correct .num { color: #86efac; }
+    .q-expl { font-size: 12.5px; color: var(--muted); line-height: 1.9; margin: 6px 0 10px; }
+    .q-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .q-id { font-size: 11px; color: var(--muted); direction: ltr; }
+    .q-actions { display: flex; gap: 6px; }
+    .empty { text-align: center; color: var(--muted); padding: 34px 10px; font-size: 13px; line-height: 1.9; }
+
+    .overlay {
+      position: fixed; inset: 0; background: rgba(4, 8, 16, 0.72); z-index: 50;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal {
+      width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .modal h2 { margin: 0 0 14px; font-size: 16px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+    .opt-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .opt-row input[type="text"] {
+      flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 13.5px; font-family: inherit; outline: none;
+    }
+    .opt-row input[type="text"]:focus { border-color: var(--accent); }
+    .opt-radio {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted);
+      white-space: nowrap; cursor: pointer; user-select: none;
+    }
+    .opt-radio input { accent-color: #22c55e; width: 16px; height: 16px; cursor: pointer; }
+    .modal p { margin: 0 0 10px; font-size: 13px; color: var(--muted); line-height: 1.9; }
+    .del-text { color: var(--text); font-weight: 700; }
+
+    @media (max-width: 820px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .q-options { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <section id="authView" class="auth-wrap">
+    <form id="loginForm" class="auth-card" autocomplete="off">
+      <div class="auth-badge">دسترسی ویژهٔ مدیریت بانک سؤال کوییز</div>
+      <h1>ورود به پنل مدیریت سؤالات</h1>
+      <p>این پنل کاملاً مستقل از پنل مدیریت اصلی است و فقط برای افزودن، ویرایش و حذف سؤالات ادوین کوییز استفاده می‌شود.</p>
+
+      <div id="credFields">
+        <div class="field">
+          <label for="qAdminUser">نام کاربری</label>
+          <input id="qAdminUser" name="username" type="text" required placeholder="نام کاربری مدیر سؤالات" />
+        </div>
+        <div class="field">
+          <label for="qAdminPass">رمز عبور</label>
+          <input id="qAdminPass" name="password" type="password" required placeholder="رمز عبور" />
+        </div>
+      </div>
+
+      <div id="otpField" class="field hidden">
+        <label for="qAdminOtp">کد تایید دومرحله‌ای (2FA / TOTP)</label>
+        <input id="qAdminOtp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="کد ۶ رقمی برنامهٔ Authenticator" />
+        <div class="hint">کد ۶ رقمی چرخشی را از برنامهٔ Authenticator سازگار با Aegis وارد کنید.</div>
+      </div>
+
+      <button id="loginBtn" class="btn btn-primary" type="submit">ورود امن</button>
+      <button id="otpBackBtn" class="btn btn-sm" type="button" style="width:100%;margin-top:8px;display:none;">بازگشت و تغییر نام کاربری / رمز عبور</button>
+      <div id="authMsg" class="alert hidden" role="alert"></div>
+    </form>
+  </section>
+
+  <section id="dashView" class="page hidden">
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>مدیریت بانک سؤال ادوین کوییز</h1>
+          <div class="sub">افزودن، ویرایش و حذف سؤالات هوش و ریاضی</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="pill" id="sessionInfo">مدیر: q_admin</span>
+        <button id="logoutBtn" class="btn btn-sm btn-danger" type="button">خروج</button>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="label">کل سؤالات</div><div class="value" id="statTotal">۰</div></div>
+      <div class="stat"><div class="label">هوش و معما</div><div class="value" id="statIq">۰</div></div>
+      <div class="stat"><div class="label">ریاضی</div><div class="value" id="statMath">۰</div></div>
+      <div class="stat"><div class="label">منبع بانک سؤال</div><div class="value" id="statSource" style="font-size:13px;line-height:2;">—</div></div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <select id="filterCategory" title="فیلتر دسته">
+            <option value="all">همهٔ دسته‌ها</option>
+            <option value="iq">هوش و معما</option>
+            <option value="math">ریاضی</option>
+          </select>
+          <input id="searchInput" type="search" placeholder="جستجو در متن سؤال یا گزینه‌ها..." />
+        </div>
+        <div class="toolbar-right">
+          <button id="refreshBtn" class="btn btn-sm" type="button">بروزرسانی</button>
+          <button id="addBtn" class="btn btn-sm btn-ok" type="button">افزودن سؤال جدید</button>
+        </div>
+      </div>
+      <div id="dashMsg" class="alert hidden" role="alert"></div>
+    </div>
+
+    <div id="qList" class="q-list"></div>
+  </section>
+
+  <div id="qModal" class="overlay hidden">
+    <form id="qForm" class="modal" autocomplete="off">
+      <h2 id="qModalTitle">افزودن سؤال جدید</h2>
+      <div class="field">
+        <label for="qCategory">دسته</label>
+        <select id="qCategory">
+          <option value="iq">هوش و معما</option>
+          <option value="math">ریاضی</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="qText">متن سؤال</label>
+        <textarea id="qText" required maxlength="500" placeholder="متن سؤال را بنویسید"></textarea>
+      </div>
+      <div class="field">
+        <label>گزینه‌ها (گزینهٔ پاسخ درست را از دکمهٔ رادیویی کنار آن انتخاب کنید)</label>
+        <div class="opt-row">
+          <input id="qOpt0" type="text" required maxlength="250" placeholder="گزینهٔ ۱" />
+          <label class="opt-radio"><input type="radio" name="qCorrect" value="0" checked /> پاسخ درست</label>
+        </div>
+        <div class="opt-row">
+          <input id="qOpt1" type="text" required maxlength="250" placeholder="گزینهٔ ۲" />
+          <label class="opt-radio"><input type="radio" name="qCorrect" value="1" /> پاسخ درست</label>
+        </div>
+        <div class="opt-row">
+          <input id="qOpt2" type="text" required maxlength="250" placeholder="گزینهٔ ۳" />
+          <label class="opt-radio"><input type="radio" name="qCorrect" value="2" /> پاسخ درست</label>
+        </div>
+        <div class="opt-row">
+          <input id="qOpt3" type="text" required maxlength="250" placeholder="گزینهٔ ۴" />
+          <label class="opt-radio"><input type="radio" name="qCorrect" value="3" /> پاسخ درست</label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="qExplanation">توضیح پاسخ (اختیاری)</label>
+        <textarea id="qExplanation" maxlength="1000" placeholder="توضیح کوتاه برای نمایش بعد از پاسخ"></textarea>
+      </div>
+      <div id="qFormMsg" class="alert hidden" role="alert"></div>
+      <div class="modal-actions">
+        <button id="qCancelBtn" class="btn btn-sm" type="button">انصراف</button>
+        <button id="qSaveBtn" class="btn btn-sm btn-primary" type="submit" style="width:auto;">ذخیرهٔ سؤال</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="delModal" class="overlay hidden">
+    <div class="modal">
+      <h2>حذف سؤال</h2>
+      <p>آیا از حذف این سؤال مطمئن هستید؟ این عمل قابل بازگشت نیست.</p>
+      <p class="del-text" id="delText"></p>
+      <div id="delMsg" class="alert hidden" role="alert"></div>
+      <div class="modal-actions">
+        <button id="delCancelBtn" class="btn btn-sm" type="button">انصراف</button>
+        <button id="delConfirmBtn" class="btn btn-sm btn-danger" type="button">حذف سؤال</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+      var TOKEN_KEY = "quiz_admin_token_v1";
+      var CATEGORY_LABEL = { iq: "هوش و معما", math: "ریاضی" };
+      var SOURCE_LABEL = { builtin: "بانک پیش‌فرض داخلی", file: "فایل ذخیره‌شدهٔ مدیریت" };
+
+      var token = sessionStorage.getItem(TOKEN_KEY) || "";
+      var otpStep = false;
+      var questionsCache = [];
+      var editingId = null;
+      var deleteId = null;
+
+      function byId(id) { return document.getElementById(id); }
+
+      function fa(n) {
+        return String(n == null ? 0 : n).replace(/\d/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; });
+      }
+
+      function esc(v) {
+        return String(v == null ? "" : v)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function setAlert(el, type, text) {
+        el.className = "alert " + (type === "ok" ? "alert-ok" : "alert-err");
+        el.textContent = text;
+        el.classList.remove("hidden");
+      }
+
+      function clearAlert(el) {
+        el.classList.add("hidden");
+        el.textContent = "";
+      }
+
+      var authView = byId("authView");
+      var dashView = byId("dashView");
+      var loginForm = byId("loginForm");
+      var authMsg = byId("authMsg");
+      var dashMsg = byId("dashMsg");
+      var otpField = byId("otpField");
+      var otpBackBtn = byId("otpBackBtn");
+      var loginBtn = byId("loginBtn");
+
+      function resetLoginStep() {
+        otpStep = false;
+        byId("credFields").classList.remove("hidden");
+        otpField.classList.add("hidden");
+        otpBackBtn.classList.add("hidden");
+        byId("qAdminOtp").value = "";
+        loginBtn.textContent = "ورود امن";
+      }
+
+      function enterOtpStep() {
+        otpStep = true;
+        byId("credFields").classList.add("hidden");
+        otpField.classList.remove("hidden");
+        otpBackBtn.classList.remove("hidden");
+        loginBtn.textContent = "تایید کد و ورود";
+        byId("qAdminOtp").value = "";
+        byId("qAdminOtp").focus();
+      }
+
+      function showAuth(msgText) {
+        dashView.classList.add("hidden");
+        authView.classList.remove("hidden");
+        resetLoginStep();
+        if (msgText) setAlert(authMsg, "err", msgText);
+        else clearAlert(authMsg);
+      }
+
+      function showDash() {
+        authView.classList.add("hidden");
+        dashView.classList.remove("hidden");
+      }
+
+      async function adminFetch(url, options) {
+        options = options || {};
+        var headers = Object.assign({}, options.headers || {}, {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        });
+        var res = await fetch(url, Object.assign({}, options, { headers: headers, cache: "no-store" }));
+        if (res.status === 401 || res.status === 403) {
+          token = "";
+          sessionStorage.removeItem(TOKEN_KEY);
+          showAuth("نشست مدیریت سؤالات منقضی یا نامعتبر شد؛ دوباره وارد شوید.");
+          throw new Error("UNAUTHORIZED");
+        }
+        return res;
+      }
+
+      function renderQuestions() {
+        var listEl = byId("qList");
+        var filterCat = byId("filterCategory").value;
+        var query = byId("searchInput").value.trim().toLowerCase();
+        var rows = questionsCache.filter(function (q) {
+          if (filterCat !== "all" && q.category !== filterCat) return false;
+          if (!query) return true;
+          if (String(q.text || "").toLowerCase().indexOf(query) !== -1) return true;
+          if (String(q.explanation || "").toLowerCase().indexOf(query) !== -1) return true;
+          return (q.options || []).some(function (o) { return String(o).toLowerCase().indexOf(query) !== -1; });
+        });
+        if (!rows.length) {
+          listEl.innerHTML = '<div class="card empty">سؤالی با این فیلتر یا جستجو پیدا نشد.<br/>برای ساخت سؤال تازه روی «افزودن سؤال جدید» بزنید.</div>';
+          return;
+        }
+        var html = rows.map(function (q) {
+          var catCls = q.category === "math" ? "badge-math" : "badge-iq";
+          var optsHtml = (q.options || []).map(function (o, i) {
+            var isCorrect = Number(q.correct) === i;
+            return '<div class="q-opt' + (isCorrect ? " correct" : "") + '">' +
+              '<span class="num">' + fa(i + 1) + '.</span>' +
+              '<span>' + esc(o) + (isCorrect ? " ✓" : "") + '</span>' +
+            '</div>';
+          }).join("");
+          var explHtml = q.explanation
+            ? '<div class="q-expl"><strong>توضیح: </strong>' + esc(q.explanation) + '</div>'
+            : '<div class="q-expl">بدون توضیح</div>';
+          return '<div class="q-card">' +
+            '<div class="q-head">' +
+              '<div class="q-text"><span class="q-index">' + fa(questionsCache.indexOf(q) + 1) + '</span>' + esc(q.text) + '</div>' +
+              '<div class="q-badges">' +
+                '<span class="badge ' + catCls + '">' + esc(CATEGORY_LABEL[q.category] || q.category) + '</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="q-options">' + optsHtml + '</div>' +
+            explHtml +
+            '<div class="q-foot">' +
+              '<span class="q-id">' + esc(q.id) + '</span>' +
+              '<div class="q-actions">' +
+                '<button type="button" class="btn btn-sm" data-action="edit" data-id="' + esc(q.id) + '">ویرایش</button>' +
+                '<button type="button" class="btn btn-sm btn-danger" data-action="delete" data-id="' + esc(q.id) + '">حذف</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        }).join("");
+        listEl.innerHTML = html;
+      }
+
+      function findQuestion(id) {
+        for (var i = 0; i < questionsCache.length; i++) {
+          if (questionsCache[i].id === id) return questionsCache[i];
+        }
+        return null;
+      }
+
+      async function loadQuestions(showOkText) {
+        try {
+          var res = await adminFetch("/api/quiz-admin/questions");
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok) {
+            setAlert(dashMsg, "err", data.error || "دریافت لیست سؤالات ناموفق بود.");
+            return;
+          }
+          questionsCache = Array.isArray(data.questions) ? data.questions : [];
+          var counts = data.counts || {};
+          byId("statTotal").textContent = fa(data.total != null ? data.total : questionsCache.length);
+          byId("statIq").textContent = fa(counts.iq || 0);
+          byId("statMath").textContent = fa(counts.math || 0);
+          byId("statSource").textContent = SOURCE_LABEL[data.source] || data.source || "—";
+          renderQuestions();
+          if (showOkText) setAlert(dashMsg, "ok", showOkText);
+          else clearAlert(dashMsg);
+        } catch (err) {
+          if (err.message !== "UNAUTHORIZED") setAlert(dashMsg, "err", "خطا در دریافت لیست سؤالات.");
+        }
+      }
+
+      function openModal() {
+        byId("qModal").classList.remove("hidden");
+        clearAlert(byId("qFormMsg"));
+      }
+
+      function closeModal() {
+        byId("qModal").classList.add("hidden");
+        editingId = null;
+      }
+
+      function setCorrectRadio(idx) {
+        var radios = document.querySelectorAll('input[name="qCorrect"]');
+        for (var i = 0; i < radios.length; i++) {
+          radios[i].checked = Number(radios[i].value) === Number(idx);
+        }
+      }
+
+      function getCorrectRadio() {
+        var radios = document.querySelectorAll('input[name="qCorrect"]');
+        for (var i = 0; i < radios.length; i++) {
+          if (radios[i].checked) return Number(radios[i].value);
+        }
+        return 0;
+      }
+
+      function openAddModal() {
+        editingId = null;
+        byId("qModalTitle").textContent = "افزودن سؤال جدید";
+        byId("qCategory").value = byId("filterCategory").value === "math" ? "math" : "iq";
+        byId("qText").value = "";
+        for (var i = 0; i < 4; i++) byId("qOpt" + i).value = "";
+        byId("qExplanation").value = "";
+        setCorrectRadio(0);
+        openModal();
+        byId("qText").focus();
+      }
+
+      function openEditModal(id) {
+        var q = findQuestion(id);
+        if (!q) return;
+        editingId = q.id;
+        byId("qModalTitle").textContent = "ویرایش سؤال";
+        byId("qCategory").value = q.category === "math" ? "math" : "iq";
+        byId("qText").value = q.text || "";
+        for (var i = 0; i < 4; i++) byId("qOpt" + i).value = (q.options && q.options[i]) || "";
+        byId("qExplanation").value = q.explanation || "";
+        setCorrectRadio(q.correct);
+        openModal();
+      }
+
+      function openDeleteModal(id) {
+        var q = findQuestion(id);
+        if (!q) return;
+        deleteId = q.id;
+        byId("delText").textContent = q.text || "";
+        clearAlert(byId("delMsg"));
+        byId("delModal").classList.remove("hidden");
+      }
+
+      function closeDeleteModal() {
+        deleteId = null;
+        byId("delModal").classList.add("hidden");
+      }
+
+      loginForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        clearAlert(authMsg);
+        var username = byId("qAdminUser").value.trim();
+        var password = byId("qAdminPass").value;
+        var otp = byId("qAdminOtp").value.trim();
+        if (otpStep && !/^\d{6,8}$/.test(otp)) {
+          setAlert(authMsg, "err", "کد تایید ۶ رقمی برنامهٔ Authenticator را وارد کنید.");
+          byId("qAdminOtp").focus();
+          return;
+        }
+        loginBtn.disabled = true;
+        try {
+          var payload = { username: username, password: password };
+          if (otpStep) payload.otp = otp;
+          var res = await fetch("/api/quiz-admin/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          var data = await res.json().catch(function () { return {}; });
+          if (res.status === 428 || data.requiresOtp) {
+            var wasOtpStep = otpStep;
+            if (!wasOtpStep) enterOtpStep();
+            else { byId("qAdminOtp").value = ""; byId("qAdminOtp").focus(); }
+            setAlert(authMsg, "ok", data.error || "کد تایید دومرحله‌ای (Authenticator) را وارد کنید.");
+            return;
+          }
+          if (!res.ok || !data.token) {
+            if (res.status === 401 && otpStep) resetLoginStep();
+            setAlert(authMsg, "err", data.error || "ورود ناموفق بود.");
+            return;
+          }
+          token = data.token;
+          sessionStorage.setItem(TOKEN_KEY, token);
+          byId("qAdminPass").value = "";
+          resetLoginStep();
+          byId("sessionInfo").textContent = "مدیر: " + (data.username || "q_admin");
+          showDash();
+          await loadQuestions();
+        } catch (err) {
+          setAlert(authMsg, "err", "ارتباط با سرور برقرار نشد.");
+        } finally {
+          loginBtn.disabled = false;
+        }
+      });
+
+      otpBackBtn.addEventListener("click", function () {
+        resetLoginStep();
+        clearAlert(authMsg);
+        byId("qAdminPass").focus();
+      });
+
+      byId("logoutBtn").addEventListener("click", async function () {
+        try {
+          if (token) await adminFetch("/api/quiz-admin/logout", { method: "POST" });
+        } catch (err) {}
+        token = "";
+        sessionStorage.removeItem(TOKEN_KEY);
+        showAuth("");
+      });
+
+      byId("filterCategory").addEventListener("change", renderQuestions);
+      byId("searchInput").addEventListener("input", renderQuestions);
+      byId("refreshBtn").addEventListener("click", function () { loadQuestions(); });
+      byId("addBtn").addEventListener("click", openAddModal);
+
+      byId("qList").addEventListener("click", function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest("button[data-action]") : null;
+        if (!btn) return;
+        var id = btn.getAttribute("data-id");
+        var action = btn.getAttribute("data-action");
+        if (action === "edit") openEditModal(id);
+        else if (action === "delete") openDeleteModal(id);
+      });
+
+      byId("qCancelBtn").addEventListener("click", closeModal);
+      byId("qModal").addEventListener("click", function (e) {
+        if (e.target === byId("qModal")) closeModal();
+      });
+
+      byId("qForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        var formMsg = byId("qFormMsg");
+        clearAlert(formMsg);
+        var payload = {
+          category: byId("qCategory").value,
+          text: byId("qText").value.trim(),
+          options: [0, 1, 2, 3].map(function (i) { return byId("qOpt" + i).value.trim(); }),
+          correct: getCorrectRadio(),
+          explanation: byId("qExplanation").value.trim(),
+        };
+        if (!payload.text) return setAlert(formMsg, "err", "متن سؤال نمی‌تواند خالی باشد.");
+        if (payload.options.some(function (o) { return !o; })) {
+          return setAlert(formMsg, "err", "هر ۴ گزینه باید پر شوند.");
+        }
+        var saveBtn = byId("qSaveBtn");
+        saveBtn.disabled = true;
+        try {
+          var url = editingId
+            ? "/api/quiz-admin/questions/" + encodeURIComponent(editingId)
+            : "/api/quiz-admin/questions";
+          var method = editingId ? "PUT" : "POST";
+          var res = await adminFetch(url, { method: method, body: JSON.stringify(payload) });
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data.ok) {
+            setAlert(formMsg, "err", data.error || "ذخیرهٔ سؤال ناموفق بود.");
+            return;
+          }
+          var wasEdit = Boolean(editingId);
+          closeModal();
+          await loadQuestions(wasEdit ? "سؤال با موفقیت ویرایش شد." : "سؤال جدید با موفقیت اضافه شد.");
+        } catch (err) {
+          if (err.message !== "UNAUTHORIZED") setAlert(formMsg, "err", "خطا در ارتباط با سرور.");
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+
+      byId("delCancelBtn").addEventListener("click", closeDeleteModal);
+      byId("delModal").addEventListener("click", function (e) {
+        if (e.target === byId("delModal")) closeDeleteModal();
+      });
+
+      byId("delConfirmBtn").addEventListener("click", async function () {
+        if (!deleteId) return;
+        var delMsg = byId("delMsg");
+        clearAlert(delMsg);
+        var btn = byId("delConfirmBtn");
+        btn.disabled = true;
+        try {
+          var res = await adminFetch("/api/quiz-admin/questions/" + encodeURIComponent(deleteId), {
+            method: "DELETE",
+          });
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data.ok) {
+            setAlert(delMsg, "err", data.error || "حذف سؤال ناموفق بود.");
+            return;
+          }
+          closeDeleteModal();
+          await loadQuestions("سؤال با موفقیت حذف شد.");
+        } catch (err) {
+          if (err.message !== "UNAUTHORIZED") setAlert(delMsg, "err", "خطا در ارتباط با سرور.");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      (async function boot() {
+        if (!token) return showAuth("");
+        try {
+          var res = await adminFetch("/api/quiz-admin/me");
+          if (!res.ok) return showAuth("");
+          var me = await res.json().catch(function () { return {}; });
+          byId("sessionInfo").textContent = "مدیر: " + (me.username || "q_admin");
+          showDash();
+          await loadQuestions();
+        } catch (err) {
+          if (err.message !== "UNAUTHORIZED") showAuth("");
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

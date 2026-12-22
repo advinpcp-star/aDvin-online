@@ -232,8 +232,6 @@
     </div>
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
       <span class="pill" id="wsChip">در حال اتصال...</span>
-      
-      <button type="button" class="dark" id="backLobbyBtn">بازگشت به روم</button> <button type="button" class="settings-open-btn" id="openHostSettingsTopBtn" style="display:none" onclick="window.openHostSettingsModal()">⚙️ تنظیمات هاست</button>
       <button type="button" class="red" id="leaveHostBtn">خروج از هاست</button>
     </div>
   </header>
@@ -510,8 +508,11 @@
             '<td><strong>' + ladderTotal + '</strong></td>' +
           '</tr>';
         }).join("");
+        var noLadderNote = summary.ladderApplied === false
+          ? ' <span style="color:#93a3bd">(بازی با هوش مصنوعی — لدر تغییری نکرد)</span>'
+          : "";
         box.innerHTML =
-          '<div class="xp-summary-title"><span>نتیجه، XP و لدر حکم ۴ نفره بازیکنان' + kotTag + '</span><span>تا Lv.50</span></div>' +
+          '<div class="xp-summary-title"><span>نتیجه، XP و لدر حکم ۴ نفره بازیکنان' + kotTag + noLadderNote + '</span><span>تا Lv.50</span></div>' +
           '<table class="xp-table">' +
             '<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>نتیجه</th><th>XP</th><th>تغییر لدر ۴ نفره</th><th>کل لدر ۴ نفره</th></tr></thead>' +
             '<tbody>' + rowsHtml + '</tbody>' +
@@ -714,7 +715,7 @@
       
       window.syncHostSettingsBtn = function(isCreator){
         var show = Boolean(isCreator);
-        ["openHostSettingsBtn","openHostSettingsTopBtn"].forEach(function(id){
+        ["openHostSettingsBtn"].forEach(function(id){
           var b = byId(id);
           if(b) b.style.display = show ? "inline-flex" : "none";
         });
@@ -971,10 +972,6 @@
       byId("copyCodeBtn").addEventListener("click", function(){
         if(navigator.clipboard && hostCode) navigator.clipboard.writeText(hostCode).catch(function(){});
         alert("کد هاست: " + hostCode);
-      });
-      byId("backLobbyBtn").addEventListener("click", function(){
-        leavingPage = true; cleanupTimers();
-        location.replace(lobbyUrl(roomId));
       });
       byId("leaveHostBtn").addEventListener("click", function(){
         leavingPage = true; cleanupTimers();

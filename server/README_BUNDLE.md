@@ -5,7 +5,9 @@
 ## فایل‌ها
 - `server.js`: سرور اصلی (HTTP + WebSocket + PvP و AI rooms + حکم ۴ نفره، حکم ۲ نفره و ادوین کوییز)
 - `db.js`: اتصال اختیاری PostgreSQL (admin sessions، host_moderation)
-- `admin_guard.cjs` / `admin_routes.cjs` / `admin.html` / `admin_auth.json`: پنل مدیریت
+- `admin_guard.cjs` / `admin_routes.cjs` / `admin.html` / `admin_auth.json`: پنل مدیریت اصلی (ورود نام کاربری + رمز + کد تایید چرخشی ۲FA سازگار با Aegis)
+- `quiz_question_store.js`: بانک سؤال کوییز با ذخیره‌سازی در `DATA_DIR/quiz_questions.json` (پیش‌فرض: بانک داخلی)
+- `quiz_admin_routes.cjs` / `quiz_admin.html` / `quiz_admin_auth.json`: پنل مستقل و جدای مدیریت بانک سؤال کوییز (کاربر `q_admin` + رمز + کد تایید چرخشی ۲FA، مسیر و API جدا از پنل مدیریت اصلی)
 - `json_store.js`: ذخیره‌سازی JSON با نوشتن دسته‌ای و غیرمسدودکننده
 - `perf_diag.js`: مانیتور لگ حلقه رویداد و لاگ‌های `[PERF]` (فایل `DATA_DIR/perf_diag.log`)
 - `game_catalog.js`: کاتالوگ روم‌های حکم ۴ نفره / ۲ نفره / ادوین کوییز و تشخیص gameMode

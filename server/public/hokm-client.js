@@ -281,8 +281,11 @@
         "<td><strong>" + fmtScore(ladderTotal) + "</strong></td>" +
         "</tr>";
     }).join("");
+    var noLadderNote = summary.ladderApplied === false
+      ? ' <span style="color:#93a3bd">(بازی با هوش مصنوعی — لدر تغییری نکرد)</span>'
+      : "";
     box.innerHTML =
-      '<div class="xp-summary-title"><span>نتیجه، XP و لدر حکم ۴ نفره بازیکنان</span><span>رده‌بندی بر اساس امتیاز بازی</span></div>' +
+      '<div class="xp-summary-title"><span>نتیجه، XP و لدر حکم ۴ نفره بازیکنان' + noLadderNote + '</span><span>رده‌بندی بر اساس امتیاز بازی</span></div>' +
       '<table class="xp-table">' +
         "<thead><tr><th>بازیکن</th><th>UID</th><th>لول</th><th>امتیاز بازی</th><th>کل دست</th><th>نتیجه</th><th>XP</th><th>تغییر لدر ۴ نفره</th><th>کل لدر ۴ نفره</th></tr></thead>" +
         "<tbody>" + rowsHtml + "</tbody>" +
@@ -779,11 +782,18 @@
 
     if (t === "PLAYER_LEFT_PENALTY" && msg.hostCode === hostCode) {
       var leftName = msg.leftPlayer || "یک بازیکن";
-      var penalty = Number(msg.penalty || 50);
-      showNoticeAndExit(
-        "خروج بازیکن از بازی",
-        leftName + " از بازی خارج شد. همه بازیکنان ۰ امتیاز و ۰ XP از این بازی گرفتند و " + penalty + " امتیاز از " + leftName + " کم شد."
-      );
+      var penalty = msg.penalty != null ? Number(msg.penalty) : 50;
+      if (msg.ladderApplied === false || !(penalty > 0)) {
+        showNoticeAndExit(
+          "خروج بازیکن از بازی",
+          leftName + " از بازی خارج شد. بازی با هوش مصنوعی بود و لدر بازیکنان تغییری نکرد."
+        );
+      } else {
+        showNoticeAndExit(
+          "خروج بازیکن از بازی",
+          leftName + " از بازی خارج شد. همه بازیکنان ۰ امتیاز و ۰ XP از این بازی گرفتند و " + penalty + " امتیاز از " + leftName + " کم شد."
+        );
+      }
       return;
     }
 

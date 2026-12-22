@@ -28,18 +28,20 @@ function base32Decode(secret) {
   return Buffer.from(out);
 }
 
-function verifyTotp(secretBase32, token, { period = 30, digits = 6, window = 1 } = {}) {
+function verifyTotp(secretBase32, token, { period = 30, digits = 6, window = 1, algorithm = "SHA1" } = {}) {
   const codeStr = String(token || "").trim();
   if (!new RegExp(`^\\d{${digits}}$`).test(codeStr)) return false;
   const key = base32Decode(secretBase32);
   if (!key.length) return false;
+  const alg = String(algorithm || "SHA1").trim().toUpperCase();
+  const hmacAlg = alg === "SHA256" || alg === "SHA512" ? alg.toLowerCase() : "sha1";
   const nowCounter = Math.floor(Date.now() / 1000 / period);
 
   for (let offset = -window; offset <= window; offset++) {
     const counter = nowCounter + offset;
     const buf = Buffer.alloc(8);
     buf.writeBigUInt64BE(BigInt(counter));
-    const hmac = crypto.createHmac("sha1", key).update(buf).digest();
+    const hmac = crypto.createHmac(hmacAlg, key).update(buf).digest();
     const pos = hmac[hmac.length - 1] & 0x0f;
     const num =
       (((hmac[pos] & 0x7f) << 24) |
@@ -86,6 +88,13 @@ function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) 
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   const attempts = new Map();
   const memorySessions = new Map();
+  // Optional per-panel namespace so sessions of different admin panels never
+  // validate each other, even when they share the Postgres admin_sessions table.
+  const sessionScope = String(config.sessionScope || "").trim();
+
+  function tokenKey(token) {
+    return hashToken(sessionScope ? `${sessionScope}:${token}` : token);
+  }
 
   function hasPg() {
     return Boolean(process.env.DATABASE_URL && pool);
@@ -129,17 +138,32 @@ function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) 
       return { ok: false, status: 401, error: "نام کاربری یا رمز عبور مدیر اشتباه است." };
     }
     if (config.totp?.enabled) {
-      const otpOk = verifyTotp(config.totp.secretBase32, otp, config.totp);
+      const rawOtp = String(otp || "").trim();
+      if (!rawOtp) {
+        // Password step passed: ask for the rotating code without counting a failed attempt yet.
+        return {
+          ok: false,
+          status: 428,
+          requiresOtp: true,
+          error: "رمز عبور درست است؛ اکنون کد تایید ۶ رقمی برنامهٔ Authenticator (Aegis) را وارد کنید.",
+        };
+      }
+      const otpOk = verifyTotp(config.totp.secretBase32, rawOtp, config.totp);
       if (!otpOk) {
         recordFailure(ip);
-        return { ok: false, status: 428, requiresOtp: true, error: "کد تایید Aegis / 2FAS نامعتبر یا منقضی است." };
+        return {
+          ok: false,
+          status: 428,
+          requiresOtp: true,
+          error: "کد تایید ۶ رقمی نامعتبر یا منقضی است؛ کد جدید برنامهٔ Authenticator را وارد کنید.",
+        };
       }
     }
     attempts.delete(ip);
     const token = crypto.randomBytes(32).toString("hex");
     const ttlMs = (config.security?.sessionTtlHours ?? 8) * 3600 * 1000;
     const expiresAt = Date.now() + ttlMs;
-    const tokenHash = hashToken(token);
+    const tokenHash = tokenKey(token);
 
     memorySessions.set(tokenHash, { username: config.username, expiresAt });
 
@@ -158,7 +182,7 @@ function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) 
   async function verifyToken(tokenOrHeader) {
     const token = String(tokenOrHeader || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return null;
-    const tokenHash = hashToken(token);
+    const tokenHash = tokenKey(token);
 
     if (hasPg()) {
       try {
@@ -184,7 +208,7 @@ function createAdminGuard(configPath = path.join(__dirname, "admin_auth.json")) 
   async function logout(tokenOrHeader) {
     const token = String(tokenOrHeader || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return;
-    const tokenHash = hashToken(token);
+    const tokenHash = tokenKey(token);
     memorySessions.delete(tokenHash);
     if (hasPg()) {
       try {

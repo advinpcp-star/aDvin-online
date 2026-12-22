@@ -5,7 +5,7 @@
   "username": "advin_admin",
   "passwordHash": "scrypt$a53872dde4af21fcbcc561cbd4bb7e7e$a21449ad88d438488f25fc999ce5b043c4e3a37aadf4ab968c8c6143d3abee649615f945e6172575eb2f245c7cb98a7bcae655d323848b9c827b77df3f63443a",
   "totp": {
-    "enabled": false,
+    "enabled": true,
     "algorithm": "SHA1",
     "digits": 6,
     "period": 30,

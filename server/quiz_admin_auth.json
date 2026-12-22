@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "authenticator": "Aegis Authenticator (compatible with 2FAS / TOTP)",
+  "panel": "quiz_admin",
+  "adminPath": "/qadm-b179e80d4116e4f5",
+  "sessionScope": "quiz_admin",
+  "username": "q_admin",
+  "passwordHash": "scrypt$885561dcb3acfdbbf8d995f0b6787110$cdde0ea65bff9681bbd58dbaf2fd1b66092dbe32216d089c72abe61313badfbc99e3688d6c64fac8a9594cefb569e8567323ed3e78089ff21e81b454dc725e65",
+  "totp": {
+    "enabled": true,
+    "algorithm": "SHA1",
+    "digits": 6,
+    "period": 30,
+    "window": 1,
+    "secretBase32": "2Q35XRWGXWRSJUAWAUIMY5EGGEQANMA7",
+    "otpauthUri": "otpauth://totp/AdvinQuiz:q_admin?secret=2Q35XRWGXWRSJUAWAUIMY5EGGEQANMA7&issuer=AdvinQuiz&algorithm=SHA1&digits=6&period=30"
+  },
+  "security": {
+    "separateFromClientAuth": true,
+    "maxFailedAttempts": 5,
+    "lockoutMinutes": 15,
+    "sessionTtlHours": 4,
+    "headers": {
+      "X-Robots-Tag": "noindex, nofollow",
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer"
+    }
+  }
+}
