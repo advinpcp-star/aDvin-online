@@ -198,6 +198,14 @@
     .p-card{width:70px;height:102px;border-radius:14px 6px 14px 6px;background:#fdf8ec;border:2px solid var(--gold);box-shadow:0 7px 16px rgba(0,0,0,.4),inset 0 0 0 2px rgba(11,40,71,.18);display:flex;flex-direction:column;justify-content:space-between;padding:5px 6px;position:relative;overflow:hidden;user-select:none;transition:transform .14s ease}
     .p-card::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 100% 0%,rgba(232,190,90,.28),transparent 45%),repeating-linear-gradient(135deg,rgba(11,40,71,.045) 0 2px,transparent 2px 7px)}
     .table-board .p-card{width:68px;height:96px}
+    .slot-top .p-card{--land-x:0px;--land-y:-18px}
+    .slot-bot .p-card{--land-x:0px;--land-y:18px}
+    .slot-left .p-card{--land-x:-18px;--land-y:0px}
+    .slot-right .p-card{--land-x:18px;--land-y:0px}
+    .table-board .p-card{animation:cardLand .24s cubic-bezier(.2,.9,.3,1.12) both}
+    .slot-out .p-card{animation:cardLeave .16s ease-in both}
+    @keyframes cardLand{from{opacity:0;transform:translate(var(--land-x,0px),var(--land-y,-16px)) scale(.74) rotate(-3deg)}to{opacity:1;transform:none}}
+    @keyframes cardLeave{to{opacity:0;transform:translateY(10px) scale(.86)}}
     .p-card.s-spade{background:linear-gradient(165deg,#1f9d68,#0f5c3d)}.p-card.s-heart{background:linear-gradient(165deg,#e03a6d,#8e1941)}.p-card.s-diamond{background:linear-gradient(165deg,#eba028,#9d5d09)}.p-card.s-club{background:linear-gradient(165deg,#3b82f6,#1d3f91)}
     .p-card .top-rank{color:#fff9e6;font-weight:900;font-size:11px;line-height:1.15;z-index:1;display:flex;justify-content:center;align-items:center;gap:3px;text-shadow:0 1px 3px rgba(0,0,0,.5);white-space:nowrap}
     .p-card .suit-lbl{font-size:9px;opacity:.98}
@@ -413,8 +421,8 @@
     </div>
   </div>
 
-    <script src="/hokm-core.js?v=105"></script>
-  <script src="/hokm-diag.js?v=105"></script>
-  <script src="/hokm-client.js?v=105"></script>
+    <script src="/hokm-core.js?v=106"></script>
+  <script src="/hokm-diag.js?v=106"></script>
+  <script src="/hokm-client.js?v=106"></script>
 </body>
 </html>

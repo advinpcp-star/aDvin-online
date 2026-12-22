@@ -91,6 +91,12 @@
     .p-card{width:70px;height:102px;border-radius:14px 6px 14px 6px;background:#fdf8ec;border:2px solid var(--gold);box-shadow:0 7px 16px rgba(0,0,0,.4),inset 0 0 0 2px rgba(11,40,71,.18);display:flex;flex-direction:column;justify-content:space-between;padding:5px 6px;position:relative;overflow:hidden;user-select:none;transition:transform .14s ease,margin .14s ease,opacity .14s ease}
     .p-card::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 100% 0%,rgba(232,190,90,.28),transparent 45%),repeating-linear-gradient(135deg,rgba(11,40,71,.045) 0 2px,transparent 2px 7px)}
     .table-board .p-card{width:64px;height:92px}
+    .slot-row > .p-card{animation:cardLand .24s cubic-bezier(.2,.9,.3,1.12) both}
+    .slot-row.top-row > .p-card{--land-y:-18px}
+    .slot-row:not(.top-row) > .p-card{--land-y:18px}
+    .slot-row.slot-out > .p-card{animation:cardLeave .16s ease-in both}
+    @keyframes cardLand{from{opacity:0;transform:translateY(var(--land-y,16px)) scale(.74) rotate(-3deg)}to{opacity:1;transform:none}}
+    @keyframes cardLeave{to{opacity:0;transform:translateY(-10px) scale(.86)}}
     .p-card.s-spade{background:linear-gradient(165deg,#1f9d68,#0f5c3d)}
     .p-card.s-heart{background:linear-gradient(165deg,#e03a6d,#8e1941)}
     .p-card.s-diamond{background:linear-gradient(165deg,#eba028,#9d5d09)}
@@ -348,8 +354,8 @@
     </div>
   </div>
 
-  <script src="/hokm-diag.js?v=105"></script>
-  <script src="/hokm2-core.js?v=105"></script>
+  <script src="/hokm-diag.js?v=106"></script>
+  <script src="/hokm2-core.js?v=106"></script>
   <script>
     (function(){
       var Diag = window.HokmDiag || { enabled: false, log: function(){}, measureFrame: function(){}, now: function(){ return Date.now(); }, round2: function(n){ return n; } };
@@ -378,6 +384,8 @@
       ];
 
       var state = null, serverMatch = null;
+      var slotView = { me: { sig: null, timer: null }, opp: { sig: null, timer: null } };
+      var lastHandSig = "";
       var hasVotedCancel = false, cancelVotedSeats = {};
       var selectedDiscard = [];
       var stateKey = "", lastActionAt = 0;
@@ -608,6 +616,30 @@
         return { subParts: subParts, myVisSeat: myVisSeat, oppVisSeat: oppVisSeat, mySeatObj: mySeatObj, oppSeatObj: oppSeatObj };
       }
 
+      function setSlotCard(key, slotEl, card){
+        if(!slotEl) return;
+        var st = slotView[key];
+        var sig = card ? (card.suit + "_" + card.rank) : "";
+        if(sig === st.sig) return;
+        st.sig = sig;
+        if(st.timer){ clearTimeout(st.timer); st.timer = null; }
+        if(card){
+          slotEl.classList.remove("slot-out");
+          slotEl.innerHTML = cardHtml(card, "");
+        } else if(slotEl.innerHTML){
+          // Fade the collected trick out briefly instead of clearing it in one frame.
+          slotEl.classList.add("slot-out");
+          st.timer = setTimeout(function(){
+            st.timer = null;
+            if(st.sig !== "") return;
+            slotEl.classList.remove("slot-out");
+            slotEl.innerHTML = "";
+          }, 160);
+        } else {
+          slotEl.classList.remove("slot-out");
+        }
+      }
+
       function renderBoard(s, info){
         var trick = Array.isArray(s.trick) ? s.trick : [];
         var myEntry = null, oppEntry = null;
@@ -617,9 +649,8 @@
           if(Number(t.player) === info.myVisSeat) myEntry = t;
           else if(Number(t.player) === info.oppVisSeat) oppEntry = t;
         }
-        var slotMe = byId("slotMe"), slotOpp = byId("slotOpp");
-        slotMe.innerHTML = myEntry ? cardHtml(myEntry.card) : "";
-        slotOpp.innerHTML = oppEntry ? cardHtml(oppEntry.card) : "";
+        setSlotCard("me", byId("slotMe"), myEntry ? myEntry.card : null);
+        setSlotCard("opp", byId("slotOpp"), oppEntry ? oppEntry.card : null);
 
         var statusEl = byId("boardStatus");
         var text = s.statusText || "";
@@ -636,6 +667,7 @@
         var d = s.draft || {};
 
         if(isObserver() || s.phase === "lobby" || s.phase === "ended"){
+          lastHandSig = "";
           handRow.innerHTML = "";
           handRow.style.display = "none";
           obsNote.style.display = (isObserver() && s.phase !== "ended") ? "block" : "none";
@@ -651,13 +683,19 @@
         var playableIds = Array.isArray(s.playableIds) ? s.playableIds : [];
         var isMyPlayTurn = s.phase === "playing" && s.pendingKind === "playing" && Number(s.pendingSeat) === Number(mySeat) && trickLen(s) < 2;
         var hand = Array.isArray(s.myHand) ? s.myHand : [];
-        handRow.innerHTML = hand.map(function(c){
-          var cls = "";
-          if(isMyPlayTurn){
-            cls = playableIds.indexOf(c.id) !== -1 ? "playable" : "dim";
-          }
-          return cardHtml(c, cls);
-        }).join("");
+        var handSig = s.phase + "|" + (isMyPlayTurn ? "T" : "-") + "|" + hand.map(function(c){
+          return c.id + (isMyPlayTurn ? (playableIds.indexOf(c.id) !== -1 ? "+" : "-") : "");
+        }).join(",");
+        if(handSig !== lastHandSig){
+          lastHandSig = handSig;
+          handRow.innerHTML = hand.map(function(c){
+            var cls = "";
+            if(isMyPlayTurn){
+              cls = playableIds.indexOf(c.id) !== -1 ? "playable" : "dim";
+            }
+            return cardHtml(c, cls);
+          }).join("");
+        }
 
         if(s.phase === "trump"){
           handHint.textContent = Number(s.pendingSeat) === Number(mySeat) ? "حکم را انتخاب کن" : "در انتظار انتخاب حکم توسط حاکم...";

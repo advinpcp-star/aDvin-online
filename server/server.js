@@ -3665,7 +3665,8 @@ function startHokm2HostMatch(room, host, msg = {}, opts = {}) {
   }
   host.humanSlots = Math.max(1, (Number(host.maxPlayers) || 2) - host.botCount);
 
-  const match2 = host.match && host.match.phase !== "ended" && !msg.forceNew
+  const reuseExisting2 = Boolean(host.match && host.match.phase !== "ended" && !msg.forceNew);
+  const match2 = reuseExisting2
     ? host.match
     : createHokm2Match(room, host, {
         targetScore: msg.targetScore,
@@ -3689,7 +3690,9 @@ function startHokm2HostMatch(room, host, msg = {}, opts = {}) {
   for (const obs of host.observers || []) {
     send(obs.ws, Object.assign({}, matchStartBase, { role: "observer", seat: -1 }));
   }
-  broadcastMatchState(room, host);
+  // A fresh match already broadcast its first state from startHokm2Round; only
+  // resuming an existing match needs an extra broadcast here.
+  if (reuseExisting2) broadcastMatchState(room, host);
   broadcastRoomState(room);
   return match2;
 }
@@ -3700,11 +3703,11 @@ function jitterDelay(minMs, maxMs) {
 
 // Human-like pacing for 2P bots (was fixed 750-1200ms ticks that felt robotic).
 function hokm2BotDelayMs(kind) {
-  if (kind === "trump") return jitterDelay(1800, 3200);
-  if (kind === "discard") return jitterDelay(1100, 2200);
-  if (kind === "draft_choose") return jitterDelay(1000, 2000);
-  if (kind === "draft_last") return jitterDelay(1500, 2600);
-  return jitterDelay(1100, 2400);
+  if (kind === "trump") return jitterDelay(2000, 3400);
+  if (kind === "discard") return jitterDelay(1300, 2400);
+  if (kind === "draft_choose") return jitterDelay(1300, 2400);
+  if (kind === "draft_last") return jitterDelay(1600, 2800);
+  return jitterDelay(1400, 2700);
 }
 
 function setHokm2Pending(match, kind, seat) {
@@ -3793,7 +3796,6 @@ function startHokm2Round(room, host, match) {
   } else {
     match.statusText = `راند ${match.roundNumber} · حاکم: ${hakemName} · ۵ برگ پخش شد؛ حکم را انتخاب کند`;
   }
-  broadcastMatchState(room, host);
   scheduleHokm2BotIfNeeded(room, host);
 }
 
@@ -3811,7 +3813,6 @@ function applyHokm2TrumpPick(room, host, seat, suit) {
   setHokm2Pending(match, "discard", match.hakem);
   const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
   match.statusText = `حکم: ${hokm2Core.SUIT_NAME[suit] || suit} · ${hakemName} باید ۲ کارت از ۵ برگ خود را پشت‌رو کنار بگذارد`;
-  broadcastMatchState(room, host);
   scheduleHokm2BotIfNeeded(room, host);
 }
 
@@ -3840,7 +3841,6 @@ function applyHokm2Discard(room, host, seat, cardIds) {
     const seatName = (match.seats[seat] && match.seats[seat].name) || "بازیکن";
     const otherName = (match.seats[other] && match.seats[other].name) || "بازیکن";
     match.statusText = `${seatName} ۲ کارت را کنار گذاشت (پنهان) · ${otherName} باید ۲ کارت از ۵ برگ خود را کنار بگذارد`;
-    broadcastMatchState(room, host);
     scheduleHokm2BotIfNeeded(room, host);
     return;
   }
@@ -3865,7 +3865,6 @@ function beginHokm2DraftTurn(room, host, match) {
     setHokm2Pending(match, "draft_last", match.hakem);
     const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
     match.statusText = `دو کارت آخر بانک: ${hakemName} (حاکم) هر دو را می‌بیند و هر دو را کنار می‌گذارد`;
-    broadcastMatchState(room, host);
     scheduleHokm2BotIfNeeded(room, host);
     return;
   }
@@ -3877,7 +3876,6 @@ function beginHokm2DraftTurn(room, host, match) {
   setHokm2Pending(match, "draft_choose", turnSeat);
   const turnName = (match.seats[turnSeat] && match.seats[turnSeat].name) || "بازیکن";
   match.statusText = `نوبت انتخاب ${turnName}: کارت اول بانک را ببیند (بانک: ${bank.length + 1} برگ · برداشت‌شده: ${match.draftedCount[0] || 0} و ${match.draftedCount[1] || 0})`;
-  broadcastMatchState(room, host);
   scheduleHokm2BotIfNeeded(room, host);
 }
 
@@ -3958,7 +3956,6 @@ function startHokm2Playing(room, host, match) {
   setHokm2Pending(match, "playing", match.hakem);
   const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
   match.statusText = `راند ${match.roundNumber} شروع شد · ${hakemName} (حاکم) اول بازی می‌کند`;
-  broadcastMatchState(room, host);
   scheduleHokm2BotIfNeeded(room, host);
 }
 
@@ -3980,7 +3977,6 @@ function applyHokm2PlayCard(room, host, seat, cardId) {
     setHokm2Pending(match, "playing", nextSeat);
     const nextName = (match.seats[nextSeat] && match.seats[nextSeat].name) || "بازیکن";
     match.statusText = `نوبت ${nextName} · دست‌ها: ${match.tricksP[0]} - ${match.tricksP[1]}`;
-    broadcastMatchState(room, host);
     scheduleHokm2BotIfNeeded(room, host);
     return;
   }
@@ -4049,11 +4045,11 @@ function applyHokm2PlayCard(room, host, seat, cardId) {
 
     setHokm2Pending(match, "playing", winnerSeat);
     match.statusText = `${winnerName} دست را برد · نوبت ${winnerName} · دست‌ها: ${match.tricksP[0]} - ${match.tricksP[1]}`;
-    broadcastMatchState(room, host);
     scheduleHokm2BotIfNeeded(room, host);
   }, hokm2Core.TRICK_RESOLVE_MS);
 }
 
+// Single MATCH_STATE broadcast point for 2P transitions; callers must not broadcast before calling.
 function scheduleHokm2BotIfNeeded(room, host) {
   const match = host && host.match;
   if (!match || match.game !== "hokm2" || match.phase === "ended") return;

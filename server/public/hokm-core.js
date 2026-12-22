@@ -21,7 +21,7 @@
   var INITIAL_HAND_SIZE = 5;
   var FINAL_HAND_SIZE = 13;
   var TRICKS_TO_WIN_ROUND = 7;
-  var TRICK_RESOLVE_MS = 700;
+  var TRICK_RESOLVE_MS = 1150;
   var BOT_TRUMP_MS = 1000;
   var BOT_PLAY_MS = 800;
   var SEAT_COUNT = 4;
@@ -29,10 +29,10 @@
   // Human-like think time ranges (ms) for bot turns; jittered per turn so bots
   // never act in lockstep and never feel instant.
   var BOT_DELAY_RANGES = {
-    trump: [1700, 2900],
-    pick_trump: [1700, 2900],
-    play: [1000, 2300],
-    play_card: [1000, 2300],
+    trump: [2000, 3300],
+    pick_trump: [2000, 3300],
+    play: [1400, 2700],
+    play_card: [1400, 2700],
   };
 
   function botDelayMs(kind, rng) {

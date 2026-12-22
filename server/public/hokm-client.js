@@ -69,6 +69,7 @@
   var endedSig = "";
   var trumpBtnSig = "";
   var slotSig = ["", "", "", ""];
+  var slotClearTimers = [null, null, null, null];
   var nodeSig = ["", "", "", ""];
 
   var nodeEls, tbEls, ttEls, scEls, twEls, nameEls, cbEls, slotEls;
@@ -568,7 +569,24 @@
       var slot = card ? (card.suit + "_" + card.rank) : "";
       if (slot === slotSig[vis]) continue;
       slotSig[vis] = slot;
-      if (slotEls[vis]) slotEls[vis].innerHTML = card ? renderPatternCard(card, "normal") : "";
+      var slotEl = slotEls[vis];
+      if (!slotEl) continue;
+      if (slotClearTimers[vis]) { clearTimeout(slotClearTimers[vis]); slotClearTimers[vis] = null; }
+      if (card) {
+        slotEl.classList.remove("slot-out");
+        slotEl.innerHTML = renderPatternCard(card, "normal");
+      } else if (slotEl.innerHTML) {
+        // Fade the collected trick out briefly instead of clearing it in one frame.
+        slotEl.classList.add("slot-out");
+        slotClearTimers[vis] = setTimeout((function (el, v) {
+          return function () {
+            slotClearTimers[v] = null;
+            if (slotSig[v] !== "") return;
+            el.classList.remove("slot-out");
+            el.innerHTML = "";
+          };
+        })(slotEl, vis), 160);
+      }
     }
 
     setStatus(srv.statusText || (phase === "trump" ? "در حال انتخاب حکم..." : ended ? "مسابقه به پایان رسید." : "در حال بازی..."));
