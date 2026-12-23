@@ -2056,6 +2056,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 
   // --- profile badge leveling: set XP or level of a user by admin ---
   if (req.method === "POST" && urlPath === "/api/admin/profile-level") {
+    console.log("[ADMIN] profile-level POST reached", JSON.stringify(body));
     const target = String(body?.username || "").trim();
     if (!target) return sendJson(res, 400, { error: "نام کاربری الزامی است." });
     const mode = String(body?.mode || "xp").toLowerCase();

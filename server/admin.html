@@ -817,7 +817,16 @@
         Authorization: "Bearer " + adminToken,
         "Content-Type": "application/json",
       });
-      const res = await fetch(url, Object.assign({}, options, { headers, cache: "no-store" }));
+      const __t0 = performance.now();
+      console.log("[FETCH] ->", (options.method || "GET"), url);
+      let res;
+      try {
+        res = await fetch(url, Object.assign({}, options, { headers, cache: "no-store" }));
+      } catch (e) {
+        console.error("[FETCH] FAILED", (options.method || "GET"), url, e && e.message);
+        throw e;
+      }
+      console.log("[FETCH] <-", res.status, url, Math.round(performance.now() - __t0) + "ms");
       if (res.status === 401 || res.status === 403) {
         adminToken = "";
         sessionStorage.removeItem(TOKEN_KEY);
@@ -1148,12 +1157,25 @@
       }
       try {
         console.log("[PL] POST payload", payload);
-        const res = await adminFetch("/api/admin/profile-level", {
+        // direct fetch: same URL + auth header as adminFetch, but nothing
+        // wraps it, so a failure is always visible here.
+        const res = await fetch("/api/admin/profile-level", {
           method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + adminToken,
+          },
           body: JSON.stringify(payload),
+          cache: "no-store",
         });
         const data = await res.json().catch(() => ({}));
         console.log("[PL] POST status", res.status, data);
+        if (res.status === 401 || res.status === 403) {
+          adminToken = "";
+          sessionStorage.removeItem(TOKEN_KEY);
+          showAuth("نشست مدیریت منقضی شد یا نامعتبر است. دوباره وارد شوید.");
+          return;
+        }
         if (!res.ok) return setAlert(msg, "err", data.error || "تنظیم XP انجام نشد.");
         // confirmation line under the form, then refresh the admin table
         setAlert(okMsg, "ok", `به‌روزرسانی شد ✓  (LV ${data.profileLevel} · ${fmtXp(data.profileXp)} XP)`);
@@ -1161,6 +1183,7 @@
           `${data.username} — LV ${Number(data.profileLevel || 1)} · ${fmtXp(data.profileXp)} XP`;
         setAlert(document.getElementById("plMsg"), "ok",
           `پروفایل ${data.username}: LV ${data.profileLevel} · ${fmtXp(data.profileXp)} XP ذخیره شد.`);
+        console.log("[PL] saved OK", data);
         await loadProfileLevels();
         // let the "به‌روزرسانی شد" line be read, then close the editor
         setTimeout(closePlEditor, 900);
