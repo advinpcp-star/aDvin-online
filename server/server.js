@@ -2005,6 +2005,33 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     return sendJson(res, 200, { users: list, now });
   }
 
+  // --- profile badge leveling: read the isolated profile_levels.json store ---
+  if (req.method === "GET" && urlPath === "/api/admin/profile-level") {
+    const raw = profileLevels.allUsers() || {};
+    const rows = Object.keys(raw).map((key) => {
+      const rec = raw[key] || {};
+      const info = profileLevels.getProfileLevel(key);
+      return {
+        key,
+        xp: Number(rec.xp || 0),
+        updatedAt: Number(rec.updatedAt || 0),
+        level: info.level,
+        xpIntoLevel: info.xpIntoLevel,
+        xpForNext: info.xpForNext,
+        progress: info.progress,
+        isMax: info.isMax,
+      };
+    });
+    rows.sort((a, b) => b.xp - a.xp || String(a.key).localeCompare(String(b.key)));
+    return sendJson(res, 200, {
+      ok: true,
+      maxLevel: profileLevels.MAX_LEVEL,
+      xpPerOnlineMinute: profileLevels.XP_PER_ONLINE_MINUTE,
+      count: rows.length,
+      users: rows,
+    });
+  }
+
   // --- profile badge leveling: set XP or level of a user by admin ---
   if (req.method === "POST" && urlPath === "/api/admin/profile-level") {
     const target = String(body?.username || "").trim();

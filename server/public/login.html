@@ -1157,6 +1157,25 @@
       gap: 4px;
       margin-right: 4px;
     }
+    .lan-toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(6, 18, 41, 0.95);
+      border: 1px solid rgba(125, 211, 252, 0.55);
+      color: #dbeafe;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+      z-index: 9998;
+    }
+    .lan-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     .notif-tip {
       position: absolute;
       top: 100%;
@@ -1574,7 +1593,7 @@
       </div>
 <div class="body-split">
         <aside class="left-rail">
-          <button type="button" id="railFriends" class="rail-icon active"><span>FRIENDS</span></button>
+          <button type="button" id="railFriends" class="rail-icon active"><span>دوستان</span></button>
           <div class="rail-spacer"></div>
           <button type="button" id="railLan" class="lan-rail-btn"><span>LAN</span><span>Game</span></button>
         </aside>
@@ -2053,12 +2072,9 @@
     };
 
     $("railLan").onclick = () => {
-      // Only switch to the LAN pane and stay on the friends list; the client
-      // window is opened solely by its own button ("اتصال و باز کردن پنجره کلاینت").
-      $("railLan").classList.add("active");
-      $("railFriends").classList.remove("active");
-      $("friendsPane").classList.add("hidden");
-      $("lanPane").classList.remove("hidden");
+      // "LAN Game" is purely an action trigger: launch the client window and
+      // stay exactly where we are (friends list). No view/tab/modal change.
+      launchLanClient();
     };
 
     $("subFriends").onclick = () => {
@@ -3772,17 +3788,36 @@
       };
     }
 
-    $("openClientBtn").onclick = () => {
+    // Brief, non-blocking toast (used only for launcher feedback; no modals).
+    let lanToastTimer = null;
+    function lanToast(msg) {
+      let t = document.getElementById("lanToast");
+      if (!t) {
+        t = document.createElement("div");
+        t.id = "lanToast";
+        t.className = "lan-toast";
+        document.body.appendChild(t);
+      }
+      t.textContent = msg;
+      t.classList.add("show");
+      if (lanToastTimer) clearTimeout(lanToastTimer);
+      lanToastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+    function lanLogErr(err) {
+      try { console.error("[LAN] client launch failed:", err); } catch (_) {}
+    }
+
+    function launchLanClient() {
+      try {
       if (lanGameWindow && !lanGameWindow.closed) {
-        $("lanMsg").classList.remove("err");
-        $("lanMsg").textContent = "پنجره LAN Games از قبل باز است.";
+        lanToast("پنجره LAN Games از قبل باز است.");
         return;
       }
       const tok = localStorage.getItem(TOKEN_KEY) || "";
       const user = localStorage.getItem(USER_KEY) || "";
       if (!tok || !user) {
-        $("lanMsg").textContent = "ابتدا وارد حساب شوید.";
-        $("lanMsg").classList.add("err");
+        lanLogErr("not signed in");
+        lanToast("ابتدا وارد حساب شوید.");
         return;
       }
       const screenWidth = Number(window.screen && window.screen.width || 1280);
@@ -3797,8 +3832,8 @@
         `popup=yes,width=${popupWidth},height=${popupHeight},left=${popupLeft},top=${popupTop},resizable=yes,scrollbars=yes`
       );
       if (!lanWindow) {
-        $("lanMsg").textContent = "مرورگر اجازه باز شدن پنجره بازی را نداد.";
-        $("lanMsg").classList.add("err");
+        lanLogErr("popup blocked by the browser");
+        lanToast("مرورگر اجازه باز شدن پنجره بازی را نداد.");
         return;
       }
       lanGameWindow = lanWindow;
@@ -3810,8 +3845,8 @@
       $("lanMsg").textContent = "در حال اتصال...";
       api("/api/me", null, "GET").then(({ ok, data }) => {
         if (!ok) {
-          $("lanMsg").textContent = (data && data.error) || "نشست معتبر نیست.";
-          $("lanMsg").classList.add("err");
+          lanLogErr((data && data.error) || "invalid session");
+          lanToast((data && data.error) || "نشست معتبر نیست.");
           if (!lanWindow.closed) lanWindow.close();
           lanGameWindow = null;
           return;
@@ -3826,13 +3861,18 @@
         lanWindow.location.replace("/index.html");
         lanWindow.focus();
         $("lanMsg").textContent = "پنجره مستقل کلاینت بازی باز شد.";
-      }).catch(() => {
-        $("lanMsg").textContent = "خطا در اتصال.";
-        $("lanMsg").classList.add("err");
+      }).catch((err) => {
+        lanLogErr(err);
+        lanToast("خطا در اتصال.");
         if (!lanWindow.closed) lanWindow.close();
         lanGameWindow = null;
       });
-    };
+      } catch (err) {
+        lanLogErr(err);
+        lanToast("خطا در باز کردن پنجره کلاینت.");
+      }
+    }
+    $("openClientBtn").onclick = launchLanClient;
 
     (function initLauncherControls() {
       const remKey = "advin_remember_user";
