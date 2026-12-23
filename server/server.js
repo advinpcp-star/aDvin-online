@@ -2421,6 +2421,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 }
 
 async function handleApiRoute(req, res, urlPath) {
+  if (urlPath === "/api/friends" || urlPath === "/api/users/search") { console.log("[SOCIAL_API]", req.method, urlPath); }
   if (req.method === "HEAD" && (urlPath === "/api/friends" || urlPath === "/api/users/search")) {
     return sendJson(res, 200, { ok: true });
   }
@@ -3346,6 +3347,18 @@ const server = http.createServer(async (req, res) => {
   if (urlPath === "/status") {
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("aDvin Online WebSocket Server is running");
+    return;
+  }
+
+  if (urlPath === "/api/friends" || urlPath === "/api/users/search" || urlPath.startsWith("/api/friends/")) {
+    if (req.method === "HEAD") {
+      return sendJson(res, 200, { ok: true });
+    }
+    try {
+      await handleApiRoute(req, res, urlPath);
+    } catch (err) {
+      sendJson(res, 500, { error: "خطای داخلی سرور در بخش دوستان." });
+    }
     return;
   }
 
