@@ -2421,6 +2421,16 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 }
 
 async function handleApiRoute(req, res, urlPath) {
+  try {
+    return await _handleApiRouteInner(req, res, urlPath);
+  } catch (err) {
+    console.error("[ADVIN_ERR] handleApiRoute:", urlPath, err && (err.stack || err.message || err));
+    if (!res.headersSent) {
+      return sendJson(res, 500, { error: "خطای داخلی سرور در پردازش درخواست." });
+    }
+  }
+}
+async function _handleApiRouteInner(req, res, urlPath) {
   if (urlPath === "/api/friends" || urlPath === "/api/users/search") { console.log("[SOCIAL_API]", req.method, urlPath); }
   if (req.method === "HEAD" && (urlPath === "/api/friends" || urlPath === "/api/users/search")) {
     return sendJson(res, 200, { ok: true });
@@ -2771,6 +2781,9 @@ async function handleApiRoute(req, res, urlPath) {
 
     const store = loadUsersStore();
     const user = store.users[key];
+    if (!user) {
+      console.warn("[ADVIN_DIAG] login user not found key=" + key + " usersCount=" + Object.keys(store.users || {}).length);
+    }
     if (!user || !(await verifySecret(password, user.passwordHash))) {
       return sendJson(res, 401, { error: "نام کاربری یا رمز عبور اشتباه است." });
     }
@@ -3091,7 +3104,9 @@ async function handleRosterInvite(req, res, me, body) {
   }
 
   store.requests[targetKey].push({ from: me, status: "pending", at: Date.now() });
-  saveSocialStore(store);
+  if (typeof saveSocialStore === "function") {
+    saveSocialStore(store);
+  }
   return sendJson(res, 200, { ok: true, invited: target.username });
 }
 
@@ -3324,9 +3339,12 @@ function serveStaticFile(reqPath, res, reqHeaders = {}) {
   trySendFiles(candidates, res, 0, reqHeaders).catch(() => {});
 }
 
-console.log("[ADVIN_DIAG] boot build=v20 hasDbUrl=" + Boolean(process.env.DATABASE_URL));
+console.log("[ADVIN_DIAG] boot build=v23 hasDbUrl=" + Boolean(process.env.DATABASE_URL));
 const server = http.createServer(async (req, res) => {
   const rawPath = (req.url || "/").split("?")[0];
+
+  const urlPath = rawPath.length > 1 && rawPath.endsWith("/") ? rawPath.slice(0, -1) : rawPath;
+
   if (
     urlPath === "/api/login" ||
     urlPath === "/api/friends" ||
@@ -3339,12 +3357,10 @@ const server = http.createServer(async (req, res) => {
     console.log(`[ADVIN_DIAG] req method=${req.method} path=${urlPath} auth=${hasAuth} reqId=${req.headers?.["x-railway-request-id"] || "-"}`);
   }
 
-  const urlPath = rawPath.length > 1 && rawPath.endsWith("/") ? rawPath.slice(0, -1) : rawPath;
-
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  res.setHeader("x-advin-build", "v20");
+  res.setHeader("x-advin-build", "v23");
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     res.end();
