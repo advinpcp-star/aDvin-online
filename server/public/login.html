@@ -315,7 +315,7 @@
     /* Friends sub-tabs */
     .subtabs {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr;
       height: 30px;
       background: #0f2c63;
       border-bottom: 1px solid #1e3a8a;
@@ -324,9 +324,13 @@
       border: none;
       background: transparent;
       color: #dbeafe;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
       cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 0 4px;
     }
     .subtab.active {
       background: #dceaff;
@@ -359,6 +363,7 @@
     .friend-row.active { background: var(--rose-active); }
     .f-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; flex-shrink: 0; }
     .f-dot.away { background: #d97706; }
+    .f-dot.offline { background: #94a3b8; }
     .f-info { flex: 1; min-width: 0; }
     .f-name { font-size: 12.5px; font-weight: 700; color: #0b1930; }
     .f-sub { font-size: 10.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1254,16 +1259,27 @@
                 <input id="newGroupName" class="search-input" placeholder="نام گروه جدید..." style="flex:1;" />
                 <button type="button" id="createGroupBtn" class="add-res-btn" style="padding:6px 10px;">ساخت</button>
               </div>
-              <div id="groupsList" style="padding:8px;"></div>
-              <div id="groupDetail" class="hidden" style="padding:10px;border-top:1px solid rgba(30,58,138,.2);">
-                <div style="font-weight:800;margin-bottom:6px;" id="groupDetailTitle">گروه</div>
-                <div id="groupMembers" style="font-size:12px;margin-bottom:8px;color:#334155;"></div>
-                <div style="display:flex;gap:6px;margin-bottom:6px;">
-                  <input id="groupAddUser" class="search-input" placeholder="جست‌وجوی نام کاربری..." style="flex:1;" />
-                  <button type="button" id="groupSearchBtn" class="add-res-btn" style="padding:6px 10px;">جست‌وجو</button>
+              <div id="groupsList"></div>
+              <div id="groupRoom" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+                <div style="padding:8px 10px;background:#0f2c63;color:#e0f2fe;display:flex;align-items:center;gap:8px;font-weight:800;font-size:12.5px;">
+                  <button type="button" id="groupRoomBack" class="chat-back-btn">←</button>
+                  <span id="groupRoomTitle" style="flex:1;">گروه</span>
+                  <button type="button" id="groupManageBtn" class="chat-back-btn" title="مدیریت اعضا">اعضا</button>
                 </div>
-                <div id="groupSearchResults" class="hidden" style="margin-bottom:8px;"></div>
-                <div id="groupMsg" class="add-modal-msg" style="margin-top:6px;"></div>
+                <div id="groupMembersList" class="friends-list" style="max-height:140px;border-bottom:1px solid rgba(30,58,138,.25);"></div>
+                <div id="groupManagePanel" class="hidden" style="padding:8px 10px;border-bottom:1px solid rgba(30,58,138,.2);background:rgba(15,44,99,.08);">
+                  <div style="display:flex;gap:6px;margin-bottom:6px;">
+                    <input id="groupAddUser" class="search-input" placeholder="جست‌وجوی نام کاربری..." style="flex:1;" />
+                    <button type="button" id="groupSearchBtn" class="add-res-btn" style="padding:6px 10px;">جست‌وجو</button>
+                  </div>
+                  <div id="groupSearchResults" class="hidden" style="margin-bottom:6px;"></div>
+                  <div id="groupMsg" class="add-modal-msg"></div>
+                </div>
+                <div id="groupChatLog" class="inline-chat-log" style="flex:1;"></div>
+                <form id="groupChatForm" class="inline-chat-form">
+                  <input id="groupChatInput" class="inline-chat-input" placeholder="پیام در گروه..." autocomplete="off" />
+                  <button id="groupChatSend" class="send-btn" type="submit">ارسال</button>
+                </form>
               </div>
             </div>
             <div id="supportList" class="friends-list hidden"></div>
@@ -1398,11 +1414,15 @@
       $("clientStage").classList.remove("hidden");
       $("meName").textContent = username;
       $("avatarBox").textContent = (username || "A").slice(0, 1).toUpperCase();
+      // mark self online so friends list is accurate
+      api("/api/presence", { status: ($("statusSel") && $("statusSel").value) || "online" }, "POST").catch(() => {});
       loadFriends();
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(() => {
+        api("/api/presence", { status: ($("statusSel") && $("statusSel").value) || "online" }, "POST").catch(() => {});
         loadFriends();
         if (activeFriend) loadChat(false);
+        if (activeGroupId) loadGroupRoom(false);
       }, 1500);
     }
 
@@ -1528,14 +1548,15 @@
       });
       for (const f of filtered) {
         const name = typeof f === "string" ? f : (f && f.username);
-        const st = typeof f === "object" && f && f.status === "away" ? "away" : "online";
+        const rawSt = (typeof f === "object" && f && f.status) ? String(f.status) : "offline";
+        const st = rawSt === "online" || rawSt === "away" ? rawSt : "offline";
         const unread = (typeof f === "object" && f && Number(f.unread || 0)) || 0;
         totalUnread += unread;
         const row = document.createElement("div");
         row.className = "friend-row" + (activeFriend === name ? " active" : "");
 
         const dot = document.createElement("span");
-        dot.className = "f-dot" + (st === "away" ? " away" : "");
+        dot.className = "f-dot" + (st === "away" ? " away" : (st === "offline" ? " offline" : ""));
 
         const info = document.createElement("div");
         info.className = "f-info";
@@ -1544,7 +1565,7 @@
         nDiv.textContent = name;
         const sDiv = document.createElement("div");
         sDiv.className = "f-sub";
-        sDiv.textContent = st === "away" ? "غایب" : "آنلاین";
+        sDiv.textContent = st === "away" ? "غایب" : (st === "online" ? "آنلاین" : "آفلاین");
         info.appendChild(nDiv);
         info.appendChild(sDiv);
 
@@ -1970,89 +1991,203 @@
       const list = $("groupsList");
       if (!list) return;
       list.replaceChildren();
+      if ($("groupRoom")) $("groupRoom").classList.add("hidden");
+      list.classList.remove("hidden");
       const groups = Array.isArray(window.__advinGroups) ? window.__advinGroups : [];
       if (!groups.length) {
         const empty = document.createElement("div");
-        empty.style.cssText = "padding:12px;color:#64748b;font-size:12px;text-align:center;";
+        empty.style.cssText = "padding:16px;color:#64748b;font-size:12.5px;text-align:center;";
         empty.textContent = "هنوز گروهی ندارید. یک گروه بسازید.";
         list.appendChild(empty);
         return;
       }
       for (const g of groups) {
         const row = document.createElement("div");
-        row.className = "friend-row";
+        row.className = "friend-row" + (activeGroupId === g.id ? " active" : "");
+        const dot = document.createElement("span");
+        dot.className = "f-dot";
         const info = document.createElement("div");
         info.className = "f-info";
-        const n = document.createElement("div");
-        n.className = "f-name";
-        n.textContent = g.name;
-        const s = document.createElement("div");
-        s.className = "f-sub";
-        s.textContent = (g.members?.length || 1) + " عضو";
-        info.appendChild(n);
-        info.appendChild(s);
+        const nDiv = document.createElement("div");
+        nDiv.className = "f-name";
+        nDiv.textContent = g.name;
+        const sDiv = document.createElement("div");
+        sDiv.className = "f-sub";
+        sDiv.textContent = (g.members?.length || 1) + " عضو";
+        info.appendChild(nDiv);
+        info.appendChild(sDiv);
         const badge = document.createElement("div");
         badge.className = "f-badge";
         badge.textContent = (g.name || "گ").slice(0, 1);
+        row.appendChild(dot);
         row.appendChild(info);
         row.appendChild(badge);
-        row.onclick = () => openGroupDetail(g);
+        row.onclick = () => openGroupRoom(g);
         list.appendChild(row);
       }
     }
 
     let activeGroupId = null;
     let activeGroupOwner = "";
+    let groupChatSig = "";
+    let groupChatBusy = false;
 
-    function openGroupDetail(g) {
+    async function openGroupRoom(g) {
       activeGroupId = g.id;
       activeGroupOwner = g.owner || "";
-      $("groupDetail").classList.remove("hidden");
-      $("groupDetailTitle").textContent = g.name;
+      supportMode = false;
+      activeFriend = null;
+      $("groupsList").classList.add("hidden");
+      $("groupRoom").classList.remove("hidden");
+      $("groupRoomTitle").textContent = g.name;
+      if ($("groupManagePanel")) $("groupManagePanel").classList.add("hidden");
       $("groupMsg").textContent = "";
       $("groupAddUser").value = "";
       if ($("groupSearchResults")) {
         $("groupSearchResults").replaceChildren();
         $("groupSearchResults").classList.add("hidden");
       }
-      const box = $("groupMembers");
+      groupChatSig = "";
+      await loadGroupRoom(true);
+    }
+
+    function renderGroupMembersList(memberStatuses, owner) {
+      const box = $("groupMembersList");
+      if (!box) return;
       box.replaceChildren();
-      const me = localStorage.getItem(USER_KEY) || "";
-      const members = Array.isArray(g.members) ? g.members : [];
-      for (const m of members) {
+      const list = Array.isArray(memberStatuses) ? memberStatuses : [];
+      for (const m of list) {
+        const name = m.username || m;
+        const st = (m.status === "online" || m.status === "away") ? m.status : "offline";
         const row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(30,58,138,.12);";
-        const label = document.createElement("span");
-        label.textContent = m + (String(m).toLowerCase() === String(activeGroupOwner).toLowerCase() ? " (سازنده)" : "");
-        row.appendChild(label);
-        const canRemove = String(me).toLowerCase() === String(activeGroupOwner).toLowerCase()
-          && String(m).toLowerCase() !== String(activeGroupOwner).toLowerCase();
-        const canLeave = String(me).toLowerCase() === String(m).toLowerCase()
-          && String(me).toLowerCase() !== String(activeGroupOwner).toLowerCase();
-        if (canRemove || canLeave) {
+        row.className = "friend-row";
+        const dot = document.createElement("span");
+        dot.className = "f-dot" + (st === "away" ? " away" : (st === "offline" ? " offline" : ""));
+        const info = document.createElement("div");
+        info.className = "f-info";
+        const nDiv = document.createElement("div");
+        nDiv.className = "f-name";
+        const isFounder = !!(m.isOwner || (owner && String(name).toLowerCase() === String(owner).toLowerCase()));
+        nDiv.textContent = name;
+        const sDiv = document.createElement("div");
+        sDiv.className = "f-sub";
+        if (isFounder) {
+          sDiv.innerHTML = '<span style="color:#b45309;font-weight:900;">سازنده</span> · ' + (st === "away" ? "غایب" : (st === "online" ? "آنلاین" : "آفلاین"));
+        } else {
+          sDiv.textContent = st === "away" ? "غایب" : (st === "online" ? "آنلاین" : "آفلاین");
+        }
+        info.appendChild(nDiv);
+        info.appendChild(sDiv);
+        const badge = document.createElement("div");
+        badge.className = "f-badge";
+        badge.textContent = (name || "?").slice(0, 1).toUpperCase();
+        row.appendChild(dot);
+        row.appendChild(info);
+        // فقط سازنده گروه می‌تواند عضو حذف کند
+        const me = localStorage.getItem(USER_KEY) || "";
+        const iAmFounder = String(me).toLowerCase() === String(owner || activeGroupOwner).toLowerCase();
+        const canRemove = iAmFounder && !isFounder;
+        if (canRemove) {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "req-btn req-decline";
-          btn.textContent = canLeave ? "خروج" : "حذف";
-          btn.onclick = async () => {
-            if (!confirm((canLeave ? "از گروه خارج شوید؟" : "این عضو حذف شود؟"))) return;
-            const res = await api("/api/groups/remove", { groupId: activeGroupId, username: m }, "POST");
+          btn.textContent = "حذف";
+          btn.onclick = async (ev) => {
+            ev.stopPropagation();
+            if (!confirm("این عضو از گروه حذف شود؟")) return;
+            const res = await api("/api/groups/remove", { groupId: activeGroupId, username: name }, "POST");
             if (!res.ok) {
               $("groupMsg").textContent = res.data?.error || "حذف ناموفق";
+              if ($("groupManagePanel")) $("groupManagePanel").classList.remove("hidden");
               return;
             }
             await loadFriends();
             const gg = (window.__advinGroups || []).find((x) => x.id === activeGroupId);
-            if (gg) openGroupDetail(gg);
+            if (gg) openGroupRoom(gg);
             else {
-              $("groupDetail").classList.add("hidden");
               activeGroupId = null;
+              $("groupRoom").classList.add("hidden");
+              $("groupsList").classList.remove("hidden");
+              renderGroups();
             }
           };
           row.appendChild(btn);
         }
+        row.appendChild(badge);
         box.appendChild(row);
       }
+    }
+
+    async function loadGroupRoom(forceScroll) {
+      if (!activeGroupId || groupChatBusy) return;
+      groupChatBusy = true;
+      try {
+        const { ok, data } = await api(`/api/groups/chat?groupId=${encodeURIComponent(activeGroupId)}`, null, "GET");
+        if (!ok) return;
+        activeGroupOwner = data.owner || activeGroupOwner;
+        renderGroupMembersList(data.memberStatuses || (data.members || []).map((u) => ({ username: u })), data.owner);
+        const log = $("groupChatLog");
+        if (!log) return;
+        const msgs = Array.isArray(data.messages) ? data.messages : [];
+        const sig = msgs.map((m) => m.id || (m.at + ":" + m.from + ":" + (m.text || "").length)).join("|");
+        const stick = forceScroll || isNearBottom(log);
+        if (sig === groupChatSig && !forceScroll) return;
+        groupChatSig = sig;
+        log.replaceChildren();
+        const me = (localStorage.getItem(USER_KEY) || "").toLowerCase();
+        if (!msgs.length) {
+          const empty = document.createElement("div");
+          empty.className = "chat-empty";
+          empty.innerHTML = "<b>چت گروه خالی است</b>اولین پیام را بفرستید";
+          log.appendChild(empty);
+          return;
+        }
+        for (const m of msgs) {
+          const from = String(m.from || "");
+          const isMe = from.toLowerCase() === me;
+          const row = document.createElement("div");
+          row.className = "msg-row " + (isMe ? "me" : "them");
+          const av = document.createElement("div");
+          av.className = "msg-av";
+          av.textContent = (from || "?").slice(0, 1).toUpperCase();
+          const bubble = document.createElement("div");
+          bubble.className = "msg-bubble";
+          if (!isMe) {
+            const who = document.createElement("div");
+            who.style.cssText = "font-size:10px;font-weight:800;opacity:.75;margin-bottom:2px;";
+            who.textContent = from;
+            bubble.appendChild(who);
+          }
+          const txt = document.createElement("div");
+          txt.className = "msg-text";
+          txt.appendChild(linkifyText(m.text || ""));
+          const meta = document.createElement("div");
+          meta.className = "msg-meta";
+          meta.textContent = formatMsgTime(m.at);
+          bubble.appendChild(txt);
+          bubble.appendChild(meta);
+          row.appendChild(av);
+          row.appendChild(bubble);
+          log.appendChild(row);
+        }
+        if (stick) log.scrollTop = log.scrollHeight;
+      } finally {
+        groupChatBusy = false;
+      }
+    }
+
+    if ($("groupRoomBack")) {
+      $("groupRoomBack").onclick = () => {
+        activeGroupId = null;
+        $("groupRoom").classList.add("hidden");
+        $("groupsList").classList.remove("hidden");
+        renderGroups();
+      };
+    }
+    if ($("groupManageBtn")) {
+      $("groupManageBtn").onclick = () => {
+        $("groupManagePanel").classList.toggle("hidden");
+      };
     }
 
     async function runGroupUserSearch(q) {
@@ -2127,6 +2262,25 @@
         }
       };
     }
+
+    if ($("groupChatForm")) {
+      $("groupChatForm").onsubmit = async (e) => {
+        e.preventDefault();
+        if (!activeGroupId) return;
+        const text = ($("groupChatInput").value || "").trim();
+        if (!text) return;
+        $("groupChatSend").disabled = true;
+        const res = await api("/api/groups/chat", { groupId: activeGroupId, text }, "POST");
+        $("groupChatSend").disabled = false;
+        if (res.ok) {
+          $("groupChatInput").value = "";
+          await loadGroupRoom(true);
+        } else {
+          alert(res.data?.error || "ارسال پیام گروه ناموفق");
+        }
+      };
+    }
+
 
 
 

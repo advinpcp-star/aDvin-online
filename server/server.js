@@ -2440,9 +2440,10 @@ function loadSocialStore() {
       supportMeta: parsed && typeof parsed.supportMeta === "object" ? parsed.supportMeta : {},
       groups: parsed && typeof parsed.groups === "object" ? parsed.groups : {},
       groupInvites: parsed && typeof parsed.groupInvites === "object" ? parsed.groupInvites : {},
+      groupChats: parsed && typeof parsed.groupChats === "object" ? parsed.groupChats : {},
     };
   } catch {
-    return { friends: {}, requests: {}, chats: {}, presence: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {}, groupInvites: {} };
+    return { friends: {}, requests: {}, chats: {}, presence: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {}, groupInvites: {}, groupChats: {} };
   }
 }
 
@@ -2462,6 +2463,32 @@ function isSupportBotName(name) {
 function isSupportAdmin(username) {
   return isAdminUser(username) || normalizeUserKey(username) === "admin";
 }
+
+function isUserCurrentlyOnline(username) {
+  const key = normalizeUserKey(username);
+  if (!key) return false;
+  for (const sess of sessions.values()) {
+    if (sess && normalizeUserKey(sess.username) === key) return true;
+  }
+  try {
+    if (typeof wss !== "undefined" && wss && typeof getConnectedUserKeys === "function") {
+      const keys = getConnectedUserKeys(wss);
+      if (keys && keys.has(key)) return true;
+    }
+  } catch {}
+  // live in-memory presence only (not persisted store — that stays stale)
+  if (socialPresence.has(key)) return true;
+  return false;
+}
+
+function resolveFriendStatus(username) {
+  const key = normalizeUserKey(username);
+  if (!isUserCurrentlyOnline(username)) return "offline";
+  const live = socialPresence.get(key);
+  if (live === "away") return "away";
+  return "online";
+}
+
 
 function supportThreadKey(userName) {
   return normalizeUserKey(userName);
@@ -2613,8 +2640,8 @@ function handleGroupRemoveMember(res, me, body) {
   const myKey = normalizeUserKey(me);
   const targetKey = normalizeUserKey(username);
   const isOwner = normalizeUserKey(g.owner) === myKey;
-  // owner can remove anyone; member can only remove self
-  if (!isOwner && targetKey !== myKey) {
+  // فقط سازنده گروه حق حذف اعضا را دارد
+  if (!isOwner) {
     return sendJson(res, 403, { error: "فقط سازنده گروه می‌تواند عضو حذف کند." });
   }
   if (targetKey === normalizeUserKey(g.owner)) {
@@ -2629,6 +2656,62 @@ function handleGroupRemoveMember(res, me, body) {
 function handleGroupList(res, me) {
   const store = loadSocialStore();
   return sendJson(res, 200, { groups: listUserGroups(store, me) });
+}
+
+function assertGroupMember(store, groupId, username) {
+  const g = store.groups && store.groups[groupId];
+  if (!g) return null;
+  const key = normalizeUserKey(username);
+  const members = Array.isArray(g.members) ? g.members : [];
+  const ok = members.some((m) => normalizeUserKey(m) === key) || normalizeUserKey(g.owner) === key;
+  return ok ? g : null;
+}
+
+function handleGroupChatGet(req, res, me) {
+  const urlObj = new URL(req.url || "/", "http://localhost");
+  const groupId = String(urlObj.searchParams.get("groupId") || urlObj.searchParams.get("id") || "").trim();
+  if (!groupId) return sendJson(res, 400, { error: "groupId لازم است." });
+  const store = loadSocialStore();
+  const g = assertGroupMember(store, groupId, me);
+  if (!g) return sendJson(res, 403, { error: "عضو این گروه نیستید." });
+  store.groupChats = store.groupChats || {};
+  const messages = Array.isArray(store.groupChats[groupId]) ? store.groupChats[groupId] : [];
+  const memberStatuses = (Array.isArray(g.members) ? g.members : []).map((username) => ({
+    username,
+    status: (typeof resolveFriendStatus === "function") ? resolveFriendStatus(username) : "offline",
+    isOwner: normalizeUserKey(username) === normalizeUserKey(g.owner),
+  }));
+  return sendJson(res, 200, {
+    groupId,
+    groupName: g.name,
+    members: g.members || [],
+    memberStatuses,
+    owner: g.owner,
+    messages: messages.slice(-200),
+  });
+}
+
+function handleGroupChatPost(res, me, body) {
+  const groupId = String(body?.groupId || body?.id || "").trim();
+  const text = String(body?.text || "").trim();
+  if (!groupId || !text) return sendJson(res, 400, { error: "پیام خالی است." });
+  const store = loadSocialStore();
+  const g = assertGroupMember(store, groupId, me);
+  if (!g) return sendJson(res, 403, { error: "عضو این گروه نیستید." });
+  store.groupChats = store.groupChats || {};
+  store.groupChats[groupId] = Array.isArray(store.groupChats[groupId]) ? store.groupChats[groupId] : [];
+  const message = {
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    from: me,
+    groupId,
+    text: text.slice(0, 2000),
+    at: Date.now(),
+    type: "text",
+  };
+  store.groupChats[groupId].push(message);
+  if (store.groupChats[groupId].length > 500) store.groupChats[groupId] = store.groupChats[groupId].slice(-500);
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, message });
 }
 
 
@@ -2830,7 +2913,7 @@ function handleRosterSnapshot(res, me) {
     }
     return {
       username,
-      status: store.presence?.[fKey] || socialPresence.get(fKey) || "online",
+      status: resolveFriendStatus(username),
       unread,
     };
   });
@@ -3336,7 +3419,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
     store.readCursors[myKey][peerKey] = lastAt;
     saveSocialStore(store);
     const peerRead = Number((store.readCursors[peerKey] || {})[myKey] || 0);
-    const peerStatus = (store.presence && store.presence[peerKey]) || (typeof socialPresence !== "undefined" && socialPresence.get(peerKey)) || "online";
+    const peerStatus = resolveFriendStatus(withUser);
     return sendJson(res, 200, {
       messages: messages.slice(-150),
       peerReadAt: peerRead,
@@ -3351,13 +3434,33 @@ async function _handleApiRouteInner(req, res, urlPath) {
     return handleGroupList(res, me);
   }
 
+  if (req.method === "GET" && (urlPath === "/api/groups/chat" || urlPath === "/api/roster/groups/chat")) {
+    const me = requireSessionUser(req, res);
+    if (!me) return;
+    return handleGroupChatGet(req, res, me);
+  }
+
   if (req.method !== "POST") {
     return sendJson(res, 405, { error: "متد مجاز نیست." });
   }
 
   if (urlPath === "/api/logout") {
     const token = getBearerToken(req);
-    if (token) sessions.delete(token);
+    if (token) {
+      const sess = sessions.get(token);
+      if (sess && sess.username) {
+        const k = normalizeUserKey(sess.username);
+        socialPresence.delete(k);
+        try {
+          const store = loadSocialStore();
+          if (store.presence && store.presence[k]) {
+            delete store.presence[k];
+            saveSocialStore(store);
+          }
+        } catch {}
+      }
+      sessions.delete(token);
+    }
     return sendJson(res, 200, { ok: true });
   }
 
@@ -3418,6 +3521,12 @@ if (req.method === "POST" && (urlPath === "/api/groups/remove" || urlPath === "/
   const me = requireSessionUser(req, res);
   if (!me) return;
   return handleGroupRemoveMember(res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/groups/chat" || urlPath === "/api/roster/groups/chat")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleGroupChatPost(res, me, body);
 }
 
 if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
