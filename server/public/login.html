@@ -1454,29 +1454,22 @@
     };
 
     let selectedCandidateUser = "";
+    let modalSearchTimer = null;
 
-    async function searchServerUsers(q) {
-      const query = String(q || "").trim();
+    function renderSearchCandidateRows(list, query) {
       const box = $("modalResults");
       box.replaceChildren();
       selectedCandidateUser = "";
       $("modalSendReqBtn").disabled = true;
 
-      if (!query) {
-        box.classList.add("hidden");
-        return;
-      }
-
-      const { ok, data } = await api(`/api/users/search?q=${encodeURIComponent(query)}`, null, "GET");
-      box.classList.remove("hidden");
-      const list = ok && Array.isArray(data.users) ? data.users : [];
-      if (!list.length) {
+      if (!Array.isArray(list) || !list.length) {
         const empty = document.createElement("div");
         empty.className = "add-res-item";
-        empty.textContent = !ok ? (data?.error || "خطا در جست‌وجوی کاربران.") : "کاربری پیدا نشد.";
+        empty.textContent = "کاربری پیدا نشد.";
         box.appendChild(empty);
         return;
       }
+
       for (const uname of list) {
         const row = document.createElement("div");
         row.className = "add-res-item";
@@ -1496,6 +1489,37 @@
         };
         box.appendChild(row);
       }
+
+      if (query && list.length === 1) {
+        selectedCandidateUser = list[0];
+        $("modalSendReqBtn").disabled = false;
+        $("modalMsg").textContent = `انتخاب شد: ${list[0]}`;
+      }
+    }
+
+    async function searchServerUsers(q) {
+      const query = String(q || "").trim();
+      const box = $("modalResults");
+      box.replaceChildren();
+      selectedCandidateUser = "";
+      $("modalSendReqBtn").disabled = true;
+      $("modalMsg").textContent = "";
+
+      if (!query) {
+        box.classList.add("hidden");
+        return;
+      }
+
+      const { ok, status, data } = await api(`/api/users/search?q=${encodeURIComponent(query)}`, null, "GET");
+      box.classList.remove("hidden");
+      if (!ok) {
+        const empty = document.createElement("div");
+        empty.className = "add-res-item";
+        empty.textContent = data?.error || (status === 405 ? "متد مجاز نیست (نسخه سرور را بررسی کنید)." : "خطا در جست‌وجوی کاربران.");
+        box.appendChild(empty);
+        return;
+      }
+      renderSearchCandidateRows(Array.isArray(data?.users) ? data.users : [], query);
     }
 
     function openAddFriendModal(prefill) {
@@ -1507,24 +1531,13 @@
       $("modalSendReqBtn").disabled = true;
       $("modalFriendInput").value = prefill || "";
       $("modalFriendInput").focus();
-      if (prefill) {
-        searchServerUsers(prefill);
-      }
+      if (prefill) searchServerUsers(prefill);
     }
 
-    $("addFriendBtn").onclick = () => {
-      openAddFriendModal(($("friendSearch").value || "").trim());
-    };
+    $("addFriendBtn").onclick = () => openAddFriendModal(($("friendSearch").value || "").trim());
+    $("closeAddModal").onclick = () => $("addFriendModal").classList.add("hidden");
+    $("modalSearchBtn").onclick = () => searchServerUsers($("modalFriendInput").value.trim());
 
-    $("closeAddModal").onclick = () => {
-      $("addFriendModal").classList.add("hidden");
-    };
-
-    $("modalSearchBtn").onclick = () => {
-      searchServerUsers($("modalFriendInput").value.trim());
-    };
-
-    let modalSearchTimer = null;
     $("modalFriendInput").oninput = () => {
       selectedCandidateUser = "";
       $("modalSendReqBtn").disabled = true;
@@ -1541,17 +1554,17 @@
     $("modalSendReqBtn").onclick = async () => {
       const target = (selectedCandidateUser || $("modalFriendInput").value || "").trim();
       if (!target) return;
-      const { ok, data } = await api("/api/friends/request", { username: target });
+      const { ok, data } = await api("/api/friends/request", { username: target }, "POST");
       if (ok) {
         $("modalResults").replaceChildren();
         $("modalResults").classList.add("hidden");
         $("modalSendReqBtn").disabled = true;
         selectedCandidateUser = "";
-        $("modalMsg").textContent = `درخواست دوستی برای ${target} ارسال شد.`;
+        $("modalMsg").textContent = `درخواست دوستی برای ${data?.to || target} ارسال شد.`;
         $("friendSearch").value = "";
         await loadFriends();
       } else {
-        $("modalMsg").textContent = data.error || "خطا در ارسال درخواست";
+        $("modalMsg").textContent = data?.error || "ارسال درخواست انجام نشد.";
       }
     };
 
