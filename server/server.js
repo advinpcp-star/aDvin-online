@@ -2854,7 +2854,7 @@ async function handleApiRoute(req, res, urlPath) {
   }
 
   
-// --- aDvin Game Social (Friends, Private Chat, Presence) ---
+// --- aDvin Game Social (Friend Requests, Friends, Private Chat, Presence) ---
 const socialStorePath = path.join(DATA_DIR, "social_store.json");
 const socialPresence = new Map();
 
@@ -2864,11 +2864,12 @@ function loadSocialStore() {
     const parsed = JSON.parse(raw);
     return {
       friends: parsed && typeof parsed.friends === "object" ? parsed.friends : {},
+      requests: parsed && typeof parsed.requests === "object" ? parsed.requests : {},
       chats: parsed && typeof parsed.chats === "object" ? parsed.chats : {},
       presence: parsed && typeof parsed.presence === "object" ? parsed.presence : {},
     };
   } catch {
-    return { friends: {}, chats: {}, presence: {} };
+    return { friends: {}, requests: {}, chats: {}, presence: {} };
   }
 }
 
@@ -2891,42 +2892,126 @@ function requireSessionUser(req, res) {
   return sess.username;
 }
 
+function findUserRecord(usernameInput) {
+  const targetKey = normalizeUserKey(usernameInput);
+  if (!targetKey) return null;
+  const usersStore = loadUsersStore();
+  return Object.values(usersStore.users || {}).find(
+    (u) => u && normalizeUserKey(u.username) === targetKey
+  ) || null;
+}
+
 if (req.method === "GET" && urlPath === "/api/friends") {
   const me = requireSessionUser(req, res);
   if (!me) return;
   const store = loadSocialStore();
-  const list = store.friends[normalizeUserKey(me)] || [];
+  const myKey = normalizeUserKey(me);
+  const list = store.friends[myKey] || [];
+  const reqMap = store.requests || {};
+  const incoming = [];
+  const outgoing = [];
+  for (const [toKey, fromList] of Object.entries(reqMap)) {
+    if (!Array.isArray(fromList)) continue;
+    if (toKey === myKey) {
+      for (const r of fromList) {
+        incoming.push({
+          from: r.from || r,
+          status: r.status || "pending",
+          at: r.at || Date.now(),
+        });
+      }
+    } else {
+      const hit = fromList.find((r) => normalizeUserKey(r.from || r) === myKey);
+      if (hit) {
+        const rec = Object.values(loadUsersStore().users || {}).find((u) => u && normalizeUserKey(u.username) === toKey);
+        outgoing.push({ to: rec ? rec.username : toKey, status: hit.status || "pending", at: hit.at || Date.now() });
+      }
+    }
+  }
   return sendJson(res, 200, {
     friends: list.map((u) => ({
       username: u,
       status: (store.presence && store.presence[normalizeUserKey(u)]) || socialPresence.get(normalizeUserKey(u)) || "online",
     })),
+    incomingRequests: incoming,
+    outgoingRequests: outgoing,
   });
+}
+
+if (req.method === "POST" && urlPath === "/api/friends/request") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const targetInput = String(body?.username || "").trim();
+  const targetUser = findUserRecord(targetInput);
+  if (!targetUser) return sendJson(res, 404, { error: "کاربر پیدا نشد." });
+  const myKey = normalizeUserKey(me);
+  const targetKey = normalizeUserKey(targetUser.username);
+  if (myKey === targetKey) return sendJson(res, 400, { error: "نمی‌توانید به خودتان درخواست بدهید." });
+
+  const store = loadSocialStore();
+  store.friends[myKey] = store.friends[myKey] || [];
+  if (store.friends[myKey].some((u) => normalizeUserKey(u) === targetKey)) {
+    return sendJson(res, 409, { error: "این کاربر در لیست دوستان شماست." });
+  }
+  store.requests[targetKey] = store.requests[targetKey] || [];
+  const existing = store.requests[targetKey].find((r) => normalizeUserKey(r.from || r) === myKey);
+  if (existing) {
+    return sendJson(res, 409, { error: "قبلاً درخواست دوستی فرستاده‌اید." });
+  }
+  store.requests[targetKey].push({ from: me, status: "pending", at: Date.now() });
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, to: targetUser.username });
+}
+
+if (req.method === "POST" && urlPath === "/api/friends/respond") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const fromInput = String(body?.from || "").trim();
+  const action = body?.action === "accept" ? "accept" : (body?.action === "decline" ? "decline" : "");
+  const fromKey = normalizeUserKey(fromInput);
+  if (!fromKey || !action) return sendJson(res, 400, { error: "درخواست نامعتبر است." });
+
+  const store = loadSocialStore();
+  const myKey = normalizeUserKey(me);
+  const list = store.requests[myKey] || [];
+  const idx = list.findIndex((r) => normalizeUserKey(r.from || r) === fromKey);
+  if (idx === -1) return sendJson(res, 404, { error: "درخواستی پیدا نشد." });
+
+  const reqObj = list[idx];
+  const senderName = reqObj.from || fromInput;
+  list.splice(idx, 1);
+  store.requests[myKey] = list;
+
+  if (action === "accept") {
+    store.friends[myKey] = store.friends[myKey] || [];
+    if (!store.friends[myKey].some((u) => normalizeUserKey(u) === fromKey)) {
+      store.friends[myKey].push(senderName);
+    }
+    store.friends[fromKey] = store.friends[fromKey] || [];
+    if (!store.friends[fromKey].some((u) => normalizeUserKey(u) === myKey)) {
+      store.friends[fromKey].push(me);
+    }
+  }
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, action });
 }
 
 if (req.method === "POST" && urlPath === "/api/friends/add") {
   const me = requireSessionUser(req, res);
   if (!me) return;
   const targetInput = String(body?.username || "").trim();
-  const targetKey = normalizeUserKey(targetInput);
-  if (!targetKey || targetKey === normalizeUserKey(me)) {
-    return sendJson(res, 400, { error: "نام کاربری نامعتبر است." });
-  }
-  const usersStore = loadUsersStore();
-  const targetUser = Object.values(usersStore.users || {}).find(
-    (u) => u && normalizeUserKey(u.username) === targetKey
-  );
-  if (!targetUser) {
-    return sendJson(res, 404, { error: "کاربر پیدا نشد." });
-  }
-  const store = loadSocialStore();
+  const targetUser = findUserRecord(targetInput);
+  if (!targetUser) return sendJson(res, 404, { error: "کاربر پیدا نشد." });
   const myKey = normalizeUserKey(me);
-  store.friends[myKey] = store.friends[myKey] || [];
-  if (!store.friends[myKey].some((u) => normalizeUserKey(u) === targetKey)) {
-    store.friends[myKey].push(targetUser.username);
+  const targetKey = normalizeUserKey(targetUser.username);
+  if (myKey === targetKey) return sendJson(res, 400, { error: "نام کاربری نامعتبر است." });
+  const store = loadSocialStore();
+  store.requests[targetKey] = store.requests[targetKey] || [];
+  if (!store.requests[targetKey].some((r) => normalizeUserKey(r.from || r) === myKey)) {
+    store.requests[targetKey].push({ from: me, status: "pending", at: Date.now() });
     saveSocialStore(store);
   }
-  return sendJson(res, 200, { ok: true, friends: store.friends[myKey] });
+  return sendJson(res, 200, { ok: true, sentRequest: true, to: targetUser.username });
 }
 
 if (req.method === "GET" && urlPath === "/api/friends/chat") {

@@ -510,6 +510,72 @@
       background: rgba(125, 211, 252, 0.35);
       border-radius: 3px;
     }
+
+    .req-box {
+      background: #0b2047;
+      border-bottom: 1px solid #1e3a8a;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 112px;
+      overflow-y: auto;
+    }
+    .req-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: rgba(29, 78, 216, 0.28);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      border-radius: 3px;
+      padding: 4px 7px;
+      font-size: 11.5px;
+      color: #e0f2fe;
+    }
+    .req-actions { display: flex; gap: 4px; }
+    .req-btn {
+      border: 1px solid rgba(186, 230, 253, 0.5);
+      border-radius: 2px;
+      padding: 2px 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+    }
+    .req-accept { background: #15803d; }
+    .req-decline { background: #991b1b; }
+    .emoji-picker {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 4px;
+      padding: 6px;
+      background: #06132b;
+      border-top: 1px solid #1e3a8a;
+      max-height: 104px;
+      overflow-y: auto;
+    }
+    .emoji-btn {
+      background: rgba(29, 78, 216, 0.25);
+      border: 1px solid rgba(125, 211, 252, 0.25);
+      border-radius: 3px;
+      font-size: 15px;
+      line-height: 1.2;
+      padding: 3px 0;
+      cursor: pointer;
+    }
+    .emoji-btn:hover { background: rgba(56, 189, 248, 0.35); }
+    .emoji-toggle {
+      width: 34px;
+      height: 28px;
+      border: 1px solid #bae6fd;
+      border-radius: 3px;
+      background: #0f2c63;
+      color: #fff;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
   </style>
 </head>
 <body>
@@ -619,6 +685,7 @@
               <button type="button" id="subGroups" class="subtab">گروه‌ها</button>
             </div>
 
+            <div id="reqBox" class="req-box hidden"></div>
             <div id="friendsList" class="friends-list"></div>
 
             <div id="groupsPlaceholder" class="friends-list hidden" style="padding:14px;color:#0c2450;font-size:12px;">
@@ -627,12 +694,14 @@
 
             <div class="inline-chat">
               <div class="inline-chat-head">
-                <span id="chatTitle">چت داخلی — یک دوست انتخاب کن</span>
+                <span id="chatTitle">یک دوست انتخاب کن</span>
                 <span id="chatState" style="color:#fde047;font-size:10.5px;">آماده</span>
               </div>
               <div id="chatLog" class="inline-chat-log"></div>
+              <div id="emojiPicker" class="emoji-picker hidden"></div>
               <form id="chatForm" class="inline-chat-form">
-                <input id="chatInput" class="inline-chat-input" placeholder="پیام خصوصی..." disabled />
+                <button type="button" id="emojiBtn" class="emoji-toggle" title="شکلک">😊</button>
+                <input id="chatInput" class="inline-chat-input" placeholder="پیام..." disabled />
                 <button id="chatSend" class="send-btn" type="submit" disabled>ارسال</button>
               </form>
             </div>
@@ -837,22 +906,104 @@
 
     $("friendSearch").oninput = renderFriends;
 
+    const EMOJIS = ["😀","😂","😍","😎","🤩","👍","👏","🔥","❤️","💔","😡","😢","🤔","🙌","🎉","💯","🤝","⚡","🎮","🏆","😜","🥳","😴","🤯"];
+    function initEmojiPicker() {
+      const picker = $("emojiPicker");
+      picker.replaceChildren();
+      for (const em of EMOJIS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "emoji-btn";
+        b.textContent = em;
+        b.onclick = () => {
+          if ($("chatInput").disabled) return;
+          $("chatInput").value += em;
+          $("chatInput").focus();
+        };
+        picker.appendChild(b);
+      }
+    }
+    initEmojiPicker();
+
+    $("emojiBtn").onclick = () => {
+      if ($("chatInput").disabled) return;
+      $("emojiPicker").classList.toggle("hidden");
+    };
+
+    function renderRequests(incoming, outgoing) {
+      const box = $("reqBox");
+      box.replaceChildren();
+      const inc = Array.isArray(incoming) ? incoming : [];
+      const out = Array.isArray(outgoing) ? outgoing : [];
+      if (!inc.length && !out.length) {
+        box.classList.add("hidden");
+        return;
+      }
+      box.classList.remove("hidden");
+      for (const r of inc) {
+        const row = document.createElement("div");
+        row.className = "req-row";
+        const lbl = document.createElement("span");
+        lbl.textContent = `${r.from} درخواست دوستی داده`;
+        const acts = document.createElement("div");
+        acts.className = "req-actions";
+        const okBtn = document.createElement("button");
+        okBtn.type = "button";
+        okBtn.className = "req-btn req-accept";
+        okBtn.textContent = "قبول";
+        okBtn.onclick = async () => {
+          await api("/api/friends/respond", { from: r.from, action: "accept" });
+          await loadFriends();
+        };
+        const noBtn = document.createElement("button");
+        noBtn.type = "button";
+        noBtn.className = "req-btn req-decline";
+        noBtn.textContent = "رد";
+        noBtn.onclick = async () => {
+          await api("/api/friends/respond", { from: r.from, action: "decline" });
+          await loadFriends();
+        };
+        acts.appendChild(okBtn);
+        acts.appendChild(noBtn);
+        row.appendChild(lbl);
+        row.appendChild(acts);
+        box.appendChild(row);
+      }
+      for (const o of out) {
+        const row = document.createElement("div");
+        row.className = "req-row";
+        row.textContent = `درخواست برای ${o.to} ارسال شد (در انتظار)`;
+        box.appendChild(row);
+      }
+    }
+
+    const origLoadFriends = loadFriends;
+    loadFriends = async function() {
+      const { ok, data } = await api("/api/friends", null, "GET");
+      if (ok && data) {
+        allFriends = Array.isArray(data.friends) ? data.friends : [];
+        renderFriends();
+        renderRequests(data.incomingRequests, data.outgoingRequests);
+      }
+    };
+
     $("addFriendBtn").onclick = async () => {
       const target = ($("friendSearch").value || "").trim();
       if (!target) return;
-      const { ok, data } = await api("/api/friends/add", { username: target });
+      const { ok, data } = await api("/api/friends/request", { username: target });
       if (ok) {
         $("friendSearch").value = "";
+        $("chatState").textContent = "درخواست ارسال شد";
         await loadFriends();
       } else {
-        $("chatState").textContent = data.error || "خطا در افزودن";
+        $("chatState").textContent = data.error || "خطا در ارسال درخواست";
       }
     };
 
     async function selectFriend(name) {
       activeFriend = name;
       renderFriends();
-      $("chatTitle").textContent = "چت داخلی — " + name;
+      $("chatTitle").textContent = name;
       $("chatInput").disabled = false;
       $("chatSend").disabled = false;
       await loadChat();
