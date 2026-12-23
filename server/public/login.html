@@ -1100,6 +1100,7 @@
       const res = await fetch(url, {
         method: resolvedMethod,
         headers,
+        cache: "no-store",
         body: resolvedMethod === "GET" || resolvedMethod === "HEAD" ? undefined : JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));

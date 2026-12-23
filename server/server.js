@@ -2421,6 +2421,9 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 }
 
 async function handleApiRoute(req, res, urlPath) {
+  if (req.method === "HEAD" && (urlPath === "/api/friends" || urlPath === "/api/users/search")) {
+    return sendJson(res, 200, { ok: true });
+  }
 
   if (req.method === "POST" && urlPath === "/api/client-error") {
     try {
@@ -3322,7 +3325,17 @@ function serveStaticFile(reqPath, res, reqHeaders = {}) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const urlPath = (req.url || "/").split("?")[0];
+  const rawPath = (req.url || "/").split("?")[0];
+  const urlPath = rawPath.length > 1 && rawPath.endsWith("/") ? rawPath.slice(0, -1) : rawPath;
+
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
 
   if (urlPath === "/health") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
