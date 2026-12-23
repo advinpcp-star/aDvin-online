@@ -2056,19 +2056,27 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 
   // --- profile badge leveling: set XP or level of a user by admin ---
   if (req.method === "POST" && urlPath === "/api/admin/profile-level") {
-    console.log("[ADMIN] profile-level POST reached", JSON.stringify(body));
-    const target = String(body?.username || "").trim();
+    // NOTE: `body` is declared further down in this function (after the
+    // generic "method must be POST" check), so it cannot be used here.
+    let plBody;
+    try {
+      plBody = await readJsonBody(req);
+    } catch {
+      return sendJson(res, 400, { error: "درخواست نامعتبر است." });
+    }
+    console.log("[ADMIN] profile-level POST reached", JSON.stringify(plBody));
+    const target = String(plBody?.username || "").trim();
     if (!target) return sendJson(res, 400, { error: "نام کاربری الزامی است." });
-    const mode = String(body?.mode || "xp").toLowerCase();
+    const mode = String(plBody?.mode || "xp").toLowerCase();
     let result;
     if (mode === "level") {
-      const lvl = Math.floor(Number(body?.level));
+      const lvl = Math.floor(Number(plBody?.level));
       if (!Number.isFinite(lvl) || lvl < 1 || lvl > 100) {
         return sendJson(res, 400, { error: "سطح باید بین ۱ تا ۱۰۰ باشد." });
       }
       result = profileLevels.setXp(target, profileLevels.totalXpForLevel(lvl));
     } else {
-      const xp = Number(body?.xp);
+      const xp = Number(plBody?.xp);
       if (!Number.isFinite(xp) || xp < 0) {
         return sendJson(res, 400, { error: "مقدار XP نامعتبر است." });
       }
