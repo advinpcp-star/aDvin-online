@@ -1209,10 +1209,11 @@
               <div id="groupDetail" class="hidden" style="padding:10px;border-top:1px solid rgba(30,58,138,.2);">
                 <div style="font-weight:800;margin-bottom:6px;" id="groupDetailTitle">گروه</div>
                 <div id="groupMembers" style="font-size:12px;margin-bottom:8px;color:#334155;"></div>
-                <div style="display:flex;gap:6px;">
-                  <input id="groupAddUser" class="search-input" placeholder="افزودن عضو (نام کاربری)" style="flex:1;" />
-                  <button type="button" id="groupAddBtn" class="add-res-btn" style="padding:6px 10px;">افزودن</button>
+                <div style="display:flex;gap:6px;margin-bottom:6px;">
+                  <input id="groupAddUser" class="search-input" placeholder="جست‌وجوی نام کاربری..." style="flex:1;" />
+                  <button type="button" id="groupSearchBtn" class="add-res-btn" style="padding:6px 10px;">جست‌وجو</button>
                 </div>
+                <div id="groupSearchResults" class="hidden" style="margin-bottom:8px;"></div>
                 <div id="groupMsg" class="add-modal-msg" style="margin-top:6px;"></div>
               </div>
             </div>
@@ -1631,7 +1632,8 @@
       listEl.replaceChildren();
       const inc = latestIncomingRequests || [];
       const out = latestOutgoingRequests || [];
-      if (!inc.length && !out.length) {
+      const groupInc0 = Array.isArray(window.__groupInvites) ? window.__groupInvites : [];
+      if (!inc.length && !out.length && !groupInc0.length) {
         const empty = document.createElement("div");
         empty.className = "req-row";
         empty.textContent = "درخواست جدیدی نیست.";
@@ -1691,6 +1693,54 @@
         row.textContent = `درخواست برای ${o.to} ارسال شد (در انتظار)`;
         listEl.appendChild(row);
       }
+      const groupInc = Array.isArray(window.__groupInvites) ? window.__groupInvites : [];
+      for (const g of groupInc) {
+        const row = document.createElement("div");
+        row.className = "req-row";
+        const lbl = document.createElement("span");
+        lbl.textContent = `${g.from} شما را به گروه «${g.groupName || g.groupId}» دعوت کرد`;
+        const acts = document.createElement("div");
+        acts.className = "req-actions";
+        const okBtn = document.createElement("button");
+        okBtn.type = "button";
+        okBtn.className = "req-btn req-accept";
+        okBtn.textContent = "قبول";
+        const noBtn = document.createElement("button");
+        noBtn.type = "button";
+        noBtn.className = "req-btn req-decline";
+        noBtn.textContent = "رد";
+        okBtn.onclick = async () => {
+          okBtn.disabled = true;
+          noBtn.disabled = true;
+          const res = await api("/api/groups/respond", { groupId: g.groupId, action: "accept" }, "POST");
+          if (!res.ok) {
+            okBtn.disabled = false;
+            noBtn.disabled = false;
+            alert(res.data?.error || "قبول دعوت گروه ناموفق");
+            return;
+          }
+          await loadFriends();
+          renderNotifPopover();
+        };
+        noBtn.onclick = async () => {
+          okBtn.disabled = true;
+          noBtn.disabled = true;
+          const res = await api("/api/groups/respond", { groupId: g.groupId, action: "decline" }, "POST");
+          if (!res.ok) {
+            okBtn.disabled = false;
+            noBtn.disabled = false;
+            alert(res.data?.error || "رد دعوت ناموفق");
+            return;
+          }
+          await loadFriends();
+          renderNotifPopover();
+        };
+        acts.appendChild(okBtn);
+        acts.appendChild(noBtn);
+        row.appendChild(lbl);
+        row.appendChild(acts);
+        listEl.appendChild(row);
+      }
     }
 
     function renderRequests(incoming, outgoing) {
@@ -1706,9 +1756,11 @@
       latestOutgoingRequests = out;
 
       const badge = $("notifBadge");
+      const groupInc = Array.isArray(window.__groupInvites) ? window.__groupInvites : [];
+      const totalNotif = inc.length + groupInc.length;
       if (badge) {
-        if (inc.length > 0) {
-          badge.textContent = String(inc.length);
+        if (totalNotif > 0) {
+          badge.textContent = String(totalNotif);
           badge.classList.remove("hidden");
         } else {
           badge.textContent = "0";
@@ -1740,6 +1792,8 @@
         allFriends = Array.isArray(data.friends) ? data.friends : [];
         const inc = Array.isArray(data.incomingRequests) ? data.incomingRequests : [];
         const out = Array.isArray(data.outgoingRequests) ? data.outgoingRequests : [];
+        const groupInc = Array.isArray(data.incomingGroupRequests) ? data.incomingGroupRequests : [];
+        window.__groupInvites = groupInc;
         isSupportAdminClient = Boolean(data.isAdmin);
         supportBotName = data.supportBot || "پشتیبانی";
         supportInbox = Array.isArray(data.supportInbox) ? data.supportInbox : [];
@@ -1889,13 +1943,104 @@
     }
 
     let activeGroupId = null;
+    let activeGroupOwner = "";
+
     function openGroupDetail(g) {
       activeGroupId = g.id;
+      activeGroupOwner = g.owner || "";
       $("groupDetail").classList.remove("hidden");
       $("groupDetailTitle").textContent = g.name;
-      $("groupMembers").textContent = "اعضا: " + (g.members || []).join("، ");
       $("groupMsg").textContent = "";
       $("groupAddUser").value = "";
+      if ($("groupSearchResults")) {
+        $("groupSearchResults").replaceChildren();
+        $("groupSearchResults").classList.add("hidden");
+      }
+      const box = $("groupMembers");
+      box.replaceChildren();
+      const me = localStorage.getItem(USER_KEY) || "";
+      const members = Array.isArray(g.members) ? g.members : [];
+      for (const m of members) {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(30,58,138,.12);";
+        const label = document.createElement("span");
+        label.textContent = m + (String(m).toLowerCase() === String(activeGroupOwner).toLowerCase() ? " (سازنده)" : "");
+        row.appendChild(label);
+        const canRemove = String(me).toLowerCase() === String(activeGroupOwner).toLowerCase()
+          && String(m).toLowerCase() !== String(activeGroupOwner).toLowerCase();
+        const canLeave = String(me).toLowerCase() === String(m).toLowerCase()
+          && String(me).toLowerCase() !== String(activeGroupOwner).toLowerCase();
+        if (canRemove || canLeave) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "req-btn req-decline";
+          btn.textContent = canLeave ? "خروج" : "حذف";
+          btn.onclick = async () => {
+            if (!confirm((canLeave ? "از گروه خارج شوید؟" : "این عضو حذف شود؟"))) return;
+            const res = await api("/api/groups/remove", { groupId: activeGroupId, username: m }, "POST");
+            if (!res.ok) {
+              $("groupMsg").textContent = res.data?.error || "حذف ناموفق";
+              return;
+            }
+            await loadFriends();
+            const gg = (window.__advinGroups || []).find((x) => x.id === activeGroupId);
+            if (gg) openGroupDetail(gg);
+            else {
+              $("groupDetail").classList.add("hidden");
+              activeGroupId = null;
+            }
+          };
+          row.appendChild(btn);
+        }
+        box.appendChild(row);
+      }
+    }
+
+    async function runGroupUserSearch(q) {
+      const box = $("groupSearchResults");
+      if (!box || !activeGroupId) return;
+      box.replaceChildren();
+      const query = String(q || "").trim();
+      if (!query) {
+        box.classList.add("hidden");
+        return;
+      }
+      const res = await api(`/api/users/search?q=${encodeURIComponent(query)}`, null, "GET");
+      box.classList.remove("hidden");
+      if (!res.ok) {
+        box.textContent = res.data?.error || "خطا در جست‌وجو";
+        return;
+      }
+      const users = Array.isArray(res.data?.users) ? res.data.users : [];
+      if (!users.length) {
+        box.textContent = "کاربری پیدا نشد.";
+        return;
+      }
+      for (const name of users) {
+        const row = document.createElement("div");
+        row.className = "add-res-item";
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+        const span = document.createElement("span");
+        span.textContent = name;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "add-res-btn";
+        btn.textContent = "ارسال دعوت";
+        btn.onclick = async () => {
+          btn.disabled = true;
+          const inv = await api("/api/groups/invite", { groupId: activeGroupId, username: name }, "POST");
+          if (inv.ok) {
+            $("groupMsg").textContent = "دعوت برای «" + name + "» ارسال شد.";
+            btn.textContent = "ارسال شد";
+          } else {
+            btn.disabled = false;
+            $("groupMsg").textContent = inv.data?.error || "ارسال دعوت ناموفق";
+          }
+        };
+        row.appendChild(span);
+        row.appendChild(btn);
+        box.appendChild(row);
+      }
     }
 
     if ($("createGroupBtn")) {
@@ -1912,21 +2057,15 @@
         $("subGroups").click();
       };
     }
-    if ($("groupAddBtn")) {
-      $("groupAddBtn").onclick = async () => {
-        if (!activeGroupId) return;
-        const username = ($("groupAddUser").value || "").trim();
-        if (!username) return;
-        const res = await api("/api/groups/add", { groupId: activeGroupId, username }, "POST");
-        if (!res.ok) {
-          $("groupMsg").textContent = res.data?.error || "افزودن ناموفق";
-          return;
+    if ($("groupSearchBtn")) {
+      $("groupSearchBtn").onclick = () => runGroupUserSearch($("groupAddUser").value);
+    }
+    if ($("groupAddUser")) {
+      $("groupAddUser").onkeydown = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          runGroupUserSearch($("groupAddUser").value);
         }
-        $("groupMsg").textContent = "عضو اضافه شد.";
-        $("groupAddUser").value = "";
-        await loadFriends();
-        const g = (window.__advinGroups || []).find((x) => x.id === activeGroupId);
-        if (g) openGroupDetail(g);
       };
     }
 
@@ -2333,7 +2472,8 @@
         if (data.xpPct != null) localStorage.setItem("advin_xp_pct", String(data.xpPct));
         if (data.onlinePoints != null) localStorage.setItem("advin_online_pts", String(data.onlinePoints));
         $("lanMsg").textContent = "متصل شد — ورود به کلاینت...";
-        window.location.href = "/index.html";
+        window.open("/index.html", "_blank", "noopener,noreferrer");
+        $("lanMsg").textContent = "کلاینت در صفحه جدا باز شد.";
       }).catch(() => {
         $("lanMsg").textContent = "خطا در اتصال.";
         $("lanMsg").classList.add("err");

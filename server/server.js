@@ -2439,9 +2439,10 @@ function loadSocialStore() {
       supportThreads: parsed && typeof parsed.supportThreads === "object" ? parsed.supportThreads : {},
       supportMeta: parsed && typeof parsed.supportMeta === "object" ? parsed.supportMeta : {},
       groups: parsed && typeof parsed.groups === "object" ? parsed.groups : {},
+      groupInvites: parsed && typeof parsed.groupInvites === "object" ? parsed.groupInvites : {},
     };
   } catch {
-    return { friends: {}, requests: {}, chats: {}, presence: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {} };
+    return { friends: {}, requests: {}, chats: {}, presence: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {}, groupInvites: {} };
   }
 }
 
@@ -2536,7 +2537,7 @@ function handleGroupCreate(res, me, body) {
   return sendJson(res, 200, { ok: true, group: { id, name, owner: me, members: [me] } });
 }
 
-function handleGroupAddMember(res, me, body) {
+function handleGroupInvite(res, me, body) {
   const groupId = String(body?.groupId || body?.id || "").trim();
   const username = String(body?.username || body?.member || "").trim();
   if (!groupId || !username) return sendJson(res, 400, { error: "گروه و نام کاربری لازم است." });
@@ -2549,14 +2550,80 @@ function handleGroupAddMember(res, me, body) {
   const isMember = members.some((m) => normalizeUserKey(m) === myKey) || normalizeUserKey(g.owner) === myKey;
   if (!isMember) return sendJson(res, 403, { error: "شما عضو این گروه نیستید." });
   const uKey = normalizeUserKey(username);
+  if (uKey === myKey) return sendJson(res, 400, { error: "نمی‌توانید خودتان را دعوت کنید." });
   if (members.some((m) => normalizeUserKey(m) === uKey)) {
-    return sendJson(res, 200, { ok: true, group: g, already: true });
+    return sendJson(res, 409, { error: "این کاربر عضو گروه است." });
   }
-  members.push(username);
-  g.members = members;
+  store.groupInvites = store.groupInvites || {};
+  store.groupInvites[uKey] = Array.isArray(store.groupInvites[uKey]) ? store.groupInvites[uKey] : [];
+  if (store.groupInvites[uKey].some((inv) => inv.groupId === groupId)) {
+    return sendJson(res, 409, { error: "دعوت قبلاً ارسال شده است." });
+  }
+  store.groupInvites[uKey].push({
+    from: me,
+    groupId,
+    groupName: g.name || groupId,
+    at: Date.now(),
+  });
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, invited: username, groupId, groupName: g.name });
+}
+
+function handleGroupRespond(res, me, body) {
+  const groupId = String(body?.groupId || "").trim();
+  const action = String(body?.action || "").trim().toLowerCase();
+  if (!groupId || (action !== "accept" && action !== "decline")) {
+    return sendJson(res, 400, { error: "درخواست نامعتبر است." });
+  }
+  const store = loadSocialStore();
+  const myKey = normalizeUserKey(me);
+  store.groupInvites = store.groupInvites || {};
+  const list = Array.isArray(store.groupInvites[myKey]) ? store.groupInvites[myKey] : [];
+  const idx = list.findIndex((inv) => inv.groupId === groupId);
+  if (idx === -1) return sendJson(res, 404, { error: "دعوت گروه پیدا نشد." });
+  const inv = list[idx];
+  list.splice(idx, 1);
+  store.groupInvites[myKey] = list;
+
+  if (action === "accept") {
+    store.groups = store.groups || {};
+    const g = store.groups[groupId];
+    if (!g) {
+      saveSocialStore(store);
+      return sendJson(res, 404, { error: "گروه دیگر وجود ندارد." });
+    }
+    g.members = Array.isArray(g.members) ? g.members : [];
+    if (!g.members.some((m) => normalizeUserKey(m) === myKey)) {
+      g.members.push(me);
+    }
+    store.groups[groupId] = g;
+  }
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, action, groupId });
+}
+
+function handleGroupRemoveMember(res, me, body) {
+  const groupId = String(body?.groupId || body?.id || "").trim();
+  const username = String(body?.username || body?.member || "").trim();
+  if (!groupId || !username) return sendJson(res, 400, { error: "گروه و نام کاربری لازم است." });
+  const store = loadSocialStore();
+  store.groups = store.groups || {};
+  const g = store.groups[groupId];
+  if (!g) return sendJson(res, 404, { error: "گروه پیدا نشد." });
+  const myKey = normalizeUserKey(me);
+  const targetKey = normalizeUserKey(username);
+  const isOwner = normalizeUserKey(g.owner) === myKey;
+  // owner can remove anyone; member can only remove self
+  if (!isOwner && targetKey !== myKey) {
+    return sendJson(res, 403, { error: "فقط سازنده گروه می‌تواند عضو حذف کند." });
+  }
+  if (targetKey === normalizeUserKey(g.owner)) {
+    return sendJson(res, 400, { error: "سازنده گروه قابل حذف نیست." });
+  }
+  g.members = (Array.isArray(g.members) ? g.members : []).filter((m) => normalizeUserKey(m) !== targetKey);
   store.groups[groupId] = g;
   saveSocialStore(store);
-  return sendJson(res, 200, { ok: true, group: { id: groupId, name: g.name, owner: g.owner, members } });
+  return sendJson(res, 200, { ok: true, group: { id: groupId, name: g.name, owner: g.owner, members: g.members } });
 }
 
 function handleGroupList(res, me) {
@@ -2789,11 +2856,21 @@ function handleRosterSnapshot(res, me) {
   }
 
   const myGroups = listUserGroups(store, me);
+  store.groupInvites = store.groupInvites || {};
+  const myInvites = Array.isArray(store.groupInvites[myKeyN]) ? store.groupInvites[myKeyN] : [];
+  const incomingGroupRequests = myInvites.map((inv) => ({
+    type: "group",
+    from: inv.from,
+    groupId: inv.groupId,
+    groupName: inv.groupName || inv.groupId,
+    at: inv.at || Date.now(),
+  }));
 
   return sendJson(res, 200, {
     friends: friendsOut,
     incomingRequests,
     outgoingRequests,
+    incomingGroupRequests,
     isAdmin: isSupportAdmin(me),
     supportBot: SUPPORT_BOT_NAME,
     supportInbox,
@@ -3325,10 +3402,22 @@ if (req.method === "POST" && (urlPath === "/api/groups/create" || urlPath === "/
   return handleGroupCreate(res, me, body);
 }
 
-if (req.method === "POST" && (urlPath === "/api/groups/add" || urlPath === "/api/roster/groups/add")) {
+if (req.method === "POST" && (urlPath === "/api/groups/invite" || urlPath === "/api/groups/add" || urlPath === "/api/roster/groups/add")) {
   const me = requireSessionUser(req, res);
   if (!me) return;
-  return handleGroupAddMember(res, me, body);
+  return handleGroupInvite(res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/groups/respond" || urlPath === "/api/roster/groups/respond")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleGroupRespond(res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/groups/remove" || urlPath === "/api/roster/groups/remove")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleGroupRemoveMember(res, me, body);
 }
 
 if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
