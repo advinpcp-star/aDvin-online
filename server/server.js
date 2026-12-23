@@ -3947,6 +3947,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
         messages: view,
         peerReadAt: Date.now(),
         peerStatus: "online",
+        peerIsBot: true,
         with: SUPPORT_BOT_NAME,
         support: true,
       });
@@ -3976,7 +3977,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
       return sendJson(res, 200, {
         messages: view,
         peerReadAt: Date.now(),
-        peerStatus: (store.presence && store.presence[key]) || (typeof socialPresence !== "undefined" && socialPresence.get(key)) || "online",
+        peerStatus: resolveFriendStatus(userName),
         with: userName,
         support: true,
       });

@@ -1263,27 +1263,35 @@
               <div id="groupRoom" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
                 <div style="padding:8px 10px;background:#0f2c63;color:#e0f2fe;display:flex;align-items:center;gap:8px;font-weight:800;font-size:12.5px;">
                   <button type="button" id="groupRoomBack" class="chat-back-btn">←</button>
-                  <span id="groupRoomTitle" style="flex:1;">گروه</span>
-                  <button type="button" id="groupBotsBtn" class="chat-back-btn" title="تمام دستورات بات" style="background:rgba(124,58,237,.35);border-color:rgba(196,181,253,.5);">امکانات</button>
-                  <button type="button" id="groupAdminsBtn" class="chat-back-btn" title="ادمین‌های گروه">ادمین‌ها</button>
-                  <button type="button" id="groupManageBtn" class="chat-back-btn" title="مدیریت اعضا">اعضا</button>
+                  <span id="groupRoomTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">گروه</span>
                 </div>
-                <div id="groupAdminsPanel" class="hidden" style="padding:10px;border-bottom:1px solid rgba(30,58,138,.2);background:rgba(15,44,99,.07);font-size:12px;max-height:320px;overflow:auto;"></div>
-                <div id="groupMembersList" class="friends-list" style="max-height:140px;border-bottom:1px solid rgba(30,58,138,.25);"></div>
-                <div id="groupBotsPanel" class="hidden" style="padding:10px;border-bottom:1px solid rgba(30,58,138,.2);background:linear-gradient(180deg,rgba(76,29,149,.12),rgba(15,44,99,.06));font-size:12px;color:#1e293b;line-height:1.5;max-height:280px;overflow:auto;"></div>
-                <div id="groupManagePanel" class="hidden" style="padding:8px 10px;border-bottom:1px solid rgba(30,58,138,.2);background:rgba(15,44,99,.08);">
-                  <div style="display:flex;gap:6px;margin-bottom:6px;">
-                    <input id="groupAddUser" class="search-input" placeholder="جست‌وجوی نام کاربری..." style="flex:1;" />
-                    <button type="button" id="groupSearchBtn" class="add-res-btn" style="padding:6px 10px;">جست‌وجو</button>
+                <div class="subtabs" style="grid-template-columns:1fr 1fr 1fr 1fr;height:32px;">
+                  <button type="button" id="grpTabChat" class="subtab active">چت</button>
+                  <button type="button" id="grpTabMembers" class="subtab">اعضا</button>
+                  <button type="button" id="grpTabAdmins" class="subtab">ادمین‌ها</button>
+                  <button type="button" id="grpTabBots" class="subtab">امکانات</button>
+                </div>
+                <div id="groupChatPane" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+                  <div id="groupChatLog" class="inline-chat-log" style="flex:1;"></div>
+                  <form id="groupChatForm" class="inline-chat-form">
+                    <input id="groupChatInput" class="inline-chat-input" placeholder="پیام یا دستور /help ..." autocomplete="off" />
+                    <button id="groupChatSend" class="send-btn" type="submit">ارسال</button>
+                  </form>
+                </div>
+                <div id="groupMembersPane" class="hidden" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:auto;">
+                  <div id="groupMembersList" class="friends-list" style="flex:1;"></div>
+                  <div id="groupManagePanel" style="padding:10px;border-top:1px solid rgba(30,58,138,.2);background:rgba(15,44,99,.06);">
+                    <div style="font-weight:800;font-size:12px;margin-bottom:6px;color:#1e3a8a;">دعوت عضو جدید</div>
+                    <div style="display:flex;gap:6px;margin-bottom:6px;">
+                      <input id="groupAddUser" class="search-input" placeholder="جست‌وجوی نام کاربری..." style="flex:1;" />
+                      <button type="button" id="groupSearchBtn" class="add-res-btn" style="padding:6px 10px;">جست‌وجو</button>
+                    </div>
+                    <div id="groupSearchResults" class="hidden" style="margin-bottom:6px;"></div>
+                    <div id="groupMsg" class="add-modal-msg"></div>
                   </div>
-                  <div id="groupSearchResults" class="hidden" style="margin-bottom:6px;"></div>
-                  <div id="groupMsg" class="add-modal-msg"></div>
                 </div>
-                <div id="groupChatLog" class="inline-chat-log" style="flex:1;"></div>
-                <form id="groupChatForm" class="inline-chat-form">
-                  <input id="groupChatInput" class="inline-chat-input" placeholder="پیام یا دستور /help ..." autocomplete="off" />
-                  <button id="groupChatSend" class="send-btn" type="submit">ارسال</button>
-                </form>
+                <div id="groupAdminsPanel" class="hidden" style="display:none;flex:1;min-height:0;overflow:auto;padding:10px;background:rgba(15,44,99,.07);font-size:12px;"></div>
+                <div id="groupBotsPanel" class="hidden" style="display:none;flex:1;min-height:0;overflow:auto;padding:10px;background:linear-gradient(180deg,rgba(76,29,149,.12),rgba(15,44,99,.06));font-size:12px;color:#1e293b;line-height:1.5;"></div>
               </div>
             </div>
             <div id="supportList" class="friends-list hidden"></div>
@@ -1517,6 +1525,7 @@
 
     $("subFriends").onclick = () => {
       activeFriend = null;
+      activeGroupId = null;
       supportMode = false;
       $("emojiPicker").classList.add("hidden");
       $("chatDrawer").classList.add("hidden");
@@ -1971,6 +1980,7 @@
 
     if ($("subSupport")) {
       $("subSupport").onclick = async () => {
+        activeGroupId = null;
         $("subSupport").classList.add("active");
         $("subFriends").classList.remove("active");
         $("subGroups").classList.remove("active");
@@ -1995,8 +2005,14 @@
       const list = $("groupsList");
       if (!list) return;
       list.replaceChildren();
-      if ($("groupRoom")) $("groupRoom").classList.add("hidden");
-      list.classList.remove("hidden");
+      // اگر داخل اتاق گروه هستیم، رفرش لیست نباید گروه را ببندد
+      if (activeGroupId) {
+        if ($("groupRoom")) $("groupRoom").classList.remove("hidden");
+        list.classList.add("hidden");
+      } else {
+        if ($("groupRoom")) $("groupRoom").classList.add("hidden");
+        list.classList.remove("hidden");
+      }
       const groups = Array.isArray(window.__advinGroups) ? window.__advinGroups : [];
       if (!groups.length) {
         const empty = document.createElement("div");
@@ -2036,6 +2052,33 @@
     let groupChatSig = "";
     let groupChatBusy = false;
 
+    function setGroupRoomTab(tab) {
+      const tabs = {
+        chat: $("grpTabChat"),
+        members: $("grpTabMembers"),
+        admins: $("grpTabAdmins"),
+        bots: $("grpTabBots"),
+      };
+      const panes = {
+        chat: $("groupChatPane"),
+        members: $("groupMembersPane"),
+        admins: $("groupAdminsPanel"),
+        bots: $("groupBotsPanel"),
+      };
+      for (const k of Object.keys(tabs)) {
+        if (tabs[k]) tabs[k].classList.toggle("active", k === tab);
+      }
+      for (const k of Object.keys(panes)) {
+        const el = panes[k];
+        if (!el) continue;
+        const on = k === tab;
+        el.classList.toggle("hidden", !on);
+        el.style.display = on ? "flex" : "none";
+      }
+      if (tab === "admins" && typeof renderGroupAdminsPanel === "function") renderGroupAdminsPanel();
+      if (tab === "bots" && typeof renderGroupBotsPanel === "function") renderGroupBotsPanel();
+    }
+
     async function openGroupRoom(g) {
       activeGroupId = g.id;
       activeGroupOwner = g.owner || "";
@@ -2044,18 +2087,21 @@
       $("groupsList").classList.add("hidden");
       $("groupRoom").classList.remove("hidden");
       $("groupRoomTitle").textContent = g.name;
-      if ($("groupManagePanel")) $("groupManagePanel").classList.add("hidden");
-      if ($("groupBotsPanel")) $("groupBotsPanel").classList.add("hidden");
-      if ($("groupAdminsPanel")) $("groupAdminsPanel").classList.add("hidden");
-      $("groupMsg").textContent = "";
-      $("groupAddUser").value = "";
+      if ($("groupMsg")) $("groupMsg").textContent = "";
+      if ($("groupAddUser")) $("groupAddUser").value = "";
       if ($("groupSearchResults")) {
         $("groupSearchResults").replaceChildren();
         $("groupSearchResults").classList.add("hidden");
       }
       groupChatSig = "";
+      setGroupRoomTab("chat");
       await loadGroupRoom(true);
     }
+
+    if ($("grpTabChat")) $("grpTabChat").onclick = () => setGroupRoomTab("chat");
+    if ($("grpTabMembers")) $("grpTabMembers").onclick = () => setGroupRoomTab("members");
+    if ($("grpTabAdmins")) $("grpTabAdmins").onclick = () => setGroupRoomTab("admins");
+    if ($("grpTabBots")) $("grpTabBots").onclick = () => setGroupRoomTab("bots");
 
     function renderGroupMembersList(memberStatuses, owner) {
       const box = $("groupMembersList");
@@ -2197,13 +2243,6 @@
         renderGroups();
       };
     }
-    if ($("groupManageBtn")) {
-      $("groupManageBtn").onclick = () => {
-        if ($("groupBotsPanel")) $("groupBotsPanel").classList.add("hidden");
-        if ($("groupAdminsPanel")) $("groupAdminsPanel").classList.add("hidden");
-        $("groupManagePanel").classList.toggle("hidden");
-      };
-    }
     function renderGroupBotsPanel() {
       const panel = $("groupBotsPanel");
       if (!panel) return;
@@ -2318,17 +2357,6 @@
       panel.appendChild(foot);
     }
 
-    if ($("groupBotsBtn")) {
-      $("groupBotsBtn").onclick = () => {
-        if ($("groupManagePanel")) $("groupManagePanel").classList.add("hidden");
-        if ($("groupAdminsPanel")) $("groupAdminsPanel").classList.add("hidden");
-        const panel = $("groupBotsPanel");
-        if (!panel) return;
-        const willOpen = panel.classList.contains("hidden");
-        if (willOpen) renderGroupBotsPanel();
-        panel.classList.toggle("hidden");
-      };
-    }
 
     const GROUP_ADMIN_PERM_OPTS = [
       { id: "kick", label: "/kick — اخراج" },
@@ -2462,17 +2490,6 @@
       panel.appendChild(saveBtn);
     }
 
-    if ($("groupAdminsBtn")) {
-      $("groupAdminsBtn").onclick = () => {
-        if ($("groupManagePanel")) $("groupManagePanel").classList.add("hidden");
-        if ($("groupBotsPanel")) $("groupBotsPanel").classList.add("hidden");
-        const panel = $("groupAdminsPanel");
-        if (!panel) return;
-        const willOpen = panel.classList.contains("hidden");
-        if (willOpen) renderGroupAdminsPanel();
-        panel.classList.toggle("hidden");
-      };
-    }
 
 
     async function runGroupUserSearch(q) {
@@ -2784,7 +2801,7 @@
       $("chatDrawer").classList.remove("hidden");
       $("chatTitle").textContent = isBot ? (supportBotName + " 🤖") : name;
       if ($("chatHeadAvatar")) $("chatHeadAvatar").textContent = (name || "?").slice(0, 1).toUpperCase();
-      if ($("chatState")) $("chatState").textContent = isBot ? "پشتیبانی آنلاین" : "در حال بارگذاری...";
+      if ($("chatState")) $("chatState").textContent = isBot ? "پشتیبانی" : "در حال بارگذاری...";
       $("chatInput").disabled = false;
       $("chatSend").disabled = false;
       $("chatInput").focus();
@@ -2832,8 +2849,12 @@
         const sig = msgs.map((m) => m.id || (m.at + ":" + m.from + ":" + (m.text || "").length)).join("|");
         const isNew = sig !== lastChatMsgSig && lastChatMsgSig !== "";
         if (sig === lastChatMsgSig && !forceScroll) {
-          if ($("chatState") && data.peerStatus) {
-            $("chatState").textContent = data.peerStatus === "away" ? "غایب" : "آنلاین";
+          if ($("chatState") && data.peerStatus != null) {
+            const st = String(data.peerStatus || "offline");
+            if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
+            else if (st === "away") $("chatState").textContent = "غایب";
+            else if (st === "online") $("chatState").textContent = "آنلاین";
+            else $("chatState").textContent = "آفلاین";
           }
           return;
         }
@@ -2847,7 +2868,11 @@
         log.replaceChildren();
         const me = (localStorage.getItem(USER_KEY) || "").toLowerCase();
         if ($("chatState")) {
-          $("chatState").textContent = (data.peerStatus === "away") ? "غایب" : "آنلاین";
+          const st = String(data.peerStatus || "offline");
+          if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
+          else if (st === "away") $("chatState").textContent = "غایب";
+          else if (st === "online") $("chatState").textContent = "آنلاین";
+          else $("chatState").textContent = "آفلاین";
         }
         if (!msgs.length) {
           const empty = document.createElement("div");
