@@ -1346,17 +1346,33 @@
         okBtn.type = "button";
         okBtn.className = "req-btn req-accept";
         okBtn.textContent = "قبول";
-        okBtn.onclick = async () => {
-          await api("/api/friends/respond", { from: r.from, action: "accept" });
-          await loadFriends();
-          renderNotifPopover();
-        };
         const noBtn = document.createElement("button");
         noBtn.type = "button";
         noBtn.className = "req-btn req-decline";
         noBtn.textContent = "رد";
+        okBtn.onclick = async () => {
+          okBtn.disabled = true;
+          noBtn.disabled = true;
+          const res = await api("/api/friends/respond", { from: r.from, action: "accept" }, "POST");
+          if (!res.ok) {
+            okBtn.disabled = false;
+            noBtn.disabled = false;
+            alert(res.data?.error || "قبول درخواست انجام نشد.");
+            return;
+          }
+          await loadFriends();
+          renderNotifPopover();
+        };
         noBtn.onclick = async () => {
-          await api("/api/friends/respond", { from: r.from, action: "decline" });
+          okBtn.disabled = true;
+          noBtn.disabled = true;
+          const res = await api("/api/friends/respond", { from: r.from, action: "decline" }, "POST");
+          if (!res.ok) {
+            okBtn.disabled = false;
+            noBtn.disabled = false;
+            alert(res.data?.error || "رد درخواست انجام نشد.");
+            return;
+          }
           await loadFriends();
           renderNotifPopover();
         };
@@ -1375,64 +1391,29 @@
     }
 
     function renderRequests(incoming, outgoing) {
+      // فقط نوتیفیکیشن؛ reqBox دیگر استفاده نمی‌شود
       const box = $("reqBox");
-      box.replaceChildren();
+      if (box) {
+        box.replaceChildren();
+        box.classList.add("hidden");
+      }
       const inc = Array.isArray(incoming) ? incoming : [];
       const out = Array.isArray(outgoing) ? outgoing : [];
       latestIncomingRequests = inc;
       latestOutgoingRequests = out;
 
       const badge = $("notifBadge");
-      if (inc.length > 0) {
-        badge.textContent = String(inc.length);
-        badge.classList.remove("hidden");
-      } else {
-        badge.textContent = "0";
-        badge.classList.add("hidden");
+      if (badge) {
+        if (inc.length > 0) {
+          badge.textContent = String(inc.length);
+          badge.classList.remove("hidden");
+        } else {
+          badge.textContent = "0";
+          badge.classList.add("hidden");
+        }
       }
-      if (!$("notifPopover").classList.contains("hidden")) {
+      if ($("notifPopover") && !$("notifPopover").classList.contains("hidden")) {
         renderNotifPopover();
-      }
-
-      if (!inc.length && !out.length) {
-        box.classList.add("hidden");
-        return;
-      }
-      box.classList.remove("hidden");
-      for (const r of inc) {
-        const row = document.createElement("div");
-        row.className = "req-row";
-        const lbl = document.createElement("span");
-        lbl.textContent = `${r.from} درخواست دوستی داده`;
-        const acts = document.createElement("div");
-        acts.className = "req-actions";
-        const okBtn = document.createElement("button");
-        okBtn.type = "button";
-        okBtn.className = "req-btn req-accept";
-        okBtn.textContent = "قبول";
-        okBtn.onclick = async () => {
-          await api("/api/friends/respond", { from: r.from, action: "accept" });
-          await loadFriends();
-        };
-        const noBtn = document.createElement("button");
-        noBtn.type = "button";
-        noBtn.className = "req-btn req-decline";
-        noBtn.textContent = "رد";
-        noBtn.onclick = async () => {
-          await api("/api/friends/respond", { from: r.from, action: "decline" });
-          await loadFriends();
-        };
-        acts.appendChild(okBtn);
-        acts.appendChild(noBtn);
-        row.appendChild(lbl);
-        row.appendChild(acts);
-        box.appendChild(row);
-      }
-      for (const o of out) {
-        const row = document.createElement("div");
-        row.className = "req-row";
-        row.textContent = `درخواست برای ${o.to} ارسال شد (در انتظار)`;
-        box.appendChild(row);
       }
     }
 

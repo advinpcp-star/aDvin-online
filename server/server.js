@@ -2607,7 +2607,8 @@ function handleRosterSnapshot(res, me) {
       for (const item of list) {
         const from = typeof item === "string" ? item : item?.from;
         if (from && normalizeUserKey(from) === myKey) {
-          outgoingRequests.push({ to: toKey, status: item?.status || "pending", at: item?.at || Date.now() });
+          const toName = (typeof item === "object" && item?.to) ? item.to : toKey;
+          outgoingRequests.push({ to: toName, status: item?.status || "pending", at: item?.at || Date.now() });
         }
       }
     }
@@ -2647,7 +2648,7 @@ async function handleRosterInvite(req, res, me, body) {
     return sendJson(res, 409, { error: "دعوت قبلاً ثبت شده است." });
   }
 
-  store.requests[targetKey].push({ from: me, status: "pending", at: Date.now() });
+  store.requests[targetKey].push({ from: me, to: target.username, status: "pending", at: Date.now() });
   if (typeof saveSocialStore === "function") {
     saveSocialStore(store);
   }
@@ -2655,32 +2656,45 @@ async function handleRosterInvite(req, res, me, body) {
 }
 
 function handleRosterDecision(res, me, body) {
-  const fromInput = String(body?.from || "").trim();
-  const action = body?.action === "accept" ? "accept" : (body?.action === "decline" ? "decline" : "");
+  const fromInput = String(body?.from || body?.username || "").trim();
+  const rawAction = String(body?.action || body?.decision || "").trim().toLowerCase();
+  const action = (rawAction === "accept" || rawAction === "approve" || rawAction === "yes")
+    ? "accept"
+    : ((rawAction === "decline" || rawAction === "reject" || rawAction === "no") ? "decline" : "");
   const fromKey = normalizeUserKey(fromInput);
-  if (!fromKey || !action) return sendJson(res, 400, { error: "درخواست نامعتبر است." });
+  if (!fromKey || !action) {
+    return sendJson(res, 400, { error: "درخواست نامعتبر است.", detail: { from: fromInput, action: rawAction } });
+  }
 
   const store = loadSocialStore();
   store.friends = store.friends || {};
   store.requests = store.requests || {};
   const myKey = normalizeUserKey(me);
   const list = Array.isArray(store.requests[myKey]) ? store.requests[myKey] : [];
-  const idx = list.findIndex((r) => normalizeUserKey(r?.from || r) === fromKey);
-  if (idx === -1) return sendJson(res, 404, { error: "دعوتی پیدا نشد." });
+  const idx = list.findIndex((r) => normalizeUserKey(typeof r === "string" ? r : (r?.from || "")) === fromKey);
+  if (idx === -1) {
+    console.log("[SOCIAL] decision miss", { me, fromInput, fromKey, myKey, pending: list });
+    return sendJson(res, 404, { error: "دعوتی پیدا نشد." });
+  }
 
   const entry = list[idx];
-  const sender = (typeof entry === "object" && entry?.from) || fromInput;
+  const sender = (typeof entry === "object" && entry?.from) ? String(entry.from) : fromInput;
   list.splice(idx, 1);
   store.requests[myKey] = list;
 
   if (action === "accept") {
     store.friends[myKey] = Array.isArray(store.friends[myKey]) ? store.friends[myKey] : [];
-    if (!store.friends[myKey].some((u) => normalizeUserKey(u) === fromKey)) store.friends[myKey].push(sender);
+    if (!store.friends[myKey].some((u) => normalizeUserKey(u) === fromKey)) {
+      store.friends[myKey].push(sender);
+    }
     store.friends[fromKey] = Array.isArray(store.friends[fromKey]) ? store.friends[fromKey] : [];
-    if (!store.friends[fromKey].some((u) => normalizeUserKey(u) === myKey)) store.friends[fromKey].push(me);
+    if (!store.friends[fromKey].some((u) => normalizeUserKey(u) === myKey)) {
+      store.friends[fromKey].push(me);
+    }
   }
   saveSocialStore(store);
-  return sendJson(res, 200, { ok: true, action });
+  console.log("[SOCIAL] decision ok", { me, sender, action, friendsMe: store.friends[myKey]?.length });
+  return sendJson(res, 200, { ok: true, action, friend: action === "accept" ? sender : null });
 }
 
 
@@ -2971,6 +2985,47 @@ async function _handleApiRouteInner(req, res, urlPath) {
     return sendJson(res, 400, { error: "فرمت JSON نامعتبر است." });
   }
 
+  // --- Social POST endpoints (after body parse) ---
+if (req.method === "POST" && (urlPath === "/api/roster/invite" || urlPath === "/api/friends/request" || urlPath === "/api/friends/add")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return await handleRosterInvite(req, res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/roster/decision" || urlPath === "/api/friends/respond")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleRosterDecision(res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const to = String(body?.to || "").trim();
+  const text = String(body?.text || "").trim();
+  if (!to || !text) return sendJson(res, 400, { error: "پیام خالی است." });
+  const key = pairBucketKey(me, to);
+  const store = loadSocialStore();
+  store.chats = store.chats || {};
+  store.chats[key] = Array.isArray(store.chats[key]) ? store.chats[key] : [];
+  const message = { from: me, to, text: text.slice(0, 1000), at: Date.now() };
+  store.chats[key].push(message);
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, message });
+}
+
+if (req.method === "POST" && urlPath === "/api/presence") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const status = body?.status === "away" ? "away" : "online";
+  socialPresence.set(normalizeUserKey(me), status);
+  const store = loadSocialStore();
+  store.presence = store.presence || {};
+  store.presence[normalizeUserKey(me)] = status;
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, status });
+}
+
   if (urlPath === "/api/register") {
     const username = String(body?.username || "").trim();
     const password = String(body?.password || "");
@@ -3167,45 +3222,6 @@ async function _handleApiRouteInner(req, res, urlPath) {
   }
 
   
-if (req.method === "POST" && (urlPath === "/api/roster/invite" || urlPath === "/api/friends/request" || urlPath === "/api/friends/add")) {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
-  return await handleRosterInvite(req, res, me, body);
-}
-
-if (req.method === "POST" && (urlPath === "/api/roster/decision" || urlPath === "/api/friends/respond")) {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
-  return handleRosterDecision(res, me, body);
-}
-
-if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
-  const to = String(body?.to || "").trim();
-  const text = String(body?.text || "").trim();
-  if (!to || !text) return sendJson(res, 400, { error: "پیام خالی است." });
-  const key = pairBucketKey(me, to);
-  const store = loadSocialStore();
-  store.chats = store.chats || {};
-  store.chats[key] = Array.isArray(store.chats[key]) ? store.chats[key] : [];
-  const message = { from: me, to, text: text.slice(0, 1000), at: Date.now() };
-  store.chats[key].push(message);
-  saveSocialStore(store);
-  return sendJson(res, 200, { ok: true, message });
-}
-
-if (req.method === "POST" && urlPath === "/api/presence") {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
-  const status = body?.status === "away" ? "away" : "online";
-  socialPresence.set(normalizeUserKey(me), status);
-  const store = loadSocialStore();
-  store.presence = store.presence || {};
-  store.presence[normalizeUserKey(me)] = status;
-  saveSocialStore(store);
-  return sendJson(res, 200, { ok: true, status });
-}
 
   return sendJson(res, 404, { error: "مسیر پیدا نشد." });
 }
