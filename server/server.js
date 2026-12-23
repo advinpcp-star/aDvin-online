@@ -2923,6 +2923,11 @@ async function collectAllKnownUsernames() {
   const usersMap = usersStore.users || {};
   for (const [k, u] of Object.entries(usersMap)) {
     addName((u && u.username) || k);
+    if (u && typeof u === "object") {
+      if (u.displayName) addName(u.displayName);
+      if (u.name) addName(u.name);
+      if (u.nickname) addName(u.nickname);
+    }
   }
 
   for (const sess of sessions.values()) {

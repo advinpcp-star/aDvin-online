@@ -1024,6 +1024,10 @@
       localStorage.removeItem(TOKEN_KEY);
       activeFriend = null;
       if (pollTimer) clearInterval(pollTimer);
+      if ($("loginPass")) $("loginPass").value = "";
+      if ($("regPass")) $("regPass").value = "";
+      if ($("regPass2")) $("regPass2").value = "";
+      if ($("recPass")) $("recPass").value = "";
       $("clientStage").classList.add("hidden");
       $("authStage").classList.remove("hidden");
       showAuthForm("loginForm");
@@ -1298,7 +1302,7 @@
       if (!list.length) {
         const empty = document.createElement("div");
         empty.className = "add-res-item";
-        empty.textContent = "کاربری پیدا نشد.";
+        empty.textContent = !ok ? (data?.error || "خطا در جست‌وجوی کاربران.") : "کاربری پیدا نشد.";
         box.appendChild(empty);
         return;
       }
