@@ -3,1449 +3,652 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>aDvin Game</title>
+  <title>aDvin Game — Login</title>
   <style>
     :root {
-      --bg-dark: #07142b;
-      --red-top: #1d4ed8;
-      --red-mid: #0f2957;
-      --red-glow: #38bdf8;
-      --rose-list: #dceaff;
-      --rose-hover: #c5dcfb;
-      --rose-active: #a9cbf8;
-      --rail-bg: #081834;
-      --ink-dark: #0b1930;
-      --ink-muted: #3b5882;
-      --ink-light: #f0f7ff;
-      --border: #1e3a6e;
-      --accent-blue: #38bdf8;
+      --bg-dark: #030712;
+      --navy-1: #0b1d4a;
+      --navy-2: #061029;
+      --panel: rgba(6, 14, 34, 0.95);
+      --border: rgba(56, 189, 248, 0.34);
+      --text: #eef6ff;
+      --muted: #9fb7d6;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.25);
+      --btn-top: #1d4ed8;
+      --btn-bot: #0f172a;
     }
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      background: #050e1f;
-      font-family: Tahoma, "Segoe UI", sans-serif;
-      color: var(--ink-light);
-      overflow: hidden;
-    }
-    .hidden { display: none !important; }
 
-    /* Auth stage styled in the same Garena+ frame */
-    .stage {
-      width: 100%;
-      height: 100%;
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
       display: grid;
       place-items: center;
-      padding: 12px;
-      background: radial-gradient(circle at 50% 15%, rgba(56, 189, 248, 0.25), #061024 70%);
-    }
-    .client-window {
-      width: 410px;
-      max-width: 100%;
-      height: 670px;
-      max-height: 96vh;
-      display: flex;
-      flex-direction: column;
-      border: 1px solid #254a8a;
-      border-radius: 6px;
-      overflow: hidden;
-      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85);
-      background: linear-gradient(180deg, var(--red-top) 0%, var(--red-mid) 36%, #091a38 100%);
+      padding: 16px;
+      font-family: Tahoma, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 78% 35%, rgba(56, 189, 248, 0.28), transparent 46%),
+        radial-gradient(circle at 18% 15%, rgba(37, 99, 235, 0.38), transparent 52%),
+        linear-gradient(160deg, var(--navy-1), var(--navy-2) 55%, var(--bg-dark));
     }
 
-    /* Titlebar */
+    .client-window {
+      width: 100%;
+      max-width: 476px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      box-shadow: 0 26px 66px rgba(0, 0, 0, 0.78);
+    }
+
     .titlebar {
-      height: 28px;
-      padding: 0 8px 0 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: linear-gradient(180deg, #0c234c, #061229);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-      font-size: 12px;
-      font-weight: 700;
+      padding: 9px 12px;
+      background: linear-gradient(180deg, #102556, #07122b);
+      border-bottom: 1px solid rgba(148, 197, 255, 0.14);
       user-select: none;
     }
-    .title-brand { display: flex; align-items: center; gap: 6px; color: #dbeafe; }
-    .lan-badge {
-      display: inline-grid;
-      place-items: center;
-      width: 18px;
-      height: 18px;
-      border-radius: 3px;
-      background: #1d4ed8;
-      color: #fff;
-      font-size: 9px;
-      font-weight: 900;
-      border: 1px solid #7dd3fc;
-    }
-    .win-btns { display: flex; gap: 4px; }
-    .win-btn {
-      width: 20px; height: 18px;
-      border: 1px solid rgba(255,255,255,0.22);
-      background: rgba(0,0,0,0.35);
-      color: #e0f2fe;
-      font-size: 11px;
-      line-height: 1;
-      cursor: pointer;
-      border-radius: 2px;
-    }
 
-    /* Auth panel inside window */
-    .auth-panel {
-      flex: 1;
-      padding: 20px 18px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 10px;
-      background: linear-gradient(180deg, rgba(18,58,122,0.94), rgba(6,16,38,0.98));
-    }
-    .auth-logo {
-      text-align: center;
-      margin-bottom: 8px;
-    }
-    .auth-logo .big { font-size: 24px; font-weight: 900; color: #fff; letter-spacing: 0.5px; }
-    .auth-logo .sub { font-size: 11px; color: #dbeafe; opacity: 0.85; }
-    .field { margin-bottom: 8px; }
-    .input {
-      width: 100%;
-      height: 34px;
-      border-radius: 3px;
-      border: 1px solid #1e3a8a;
-      background: #eef6ff;
-      color: var(--ink-dark);
-      padding: 0 10px;
-      font-size: 12.5px;
-      outline: none;
-    }
-    .btn {
-      width: 100%;
-      height: 36px;
-      border-radius: 3px;
-      border: 1px solid #7dd3fc;
-      background: linear-gradient(180deg, #2563eb, #102a5c);
-      color: #fff;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-      margin-bottom: 6px;
-    }
-    .btn-ghost {
-      background: rgba(6, 16, 38, 0.65);
-      border-color: rgba(125, 211, 252, 0.4);
-      color: #e0f2fe;
-    }
-    .link-btn {
-      background: none; border: none; color: #fde68a;
-      font-size: 11.5px; text-decoration: underline; cursor: pointer; padding: 0;
-    }
-    .backup-box {
-      background: rgba(6, 16, 38, 0.8);
-      border: 1px solid #38bdf8;
-      border-radius: 4px;
-      padding: 12px;
-      font-size: 12px;
-      line-height: 1.9;
-      margin-bottom: 10px;
-    }
-    .msg {
-      min-height: 18px;
-      text-align: center;
-      font-size: 12px;
-      color: #fde047;
-    }
-    .msg.err { color: #bae6fd; }
-
-    /* Profile header (Garena+ red banner) */
-    .profile-banner {
-      padding: 8px 10px;
-      background: linear-gradient(135deg, #2563eb 0%, #0f2c63 55%, #06132b 100%);
-      border-bottom: 1px solid #1e3a8a;
+    .title-left {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
     }
-    .profile-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .avatar-frame {
-      width: 52px; height: 52px;
-      border: 2px solid #38bdf8;
-      border-radius: 3px;
-      background: #091b3b;
-      display: grid;
-      place-items: center;
-      font-size: 20px;
-      font-weight: 900;
-      color: #fff;
-      flex-shrink: 0;
-    }
-    .user-meta { min-width: 0; }
-    .user-row { display: flex; align-items: center; gap: 5px; }
-    .username-txt { font-size: 14px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; border: 1px solid #fff; display: inline-block; }
-    .status-dot.away { background: #f59e0b; }
-    .status-select {
+
+    .badge {
+      width: 20px;
       height: 20px;
-      border-radius: 2px;
-      border: 1px solid rgba(255,255,255,0.35);
-      background: rgba(0,0,0,0.45);
-      color: #fff;
-      font-size: 10.5px;
-      cursor: pointer;
-    }
-    .sub-status { font-size: 11px; color: #dbeafe; margin-top: 2px; }
-    .profile-right { text-align: left; font-size: 11px; flex-shrink: 0; }
-    .stat-line { color: #fde047; font-weight: 700; }
-    .stat-gem { color: #7dd3fc; font-weight: 700; margin-top: 2px; }
-    .logout-mini {
-      margin-top: 4px;
-      background: rgba(0,0,0,0.4);
-      border: 1px solid rgba(255,255,255,0.28);
-      color: #fff;
-      font-size: 10px;
-      padding: 1px 6px;
-      border-radius: 2px;
-      cursor: pointer;
-    }
-
-    /* Search & Add Friend bar */
-    .search-bar {
-      padding: 6px 8px;
-      background: #0c2450;
-      border-bottom: 1px solid #173366;
-      display: flex;
-      gap: 6px;
-      align-items: center;
-    }
-    .search-input {
-      flex: 1;
-      height: 26px;
-      border: 1px solid #1e3a8a;
-      border-radius: 2px;
-      background: #fff;
-      color: var(--ink-dark);
-      padding: 0 8px;
-      font-size: 12px;
-      outline: none;
-    }
-    .add-btn {
-      width: 34px;
-      height: 26px;
-      border: 1px solid #7dd3fc;
-      border-radius: 2px;
-      background: linear-gradient(180deg, #2563eb, #102a5c);
-      color: #fff;
-      font-size: 14px;
-      font-weight: 900;
-      cursor: pointer;
-    }
-
-    /* Body: Left vertical rail + Right main pane */
-    .body-split {
-      flex: 1;
-      display: flex;
-      min-height: 0;
-    }
-    .left-rail {
-      width: 58px;
-      background: var(--rail-bg);
-      border-left: 1px solid #173366;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 6px 4px;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-    .rail-icon {
-      width: 46px;
-      height: 44px;
-      border-radius: 4px;
-      border: 1px solid rgba(255,255,255,0.14);
-      background: linear-gradient(180deg, #102a5c, #07142e);
-      color: #e0f2fe;
-      font-size: 9.5px;
-      font-weight: 700;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-    }
-    .rail-icon.active {
-      border-color: #38bdf8;
-      box-shadow: inset 0 0 0 1px #7dd3fc, 0 0 10px rgba(56, 189, 248, 0.45);
-      background: linear-gradient(180deg, #1d4ed8, #0b1f47);
-    }
-    .rail-spacer { flex: 1; }
-    .lan-rail-btn {
-      width: 48px;
-      height: 48px;
-      border-radius: 4px;
-      border: 1px solid #38bdf8;
-      background: linear-gradient(180deg, #1d4ed8, #0a1b3d);
-      color: #fff;
-      font-size: 10px;
-      font-weight: 900;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      line-height: 1.15;
-    }
-    .lan-rail-btn.active {
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
-      border-color: #fff;
-    }
-
-    .right-pane {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      background: linear-gradient(180deg, #1d4ed8 0%, #dceaff 22%, #dceaff 100%);
-    }
-
-    /* Friends sub-tabs */
-    .subtabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      height: 30px;
-      background: #0f2c63;
-      border-bottom: 1px solid #1e3a8a;
-    }
-    .subtab {
-      border: none;
-      background: transparent;
-      color: #dbeafe;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .subtab.active {
-      background: #dceaff;
-      color: #0b2452;
-    }
-
-    /* Friends list & inline chat */
-    .friends-area {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-      overflow: hidden;
-    }
-    .friends-list {
-      flex: 1;
-      overflow-y: auto;
-      background: linear-gradient(180deg, #eaf3ff, #cfe2fa);
-    }
-    .friend-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 9px;
-      border-bottom: 1px solid rgba(15, 44, 99, 0.16);
-      cursor: pointer;
-      color: var(--ink-dark);
-    }
-    .friend-row:hover { background: var(--rose-hover); }
-    .friend-row.active { background: var(--rose-active); }
-    .f-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; flex-shrink: 0; }
-    .f-dot.away { background: #d97706; }
-    .f-info { flex: 1; min-width: 0; }
-    .f-name { font-size: 12.5px; font-weight: 700; color: #0b1930; }
-    .f-sub { font-size: 10.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .f-badge {
-      width: 28px; height: 28px;
-      border-radius: 3px;
-      background: #0f2c63;
-      color: #fff;
-      font-size: 11px;
-      font-weight: 900;
+      border-radius: 5px;
       display: grid;
       place-items: center;
-      flex-shrink: 0;
-    }
-
-    /* Telegram-style chat view inside Friends tab (opens on friend click) */
-    .chat-drawer {
-      position: relative;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      background: #081836;
-      color: #f0f7ff;
-      min-height: 0;
-    }
-    .chat-drawer-head {
-      padding: 8px 10px;
-      background: linear-gradient(90deg, #0d2654, #1d4ed8);
-      border-bottom: 1px solid rgba(125, 211, 252, 0.35);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 12.5px;
-      font-weight: 700;
-    }
-    .chat-back-btn {
-      background: rgba(6, 18, 41, 0.65);
-      border: 1px solid rgba(186, 230, 253, 0.5);
-      color: #fff;
-      border-radius: 3px;
-      padding: 3px 9px;
+      background: linear-gradient(135deg, #38bdf8, #1d4ed8);
       font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .inline-chat-log {
-      flex: 1;
-      overflow-y: auto;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      font-size: 12.5px;
-      background: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.16), #061229 75%);
-    }
-    .msg-bubble {
-      max-width: 82%;
-      padding: 7px 10px;
-      border-radius: 10px;
-      background: #13316b;
-      color: #f0f7ff;
-      align-self: flex-start;
-      word-break: break-word;
-      border: 1px solid rgba(125, 211, 252, 0.22);
-    }
-    .msg-bubble.me {
-      background: #1d4ed8;
-      align-self: flex-end;
-      border-color: rgba(186, 230, 253, 0.45);
-    }
-    .inline-chat-form {
-      display: flex;
-      gap: 6px;
-      padding: 8px;
-      background: #061229;
-      border-top: 1px solid #1e3a8a;
-      align-items: center;
-    }
-    .inline-chat-input {
-      flex: 1;
-      height: 32px;
-      border: 1px solid #1e3a8a;
-      border-radius: 16px;
-      background: #eef6ff;
-      color: #0b1930;
-      padding: 0 12px;
-      font-size: 12.5px;
-      outline: none;
-    }
-    .send-btn {
-      height: 32px;
-      padding: 0 14px;
-      border: 1px solid #7dd3fc;
-      border-radius: 16px;
-      background: #1d4ed8;
       color: #fff;
-      font-weight: 700;
-      font-size: 12px;
-      cursor: pointer;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
     }
-    /* Game LANs view */
-    .lan-area {
-      flex: 1;
-      padding: 14px;
-      background: linear-gradient(180deg, #0b224b, #050f24);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .lan-box {
-      border: 1px solid #38bdf8;
-      border-radius: 5px;
-      padding: 14px;
-      background: rgba(15, 44, 99, 0.42);
-    }
-    .lan-box h3 { margin: 0 0 6px; font-size: 15px; color: #dbeafe; }
-    .lan-box p { margin: 0 0 12px; font-size: 12px; color: #dbeafe; }
-    .open-client-btn {
-      width: 100%;
-      height: 38px;
-      border: 1px solid #7dd3fc;
+
+    .lang-group { display: inline-flex; gap: 4px; }
+
+    .lang-btn {
+      border: 1px solid rgba(148, 197, 255, 0.25);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
       border-radius: 4px;
-      background: linear-gradient(180deg, #2563eb, #0f2957);
-      color: #fff;
-      font-size: 13px;
-      font-weight: 900;
-      cursor: pointer;
-    }
-
-    .client-window {
-      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(125, 211, 252, 0.14);
-    }
-    .profile-banner {
-      position: relative;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 8px rgba(0, 0, 0, 0.35);
-    }
-    .avatar-frame {
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
-    }
-    .rail-icon {
-      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
-    }
-    .rail-icon:hover {
-      border-color: #7dd3fc;
-      transform: translateY(-1px);
-    }
-    .lan-rail-btn {
-      transition: transform 0.12s ease, box-shadow 0.12s ease;
-    }
-    .lan-rail-btn:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 0 14px rgba(56, 189, 248, 0.65);
-    }
-    .friend-row {
-      transition: background 0.12s ease;
-    }
-    .friends-list::-webkit-scrollbar,
-    .chat-drawer .inline-chat-log::-webkit-scrollbar {
-      width: 6px;
-    }
-    .friends-list::-webkit-scrollbar-thumb {
-      background: rgba(15, 44, 99, 0.45);
-      border-radius: 3px;
-    }
-    .chat-drawer .inline-chat-log::-webkit-scrollbar-thumb {
-      background: rgba(125, 211, 252, 0.35);
-      border-radius: 3px;
-    }
-
-    .req-box {
-      background: #0b2047;
-      border-bottom: 1px solid #1e3a8a;
-      padding: 6px 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      max-height: 112px;
-      overflow-y: auto;
-    }
-    .req-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      background: rgba(29, 78, 216, 0.28);
-      border: 1px solid rgba(125, 211, 252, 0.35);
-      border-radius: 3px;
-      padding: 4px 7px;
-      font-size: 11.5px;
-      color: #e0f2fe;
-    }
-    .req-actions { display: flex; gap: 4px; }
-    .req-btn {
-      border: 1px solid rgba(186, 230, 253, 0.5);
-      border-radius: 2px;
-      padding: 2px 7px;
-      font-size: 10.5px;
-      font-weight: 700;
-      cursor: pointer;
-      color: #fff;
-    }
-    .req-accept { background: #15803d; }
-    .req-decline { background: #991b1b; }
-    .emoji-picker {
-      display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      gap: 4px;
-      padding: 6px;
-      background: #06132b;
-      border-top: 1px solid #1e3a8a;
-      max-height: 104px;
-      overflow-y: auto;
-    }
-    .emoji-btn {
-      background: rgba(29, 78, 216, 0.25);
-      border: 1px solid rgba(125, 211, 252, 0.25);
-      border-radius: 3px;
-      font-size: 15px;
-      line-height: 1.2;
-      padding: 3px 0;
-      cursor: pointer;
-    }
-    .emoji-btn:hover { background: rgba(56, 189, 248, 0.35); }
-    .emoji-toggle {
-      width: 34px;
-      height: 28px;
-      border: 1px solid #bae6fd;
-      border-radius: 3px;
-      background: #0f2c63;
-      color: #fff;
-      font-size: 15px;
-      cursor: pointer;
-    }
-
-
-    .add-modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(3, 9, 22, 0.72);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 999;
-      padding: 12px;
-    }
-    .add-modal {
-      width: 340px;
-      max-width: 100%;
-      background: #091a38;
-      border: 1px solid #38bdf8;
-      border-radius: 6px;
-      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.85);
-      overflow: hidden;
-      color: #f0f7ff;
-    }
-    .add-modal-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 10px;
-      background: #0f2c63;
-      border-bottom: 1px solid #1e3a8a;
-      font-size: 12.5px;
-      font-weight: 700;
-    }
-    .add-modal-close {
-      background: transparent;
-      border: 1px solid rgba(186, 230, 253, 0.4);
-      color: #fff;
-      border-radius: 3px;
-      width: 22px;
-      height: 22px;
-      cursor: pointer;
-      font-weight: 700;
-    }
-    .add-modal-body {
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .add-modal-row {
-      display: flex;
-      gap: 6px;
-    }
-    .add-modal-results {
-      max-height: 170px;
-      overflow-y: auto;
-      border: 1px solid #1e3a8a;
-      border-radius: 4px;
-      background: #061229;
-    }
-    .add-res-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 6px 8px;
-      border-bottom: 1px solid rgba(125, 211, 252, 0.12);
-      font-size: 12px;
-    }
-    .add-res-item.selected {
-      background: rgba(29, 78, 216, 0.45);
-      border-left: 3px solid #38bdf8;
-    }
-    .add-res-btn {
-      background: #1d4ed8;
-      border: 1px solid #7dd3fc;
-      color: #fff;
-      border-radius: 3px;
       padding: 3px 8px;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
     }
-    .add-modal-msg {
-      min-height: 16px;
-      font-size: 11.5px;
-      color: #7dd3fc;
-      text-align: center;
-    }
 
-
-    .notif-btn {
-      position: relative;
-      height: 22px;
-      padding: 0 7px;
-      border: 1px solid #7dd3fc;
-      border-radius: 3px;
-      background: linear-gradient(180deg, #1d4ed8, #0b2452);
-      color: #f0f7ff;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      margin-right: 4px;
-    }
-    .notif-badge {
-      min-width: 15px;
-      height: 15px;
-      padding: 0 4px;
-      border-radius: 999px;
-      background: #ef4444;
+    .lang-btn:hover { color: #fff; border-color: var(--accent); }
+    .lang-btn.active {
+      background: linear-gradient(180deg, #2563eb, #1e3a8a);
       color: #fff;
-      font-size: 10px;
-      line-height: 15px;
-      text-align: center;
-      font-weight: 800;
-      box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
+      border-color: #7dd3fc;
     }
-    .notif-popover {
-      position: fixed;
-      top: 38px;
-      right: 18px;
-      width: 310px;
-      max-width: calc(100vw - 24px);
-      max-height: 320px;
-      overflow-y: auto;
-      background: #091a38;
-      border: 1px solid #38bdf8;
-      border-radius: 6px;
-      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.85);
-      z-index: 1000;
-      padding: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .notif-popover-head {
+
+    .hero {
+      padding: 16px 20px 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 12px;
-      font-weight: 700;
-      color: #e0f2fe;
-      padding-bottom: 5px;
-      border-bottom: 1px solid #1e3a8a;
+      gap: 14px;
+      background:
+        radial-gradient(circle at 86% 50%, rgba(56, 189, 248, 0.22), transparent 56%),
+        linear-gradient(180deg, rgba(29, 78, 216, 0.28), transparent);
     }
 
+    .brand h1 {
+      margin: 0;
+      font-size: 26px;
+      line-height: 1.08;
+      color: #7dd3fc;
+      text-shadow: 0 2px 16px rgba(56, 189, 248, 0.45);
+    }
+
+    .brand .sub { margin: 4px 0 0; font-size: 12px; font-weight: 700; color: #bae6fd; }
+    .brand p { margin: 4px 0 0; font-size: 11.5px; color: var(--muted); }
+
+    .emblem {
+      width: 90px;
+      height: 90px;
+      flex: 0 0 auto;
+      filter: drop-shadow(0 8px 18px rgba(37, 99, 235, 0.48));
+    }
+
+    .body { padding: 10px 22px 22px; }
+    .field { margin-bottom: 9px; }
+
+    .input, .select {
+      width: 100%;
+      height: 36px;
+      border-radius: 5px;
+      border: 1px solid rgba(148, 197, 255, 0.28);
+      background: #f1f7ff;
+      color: #0b1730;
+      padding: 0 10px;
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .sec-banner {
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(11, 29, 74, 0.65);
+      border-radius: 6px;
+      padding: 9px 11px;
+      margin: 12px 0 10px;
+      font-size: 11.5px;
+      line-height: 1.65;
+      color: #e0f2fe;
+    }
+
+    .q-label {
+      display: block;
+      font-size: 11.5px;
+      color: #bae6fd;
+      margin: 0 0 4px;
+    }
+
+    .shot-box {
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(11, 29, 74, 0.55);
+      border-radius: 7px;
+      padding: 12px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      line-height: 1.75;
+    }
+
+    .shot-box strong { color: #7dd3fc; display: block; margin-bottom: 6px; }
+
+    .row-link {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: #7dd3fc;
+      margin: 5px 0 12px;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: inherit;
+      padding: 0;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .checks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: 12px; }
+    .checks label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+    .status-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 12px; }
+    .status-row .select { width: 134px; height: 29px; font-size: 12px; }
+
+    .btn-primary {
+      width: 100%;
+      height: 43px;
+      border-radius: 6px;
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      background: linear-gradient(180deg, var(--btn-top), var(--btn-bot));
+      color: #fff;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+
+    .btn-primary:hover:not(:disabled) { border-color: #bae6fd; filter: brightness(1.12); }
+    .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .btn-secondary {
+      width: 100%;
+      height: 36px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 197, 255, 0.24);
+      background: rgba(9, 20, 48, 0.85);
+      color: var(--muted);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover:not(:disabled) { color: #fff; border-color: var(--accent); }
+
+    .msg { min-height: 18px; margin-top: 8px; font-size: 12px; color: #fda4af; text-align: center; }
+    .msg.ok { color: #7dd3fc; }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
-  <div id="authStage" class="stage">
-    <div class="client-window">
-      <div class="titlebar">
-        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+</span></div>
-        <div class="win-btns">
-          <button type="button" class="win-btn">-</button>
-          <button type="button" class="win-btn">x</button>
-        </div>
+  <div class="client-window">
+    <div class="titlebar">
+      <div class="title-left">
+        <span class="badge">A</span>
+        <span data-i18n="winTitle">aDvin Game (Beta)</span>
       </div>
-
-      <div class="auth-panel">
-        <div class="auth-logo">
-          <div class="big">aDvin Game+</div>
-          <div class="sub">ورود به کلاینت دوستان و شبکه محلی</div>
-        </div>
-
-        <form id="loginForm">
-          <div class="field"><input id="loginUser" class="input" placeholder="نام کاربری" required /></div>
-          <div class="field"><input id="loginPass" class="input" type="password" placeholder="رمز عبور" required / autocomplete="new-password"></div>
-          <div class="field"><button type="button" id="toRecover" class="link-btn">فراموشی رمز؟</button></div>
-          <button class="btn" type="submit">ورود</button>
-          <button type="button" id="toReg" class="btn btn-ghost">ساخت اکانت جدید</button>
-        </form>
-
-        <form id="regForm" class="hidden">
-          <div class="field"><input id="regUser" class="input" placeholder="نام کاربری" required /></div>
-          <div class="field"><input id="regPass" class="input" type="password" placeholder="رمز عبور" required / autocomplete="new-password"></div>
-          <div class="field"><input id="regPass2" class="input" type="password" placeholder="تکرار رمز عبور" required / autocomplete="new-password"></div>
-          <div class="field"><input id="q1" class="input" placeholder="سوال ۱: اسم دوست صمیمی‌ات؟" required /></div>
-          <div class="field"><input id="q2" class="input" placeholder="سوال ۲: شهر مورد علاقه‌ات؟" required /></div>
-          <div class="field"><input id="q3" class="input" placeholder="سوال ۳: عدد یا کلمه رمزی؟" required /></div>
-          <button class="btn" type="submit">ثبت‌نام</button>
-          <button type="button" id="backFromReg" class="btn btn-ghost">بازگشت</button>
-        </form>
-
-        <div id="backupBox" class="hidden">
-          <div id="backupText" class="backup-box"></div>
-          <button type="button" id="backupOk" class="btn">عکس گرفتم، ورود به کلاینت</button>
-        </div>
-
-        <form id="recForm" class="hidden">
-          <div class="field"><input id="recUser" class="input" placeholder="نام کاربری" required /></div>
-          <div class="field"><input id="rq1" class="input" placeholder="جواب سوال ۱" required /></div>
-          <div class="field"><input id="rq2" class="input" placeholder="جواب سوال ۲" required /></div>
-          <div class="field"><input id="rq3" class="input" placeholder="جواب سوال ۳" required /></div>
-          <div class="field"><input id="recPass" class="input" type="password" placeholder="رمز جدید" required / autocomplete="new-password"></div>
-          <button class="btn" type="submit">تغییر رمز</button>
-          <button type="button" id="backFromRec" class="btn btn-ghost">بازگشت</button>
-        </form>
-
-        <div id="authMsg" class="msg"></div>
+      <div class="lang-group" role="group" aria-label="Language">
+        <button class="lang-btn" data-lang="fa" type="button">FA</button>
+        <button class="lang-btn" data-lang="en" type="button">EN</button>
+        <button class="lang-btn" data-lang="ar" type="button">AR</button>
       </div>
     </div>
-  </div>
 
-  <div id="clientStage" class="stage hidden">
-    <div class="client-window">
-      <div class="titlebar">
-        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+ (Beta) <button type="button" id="notifBtn" class="notif-btn" title="اعلان درخواست‌های دوستی">🔔<span id="notifBadge" class="notif-badge hidden">0</span></button></span></div>
-        <div class="win-btns">
-          <button type="button" class="win-btn">-</button>
-          <button type="button" class="win-btn">x</button>
-        </div>
+    <div class="hero">
+      <div class="brand">
+        <h1>aDvin Game</h1>
+        <div class="sub" data-i18n="subBrand">کلاینت بازی</div>
+        <p data-i18n="tagline">اتصال بازیکنان</p>
       </div>
 
-      <div class="profile-banner">
-        <div class="profile-left">
-          <div id="avatarBox" class="avatar-frame">A</div>
-          <div class="user-meta">
-            <div class="user-row">
-              <span id="meName" class="username-txt">-</span>
-              <span id="statusDot" class="status-dot"></span>
-              <select id="statusSel" class="status-select">
-                <option value="online">آنلاین</option>
-                <option value="away">غایب</option>
-              </select>
-            </div>
-            <div id="statusSub" class="sub-status">آماده در شبکه محلی</div>
-          </div>
-        </div>
-        <div class="profile-right">
-          <div class="stat-line">LV 1</div>
-          <div class="stat-gem">aDvin</div>
-          <button type="button" id="logoutBtn" class="logout-mini">خروج</button>
-        </div>
-      </div>
-
-      <div class="search-bar">
-        <input id="friendSearch" class="search-input" placeholder="جستجو یا افزودن دوست..." />
-        <button type="button" id="addFriendBtn" class="add-btn" title="Add Friend">+</button>
-      </div>
-
-      <div class="body-split">
-        <aside class="left-rail">
-          <button type="button" id="railFriends" class="rail-icon active"><span>FRIENDS</span></button>
-          <div class="rail-spacer"></div>
-          <button type="button" id="railLan" class="lan-rail-btn"><span>LAN</span><span>Game</span></button>
-        </aside>
-
-        <section class="right-pane">
-          <div id="friendsPane" class="friends-area">
-            <div class="subtabs">
-              <button type="button" id="subFriends" class="subtab active">دوستان</button>
-              <button type="button" id="subGroups" class="subtab">گروه‌ها</button>
-            </div>
-
-            <div id="reqBox" class="req-box hidden"></div>
-            <div id="friendsList" class="friends-list"></div>
-
-            <div id="groupsPlaceholder" class="friends-list hidden" style="padding:14px;color:#0c2450;font-size:12px;">
-              لیست گروه‌های دوستان در همین بخش نمایش داده می‌شود.
-            </div>
-
-            <div id="chatDrawer" class="chat-drawer hidden">
-              <div class="chat-drawer-head">
-                <button type="button" id="chatBackBtn" class="chat-back-btn">← لیست دوستان</button>
-                <span id="chatTitle">-</span>
-                <span id="chatState" style="color:#fde047;font-size:10.5px;">آنلاین</span>
-              </div>
-              <div id="chatLog" class="inline-chat-log"></div>
-              <div id="emojiPicker" class="emoji-picker hidden"></div>
-              <form id="chatForm" class="inline-chat-form">
-                <button type="button" id="emojiBtn" class="emoji-toggle" title="شکلک">😊</button>
-                <input id="chatInput" class="inline-chat-input" placeholder="پیام..." disabled />
-                <button id="chatSend" class="send-btn" type="submit" disabled>ارسال</button>
-              </form>
-            </div>
-          </div>
-
-          <div id="lanPane" class="lan-area hidden">
-            <div class="lan-box">
-              <h3>Game LANs</h3>
-              <p>اتصال شبکه محلی aDvin Game آماده است.</p>
-              <button type="button" id="openClientBtn" class="open-client-btn">باز کردن کلاینت</button>
-            </div>
-            <div id="lanMsg" class="msg"></div>
-          </div>
-        </section>
-      </div>
+      <svg class="emblem" viewBox="0 0 120 120" aria-hidden="true">
+        <defs>
+          <linearGradient id="shieldGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#38bdf8" />
+            <stop offset="55%" stop-color="#1d4ed8" />
+            <stop offset="100%" stop-color="#0b1736" />
+          </linearGradient>
+          <linearGradient id="padGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f8fafc" />
+            <stop offset="100%" stop-color="#bae6fd" />
+          </linearGradient>
+        </defs>
+        <path d="M60 16 L97 30 L91 71 C88 89 75 100 60 106 C45 100 32 89 29 71 L23 30 Z" fill="url(#shieldGrad)" stroke="#bae6fd" stroke-width="2" />
+        <path d="M36 56 C36 47 43 43 51 45 L69 45 C77 43 84 47 84 56 L87 74 C88 81 80 85 75 80 L68 72 L52 72 L45 80 C40 85 32 81 33 74 Z" fill="url(#padGrad)" />
+        <rect x="44" y="54" width="12" height="4" rx="1.5" fill="#0f172a" />
+        <rect x="48" y="50" width="4" height="12" rx="1.5" fill="#0f172a" />
+        <circle cx="71" cy="52" r="2.6" fill="#0284c7" />
+        <circle cx="76" cy="56" r="2.6" fill="#1d4ed8" />
+        <circle cx="66" cy="56" r="2.6" fill="#0ea5e9" />
+        <circle cx="71" cy="60" r="2.6" fill="#0369a1" />
+      </svg>
     </div>
-  </div>
 
-
-  
-  <div id="notifPopover" class="notif-popover hidden">
-    <div class="notif-popover-head">
-      <span>درخواست‌های دوستی</span>
-      <button type="button" id="closeNotifBtn" class="add-modal-close">×</button>
-    </div>
-    <div id="notifList" style="display:flex;flex-direction:column;gap:6px;"></div>
-  </div>
-
-  <div id="addFriendModal" class="add-modal-backdrop hidden">
-    <div class="add-modal">
-      <div class="add-modal-head">
-        <span>افزودن دوست</span>
-        <button type="button" id="closeAddModal" class="add-modal-close">×</button>
-      </div>
-      <div class="add-modal-body">
-        <div class="add-modal-row">
-          <input id="modalFriendInput" class="search-input" placeholder="جست‌وجوی نام کاربری..." />
-          <button type="button" id="modalSearchBtn" class="add-res-btn">جست‌وجو</button>
+    <div class="body">
+      <form id="loginForm" autocomplete="on">
+        <div class="field">
+          <input id="loginUser" class="input" list="savedUsers" autocomplete="username" required />
+          <datalist id="savedUsers"></datalist>
         </div>
-        <div id="modalResults" class="add-modal-results hidden"></div>
-        <button type="button" id="modalSendReqBtn" class="add-res-btn" style="width:100%;padding:6px;" disabled>ارسال درخواست دوستی</button>
-        <div id="modalMsg" class="add-modal-msg"></div>
+        <div class="field">
+          <input id="loginPass" class="input" type="password" autocomplete="current-password" required />
+        </div>
+
+        <div class="row-link">
+          <button type="button" id="forgotBtn" class="link-btn" data-i18n="forgot">فراموشی رمز؟</button>
+          <span id="activeSessionHint"></span>
+        </div>
+
+        <div class="checks">
+          <label><input type="checkbox" id="rememberPass" /> <span data-i18n="remember">به خاطر سپردن نام کاربری</span></label>
+          <label><input type="checkbox" id="autoLogin" /> <span data-i18n="autoLogin">ورود خودکار (نشست فعال)</span></label>
+        </div>
+
+        <div class="status-row">
+          <span data-i18n="signInAs">ورود به عنوان</span>
+          <select id="presenceSelect" class="select">
+            <option value="online" data-i18n="online">آنلاین</option>
+            <option value="away" data-i18n="away">غایب</option>
+          </select>
+        </div>
+
+        <button type="submit" id="loginBtn" class="btn-primary" data-i18n="loginBtn">ورود به aDvin Game</button>
+        <button type="button" id="toRegisterBtn" class="btn-secondary" data-i18n="createAccBtn">ساخت اکانت جدید</button>
+      </form>
+
+      <form id="registerForm" class="hidden" autocomplete="off">
+        <div class="field"><input id="regUser" class="input" minlength="2" maxlength="20" required /></div>
+        <div class="field"><input id="regPass" class="input" type="password" minlength="4" required /></div>
+        <div class="field"><input id="regPass2" class="input" type="password" minlength="4" required /></div>
+
+        <div class="sec-banner" data-i18n="secBanner">
+          برای فراموشی رمز عبور، ۳ سوال را جواب داده و از آن عکس بگیرید (برای روزی که رمز را فراموش کردید نیاز دارید).
+        </div>
+
+        <div class="field">
+          <label class="q-label" data-i18n="q1Label">سوال ۱: اسم دوست صمیمی‌ات چیه؟</label>
+          <input id="regA1" class="input" required />
+        </div>
+        <div class="field">
+          <label class="q-label" data-i18n="q2Label">سوال ۲: شهر مورد علاقه‌ات کجاست؟</label>
+          <input id="regA2" class="input" required />
+        </div>
+        <div class="field">
+          <label class="q-label" data-i18n="q3Label">سوال ۳: یک عدد یا کلمه رمزی که یادت می‌مونه؟</label>
+          <input id="regA3" class="input" required />
+        </div>
+
+        <button type="submit" id="registerBtn" class="btn-primary" data-i18n="registerSubmit">ثبت‌نام و ورود</button>
+        <button type="button" id="backLoginBtn" class="btn-secondary" data-i18n="backLogin">بازگشت به ورود</button>
+      </form>
+
+      <div id="backupBox" class="hidden">
+        <div class="shot-box">
+          <strong data-i18n="shotTitle">از این ۳ سوال و جواب‌ها عکس بگیر!</strong>
+          <div id="backupContent"></div>
+        </div>
+        <button type="button" id="continueLobbyBtn" class="btn-primary" data-i18n="continueLobby">عکس گرفتم، ورود به لابی</button>
       </div>
+
+      <form id="recoverForm" class="hidden" autocomplete="off">
+        <div class="sec-banner" data-i18n="recBanner">
+          برای تغییر رمز عبور، نام کاربری و جواب همان ۳ سوالی که عکس گرفتید را وارد کنید.
+        </div>
+        <div class="field"><input id="recUser" class="input" required /></div>
+        <div class="field">
+          <label class="q-label" data-i18n="q1Label">سوال ۱: اسم دوست صمیمی‌ات چیه؟</label>
+          <input id="recA1" class="input" required />
+        </div>
+        <div class="field">
+          <label class="q-label" data-i18n="q2Label">سوال ۲: شهر مورد علاقه‌ات کجاست؟</label>
+          <input id="recA2" class="input" required />
+        </div>
+        <div class="field">
+          <label class="q-label" data-i18n="q3Label">سوال ۳: یک عدد یا کلمه رمزی که یادت می‌مونه؟</label>
+          <input id="recA3" class="input" required />
+        </div>
+        <div class="field"><input id="recNewPass" class="input" type="password" minlength="4" required /></div>
+        <button type="submit" id="recoverBtn" class="btn-primary" data-i18n="recoverBtn">تغییر رمز عبور</button>
+        <button type="button" id="backFromRecoverBtn" class="btn-secondary" data-i18n="backLogin">بازگشت به ورود</button>
+      </form>
+
+      <div id="msg" class="msg" role="status" aria-live="polite"></div>
     </div>
   </div>
 
   <script>
+    const I18N = {
+      fa: {
+        dir: "rtl", winTitle: "aDvin Game (Beta)", subBrand: "کلاینت بازی", tagline: "اتصال بازیکنان",
+        userPh: "نام کاربری", passPh: "رمز عبور", regPass2Ph: "تکرار رمز عبور", newPassPh: "رمز عبور جدید",
+        secBanner: "برای فراموشی رمز عبور، ۳ سوال را جواب داده و از آن عکس بگیرید (برای روزی که رمز را فراموش کردید نیاز دارید).",
+        recBanner: "برای تغییر رمز عبور، نام کاربری و جواب همان ۳ سوالی که عکس گرفتید را وارد کنید.",
+        q1Label: "سوال ۱: اسم دوست صمیمی‌ات چیه؟",
+        q2Label: "سوال ۲: شهر مورد علاقه‌ات کجاست؟",
+        q3Label: "سوال ۳: یک عدد یا کلمه رمزی که یادت می‌مونه؟",
+        ansPh: "جواب سوال", forgot: "فراموشی رمز؟", remember: "به خاطر سپردن نام کاربری",
+        autoLogin: "ورود خودکار (نشست فعال)", signInAs: "ورود به عنوان", online: "آنلاین", away: "غایب",
+        loginBtn: "ورود به aDvin Game", createAccBtn: "ساخت اکانت جدید",
+        registerSubmit: "ثبت‌نام و ورود", backLogin: "بازگشت به ورود",
+        shotTitle: "از این ۳ سوال و جواب‌ها عکس بگیر!", continueLobby: "عکس گرفتم، ورود به لابی",
+        recoverBtn: "تغییر رمز عبور", errMismatch: "رمز عبور و تکرار آن یکسان نیستند.",
+        errNetwork: "خطا در ارتباط با سرور.", createdOk: "اکانت ساخته شد؛ عکس یادداشتت را نگه دار.",
+        recoverOk: "رمز عبور با موفقیت تغییر کرد؛ وارد شوید.", signedInAs: "واردشده: ",
+        userPrefix: "نام کاربری: "
+      },
+      en: {
+        dir: "ltr", winTitle: "aDvin Game (Beta)", subBrand: "Game Client", tagline: "Connecting players",
+        userPh: "Username", passPh: "Password", regPass2Ph: "Confirm password", newPassPh: "New password",
+        secBanner: "For password recovery, answer these 3 questions and take a screenshot (you will need it if you forget your password).",
+        recBanner: "Enter your username and the answers to the 3 questions you screenshotted.",
+        q1Label: "Q1: What is your best friend's name?",
+        q2Label: "Q2: Favorite city?",
+        q3Label: "Q3: A memorable number or secret word?",
+        ansPh: "Answer", forgot: "Forgot password?", remember: "Remember username",
+        autoLogin: "Auto-enter (active session)", signInAs: "Sign in as", online: "Online", away: "Away",
+        loginBtn: "Login to aDvin Game", createAccBtn: "Create an Account",
+        registerSubmit: "Create & Login", backLogin: "Back to Login",
+        shotTitle: "Take a screenshot of these 3 Q&As!", continueLobby: "Saved, enter lobby",
+        recoverBtn: "Reset Password", errMismatch: "Passwords do not match.",
+        errNetwork: "Network error contacting server.", createdOk: "Account created; keep your backup.",
+        recoverOk: "Password updated; please log in.", signedInAs: "Signed in: ",
+        userPrefix: "User: "
+      },
+      ar: {
+        dir: "rtl", winTitle: "aDvin Game (نسخة تجريبية)", subBrand: "عميل الألعاب", tagline: "ربط اللاعبين",
+        userPh: "اسم المستخدم", passPh: "كلمة المرور", regPass2Ph: "تأكيد كلمة المرور", newPassPh: "كلمة مرور جديدة",
+        secBanner: "لاستعادة كلمة المرور، أجب عن هذه الأسئلة الـ ٣ والتقط صورة لها (ستحتاجها إذا نسيت كلمة المرور).",
+        recBanner: "أدخل اسم المستخدم وإجابات الأسئلة الـ ٣ التي التقطت لها صورة.",
+        q1Label: "السؤال ١: ما اسم صديقك المقرب؟",
+        q2Label: "السؤال ٢: مدينتك المفضلة؟",
+        q3Label: "السؤال ٣: رقم أو كلمة سر تتذكرها؟",
+        ansPh: "الإجابة", forgot: "نسيت كلمة المرور؟", remember: "تذكر اسم المستخدم",
+        autoLogin: "دخول تلقائي (جلسة نشطة)", signInAs: "الدخول بصفتك", online: "متصل", away: "مشغول",
+        loginBtn: "الدخول إلى aDvin Game", createAccBtn: "إنشاء حساب جديد",
+        registerSubmit: "إنشاء الحساب والدخول", backLogin: "العودة إلى تسجيل الدخول",
+        shotTitle: "التقط صورة لهذه الأسئلة والأجوبة الـ ٣!", continueLobby: "تم الحفظ، دخول الردهة",
+        recoverBtn: "تغيير كلمة المرور", errMismatch: "كلمتا المرور غير متطابقتين.",
+        errNetwork: "تعذر الاتصال بالخادم.", createdOk: "تم إنشاء الحساب؛ احتفظ بالصورة.",
+        recoverOk: "تم تحديث كلمة المرور؛ سجل دخولك.", signedInAs: "مسجل باسم: ",
+        userPrefix: "المستخدم: "
+      }
+    };
+
+    const LANG_KEY = "mode_lang_v1";
+    const USERS_HINT_KEY = "mode_users_hint_v1";
+    const REMEMBER_KEY = "mode_remember_v1";
+    const AUTO_KEY = "mode_autologin_v1";
+
+    let currentLang = ["fa", "en", "ar"].includes(localStorage.getItem(LANG_KEY)) ? localStorage.getItem(LANG_KEY) : "fa";
+    let busy = false;
+    let pendingAuth = null;
     const $ = (id) => document.getElementById(id);
-    const TOKEN_KEY = "advin_token";
-    const USER_KEY = "advin_user";
-    let activeFriend = null;
-    let pendingReg = null;
-    let allFriends = [];
-    let pollTimer = null;
 
-    function setAuthMsg(txt, isErr = false) {
-      $("authMsg").textContent = txt || "";
-      $("authMsg").classList.toggle("err", isErr);
+    function setMsg(text, isOk = false) {
+      const el = $("msg");
+      el.textContent = text || "";
+      el.classList.toggle("ok", Boolean(isOk));
     }
 
-    function showAuthForm(id) {
-      ["loginForm", "regForm", "backupBox", "recForm"].forEach((k) => $(k).classList.toggle("hidden", k !== id));
+    function setBusy(state) {
+      busy = state;
+      ["loginBtn", "registerBtn", "recoverBtn", "toRegisterBtn", "backLoginBtn", "backFromRecoverBtn"].forEach((id) => {
+        if ($(id)) $(id).disabled = state;
+      });
     }
 
-    async function api(url, body, method = "POST") {
-      const headers = { "Content-Type": "application/json" };
-      const tok = localStorage.getItem(TOKEN_KEY);
-      if (tok) headers["Authorization"] = "Bearer " + tok;
+    function showPanel(panelId) {
+      ["loginForm", "registerForm", "backupBox", "recoverForm"].forEach((id) => {
+        $(id).classList.toggle("hidden", id !== panelId);
+      });
+    }
+
+    function applyLang(lang) {
+      currentLang = ["fa", "en", "ar"].includes(lang) ? lang : "fa";
+      localStorage.setItem(LANG_KEY, currentLang);
+      const t = I18N[currentLang];
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = t.dir;
+      document.title = t.winTitle;
+      document.querySelectorAll(".lang-btn").forEach((b) => b.classList.toggle("active", b.dataset.lang === currentLang));
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const k = el.getAttribute("data-i18n");
+        if (t[k]) el.textContent = t[k];
+      });
+      $("loginUser").placeholder = t.userPh;
+      $("loginPass").placeholder = t.passPh;
+      $("regUser").placeholder = t.userPh;
+      $("regPass").placeholder = t.passPh;
+      $("regPass2").placeholder = t.regPass2Ph;
+      $("regA1").placeholder = t.ansPh;
+      $("regA2").placeholder = t.ansPh;
+      $("regA3").placeholder = t.ansPh;
+      $("recUser").placeholder = t.userPh;
+      $("recA1").placeholder = t.ansPh;
+      $("recA2").placeholder = t.ansPh;
+      $("recA3").placeholder = t.ansPh;
+      $("recNewPass").placeholder = t.newPassPh;
+      renderSessionHint();
+    }
+
+    function renderSessionHint() {
+      const u = localStorage.getItem("advin_username");
+      const tok = localStorage.getItem("mode_token");
+      $("activeSessionHint").textContent = u && tok ? `${I18N[currentLang].signedInAs}${u}` : "";
+    }
+
+    function loadHints() {
+      try {
+        const arr = JSON.parse(localStorage.getItem(USERS_HINT_KEY) || "[]");
+        return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : [];
+      } catch { return []; }
+    }
+
+    function saveUserHint(username) {
+      const clean = String(username || "").trim();
+      if (clean) {
+        localStorage.setItem(USERS_HINT_KEY, JSON.stringify([clean, ...loadHints().filter((u) => u !== clean)].slice(0, 10)));
+      }
+      const dl = $("savedUsers");
+      dl.replaceChildren();
+      for (const u of loadHints()) {
+        const opt = document.createElement("option");
+        opt.value = u;
+        dl.appendChild(opt);
+      }
+    }
+
+    function renderBackupContent(username, answers) {
+      const t = I18N[currentLang];
+      const box = $("backupContent");
+      box.replaceChildren();
+
+      const userLine = document.createElement("div");
+      userLine.textContent = `${t.userPrefix}${username}`;
+      box.appendChild(userLine);
+
+      const qKeys = ["q1Label", "q2Label", "q3Label"];
+      qKeys.forEach((qk, idx) => {
+        const row = document.createElement("div");
+        row.textContent = `${t[qk]} → ${answers[idx]}`;
+        box.appendChild(row);
+      });
+    }
+
+    async function postJson(url, body) {
       const res = await fetch(url, {
-        method,
-        headers,
-        body: method === "GET" ? undefined : JSON.stringify(body),
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 401 && !url.endsWith("/api/login") && !url.endsWith("/api/register") && !url.endsWith("/api/recover")) {
-        localStorage.removeItem(TOKEN_KEY);
-        if (pollTimer) clearInterval(pollTimer);
-        $("clientStage").classList.add("hidden");
-        $("authStage").classList.remove("hidden");
-        showAuthForm("loginForm");
-        setAuthMsg("نشست منقضی شده؛ دوباره وارد شوید.", true);
-      }
-      return { ok: res.ok, status: res.status, data };
+      return { ok: res.ok, data };
     }
 
-    function openClient(username) {
-      localStorage.setItem(USER_KEY, username);
-      $("authStage").classList.add("hidden");
-      $("clientStage").classList.remove("hidden");
-      $("meName").textContent = username;
-      $("avatarBox").textContent = (username || "A").slice(0, 1).toUpperCase();
-      loadFriends();
-      if (pollTimer) clearInterval(pollTimer);
-      pollTimer = setInterval(() => {
-        loadFriends();
-        if (activeFriend) loadChat();
-      }, 4000);
-    }
-
-    $("toReg").onclick = () => { setAuthMsg(""); showAuthForm("regForm"); };
-    $("backFromReg").onclick = () => { setAuthMsg(""); showAuthForm("loginForm"); };
-    $("toRecover").onclick = () => { setAuthMsg(""); $("recUser").value = $("loginUser").value.trim(); showAuthForm("recForm"); };
-    $("backFromRec").onclick = () => { setAuthMsg(""); showAuthForm("loginForm"); };
-
-    $("loginForm").onsubmit = async (e) => {
-      e.preventDefault();
-      const u = $("loginUser").value.trim();
-      const { ok, data } = await api("/api/login", { username: u, password: $("loginPass").value });
-      if (!ok || !data.token) return setAuthMsg(data.error || "ورود ناموفق", true);
-      localStorage.setItem(TOKEN_KEY, data.token);
-      openClient(data.username || u);
-    };
-
-    $("regForm").onsubmit = async (e) => {
-      e.preventDefault();
-      if ($("regPass").value !== $("regPass2").value) return setAuthMsg("رمزها یکسان نیستند.", true);
-      const u = $("regUser").value.trim();
-      const answers = [$("q1").value.trim(), $("q2").value.trim(), $("q3").value.trim()];
-      const { ok, data } = await api("/api/register", { username: u, password: $("regPass").value, answers });
-      if (!ok || !data.token) return setAuthMsg(data.error || "ثبت‌نام ناموفق", true);
-      pendingReg = { token: data.token, username: data.username || u };
-      $("backupText").innerHTML = `<b>نام کاربری:</b> ${u}<br>۱: ${answers[0]}<br>۲: ${answers[1]}<br>۳: ${answers[2]}`;
-      showAuthForm("backupBox");
-    };
-
-    $("backupOk").onclick = () => {
-      if (!pendingReg) return;
-      localStorage.setItem(TOKEN_KEY, pendingReg.token);
-      const name = pendingReg.username;
-      pendingReg = null;
-      openClient(name);
-    };
-
-    $("recForm").onsubmit = async (e) => {
-      e.preventDefault();
-      const { ok, data } = await api("/api/recover", {
-        username: $("recUser").value.trim(),
-        answers: [$("rq1").value.trim(), $("rq2").value.trim(), $("rq3").value.trim()],
-        newPassword: $("recPass").value,
-      });
-      if (!ok) return setAuthMsg(data.error || "بازیابی ناموفق", true);
-      showAuthForm("loginForm");
-      setAuthMsg("رمز تغییر کرد؛ وارد شوید.", false);
-    };
-
-    $("statusSel").onchange = async () => {
-      const val = $("statusSel").value;
-      $("statusDot").classList.toggle("away", val === "away");
-      $("statusSub").textContent = val === "away" ? "غایب" : "آماده در شبکه محلی";
-      await api("/api/presence", { status: val });
-    };
-
-    $("logoutBtn").onclick = async () => {
-      await api("/api/logout", {});
-      localStorage.removeItem(TOKEN_KEY);
-      activeFriend = null;
-      if (pollTimer) clearInterval(pollTimer);
-      if ($("loginPass")) $("loginPass").value = "";
-      if ($("regPass")) $("regPass").value = "";
-      if ($("regPass2")) $("regPass2").value = "";
-      if ($("recPass")) $("recPass").value = "";
-      $("clientStage").classList.add("hidden");
-      $("authStage").classList.remove("hidden");
-      showAuthForm("loginForm");
-    };
-
-    $("railFriends").onclick = () => {
-      $("railFriends").classList.add("active");
-      $("railLan").classList.remove("active");
-      $("friendsPane").classList.remove("hidden");
-      $("lanPane").classList.add("hidden");
-    };
-
-    $("railLan").onclick = () => {
-      $("railLan").classList.add("active");
-      $("railFriends").classList.remove("active");
-      $("lanPane").classList.remove("hidden");
-      $("friendsPane").classList.add("hidden");
-    };
-
-    $("subFriends").onclick = () => {
-      activeFriend = null;
-      $("emojiPicker").classList.add("hidden");
-      $("chatDrawer").classList.add("hidden");
-      $("subFriends").classList.add("active");
-      $("subGroups").classList.remove("active");
-      $("friendsList").classList.remove("hidden");
-      $("groupsPlaceholder").classList.add("hidden");
-      loadFriends();
-    };
-
-    $("subGroups").onclick = () => {
-      activeFriend = null;
-      $("emojiPicker").classList.add("hidden");
-      $("chatDrawer").classList.add("hidden");
-      $("reqBox").classList.add("hidden");
-      $("subGroups").classList.add("active");
-      $("subFriends").classList.remove("active");
-      $("groupsPlaceholder").classList.remove("hidden");
-      $("friendsList").classList.add("hidden");
-    };
-
-    function renderFriends() {
-      const q = ($("friendSearch").value || "").trim().toLowerCase();
-      const list = $("friendsList");
-      list.replaceChildren();
-      const filtered = allFriends.filter((f) => {
-        const name = typeof f === "string" ? f : f.username;
-        return !q || name.toLowerCase().includes(q);
-      });
-      for (const f of filtered) {
-        const name = typeof f === "string" ? f : f.username;
-        const st = typeof f === "object" && f.status === "away" ? "away" : "online";
-        const row = document.createElement("div");
-        row.className = "friend-row" + (activeFriend === name ? " active" : "");
-
-        const dot = document.createElement("span");
-        dot.className = "f-dot" + (st === "away" ? " away" : "");
-
-        const info = document.createElement("div");
-        info.className = "f-info";
-        const nDiv = document.createElement("div");
-        nDiv.className = "f-name";
-        nDiv.textContent = name;
-        const sDiv = document.createElement("div");
-        sDiv.className = "f-sub";
-        sDiv.textContent = st === "away" ? "غایب" : "آنلاین";
-        info.appendChild(nDiv);
-        info.appendChild(sDiv);
-
-        const badge = document.createElement("div");
-        badge.className = "f-badge";
-        badge.textContent = name.slice(0, 1).toUpperCase();
-
-        row.appendChild(dot);
-        row.appendChild(info);
-        row.appendChild(badge);
-        row.onclick = () => selectFriend(name);
-        list.appendChild(row);
-      }
-    }
-
-    async function loadFriends() {
-      const { ok, data } = await api("/api/friends", null, "GET");
-      if (ok && Array.isArray(data.friends)) {
-        allFriends = data.friends;
-        renderFriends();
-      }
-    }
-
-    $("friendSearch").oninput = renderFriends;
-
-    const EMOJIS = ["😀","😂","😍","😎","🤩","👍","👏","🔥","❤️","💔","😡","😢","🤔","🙌","🎉","💯","🤝","⚡","🎮","🏆","😜","🥳","😴","🤯"];
-    function initEmojiPicker() {
-      const picker = $("emojiPicker");
-      picker.replaceChildren();
-      for (const em of EMOJIS) {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "emoji-btn";
-        b.textContent = em;
-        b.onclick = () => {
-          if ($("chatInput").disabled) return;
-          $("chatInput").value += em;
-          $("chatInput").focus();
-        };
-        picker.appendChild(b);
-      }
-    }
-    initEmojiPicker();
-
-    $("emojiBtn").onclick = () => {
-      if ($("chatInput").disabled) return;
-      $("emojiPicker").classList.toggle("hidden");
-    };
-
-    let latestIncomingRequests = [];
-    let latestOutgoingRequests = [];
-
-    function renderNotifPopover() {
-      const listEl = $("notifList");
-      listEl.replaceChildren();
-      const inc = latestIncomingRequests || [];
-      const out = latestOutgoingRequests || [];
-      if (!inc.length && !out.length) {
-        const empty = document.createElement("div");
-        empty.className = "req-row";
-        empty.textContent = "درخواست جدیدی نیست.";
-        listEl.appendChild(empty);
-        return;
-      }
-      for (const r of inc) {
-        const row = document.createElement("div");
-        row.className = "req-row";
-        const lbl = document.createElement("span");
-        lbl.textContent = `${r.from} درخواست دوستی داده`;
-        const acts = document.createElement("div");
-        acts.className = "req-actions";
-        const okBtn = document.createElement("button");
-        okBtn.type = "button";
-        okBtn.className = "req-btn req-accept";
-        okBtn.textContent = "قبول";
-        okBtn.onclick = async () => {
-          await api("/api/friends/respond", { from: r.from, action: "accept" });
-          await loadFriends();
-          renderNotifPopover();
-        };
-        const noBtn = document.createElement("button");
-        noBtn.type = "button";
-        noBtn.className = "req-btn req-decline";
-        noBtn.textContent = "رد";
-        noBtn.onclick = async () => {
-          await api("/api/friends/respond", { from: r.from, action: "decline" });
-          await loadFriends();
-          renderNotifPopover();
-        };
-        acts.appendChild(okBtn);
-        acts.appendChild(noBtn);
-        row.appendChild(lbl);
-        row.appendChild(acts);
-        listEl.appendChild(row);
-      }
-      for (const o of out) {
-        const row = document.createElement("div");
-        row.className = "req-row";
-        row.textContent = `درخواست برای ${o.to} ارسال شد (در انتظار)`;
-        listEl.appendChild(row);
-      }
-    }
-
-    function renderRequests(incoming, outgoing) {
-      const box = $("reqBox");
-      box.replaceChildren();
-      const inc = Array.isArray(incoming) ? incoming : [];
-      const out = Array.isArray(outgoing) ? outgoing : [];
-      latestIncomingRequests = inc;
-      latestOutgoingRequests = out;
-
-      const badge = $("notifBadge");
-      if (inc.length > 0) {
-        badge.textContent = String(inc.length);
-        badge.classList.remove("hidden");
+    function saveSession(data, username, presence) {
+      const finalUser = String(data.username || username).trim();
+      localStorage.setItem("advin_username", finalUser);
+      localStorage.setItem("mode_token", String(data.token || ""));
+      localStorage.setItem("mode_presence", presence);
+      if (data.uid != null) localStorage.setItem("advin_uid", String(data.uid));
+      else localStorage.removeItem("advin_uid");
+      saveUserHint(finalUser);
+      if ($("rememberPass").checked) {
+        localStorage.setItem(REMEMBER_KEY, JSON.stringify({ username: finalUser }));
       } else {
-        badge.textContent = "0";
-        badge.classList.add("hidden");
+        localStorage.removeItem(REMEMBER_KEY);
       }
-      if (!$("notifPopover").classList.contains("hidden")) {
-        renderNotifPopover();
-      }
-
-      if (!inc.length && !out.length) {
-        box.classList.add("hidden");
-        return;
-      }
-      box.classList.remove("hidden");
-      for (const r of inc) {
-        const row = document.createElement("div");
-        row.className = "req-row";
-        const lbl = document.createElement("span");
-        lbl.textContent = `${r.from} درخواست دوستی داده`;
-        const acts = document.createElement("div");
-        acts.className = "req-actions";
-        const okBtn = document.createElement("button");
-        okBtn.type = "button";
-        okBtn.className = "req-btn req-accept";
-        okBtn.textContent = "قبول";
-        okBtn.onclick = async () => {
-          await api("/api/friends/respond", { from: r.from, action: "accept" });
-          await loadFriends();
-        };
-        const noBtn = document.createElement("button");
-        noBtn.type = "button";
-        noBtn.className = "req-btn req-decline";
-        noBtn.textContent = "رد";
-        noBtn.onclick = async () => {
-          await api("/api/friends/respond", { from: r.from, action: "decline" });
-          await loadFriends();
-        };
-        acts.appendChild(okBtn);
-        acts.appendChild(noBtn);
-        row.appendChild(lbl);
-        row.appendChild(acts);
-        box.appendChild(row);
-      }
-      for (const o of out) {
-        const row = document.createElement("div");
-        row.className = "req-row";
-        row.textContent = `درخواست برای ${o.to} ارسال شد (در انتظار)`;
-        box.appendChild(row);
-      }
+      localStorage.setItem(AUTO_KEY, $("autoLogin").checked ? "1" : "0");
     }
 
-    $("notifBtn").onclick = () => {
-      const pop = $("notifPopover");
-      if (pop.classList.contains("hidden")) {
-        renderNotifPopover();
-        pop.classList.remove("hidden");
-      } else {
-        pop.classList.add("hidden");
+    document.querySelectorAll(".lang-btn").forEach((btn) => btn.addEventListener("click", () => applyLang(btn.dataset.lang)));
+    $("toRegisterBtn").addEventListener("click", () => { setMsg(""); showPanel("registerForm"); $("regUser").focus(); });
+    $("backLoginBtn").addEventListener("click", () => { setMsg(""); showPanel("loginForm"); $("loginUser").focus(); });
+    $("forgotBtn").addEventListener("click", () => { setMsg(""); showPanel("recoverForm"); $("recUser").value = $("loginUser").value.trim(); $("recA1").focus(); });
+    $("backFromRecoverBtn").addEventListener("click", () => { setMsg(""); showPanel("loginForm"); });
+
+    $("continueLobbyBtn").addEventListener("click", () => {
+      if (pendingAuth) {
+        saveSession(pendingAuth.data, pendingAuth.username, pendingAuth.presence);
       }
-    };
-    $("closeNotifBtn").onclick = () => {
-      $("notifPopover").classList.add("hidden");
-    };
+      window.location.replace("/");
+    });
 
-    const origLoadFriends = loadFriends;
-    loadFriends = async function() {
-      const { ok, data } = await api("/api/friends", null, "GET");
-      if (ok && data) {
-        allFriends = Array.isArray(data.friends) ? data.friends : [];
-        renderFriends();
-        renderRequests(data.incomingRequests, data.outgoingRequests);
-      }
-    };
-
-    let selectedCandidateUser = "";
-
-    async function searchServerUsers(q) {
-      const query = String(q || "").trim();
-      const box = $("modalResults");
-      box.replaceChildren();
-      selectedCandidateUser = "";
-      $("modalSendReqBtn").disabled = true;
-
-      if (!query) {
-        box.classList.add("hidden");
-        return;
-      }
-
-      const { ok, data } = await api(`/api/users/search?q=${encodeURIComponent(query)}`, null, "GET");
-      box.classList.remove("hidden");
-      const list = ok && Array.isArray(data.users) ? data.users : [];
-      if (!list.length) {
-        const empty = document.createElement("div");
-        empty.className = "add-res-item";
-        empty.textContent = !ok ? (data?.error || "خطا در جست‌وجوی کاربران.") : "کاربری پیدا نشد.";
-        box.appendChild(empty);
-        return;
-      }
-      for (const uname of list) {
-        const row = document.createElement("div");
-        row.className = "add-res-item";
-        row.style.cursor = "pointer";
-        const span = document.createElement("span");
-        span.textContent = uname;
-        row.appendChild(span);
-        row.onclick = () => {
-          selectedCandidateUser = uname;
-          $("modalFriendInput").value = uname;
-          $("modalSendReqBtn").disabled = false;
-          $("modalMsg").textContent = `انتخاب شد: ${uname}`;
-          for (const el of box.querySelectorAll(".add-res-item")) {
-            el.classList.remove("selected");
-          }
-          row.classList.add("selected");
-        };
-        box.appendChild(row);
-      }
-    }
-
-    function openAddFriendModal(prefill) {
-      selectedCandidateUser = "";
-      $("addFriendModal").classList.remove("hidden");
-      $("modalMsg").textContent = "";
-      $("modalResults").replaceChildren();
-      $("modalResults").classList.add("hidden");
-      $("modalSendReqBtn").disabled = true;
-      $("modalFriendInput").value = prefill || "";
-      $("modalFriendInput").focus();
-      if (prefill) {
-        searchServerUsers(prefill);
-      }
-    }
-
-    $("addFriendBtn").onclick = () => {
-      openAddFriendModal(($("friendSearch").value || "").trim());
-    };
-
-    $("closeAddModal").onclick = () => {
-      $("addFriendModal").classList.add("hidden");
-    };
-
-    $("modalSearchBtn").onclick = () => {
-      searchServerUsers($("modalFriendInput").value.trim());
-    };
-
-    let modalSearchTimer = null;
-    $("modalFriendInput").oninput = () => {
-      selectedCandidateUser = "";
-      $("modalSendReqBtn").disabled = true;
-      clearTimeout(modalSearchTimer);
-      const val = $("modalFriendInput").value.trim();
-      if (!val) {
-        $("modalResults").replaceChildren();
-        $("modalResults").classList.add("hidden");
-        return;
-      }
-      modalSearchTimer = setTimeout(() => searchServerUsers(val), 180);
-    };
-
-    $("modalSendReqBtn").onclick = async () => {
-      const target = (selectedCandidateUser || $("modalFriendInput").value || "").trim();
-      if (!target) return;
-      const { ok, data } = await api("/api/friends/request", { username: target });
-      if (ok) {
-        $("modalResults").replaceChildren();
-        $("modalResults").classList.add("hidden");
-        $("modalSendReqBtn").disabled = true;
-        selectedCandidateUser = "";
-        $("modalMsg").textContent = `درخواست دوستی برای ${target} ارسال شد.`;
-        $("friendSearch").value = "";
-        await loadFriends();
-      } else {
-        $("modalMsg").textContent = data.error || "خطا در ارسال درخواست";
-      }
-    };
-
-    async function selectFriend(name) {
-      activeFriend = name;
-      renderFriends();
-      $("reqBox").classList.add("hidden");
-      $("friendsList").classList.add("hidden");
-      $("groupsPlaceholder").classList.add("hidden");
-      $("chatDrawer").classList.remove("hidden");
-      $("chatTitle").textContent = name;
-      $("chatInput").disabled = false;
-      $("chatSend").disabled = false;
-      await loadChat();
-    }
-
-    $("chatBackBtn").onclick = () => {
-      activeFriend = null;
-      $("emojiPicker").classList.add("hidden");
-      $("chatDrawer").classList.add("hidden");
-      $("chatInput").disabled = true;
-      $("chatSend").disabled = true;
-      if ($("subGroups").classList.contains("active")) {
-        $("groupsPlaceholder").classList.remove("hidden");
-      } else {
-        $("friendsList").classList.remove("hidden");
-        loadFriends();
-      }
-    };
-
-    async function loadChat() {
-      if (!activeFriend) return;
-      const { ok, data } = await api(`/api/friends/chat?with=${encodeURIComponent(activeFriend)}`, null, "GET");
-      if (!ok) return;
-      const log = $("chatLog");
-      log.replaceChildren();
-      const me = (localStorage.getItem(USER_KEY) || "").toLowerCase();
-      for (const m of (Array.isArray(data.messages) ? data.messages : [])) {
-        const div = document.createElement("div");
-        div.className = "msg-bubble" + (String(m.from || "").toLowerCase() === me ? " me" : "");
-        div.textContent = m.text;
-        log.appendChild(div);
-      }
-      log.scrollTop = log.scrollHeight;
-    }
-
-    $("chatForm").onsubmit = async (e) => {
+    $("registerForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!activeFriend) return;
-      const text = $("chatInput").value.trim();
-      if (!text) return;
-      const { ok } = await api("/api/friends/chat", { to: activeFriend, text });
-      if (ok) {
-        $("chatInput").value = "";
-        await loadChat();
+      if (busy) return;
+      const t = I18N[currentLang];
+      const username = $("regUser").value.trim();
+      const password = $("regPass").value;
+      const password2 = $("regPass2").value;
+      const answers = [$("regA1").value.trim(), $("regA2").value.trim(), $("regA3").value.trim()];
+      if (password !== password2) return setMsg(t.errMismatch, false);
+
+      setBusy(true);
+      try {
+        const { ok, data } = await postJson("/api/register", { username, password, answers });
+        if (!ok || !data.token) return setMsg(data.error || t.errNetwork, false);
+        pendingAuth = { data, username, presence: $("presenceSelect").value };
+        renderBackupContent(username, answers);
+        showPanel("backupBox");
+        setMsg(t.createdOk, true);
+      } catch {
+        setMsg(t.errNetwork, false);
+      } finally {
+        setBusy(false);
       }
-    };
+    });
 
-    $("openClientBtn").onclick = () => {
-      $("lanMsg").textContent = "دکمه باز کردن کلاینت آماده است.";
-    };
+    $("recoverForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      const t = I18N[currentLang];
+      const username = $("recUser").value.trim();
+      const answers = [$("recA1").value.trim(), $("recA2").value.trim(), $("recA3").value.trim()];
+      const newPassword = $("recNewPass").value;
+      setBusy(true);
+      try {
+        const { ok, data } = await postJson("/api/recover", { username, answers, newPassword });
+        if (!ok) return setMsg(data.error || t.errNetwork, false);
+        $("loginUser").value = username;
+        $("loginPass").value = "";
+        showPanel("loginForm");
+        setMsg(t.recoverOk, true);
+      } catch {
+        setMsg(t.errNetwork, false);
+      } finally {
+        setBusy(false);
+      }
+    });
 
-    if (localStorage.getItem(TOKEN_KEY) && localStorage.getItem(USER_KEY)) {
-      openClient(localStorage.getItem(USER_KEY));
+    async function submitLogin(username, password) {
+      if (busy) return;
+      const t = I18N[currentLang];
+      setBusy(true);
+      try {
+        const { ok, data } = await postJson("/api/login", { username, password });
+        if (!ok || !data.token) return setMsg(data.error || t.errNetwork, false);
+        saveSession(data, username, $("presenceSelect").value);
+        window.location.replace("/");
+      } catch {
+        setMsg(t.errNetwork, false);
+      } finally {
+        setBusy(false);
+      }
     }
+
+    $("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitLogin($("loginUser").value.trim(), $("loginPass").value);
+    });
+
+    applyLang(currentLang);
+    saveUserHint("");
+
+    try {
+      const rem = JSON.parse(localStorage.getItem(REMEMBER_KEY) || "null");
+      if (rem && rem.username) {
+        $("loginUser").value = rem.username;
+        $("rememberPass").checked = true;
+      }
+      const existingTok = localStorage.getItem("mode_token");
+      if (localStorage.getItem(AUTO_KEY) === "1" && existingTok) {
+        $("autoLogin").checked = true;
+        window.location.replace("/");
+      }
+    } catch {}
   </script>
 </body>
 </html>
