@@ -60,10 +60,26 @@
     .mode-chip.net-off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
 
     .arena{flex:1;max-width:820px;width:100%;margin:0 auto;padding:56px 12px 12px;display:flex;flex-direction:column;gap:8px;align-items:center}
-    .match-tricks-panel{width:100%;display:flex;justify-content:flex-start;gap:6px;flex-wrap:wrap;direction:ltr}
-    .match-tricks-item{display:inline-flex;align-items:center;gap:5px;direction:rtl;background:rgba(6,22,39,.9);border:1px solid rgba(232,190,90,.5);border-radius:11px;padding:5px 9px;color:#f8f3e6;font-size:11px;font-weight:800;box-shadow:0 5px 14px rgba(0,0,0,.3)}
+    .match-tricks-panel{width:100%;display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;direction:rtl;border-top:1px solid rgba(232,190,90,.55);border-bottom:1px solid rgba(232,190,90,.55);padding:7px 8px;margin:0 auto 2px;background:linear-gradient(180deg,rgba(6,22,39,.55),rgba(6,22,39,.28));border-radius:10px}
+    .match-tricks-item{display:inline-flex;align-items:center;gap:6px;direction:rtl;background:rgba(6,22,39,.9);border:1px solid rgba(232,190,90,.5);border-radius:11px;padding:5px 11px;color:#f8f3e6;font-size:12px;font-weight:800;box-shadow:0 5px 14px rgba(0,0,0,.3)}
+    .match-tricks-item .mt-lbl{font-size:11px;color:#cde4ea;font-weight:800}
+    .match-tricks-head{width:100%;text-align:center;font-size:11px;font-weight:900;color:#fbe5a6;letter-spacing:.2px}
     .match-tricks-item strong{color:#fbe5a6;font-size:13px}
-    .seat-row{width:100%;display:flex;justify-content:center}
+    .seat-row{width:100%;display:flex;justify-content:center;flex-wrap:wrap;position:relative}
+    .chat-bubble{position:absolute;top:-6px;left:50%;transform:translate(-50%,-100%) scale(.9);max-width:210px;background:#fdf8ea;color:#102030;border:1px solid var(--gold);border-radius:14px;padding:6px 10px;font-size:12px;font-weight:800;line-height:1.5;box-shadow:0 8px 18px rgba(0,0,0,.42);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;z-index:60;text-align:center;white-space:normal;word-break:break-word}
+    .chat-bubble.show{opacity:1;transform:translate(-50%,-100%) scale(1)}
+    .chat-bubble::after{content:"";position:absolute;bottom:-7px;left:50%;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-top:7px solid #fdf8ea;filter:drop-shadow(0 1px 0 rgba(232,190,90,.9))}
+    .seat-row.bot-row .chat-bubble{top:auto;bottom:-6px;transform:translate(-50%,100%) scale(.9)}
+    .seat-row.bot-row .chat-bubble.show{transform:translate(-50%,100%) scale(1)}
+    .seat-row.bot-row .chat-bubble::after{bottom:auto;top:-7px;border-top:0;border-bottom:7px solid #fdf8ea}
+    .seat-row.bot-row .reveal-cards{order:2}
+    .seat-row.bot-row .reveal-label{order:1}
+    .seat-reveal{display:none;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;margin:0 6px;background:rgba(6,22,39,.88);border:1px solid var(--gold-soft);border-radius:14px;padding:6px 10px;color:#f8f3e6}
+    .seat-reveal.show{display:flex}
+    .seat-reveal .reveal-label{font-size:11px;font-weight:900;color:#fbe5a6;white-space:nowrap}
+    .seat-reveal .revealed-cards .p-card{width:42px;height:60px;padding:3px 4px;border-radius:8px}
+    .seat-reveal .revealed-cards .p-card .belly{height:36px;font-size:15px}
+    @media (max-width:520px){ .seat-reveal{flex-basis:100%;margin-top:6px} }
     .player-node{display:flex;flex-direction:column;align-items:center;gap:5px;position:relative}
     .avatar-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
     .avatar-wrap{position:relative;width:58px;height:58px;z-index:10}
@@ -244,7 +260,8 @@
 
   <main class="arena">
     <div class="match-tricks-panel" id="matchTricksPanel" style="display:none"></div>
-    <div class="seat-row">
+    <div class="seat-row top-row" id="seatRowOpp">
+      <div class="chat-bubble" id="bubbleOpp"></div>
       <div class="player-node top-seat" id="nodeOpp">
         <div class="avatar-row">
           <div class="avatar-wrap">
@@ -259,6 +276,7 @@
         <span class="team-won-text" id="twOpp"></span>
         <div class="name-tag" id="oppNameTag">حریف <span class="hand-dots" id="oppDots"></span></div>
       </div>
+      <div class="seat-reveal" id="revealOpp"></div>
     </div>
 
     <div class="table-board">
@@ -267,7 +285,8 @@
       <div class="slot-row" id="slotMe"></div>
     </div>
 
-    <div class="seat-row">
+    <div class="seat-row bot-row" id="seatRowMe">
+      <div class="chat-bubble" id="bubbleMe"></div>
       <div class="player-node bot-seat" id="nodeMe">
         <div class="avatar-row">
           <div class="avatar-wrap">
@@ -282,6 +301,7 @@
         <span class="team-won-text" id="twMe"></span>
         <div class="name-tag" id="meNameTag">شما (<span id="handCount">0</span>)</div>
       </div>
+      <div class="seat-reveal" id="revealMe"></div>
     </div>
 
     <div class="hand-wrap" id="handWrap">
@@ -497,6 +517,23 @@
         }
       }
 
+      var bubbleTimers = { me: null, opp: null };
+      function showChatBubble(side, from, text){
+        var el = byId(side === "me" ? "bubbleMe" : "bubbleOpp");
+        if(!el) return;
+        el.textContent = (from ? from + ": " : "") + String(text || "");
+        el.classList.add("show");
+        if(bubbleTimers[side]) clearTimeout(bubbleTimers[side]);
+        bubbleTimers[side] = setTimeout(function(){
+          bubbleTimers[side] = null;
+          el.classList.remove("show");
+        }, 3200);
+      }
+      function bubbleSeatOf(seat){
+        if(seat == null || Number(seat) < 0) return null;
+        var myVisSeat = isObserver() ? 0 : Number(mySeat);
+        return Number(seat) === myVisSeat ? "me" : "opp";
+      }
       function appendGameChat(from, text, seat){
         var log = byId("gameChatLog");
         if(!log) return;
@@ -643,10 +680,9 @@
         var showMatchTricks = s.phase !== "lobby" && s.phase !== "ended";
         matchTricksPanel.style.display = showMatchTricks ? "flex" : "none";
         if(showMatchTricks){
-          matchTricksPanel.innerHTML = [0, 1].map(function(seat){
+          matchTricksPanel.innerHTML = '<span class="match-tricks-head">مجموع دست‌های گرفته‌شده</span>' + [0, 1].map(function(seat){
             var seatName = seats[seat] && seats[seat].name ? seats[seat].name : ("بازیکن " + (seat + 1));
-            return '<span class="match-tricks-item"><span>' + esc(seatName) + '</span><strong>' +
-              (Number(totalTricks[seat]) || 0) + '</strong><span>دست</span></span>';
+            return '<span class="match-tricks-item"><strong>' + (Number(totalTricks[seat]) || 0) + '</strong><span>' + esc(seatName) + '</span></span>';
           }).join("");
         }
         var myRounds = Number(rounds[myVisSeat]) || 0;
@@ -723,6 +759,31 @@
         statusEl.textContent = text;
       }
 
+      function renderSeatReveals(s, info){
+        if(!info) return;
+        var meBox = byId("revealMe"), oppBox = byId("revealOpp");
+        if(!meBox || !oppBox) return;
+        var show = s.pendingKind === "round_wait" && Array.isArray(s.roundEndReveal);
+        if(!show){
+          meBox.classList.remove("show");
+          oppBox.classList.remove("show");
+          meBox.innerHTML = "";
+          oppBox.innerHTML = "";
+          return;
+        }
+        var reveal = s.roundEndReveal;
+        var myCards = Array.isArray(reveal[info.myVisSeat]) ? reveal[info.myVisSeat] : [];
+        var oppCards = Array.isArray(reveal[info.oppVisSeat]) ? reveal[info.oppVisSeat] : [];
+        function fill(box, cards){
+          box.innerHTML = '<span class="reveal-label">برگ‌های باقی‌مانده</span><div class="revealed-cards">' +
+            (cards.length ? cards.map(function(c){ return cardHtml(c); }).join("") : '<span style="font-size:11px;color:#cde4ea">کارتی نماند</span>') +
+            '</div>';
+          box.classList.add("show");
+        }
+        fill(meBox, myCards);
+        fill(oppBox, oppCards);
+      }
+
       function renderHand(s, info){
         var handRow = byId("handRow");
         var obsNote = byId("obsNote");
@@ -732,18 +793,12 @@
         var d = s.draft || {};
 
         if(s.pendingKind === "round_wait" && Array.isArray(s.roundEndReveal)){
-          handRow.classList.add("round-reveal");
-          handRow.style.display = "flex";
-          handRow.innerHTML = s.roundEndReveal.map(function(cards, seat){
-            var seatInfo = Array.isArray(s.seats) ? s.seats[seat] : null;
-            var name = seatInfo && seatInfo.name ? seatInfo.name : ("بازیکن " + (seat + 1));
-            return '<div class="revealed-hand-row"><span>' + esc(name) + ' · برگ‌های باقی‌مانده</span><div class="revealed-cards">' +
-              (Array.isArray(cards) ? cards.map(function(c){ return cardHtml(c); }).join("") : "") +
-              '</div></div>';
-          }).join("");
+          handRow.classList.remove("round-reveal");
+          handRow.innerHTML = "";
+          handRow.style.display = "none";
+          obsNote.style.display = "none";
           handTitle.textContent = "نمایش برگ‌های باقی‌مانده";
           handHint.textContent = "راند بعدی تا چند لحظهٔ دیگر شروع می‌شود";
-          obsNote.style.display = "none";
           lastBox.classList.remove("show");
           return;
         }
@@ -954,6 +1009,7 @@
         var info = renderHudInfo(srv);
         renderBoard(srv, info);
         renderHand(srv, info);
+        renderSeatReveals(srv, info);
 
         closeTransientModals();
         if(srv.phase === "trump" && !isObserver() && Number(srv.pendingSeat) === Number(mySeat) && srv.pendingKind === "trump"){
@@ -1111,6 +1167,8 @@
             }
             if(msg && msg.type === "GAME_CHAT" && msg.hostCode === hostCode){
               appendGameChat(msg.from || "بازیکن", msg.text || "", msg.seat);
+              var bSide = bubbleSeatOf(msg.seat);
+              if(bSide) showChatBubble(bSide, msg.from || "بازیکن", msg.text || "");
             }
             if(msg && msg.type === "CANCEL_VOTE_UPDATE" && msg.hostCode === hostCode){
               var isRevoked = Boolean(msg.revoked);
