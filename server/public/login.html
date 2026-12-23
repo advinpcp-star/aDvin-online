@@ -991,12 +991,10 @@
         </div>
       </div>
 
-      <div class="search-bar">
-        <input id="friendSearch" class="search-input" placeholder="جستجو یا افزودن دوست..." />
+      <div class="search-bar" style="justify-content:flex-end;">
         <button type="button" id="addFriendBtn" class="add-btn" title="Add Friend">+</button>
       </div>
-
-      <div class="body-split">
+<div class="body-split">
         <aside class="left-rail">
           <button type="button" id="railFriends" class="rail-icon active"><span>FRIENDS</span></button>
           <div class="rail-spacer"></div>
@@ -1235,7 +1233,6 @@
     };
 
     function renderFriends() {
-      const q = ($("friendSearch").value || "").trim().toLowerCase();
       const list = $("friendsList");
       list.replaceChildren();
       const filtered = allFriends.filter((f) => {
@@ -1282,7 +1279,21 @@
       }
     }
 
-    $("friendSearch").oninput = renderFriends;
+
+        if ($("addFriendBtn")) {
+      $("addFriendBtn").onclick = () => {
+        const seed = "";
+        addFriendTarget = "";
+        $("addFriendModal").classList.remove("hidden");
+        $("modalMsg").textContent = "";
+        $("modalResults").replaceChildren();
+        $("modalResults").classList.add("hidden");
+        $("modalSendReqBtn").disabled = true;
+        $("modalFriendInput").value = seed;
+        $("modalFriendInput").focus();
+        if (seed) runAddFriendSearch(seed);
+      };
+    }
 
     const EMOJIS = ["😀","😂","😍","😎","🤩","👍","👏","🔥","❤️","💔","😡","😢","🤔","🙌","🎉","💯","🤝","⚡","🎮","🏆","😜","🥳","😴","🤯"];
     function initEmojiPicker() {
@@ -1500,8 +1511,29 @@
       for (const name of users) {
         const row = document.createElement("div");
         row.className = "add-res-item";
-        row.style.cursor = "pointer";
-        row.textContent = name;
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;";
+
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = name;
+
+        const quickAddBtn = document.createElement("button");
+        quickAddBtn.type = "button";
+        quickAddBtn.className = "add-res-btn";
+        quickAddBtn.textContent = "افزودن";
+        quickAddBtn.onclick = async (ev) => {
+          ev.stopPropagation();
+          quickAddBtn.disabled = true;
+          const res = await api("/api/friends/request", { username: name }, "POST");
+          if (res.ok) {
+            closeAddFriendModal();
+            await loadFriends();
+          } else {
+            quickAddBtn.disabled = false;
+            $("modalMsg").textContent = res.data?.error || "ارسال درخواست انجام نشد.";
+          }
+        };
+
+        row.append(nameSpan, quickAddBtn);
         row.onclick = () => {
           addFriendTarget = name;
           $("modalFriendInput").value = name;
@@ -1520,8 +1552,6 @@
       }
     }
 
-    $("addFriendBtn").onclick = () => {
-      const seed = ($("friendSearch").value || "").trim();
       addFriendTarget = "";
       $("addFriendModal").classList.remove("hidden");
       $("modalMsg").textContent = "";
@@ -1539,11 +1569,17 @@
       runAddFriendSearch($("modalFriendInput").value);
     };
 
+    $("modalFriendInput").onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runAddFriendSearch($("modalFriendInput").value);
+      }
+    };
     $("modalFriendInput").oninput = () => {
-      addFriendTarget = "";
-      $("modalSendReqBtn").disabled = true;
-      clearTimeout(addFriendTimer);
       const val = $("modalFriendInput").value.trim();
+      addFriendTarget = val;
+      $("modalSendReqBtn").disabled = !val;
+      clearTimeout(addFriendTimer);
       if (!val) {
         $("modalResults").replaceChildren();
         $("modalResults").classList.add("hidden");
@@ -1558,7 +1594,6 @@
       const res = await api("/api/friends/request", { username: target }, "POST");
       if (res.ok) {
         closeAddFriendModal();
-        $("friendSearch").value = "";
         await loadFriends();
       } else {
         $("modalMsg").textContent = res.data?.error || "ارسال درخواست انجام نشد.";
