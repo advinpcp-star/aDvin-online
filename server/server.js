@@ -2853,6 +2853,118 @@ async function handleApiRoute(req, res, urlPath) {
     return sendJson(res, 200, { ok: true });
   }
 
+  
+// --- aDvin Game Social (Friends, Private Chat, Presence) ---
+const socialStorePath = path.join(DATA_DIR, "social_store.json");
+const socialPresence = new Map();
+
+function loadSocialStore() {
+  try {
+    const raw = fs.readFileSync(socialStorePath, "utf8");
+    const parsed = JSON.parse(raw);
+    return {
+      friends: parsed && typeof parsed.friends === "object" ? parsed.friends : {},
+      chats: parsed && typeof parsed.chats === "object" ? parsed.chats : {},
+      presence: parsed && typeof parsed.presence === "object" ? parsed.presence : {},
+    };
+  } catch {
+    return { friends: {}, chats: {}, presence: {} };
+  }
+}
+
+function saveSocialStore(store) {
+  fs.mkdirSync(path.dirname(socialStorePath), { recursive: true });
+  fs.writeFileSync(socialStorePath, JSON.stringify(store, null, 2), "utf8");
+}
+
+function pairChatKey(a, b) {
+  return [normalizeUserKey(a), normalizeUserKey(b)].sort().join("__");
+}
+
+function requireSessionUser(req, res) {
+  const token = getBearerToken(req);
+  const sess = token ? sessions.get(token) : null;
+  if (!sess || !sess.username) {
+    sendJson(res, 401, { error: "نشست معتبر نیست." });
+    return null;
+  }
+  return sess.username;
+}
+
+if (req.method === "GET" && urlPath === "/api/friends") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const store = loadSocialStore();
+  const list = store.friends[normalizeUserKey(me)] || [];
+  return sendJson(res, 200, {
+    friends: list.map((u) => ({
+      username: u,
+      status: (store.presence && store.presence[normalizeUserKey(u)]) || socialPresence.get(normalizeUserKey(u)) || "online",
+    })),
+  });
+}
+
+if (req.method === "POST" && urlPath === "/api/friends/add") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const targetInput = String(body?.username || "").trim();
+  const targetKey = normalizeUserKey(targetInput);
+  if (!targetKey || targetKey === normalizeUserKey(me)) {
+    return sendJson(res, 400, { error: "نام کاربری نامعتبر است." });
+  }
+  const usersStore = loadUsersStore();
+  const targetUser = Object.values(usersStore.users || {}).find(
+    (u) => u && normalizeUserKey(u.username) === targetKey
+  );
+  if (!targetUser) {
+    return sendJson(res, 404, { error: "کاربر پیدا نشد." });
+  }
+  const store = loadSocialStore();
+  const myKey = normalizeUserKey(me);
+  store.friends[myKey] = store.friends[myKey] || [];
+  if (!store.friends[myKey].some((u) => normalizeUserKey(u) === targetKey)) {
+    store.friends[myKey].push(targetUser.username);
+    saveSocialStore(store);
+  }
+  return sendJson(res, 200, { ok: true, friends: store.friends[myKey] });
+}
+
+if (req.method === "GET" && urlPath === "/api/friends/chat") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const reqUrlObj = new URL(req.url || "/", "http://localhost");
+  const other = String(reqUrlObj.searchParams.get("with") || "").trim();
+  if (!other) return sendJson(res, 400, { error: "کاربر مشخص نشده است." });
+  const store = loadSocialStore();
+  return sendJson(res, 200, { messages: store.chats[pairChatKey(me, other)] || [] });
+}
+
+if (req.method === "POST" && urlPath === "/api/friends/chat") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const to = String(body?.to || "").trim();
+  const text = String(body?.text || "").trim();
+  if (!to || !text) return sendJson(res, 400, { error: "پیام نامعتبر است." });
+  const store = loadSocialStore();
+  const key = pairChatKey(me, to);
+  store.chats[key] = store.chats[key] || [];
+  store.chats[key].push({ from: me, to, text, at: Date.now() });
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true });
+}
+
+if (req.method === "POST" && urlPath === "/api/presence") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const status = body?.status === "away" ? "away" : "online";
+  socialPresence.set(normalizeUserKey(me), status);
+  const store = loadSocialStore();
+  store.presence = store.presence || {};
+  store.presence[normalizeUserKey(me)] = status;
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, status });
+}
+
   return sendJson(res, 404, { error: "مسیر پیدا نشد." });
 }
 
