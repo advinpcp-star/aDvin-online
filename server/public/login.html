@@ -1157,6 +1157,124 @@
       gap: 4px;
       margin-right: 4px;
     }
+    .notif-tip {
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      transform: translateX(-50%) translateY(2px);
+      margin-top: 4px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(6, 18, 41, 0.96);
+      border: 1px solid rgba(125, 211, 252, 0.5);
+      color: #dbeafe;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .14s ease, transform .14s ease;
+      z-index: 60;
+    }
+    .notif-btn:hover .notif-tip,
+    .notif-btn:focus-visible .notif-tip {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .title-logout-btn {
+      position: relative;
+      height: 22px;
+      min-width: 26px;
+      padding: 0 6px;
+      border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 4px;
+      background: linear-gradient(180deg, #1d4ed8, #0b2452);
+      color: #f0f7ff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background .16s ease, border-color .16s ease, color .16s ease;
+    }
+    .title-logout-btn:hover {
+      background: linear-gradient(180deg, #ef4444, #b91c1c);
+      border-color: #fecaca;
+    }
+    .title-logout-tip {
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      transform: translateX(-50%) translateY(2px);
+      margin-top: 4px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(6, 18, 41, 0.96);
+      border: 1px solid rgba(125, 211, 252, 0.5);
+      color: #dbeafe;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .14s ease, transform .14s ease;
+      z-index: 60;
+    }
+    .title-logout-btn:hover .title-logout-tip,
+    .title-logout-btn:focus-visible .title-logout-tip {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .logout-confirm-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: grid;
+      place-items: center;
+      background: rgba(3, 10, 25, 0.62);
+      backdrop-filter: blur(2px);
+    }
+    .logout-confirm-box {
+      width: min(340px, calc(100vw - 32px));
+      padding: 18px 16px 14px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #10254d, #07152e);
+      border: 1px solid rgba(125, 211, 252, 0.45);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+      color: #eaf3ff;
+      text-align: center;
+      display: grid;
+      gap: 12px;
+    }
+    .logout-confirm-icon {
+      width: 38px; height: 38px;
+      margin: 0 auto;
+      border-radius: 50%;
+      display: grid; place-items: center;
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid rgba(239, 68, 68, 0.55);
+      color: #fca5a5;
+      font-size: 18px;
+    }
+    .logout-confirm-title { font-size: 13.5px; font-weight: 700; line-height: 1.7; }
+    .logout-confirm-actions { display: flex; gap: 8px; justify-content: center; margin-top: 2px; }
+    .logout-confirm-yes, .logout-confirm-no {
+      flex: 1 1 0;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: filter .14s ease, transform .1s ease;
+    }
+    .logout-confirm-yes { background: linear-gradient(180deg, #ef4444, #b91c1c); color: #fff; border-color: rgba(255,255,255,.35); }
+    .logout-confirm-no { background: rgba(255,255,255,0.08); color: #dbeafe; border-color: rgba(255,255,255,.28); }
+    .logout-confirm-yes:hover, .logout-confirm-no:hover { filter: brightness(1.12); }
+    .logout-confirm-yes:active, .logout-confirm-no:active { transform: translateY(1px); }
+    .logout-confirm-yes:focus-visible, .logout-confirm-no:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
     .notif-badge {
       min-width: 15px;
       height: 15px;
@@ -1420,7 +1538,7 @@
   <div id="clientStage" class="stage hidden">
     <div class="client-window">
       <div class="titlebar">
-        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+ (Beta) <button type="button" id="notifBtn" class="notif-btn" title="اعلان درخواست‌های دوستی">🔔<span id="notifBadge" class="notif-badge hidden">0</span></button></span></div>
+        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+ (Beta) <button type="button" id="notifBtn" class="notif-btn" aria-label="درخواست‌ها">🔔<span id="notifBadge" class="notif-badge hidden">0</span><span class="notif-tip">درخواست‌ها</span></button><button type="button" id="titleLogoutBtn" class="title-logout-btn" aria-label="خروج از حساب">⏻<span class="title-logout-tip">خروج</span></button></span></div>
         <div class="win-btns">
           <button type="button" class="win-btn">-</button>
           <button type="button" class="win-btn">x</button>
@@ -1447,10 +1565,6 @@
         </div>
         <div class="profile-right">
           <div class="stat-line" id="profileLevelBadge">LV 1</div>
-          <button type="button" id="logoutBtn" class="logout-mini">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h10"/></svg>
-            <span>خروج</span>
-          </button>
         </div>
       </div>
 
@@ -1567,7 +1681,7 @@
   
   <div id="notifPopover" class="notif-popover hidden">
     <div class="notif-popover-head">
-      <span>درخواست‌های دوستی</span>
+      <span>درخواست‌ها</span>
       <button type="button" id="closeNotifBtn" class="add-modal-close">×</button>
     </div>
     <div id="notifList" style="display:flex;flex-direction:column;gap:6px;"></div>
@@ -1844,7 +1958,43 @@
       } catch {}
     }
 
-    $("logoutBtn").onclick = async () => {
+    // Confirm dialog (custom, with "بله" / "نه") before leaving the platform.
+    function confirmLogoutDialog() {
+      return new Promise((resolve) => {
+        const overlay = document.createElement("div");
+        overlay.className = "logout-confirm-overlay";
+        overlay.innerHTML =
+          '<div class="logout-confirm-box" role="dialog" aria-modal="true" aria-labelledby="logoutConfirmTitle">' +
+            '<div class="logout-confirm-icon">⏻</div>' +
+            '<div id="logoutConfirmTitle" class="logout-confirm-title">آیا مطمئن هستید می‌خواهید از برنامه خارج شوید؟</div>' +
+            '<div class="logout-confirm-actions">' +
+              '<button type="button" class="logout-confirm-yes" data-answer="yes">بله</button>' +
+              '<button type="button" class="logout-confirm-no" data-answer="no">نه</button>' +
+            '</div>' +
+          '</div>';
+        const close = (ans) => {
+          overlay.remove();
+          document.removeEventListener("keydown", onKey);
+          resolve(ans);
+        };
+        const onKey = (ev) => {
+          if (ev.key === "Escape") close(false);
+          if (ev.key === "Enter") close(true);
+        };
+        overlay.addEventListener("click", (ev) => {
+          if (ev.target === overlay) return close(false);
+          const b = ev.target.closest("button[data-answer]");
+          if (!b) return;
+          close(b.dataset.answer === "yes");
+        });
+        document.addEventListener("keydown", onKey);
+        document.body.appendChild(overlay);
+        const yesBtn = overlay.querySelector(".logout-confirm-yes");
+        if (yesBtn) yesBtn.focus();
+      });
+    }
+
+    async function doLogout() {
       let logoutFailed = false;
       try {
         const result = await api("/api/logout", {});
@@ -1861,7 +2011,15 @@
       $("authStage").classList.remove("hidden");
       showAuthForm("loginForm");
       setAuthMsg(logoutFailed ? "از این دستگاه خارج شدید؛ ارتباط با سرور برقرار نشد." : "");
-    };
+    }
+
+    if ($("titleLogoutBtn")) {
+      $("titleLogoutBtn").onclick = async () => {
+        const ok = await confirmLogoutDialog();
+        if (!ok) return;
+        await doLogout();
+      };
+    }
 
     // When the tab/window closes, release the account so it can be logged in
     // again straight away (server revokes the session on "offline" presence).
@@ -1895,12 +2053,12 @@
     };
 
     $("railLan").onclick = () => {
+      // Only switch to the LAN pane and stay on the friends list; the client
+      // window is opened solely by its own button ("اتصال و باز کردن پنجره کلاینت").
       $("railLan").classList.add("active");
       $("railFriends").classList.remove("active");
       $("friendsPane").classList.add("hidden");
       $("lanPane").classList.remove("hidden");
-      // auto-start client connect
-      if ($("openClientBtn")) $("openClientBtn").click();
     };
 
     $("subFriends").onclick = () => {
@@ -1983,11 +2141,7 @@
         const nDiv = document.createElement("div");
         nDiv.className = "f-name";
         nDiv.textContent = name;
-        const sDiv = document.createElement("div");
-        sDiv.className = "f-sub";
-        sDiv.textContent = st === "online" ? "آنلاین" : (st === "busy" ? "مشغول" : "آفلاین");
         info.appendChild(nDiv);
-        info.appendChild(sDiv);
         const stText = (typeof f === "object" && f && f.statusText) ? String(f.statusText).trim() : "";
         if (stText) {
           const tDiv = document.createElement("div");
@@ -2338,7 +2492,7 @@
         renderRequests(inc, out);
         if ($("notifBtn")) {
           $("notifBtn").dataset.count = String(inc.length);
-          $("notifBtn").title = inc.length ? `اعلان‌ها (${inc.length})` : "اعلان‌ها";
+          $("notifBtn").setAttribute("aria-label", inc.length ? `درخواست‌ها (${inc.length})` : "درخواست‌ها");
         }
       }
     };
@@ -2637,13 +2791,22 @@
         sDiv.className = "f-sub";
         if (isBot) {
           sDiv.innerHTML = '<span style="color:#7c3aed;font-weight:900;">بات</span> · همیشه آنلاین';
+          info.appendChild(nDiv);
+          info.appendChild(sDiv);
         } else if (isFounder) {
-          sDiv.innerHTML = '<span style="color:#b45309;font-weight:900;">سازنده</span> · ' + (st === "online" ? "آنلاین" : (st === "busy" ? "مشغول" : "آفلاین"));
+          sDiv.innerHTML = '<span style="color:#b45309;font-weight:900;">سازنده</span>';
+          info.appendChild(nDiv);
+          info.appendChild(sDiv);
         } else {
-          sDiv.textContent = st === "online" ? "آنلاین" : (st === "busy" ? "مشغول" : "آفلاین");
+          info.appendChild(nDiv);
         }
-        info.appendChild(nDiv);
-        info.appendChild(sDiv);
+        const mStText = (!isBot && m && m.statusText) ? String(m.statusText).trim() : "";
+        if (mStText) {
+          const tDiv = document.createElement("div");
+          tDiv.className = "f-status-text" + (st === "offline" ? " is-offline" : "");
+          tDiv.textContent = mStText;
+          info.appendChild(tDiv);
+        }
         const badge = document.createElement("div");
         badge.className = "f-badge";
         badge.textContent = (name || "?").slice(0, 1).toUpperCase();
