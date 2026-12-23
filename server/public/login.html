@@ -2713,13 +2713,6 @@
         sDiv.textContent = (g.members?.length || 1) + " عضو";
         info.appendChild(nDiv);
         info.appendChild(sDiv);
-        const mStText = (!isBot && m && m.statusText) ? String(m.statusText).trim() : "";
-        if (mStText) {
-          const tDiv = document.createElement("div");
-          tDiv.className = "f-status-text" + (st === "offline" ? " is-offline" : "");
-          tDiv.textContent = mStText;
-          info.appendChild(tDiv);
-        }
         const badge = document.createElement("div");
         badge.className = "f-badge";
         badge.textContent = (g.name || "گ").slice(0, 1);
