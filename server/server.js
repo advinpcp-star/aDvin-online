@@ -1259,7 +1259,13 @@ function saveUsersStore(store) {
 }
 
 function normalizeUserKey(username) {
-  return String(username || "").trim().toLowerCase();
+  return String(username || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\u200c/g, "")
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/\s+/g, " ");
 }
 
 function isAdminUser(username) {

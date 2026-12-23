@@ -660,6 +660,10 @@
       border-bottom: 1px solid rgba(125, 211, 252, 0.12);
       font-size: 12px;
     }
+    .add-res-item.selected {
+      background: rgba(29, 78, 216, 0.45);
+      border-left: 3px solid #38bdf8;
+    }
     .add-res-btn {
       background: #1d4ed8;
       border: 1px solid #7dd3fc;
@@ -675,6 +679,65 @@
       font-size: 11.5px;
       color: #7dd3fc;
       text-align: center;
+    }
+
+
+    .notif-btn {
+      position: relative;
+      height: 22px;
+      padding: 0 7px;
+      border: 1px solid #7dd3fc;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #1d4ed8, #0b2452);
+      color: #f0f7ff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-right: 4px;
+    }
+    .notif-badge {
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 10px;
+      line-height: 15px;
+      text-align: center;
+      font-weight: 800;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
+    }
+    .notif-popover {
+      position: fixed;
+      top: 38px;
+      right: 18px;
+      width: 310px;
+      max-width: calc(100vw - 24px);
+      max-height: 320px;
+      overflow-y: auto;
+      background: #091a38;
+      border: 1px solid #38bdf8;
+      border-radius: 6px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.85);
+      z-index: 1000;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .notif-popover-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e0f2fe;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #1e3a8a;
     }
 
   </style>
@@ -738,7 +801,7 @@
   <div id="clientStage" class="stage hidden">
     <div class="client-window">
       <div class="titlebar">
-        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+ (Beta)</span></div>
+        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+ (Beta) <button type="button" id="notifBtn" class="notif-btn" title="اعلان درخواست‌های دوستی">🔔<span id="notifBadge" class="notif-badge hidden">0</span></button></span></div>
         <div class="win-btns">
           <button type="button" class="win-btn">-</button>
           <button type="button" class="win-btn">x</button>
@@ -823,6 +886,15 @@
   </div>
 
 
+  
+  <div id="notifPopover" class="notif-popover hidden">
+    <div class="notif-popover-head">
+      <span>درخواست‌های دوستی</span>
+      <button type="button" id="closeNotifBtn" class="add-modal-close">×</button>
+    </div>
+    <div id="notifList" style="display:flex;flex-direction:column;gap:6px;"></div>
+  </div>
+
   <div id="addFriendModal" class="add-modal-backdrop hidden">
     <div class="add-modal">
       <div class="add-modal-head">
@@ -831,10 +903,11 @@
       </div>
       <div class="add-modal-body">
         <div class="add-modal-row">
-          <input id="modalFriendInput" class="search-input" placeholder="نام کاربری را بنویس..." />
-          <button type="button" id="modalSendReqBtn" class="add-res-btn">ارسال درخواست</button>
+          <input id="modalFriendInput" class="search-input" placeholder="جست‌وجوی نام کاربری..." />
+          <button type="button" id="modalSearchBtn" class="add-res-btn">جست‌وجو</button>
         </div>
-        <div id="modalResults" class="add-modal-results"></div>
+        <div id="modalResults" class="add-modal-results hidden"></div>
+        <button type="button" id="modalSendReqBtn" class="add-res-btn" style="width:100%;padding:6px;" disabled>ارسال درخواست دوستی</button>
         <div id="modalMsg" class="add-modal-msg"></div>
       </div>
     </div>
@@ -1066,11 +1139,80 @@
       $("emojiPicker").classList.toggle("hidden");
     };
 
+    let latestIncomingRequests = [];
+    let latestOutgoingRequests = [];
+
+    function renderNotifPopover() {
+      const listEl = $("notifList");
+      listEl.replaceChildren();
+      const inc = latestIncomingRequests || [];
+      const out = latestOutgoingRequests || [];
+      if (!inc.length && !out.length) {
+        const empty = document.createElement("div");
+        empty.className = "req-row";
+        empty.textContent = "درخواست جدیدی نیست.";
+        listEl.appendChild(empty);
+        return;
+      }
+      for (const r of inc) {
+        const row = document.createElement("div");
+        row.className = "req-row";
+        const lbl = document.createElement("span");
+        lbl.textContent = `${r.from} درخواست دوستی داده`;
+        const acts = document.createElement("div");
+        acts.className = "req-actions";
+        const okBtn = document.createElement("button");
+        okBtn.type = "button";
+        okBtn.className = "req-btn req-accept";
+        okBtn.textContent = "قبول";
+        okBtn.onclick = async () => {
+          await api("/api/friends/respond", { from: r.from, action: "accept" });
+          await loadFriends();
+          renderNotifPopover();
+        };
+        const noBtn = document.createElement("button");
+        noBtn.type = "button";
+        noBtn.className = "req-btn req-decline";
+        noBtn.textContent = "رد";
+        noBtn.onclick = async () => {
+          await api("/api/friends/respond", { from: r.from, action: "decline" });
+          await loadFriends();
+          renderNotifPopover();
+        };
+        acts.appendChild(okBtn);
+        acts.appendChild(noBtn);
+        row.appendChild(lbl);
+        row.appendChild(acts);
+        listEl.appendChild(row);
+      }
+      for (const o of out) {
+        const row = document.createElement("div");
+        row.className = "req-row";
+        row.textContent = `درخواست برای ${o.to} ارسال شد (در انتظار)`;
+        listEl.appendChild(row);
+      }
+    }
+
     function renderRequests(incoming, outgoing) {
       const box = $("reqBox");
       box.replaceChildren();
       const inc = Array.isArray(incoming) ? incoming : [];
       const out = Array.isArray(outgoing) ? outgoing : [];
+      latestIncomingRequests = inc;
+      latestOutgoingRequests = out;
+
+      const badge = $("notifBadge");
+      if (inc.length > 0) {
+        badge.textContent = String(inc.length);
+        badge.classList.remove("hidden");
+      } else {
+        badge.textContent = "0";
+        badge.classList.add("hidden");
+      }
+      if (!$("notifPopover").classList.contains("hidden")) {
+        renderNotifPopover();
+      }
+
       if (!inc.length && !out.length) {
         box.classList.add("hidden");
         return;
@@ -1113,6 +1255,19 @@
       }
     }
 
+    $("notifBtn").onclick = () => {
+      const pop = $("notifPopover");
+      if (pop.classList.contains("hidden")) {
+        renderNotifPopover();
+        pop.classList.remove("hidden");
+      } else {
+        pop.classList.add("hidden");
+      }
+    };
+    $("closeNotifBtn").onclick = () => {
+      $("notifPopover").classList.add("hidden");
+    };
+
     const origLoadFriends = loadFriends;
     loadFriends = async function() {
       const { ok, data } = await api("/api/friends", null, "GET");
@@ -1123,10 +1278,22 @@
       }
     };
 
+    let selectedCandidateUser = "";
+
     async function searchServerUsers(q) {
-      const { ok, data } = await api(`/api/users/search?q=${encodeURIComponent(q || "")}`, null, "GET");
+      const query = String(q || "").trim();
       const box = $("modalResults");
       box.replaceChildren();
+      selectedCandidateUser = "";
+      $("modalSendReqBtn").disabled = true;
+
+      if (!query) {
+        box.classList.add("hidden");
+        return;
+      }
+
+      const { ok, data } = await api(`/api/users/search?q=${encodeURIComponent(query)}`, null, "GET");
+      box.classList.remove("hidden");
       const list = ok && Array.isArray(data.users) ? data.users : [];
       if (!list.length) {
         const empty = document.createElement("div");
@@ -1138,35 +1305,36 @@
       for (const uname of list) {
         const row = document.createElement("div");
         row.className = "add-res-item";
+        row.style.cursor = "pointer";
         const span = document.createElement("span");
         span.textContent = uname;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "add-res-btn";
-        btn.textContent = "درخواست";
-        btn.onclick = async () => {
-          const res = await api("/api/friends/request", { username: uname });
-          if (res.ok) {
-            $("modalResults").replaceChildren();
-            $("modalMsg").textContent = `درخواست برای ${uname} ارسال شد.`;
-            await loadFriends();
-          } else {
-            $("modalResults").replaceChildren();
-            $("modalMsg").textContent = res.data.error || "خطا در ارسال درخواست";
-          }
-        };
         row.appendChild(span);
-        row.appendChild(btn);
+        row.onclick = () => {
+          selectedCandidateUser = uname;
+          $("modalFriendInput").value = uname;
+          $("modalSendReqBtn").disabled = false;
+          $("modalMsg").textContent = `انتخاب شد: ${uname}`;
+          for (const el of box.querySelectorAll(".add-res-item")) {
+            el.classList.remove("selected");
+          }
+          row.classList.add("selected");
+        };
         box.appendChild(row);
       }
     }
 
     function openAddFriendModal(prefill) {
+      selectedCandidateUser = "";
       $("addFriendModal").classList.remove("hidden");
       $("modalMsg").textContent = "";
+      $("modalResults").replaceChildren();
+      $("modalResults").classList.add("hidden");
+      $("modalSendReqBtn").disabled = true;
       $("modalFriendInput").value = prefill || "";
       $("modalFriendInput").focus();
-      searchServerUsers(prefill || "");
+      if (prefill) {
+        searchServerUsers(prefill);
+      }
     }
 
     $("addFriendBtn").onclick = () => {
@@ -1177,21 +1345,37 @@
       $("addFriendModal").classList.add("hidden");
     };
 
-    $("modalFriendInput").oninput = () => {
+    $("modalSearchBtn").onclick = () => {
       searchServerUsers($("modalFriendInput").value.trim());
     };
 
+    let modalSearchTimer = null;
+    $("modalFriendInput").oninput = () => {
+      selectedCandidateUser = "";
+      $("modalSendReqBtn").disabled = true;
+      clearTimeout(modalSearchTimer);
+      const val = $("modalFriendInput").value.trim();
+      if (!val) {
+        $("modalResults").replaceChildren();
+        $("modalResults").classList.add("hidden");
+        return;
+      }
+      modalSearchTimer = setTimeout(() => searchServerUsers(val), 180);
+    };
+
     $("modalSendReqBtn").onclick = async () => {
-      const target = ($("modalFriendInput").value || "").trim();
+      const target = (selectedCandidateUser || $("modalFriendInput").value || "").trim();
       if (!target) return;
       const { ok, data } = await api("/api/friends/request", { username: target });
       if (ok) {
         $("modalResults").replaceChildren();
-        $("modalMsg").textContent = `درخواست برای ${target} ارسال شد.`;
+        $("modalResults").classList.add("hidden");
+        $("modalSendReqBtn").disabled = true;
+        selectedCandidateUser = "";
+        $("modalMsg").textContent = `درخواست دوستی برای ${target} ارسال شد.`;
         $("friendSearch").value = "";
         await loadFriends();
       } else {
-        $("modalResults").replaceChildren();
         $("modalMsg").textContent = data.error || "خطا در ارسال درخواست";
       }
     };
