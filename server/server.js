@@ -2996,7 +2996,7 @@ if (req.method === "GET" && urlPath === "/api/friends") {
   const outgoing = [];
   for (const [toKey, fromList] of Object.entries(reqMap)) {
     if (!Array.isArray(fromList)) continue;
-    if (toKey === myKey) {
+    if (toKey === myKey || toKey === String(me || "").trim().toLowerCase()) {
       for (const r of fromList) {
         incoming.push({
           from: r.from || r,
@@ -3007,9 +3007,7 @@ if (req.method === "GET" && urlPath === "/api/friends") {
     } else {
       const hit = fromList.find((r) => normalizeUserKey(r.from || r) === myKey);
       if (hit) {
-        const knownList = await collectAllKnownUsernames();
-        const foundName = knownList.find((u) => normalizeUserKey(u) === toKey);
-        outgoing.push({ to: foundName || toKey, status: hit.status || "pending", at: hit.at || Date.now() });
+        outgoing.push({ to: toKey, status: hit.status || "pending", at: hit.at || Date.now() });
       }
     }
   }

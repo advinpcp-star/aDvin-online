@@ -1147,9 +1147,11 @@
         btn.onclick = async () => {
           const res = await api("/api/friends/request", { username: uname });
           if (res.ok) {
+            $("modalResults").replaceChildren();
             $("modalMsg").textContent = `درخواست برای ${uname} ارسال شد.`;
             await loadFriends();
           } else {
+            $("modalResults").replaceChildren();
             $("modalMsg").textContent = res.data.error || "خطا در ارسال درخواست";
           }
         };
@@ -1184,10 +1186,12 @@
       if (!target) return;
       const { ok, data } = await api("/api/friends/request", { username: target });
       if (ok) {
+        $("modalResults").replaceChildren();
         $("modalMsg").textContent = `درخواست برای ${target} ارسال شد.`;
         $("friendSearch").value = "";
         await loadFriends();
       } else {
+        $("modalResults").replaceChildren();
         $("modalMsg").textContent = data.error || "خطا در ارسال درخواست";
       }
     };
