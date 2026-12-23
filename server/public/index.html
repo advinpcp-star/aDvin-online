@@ -808,8 +808,6 @@
       var ctxMember = null;
       var activeHistoryMatches = [];
       var selectedGame = normalizeLobbyGame(urlParams.get("game"));
-      var QUIZ_COUNTRY_ID = "__quiz_all__";
-      var QUIZ_FILTER_LABEL = "Advin Quiz — همه روم‌ها";
       var currentRoomGameMode = selectedGame;
       var pendingGameSwitch = "";
       var leaveSwitchInFlight = false;
@@ -823,9 +821,7 @@
         return "hokm";
       }
       function syncCountryForGame(game){
-        if(game === "quiz"){
-          if(!selectedCountry){ selectedCountry = QUIZ_COUNTRY_ID; filterLabel = QUIZ_FILTER_LABEL; }
-        } else if(selectedCountry === QUIZ_COUNTRY_ID){
+        if(selectedCountry && !regionTreeHasCountry(currentRegionTree(), selectedCountry)){
           selectedCountry = null;
           filterLabel = "کشوری انتخاب نشده";
         }
@@ -935,7 +931,7 @@
           }
         }
         var roomsTab = byId("rpTabRooms");
-        if(roomsTab) roomsTab.textContent = selectedGame === "quiz" ? "روم‌های کوییز" : "لیست کشورها";
+        if(roomsTab) roomsTab.textContent = "لیست کشورها";
         updateAiRoomUi();
       }
 
@@ -970,10 +966,12 @@
       function applyGameSelection(nextGame){
         nextGame = normalizeLobbyGame(nextGame);
         var changed = selectedGame !== nextGame;
+        if(changed && (selectedGame === "quiz" || nextGame === "quiz")){
+          selectedCountry = null;
+          filterLabel = "کشوری انتخاب نشده";
+        }
         selectedGame = nextGame;
         currentRoomGameMode = nextGame;
-        // Entering a game's lobby starts on its default view: Quiz shows all rooms.
-        if(changed && nextGame === "quiz"){ selectedCountry = QUIZ_COUNTRY_ID; filterLabel = QUIZ_FILTER_LABEL; }
         syncCountryForGame(selectedGame);
         applySelectedGameUi();
         if(changed){
@@ -1066,12 +1064,6 @@
         var tree = currentRegionTree();
         var html = "";
 
-        if(selectedGame === "quiz"){
-          var quizCount = lobbyRooms.filter(function(r){ return roomGameMode(r) === "quiz"; }).length;
-          var qActive = selectedCountry === QUIZ_COUNTRY_ID ? "active" : "";
-          html += '<div class="tree-node open"><div class="tree-row ' + qActive + '" data-kind="quiz-all"><span>🎯 Advin Quiz — همه روم‌ها</span><span class="tree-count">' + quizCount + '</span></div></div>';
-        }
-
         tree.forEach(function(cont, ci){
           html += '<div class="tree-node ' + (cont.open ? "open" : "") + '">';
           html += '<div class="tree-row is-group" data-kind="continent" data-ci="' + ci + '">' +
@@ -1109,13 +1101,6 @@
             var ci = Number(row.getAttribute("data-ci"));
             var si = Number(row.getAttribute("data-si"));
 
-            if(kind === "quiz-all"){
-              selectedCountry = QUIZ_COUNTRY_ID;
-              filterLabel = QUIZ_FILTER_LABEL;
-              byId("selectedPathLabel").textContent = filterLabel;
-              renderTree(); renderLobbyRooms(lobbyRooms);
-              return;
-            }
             if(kind === "continent"){
               tree[ci].open = !tree[ci].open;
               renderTree();
@@ -1153,19 +1138,20 @@
               ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های حکم دو نفره (عادی و AI) آن نمایش داده شوند."
               : (selectedGame === "backgammon"
                 ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های تخته نرد (عادی و AI) آن نمایش داده شوند."
-                : "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.")) +
+                : (selectedGame === "quiz"
+                  ? "قاره و منطقه را باز کن و روی Global کلیک کن تا روم‌های جهانی کوییز نمایش داده شوند."
+                  : "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند."))) +
             '</td></tr>';
           return;
         }
 
         var rows = lobbyRooms.filter(function(r){
           if(roomGameMode(r) !== selectedGame) return false;
-          if(selectedGame === "quiz") return selectedCountry === QUIZ_COUNTRY_ID ? true : r.country === selectedCountry;
           return r.country === selectedCountry;
         });
         if(!rows.length){
           var emptyRoomTxt = selectedGame === "quiz"
-            ? (selectedCountry === QUIZ_COUNTRY_ID ? "هنوز رومی برای ادوین کوییز ثبت نشده است." : "برای این کشور هنوز روم ادوین کوییز ثبت نشده است.")
+            ? "برای این منطقه هنوز روم ادوین کوییز ثبت نشده است."
             : (selectedGame === "hokm2" ? "برای این کشور هنوز روم حکم دو نفره ثبت نشده." : (selectedGame === "backgammon" ? "برای این کشور هنوز روم تخته نرد ثبت نشده." : "برای این کشور هنوز رومی ثبت نشده."));
           byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">' + emptyRoomTxt + '</td></tr>';
           return;
@@ -1505,14 +1491,9 @@
               REGION_TREE = msg.regionTree;
               REGION_TREES = { hokm: REGION_TREE, hokm2: REGION_TREE, quiz: REGION_TREES.quiz || QUIZ_REGION_TREE, backgammon: REGION_TREES.backgammon || REGION_TREE };
             }
-            if(selectedCountry){
-              if(selectedCountry === QUIZ_COUNTRY_ID){
-                if(selectedGame !== "quiz"){ selectedCountry = null; filterLabel = "کشوری انتخاب نشده"; }
-              } else if(!regionTreeHasCountry(currentRegionTree(), selectedCountry)){
-                // Admin removed the selected country from this game's list.
-                if(selectedGame === "quiz"){ selectedCountry = QUIZ_COUNTRY_ID; filterLabel = QUIZ_FILTER_LABEL; }
-                else { selectedCountry = null; filterLabel = "کشوری انتخاب نشده"; }
-              }
+            if(selectedCountry && !regionTreeHasCountry(currentRegionTree(), selectedCountry)){
+              selectedCountry = null;
+              filterLabel = "کشوری انتخاب نشده";
             }
             var pathLblEl = byId("selectedPathLabel");
             if(pathLblEl) pathLblEl.textContent = filterLabel;

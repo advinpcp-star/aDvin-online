@@ -455,6 +455,30 @@
      padding: 9px 0;
      border-bottom: 1px solid rgba(30,58,138,.1);
     }
+    .group-rename-form {
+     display: grid;
+     gap: 10px;
+     margin-top: 12px;
+    }
+    .group-rename-form input {
+     width: 100%;
+     min-width: 0;
+     padding: 10px 12px;
+     border: 1px solid #cbd5e1;
+     border-radius: 9px;
+     color: #0f172a;
+     background: #fff;
+     font: inherit;
+    }
+    .group-feature-lock {
+     padding: 11px 12px;
+     border: 1px solid #f5d08a;
+     border-radius: 10px;
+     color: #854d0e;
+     background: #fffbeb;
+     font-size: 11px;
+     line-height: 1.6;
+    }
     @media (max-width: 420px) {
      .group-admins-panel, .group-feature-page { padding: 10px; }
      .group-admin-perm-grid { grid-template-columns: 1fr; }
@@ -477,7 +501,7 @@
         radial-gradient(circle at 90% 0%, rgba(147,197,253,.28), transparent 38%),
         linear-gradient(180deg, #edf5ff, #d7e7fb);
     }
-    #friendsList, #groupsList, #supportList { display: flex; flex-direction: column; gap: 7px; }
+    #friendsList, #groupsList, #supportList, #groupBotList { display: flex; flex-direction: column; gap: 7px; }
     .friend-row {
       display: flex;
       align-items: center;
@@ -1404,14 +1428,16 @@
 
         <section class="right-pane">
           <div id="friendsPane" class="friends-area">
-            <div class="subtabs">
+            <div class="subtabs" style="grid-template-columns:repeat(4,minmax(0,1fr));">
               <button type="button" id="subFriends" class="subtab active">دوستان</button>
               <button type="button" id="subGroups" class="subtab">گروه‌ها</button>
+              <button type="button" id="subGroupBots" class="subtab">بات‌ها<span id="groupBotTabBadge" class="rail-badge hidden" style="position:static;display:inline-grid;margin-right:3px;">0</span></button>
               <button type="button" id="subSupport" class="subtab">پشتیبانی <span id="supportTabBadge" class="rail-badge hidden" style="position:static;display:inline-grid;margin-right:4px;">0</span></button>
             </div>
 
             <div id="reqBox" class="req-box hidden"></div>
             <div id="friendsList" class="friends-list"></div>
+            <div id="groupBotList" class="friends-list hidden"></div>
 
             <div id="groupsPlaceholder" class="friends-list hidden">
               <div class="group-create-row">
@@ -1424,11 +1450,12 @@
                   <button type="button" id="groupRoomBack" class="chat-back-btn">←</button>
                   <span id="groupRoomTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">گروه</span>
                 </div>
-                <div id="groupRoomTabs" class="subtabs" style="grid-template-columns:1fr 1fr 1fr 1fr;height:32px;">
+                <div id="groupRoomTabs" class="subtabs" style="grid-template-columns:repeat(5,minmax(0,1fr));height:32px;">
                   <button type="button" id="grpTabChat" class="subtab active">چت</button>
                   <button type="button" id="grpTabMembers" class="subtab">اعضا</button>
                   <button type="button" id="grpTabAdmins" class="subtab">ادمین‌ها</button>
                   <button type="button" id="grpTabBots" class="subtab">امکانات</button>
+                  <button type="button" id="grpTabRename" class="subtab">تغییر نام</button>
                 </div>
                 <div id="groupChatPane" style="display:flex;flex-direction:column;flex:1;min-height:0;">
                   <div id="groupChatLog" class="inline-chat-log" style="flex:1;"></div>
@@ -1439,6 +1466,7 @@
                 </div>
                 <div id="groupMembersPane" class="hidden" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:auto;">
                   <div id="groupMembersList" class="friends-list" style="flex:1;"></div>
+                  <div id="groupInviteLocked" class="group-admin-lock hidden" style="margin:8px;">فقط سازنده گروه می‌تواند عضو جدید دعوت کند.</div>
                   <div id="groupManagePanel" style="padding:10px;border-top:1px solid rgba(30,58,138,.2);background:rgba(15,44,99,.06);">
                     <div style="font-weight:800;font-size:12px;margin-bottom:6px;color:#1e3a8a;">دعوت عضو جدید</div>
                     <div style="display:flex;gap:6px;margin-bottom:6px;">
@@ -1451,6 +1479,7 @@
                 </div>
                 <div id="groupAdminsPanel" class="group-admins-panel hidden" style="display:none;flex:1;min-height:0;"></div>
                 <div id="groupBotsPanel" class="group-feature-page hidden" style="display:none;flex-direction:column;line-height:1.5;"></div>
+                <div id="groupRenamePanel" class="group-feature-page hidden" style="display:none;flex-direction:column;line-height:1.5;"></div>
               </div>
             </div>
             <div id="supportList" class="friends-list hidden"></div>
@@ -1529,8 +1558,10 @@
     const USER_KEY = "advin_user";
     let activeFriend = null;
     let supportMode = false;
+    let groupBotMode = false;
     let isSupportAdminClient = false;
     let supportInbox = [];
+    let groupBotInbox = [];
     let supportBotName = "پشتیبانی";
 
     let pendingReg = null;
@@ -1657,6 +1688,7 @@
       await api("/api/logout", {});
       localStorage.removeItem(TOKEN_KEY);
       activeFriend = null;
+      groupBotMode = false;
       if (pollTimer) clearInterval(pollTimer);
       if ($("loginPass")) $("loginPass").value = "";
       if ($("regPass")) $("regPass").value = "";
@@ -1706,12 +1738,15 @@
       activeFriend = null;
       activeGroupId = null;
       supportMode = false;
+      groupBotMode = false;
       $("emojiPicker").classList.add("hidden");
       $("chatDrawer").classList.add("hidden");
       $("subFriends").classList.add("active");
       $("subGroups").classList.remove("active");
+      if ($("subGroupBots")) $("subGroupBots").classList.remove("active");
       if ($("subSupport")) $("subSupport").classList.remove("active");
       $("friendsList").classList.remove("hidden");
+      if ($("groupBotList")) $("groupBotList").classList.add("hidden");
       $("groupsPlaceholder").classList.add("hidden");
       if ($("supportList")) $("supportList").classList.add("hidden");
       loadFriends();
@@ -1720,15 +1755,39 @@
     $("subGroups").onclick = () => {
       activeFriend = null;
       supportMode = false;
+      groupBotMode = false;
       $("emojiPicker").classList.add("hidden");
       $("chatDrawer").classList.add("hidden");
       $("subGroups").classList.add("active");
       $("subFriends").classList.remove("active");
+      if ($("subGroupBots")) $("subGroupBots").classList.remove("active");
       if ($("subSupport")) $("subSupport").classList.remove("active");
       $("friendsList").classList.add("hidden");
+      if ($("groupBotList")) $("groupBotList").classList.add("hidden");
       $("groupsPlaceholder").classList.remove("hidden");
       if ($("supportList")) $("supportList").classList.add("hidden");
     };
+
+    if ($("subGroupBots")) {
+      $("subGroupBots").onclick = async () => {
+        activeFriend = null;
+        activeGroupId = null;
+        supportMode = false;
+        groupBotMode = true;
+        $("emojiPicker").classList.add("hidden");
+        $("chatDrawer").classList.add("hidden");
+        $("subGroupBots").classList.add("active");
+        $("subFriends").classList.remove("active");
+        $("subGroups").classList.remove("active");
+        if ($("subSupport")) $("subSupport").classList.remove("active");
+        $("friendsList").classList.add("hidden");
+        $("groupsPlaceholder").classList.add("hidden");
+        if ($("supportList")) $("supportList").classList.add("hidden");
+        $("groupBotList").classList.remove("hidden");
+        renderGroupBotInbox();
+        await loadFriends();
+      };
+    }
 
     function renderFriends() {
       const list = $("friendsList");
@@ -2069,7 +2128,20 @@
         isSupportAdminClient = Boolean(data.isAdmin);
         supportBotName = data.supportBot || "پشتیبانی";
         supportInbox = Array.isArray(data.supportInbox) ? data.supportInbox : [];
+        groupBotInbox = Array.isArray(data.groupBotInbox) ? data.groupBotInbox : [];
         window.__advinGroups = Array.isArray(data.groups) ? data.groups : [];
+        if ($("subGroupBots")) {
+          const botBadge = $("groupBotTabBadge");
+          const unread = Number(data.groupBotInboxUnread || 0);
+          if (botBadge) {
+            if (unread > 0) {
+              botBadge.textContent = unread > 99 ? "99+" : String(unread);
+              botBadge.classList.remove("hidden");
+            } else {
+              botBadge.classList.add("hidden");
+            }
+          }
+        }
         if ($("subSupport")) {
           $("subSupport").classList.remove("hidden");
           const badge = $("supportTabBadge");
@@ -2084,6 +2156,7 @@
           }
         }
         renderFriends();
+        renderGroupBotInbox();
         renderSupportInbox();
         renderGroups();
         renderRequests(inc, out);
@@ -2093,6 +2166,69 @@
         }
       }
     };
+
+    function renderGroupBotInbox() {
+      const list = $("groupBotList");
+      if (!list) return;
+      list.replaceChildren();
+      if (!groupBotInbox.length) {
+        const empty = document.createElement("div");
+        empty.style.cssText = "padding:20px 14px;color:#64748b;font-size:12px;text-align:center;line-height:1.6;";
+        empty.textContent = "پیامی از بات‌های گروه ندارید.";
+        list.appendChild(empty);
+        return;
+      }
+      for (const item of groupBotInbox) {
+        const name = item.username;
+        const row = document.createElement("div");
+        row.className = "friend-row" + (groupBotMode && activeFriend === name ? " active" : "");
+        const dot = document.createElement("span");
+        dot.className = "group-icon";
+        dot.textContent = "🤖";
+        const info = document.createElement("div");
+        info.className = "f-info";
+        const title = document.createElement("div");
+        title.className = "f-name";
+        title.textContent = item.displayName || name;
+        const preview = document.createElement("div");
+        preview.className = "f-sub";
+        preview.textContent = String(item.preview || "").replace(/\s+/g, " ").slice(0, 100) || "پیام جدید";
+        info.append(title, preview);
+        row.append(dot, info);
+        if (Number(item.unread || 0) > 0) {
+          const unread = document.createElement("span");
+          unread.className = "f-unread";
+          unread.textContent = item.unread > 99 ? "99+" : String(item.unread);
+          row.appendChild(unread);
+        }
+        const badge = document.createElement("span");
+        badge.className = "f-badge";
+        badge.textContent = (item.displayName || name || "ب").slice(0, 1).toUpperCase();
+        row.appendChild(badge);
+        row.onclick = () => selectGroupBot(name, item.displayName || name);
+        list.appendChild(row);
+      }
+    }
+
+    async function selectGroupBot(name, displayName) {
+      groupBotMode = true;
+      supportMode = false;
+      activeFriend = name;
+      lastChatMsgSig = "";
+      renderGroupBotInbox();
+      $("friendsList").classList.add("hidden");
+      $("groupsPlaceholder").classList.add("hidden");
+      $("groupBotList").classList.add("hidden");
+      $("supportList").classList.add("hidden");
+      $("chatDrawer").classList.remove("hidden");
+      $("chatTitle").textContent = displayName || name;
+      if ($("chatHeadAvatar")) $("chatHeadAvatar").textContent = "🤖";
+      if ($("chatState")) $("chatState").textContent = "بات گروه";
+      $("chatInput").disabled = false;
+      $("chatSend").disabled = false;
+      $("chatInput").focus();
+      await loadChat(true);
+    }
 
     function renderSupportInbox() {
       const list = $("supportList");
@@ -2140,6 +2276,7 @@
     }
 
     async function selectSupportUser(name) {
+      groupBotMode = false;
       supportMode = true;
       activeFriend = name;
       renderSupportInbox();
@@ -2160,10 +2297,13 @@
     if ($("subSupport")) {
       $("subSupport").onclick = async () => {
         activeGroupId = null;
+        groupBotMode = false;
         $("subSupport").classList.add("active");
         $("subFriends").classList.remove("active");
         $("subGroups").classList.remove("active");
+        if ($("subGroupBots")) $("subGroupBots").classList.remove("active");
         $("friendsList").classList.add("hidden");
+        if ($("groupBotList")) $("groupBotList").classList.add("hidden");
         $("groupsPlaceholder").classList.add("hidden");
         $("chatDrawer").classList.add("hidden");
         if (isSupportAdminClient) {
@@ -2233,7 +2373,7 @@
     let groupChatBusy = false;
 
     function setGroupRoomTab(tab) {
-      const featurePage = tab === "bots";
+      const featurePage = tab === "bots" || tab === "rename";
       if ($("groupRoomTopbar")) $("groupRoomTopbar").classList.toggle("hidden", featurePage);
       if ($("groupRoomTabs")) $("groupRoomTabs").classList.toggle("hidden", featurePage);
       const tabs = {
@@ -2241,12 +2381,14 @@
         members: $("grpTabMembers"),
         admins: $("grpTabAdmins"),
         bots: $("grpTabBots"),
+        rename: $("grpTabRename"),
       };
       const panes = {
         chat: $("groupChatPane"),
         members: $("groupMembersPane"),
         admins: $("groupAdminsPanel"),
         bots: $("groupBotsPanel"),
+        rename: $("groupRenamePanel"),
       };
       for (const k of Object.keys(tabs)) {
         if (tabs[k]) tabs[k].classList.toggle("active", k === tab);
@@ -2260,12 +2402,14 @@
       }
       if (tab === "admins" && typeof renderGroupAdminsPanel === "function") renderGroupAdminsPanel();
       if (tab === "bots" && typeof renderGroupBotsPanel === "function") renderGroupBotsPanel();
+      if (tab === "rename" && typeof renderGroupRenamePanel === "function") renderGroupRenamePanel();
     }
 
     async function openGroupRoom(g) {
       activeGroupId = g.id;
       activeGroupOwner = g.owner || "";
       supportMode = false;
+      groupBotMode = false;
       activeFriend = null;
       $("groupsList").classList.add("hidden");
       $("groupRoom").classList.remove("hidden");
@@ -2285,6 +2429,7 @@
     if ($("grpTabMembers")) $("grpTabMembers").onclick = () => setGroupRoomTab("members");
     if ($("grpTabAdmins")) $("grpTabAdmins").onclick = () => setGroupRoomTab("admins");
     if ($("grpTabBots")) $("grpTabBots").onclick = () => setGroupRoomTab("bots");
+    if ($("grpTabRename")) $("grpTabRename").onclick = () => setGroupRoomTab("rename");
 
     function renderGroupMembersList(memberStatuses, owner) {
       const box = $("groupMembersList");
@@ -2363,6 +2508,10 @@
         const { ok, data } = await api(`/api/groups/chat?groupId=${encodeURIComponent(activeGroupId)}`, null, "GET");
         if (!ok) return;
         activeGroupOwner = data.owner || activeGroupOwner;
+        const meName = localStorage.getItem(USER_KEY) || "";
+        const isGroupOwner = String(meName).trim().toLowerCase() === String(activeGroupOwner).trim().toLowerCase();
+        if ($("groupManagePanel")) $("groupManagePanel").classList.toggle("hidden", !isGroupOwner);
+        if ($("groupInviteLocked")) $("groupInviteLocked").classList.toggle("hidden", isGroupOwner);
         renderGroupMembersList(data.memberStatuses || (data.members || []).map((u) => ({ username: u })), data.owner);
         const log = $("groupChatLog");
         if (!log) return;
@@ -2526,6 +2675,98 @@
       foot.textContent = "دسترسی دستورات مدیریتی بر اساس مجوزهای حساب و گروه بررسی می‌شود.";
       paidCard.appendChild(foot);
       panel.appendChild(paidCard);
+    }
+
+    async function renderGroupRenamePanel() {
+      const panel = $("groupRenamePanel");
+      if (!panel || !activeGroupId) return;
+      panel.replaceChildren();
+
+      const backBtn = document.createElement("button");
+      backBtn.type = "button";
+      backBtn.className = "group-feature-back";
+      backBtn.style.cssText = "align-self:flex-start;margin-bottom:12px;color:#312e81;border-color:#c7d2fe;background:#fff;";
+      backBtn.textContent = "← بازگشت به گروه";
+      backBtn.onclick = () => setGroupRoomTab("chat");
+      panel.appendChild(backBtn);
+
+      const res = await api(`/api/groups/chat?groupId=${encodeURIComponent(activeGroupId)}`, null, "GET");
+      if (!res.ok) {
+        const error = document.createElement("div");
+        error.className = "group-feature-lock";
+        error.textContent = res.data?.error || "اطلاعات گروه بارگذاری نشد.";
+        panel.appendChild(error);
+        return;
+      }
+
+      const data = res.data || {};
+      const card = document.createElement("section");
+      card.className = "group-admin-card";
+      const title = document.createElement("h3");
+      title.className = "group-admin-card-title";
+      title.textContent = "✏️ تغییر نام گروه";
+      const current = document.createElement("div");
+      current.className = "group-admin-muted";
+      current.textContent = "نام فعلی: " + (data.groupName || activeGroupId);
+      card.append(title, current);
+      panel.appendChild(card);
+
+      const canRename = !!data.canRename;
+      if (!canRename) {
+        const locked = document.createElement("div");
+        locked.className = "group-feature-lock";
+        locked.textContent = data.isGroupOwner
+          ? "🔒 تغییر نام گروه یک امکان پولی است و فعلاً برای حساب‌های عادی قفل است."
+          : "🔒 فقط سازنده گروه می‌تواند نام را تغییر دهد. این امکان برای حساب‌های عادی نیز فعلاً قفل است.";
+        panel.appendChild(locked);
+      }
+
+      const form = document.createElement("form");
+      form.className = "group-rename-form";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.maxLength = 40;
+      input.minLength = 2;
+      input.value = data.groupName || "";
+      input.placeholder = "نام جدید گروه";
+      input.disabled = !canRename;
+      const status = document.createElement("div");
+      status.className = "group-admin-muted";
+      status.setAttribute("role", "status");
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.className = "add-res-btn";
+      save.style.cssText = "padding:10px;";
+      save.textContent = "ذخیره نام جدید";
+      save.disabled = !canRename;
+      form.append(input, save, status);
+      card.appendChild(form);
+
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        const name = input.value.trim();
+        if (name.length < 2) {
+          status.textContent = "نام گروه باید حداقل ۲ نویسه باشد.";
+          return;
+        }
+        save.disabled = true;
+        status.textContent = "در حال ذخیره...";
+        const result = await api("/api/groups/rename", { groupId: activeGroupId, name }, "POST");
+        save.disabled = false;
+        if (!result.ok) {
+          status.textContent = result.data?.error || "تغییر نام انجام نشد.";
+          return;
+        }
+        const renamed = result.data?.group?.name || name;
+        $("groupRoomTitle").textContent = renamed;
+        const groups = Array.isArray(window.__advinGroups) ? window.__advinGroups : [];
+        for (const group of groups) {
+          if (group.id === activeGroupId) group.name = renamed;
+        }
+        renderGroups();
+        current.textContent = "نام فعلی: " + renamed;
+        status.textContent = "نام گروه با موفقیت تغییر کرد.";
+      };
     }
 
 
@@ -3004,6 +3245,7 @@
 
     async function selectFriend(name) {
       const isBot = String(name) === supportBotName || String(name).toLowerCase() === "support";
+      groupBotMode = false;
       supportMode = false;
       activeFriend = name;
       lastChatMsgSig = "";
@@ -3029,7 +3271,12 @@
         $("chatDrawer").classList.add("hidden");
         $("chatInput").disabled = true;
         $("chatSend").disabled = true;
-        if ($("subSupport") && $("subSupport").classList.contains("active")) {
+        if (groupBotMode) {
+          groupBotMode = false;
+          $("groupBotList").classList.remove("hidden");
+          renderGroupBotInbox();
+          loadFriends();
+        } else if ($("subSupport") && $("subSupport").classList.contains("active")) {
           supportMode = true;
           $("supportList").classList.remove("hidden");
           loadFriends();
@@ -3065,7 +3312,8 @@
         if (sig === lastChatMsgSig && !forceScroll) {
           if ($("chatState") && data.peerStatus != null) {
             const st = String(data.peerStatus || "offline");
-            if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
+            if (groupBotMode) $("chatState").textContent = "بات گروه";
+            else if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
             else $("chatState").textContent = st === "online" ? "آنلاین" : "آفلاین";
           }
           return;
@@ -3081,7 +3329,8 @@
         const me = (localStorage.getItem(USER_KEY) || "").toLowerCase();
         if ($("chatState")) {
           const st = String(data.peerStatus || "offline");
-          if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
+          if (groupBotMode) $("chatState").textContent = "بات گروه";
+          else if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
           else $("chatState").textContent = st === "online" ? "آنلاین" : "آفلاین";
         }
         if (!msgs.length) {

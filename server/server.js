@@ -2634,6 +2634,22 @@ function canManageGroupAdmins(username, group) {
   return hasGroupModUnlock(username);
 }
 
+function canRenameGroup(username, group) {
+  return isGroupOwner(group, username) && hasGroupModUnlock(username);
+}
+
+function normalizeGroupName(name) {
+  return normalizeSearchText(String(name || "").trim());
+}
+
+function groupNameExists(groups, name, exceptGroupId = "") {
+  const wanted = normalizeGroupName(name);
+  if (!wanted) return false;
+  return Object.entries(groups || {}).some(([id, group]) =>
+    id !== exceptGroupId && group && normalizeGroupName(group.name) === wanted
+  );
+}
+
 function canUseGroupModCommands(username) {
   // سازگاری با چک‌های قدیمی بدون گروه
   return hasGroupModUnlock(username);
@@ -2696,16 +2712,6 @@ function groupClosedRemainingText(group) {
 function deliverLogToGroupOwner(store, group, reporter, note) {
   const owner = String(group.owner || "").trim();
   if (!owner) return null;
-  const ownerKey = normalizeUserKey(owner);
-  // LogBot در لیست دوستان صاحب گروه
-  store.friends = store.friends || {};
-  store.friends[ownerKey] = Array.isArray(store.friends[ownerKey]) ? store.friends[ownerKey] : [];
-  const hasLogBot = store.friends[ownerKey].some((u) => {
-    const name = typeof u === "string" ? u : (u && u.username) ? String(u.username) : "";
-    return normalizeUserKey(name) === normalizeUserKey(LOG_BOT_NAME);
-  });
-  if (!hasLogBot) store.friends[ownerKey].unshift(LOG_BOT_NAME);
-
   const key = pairBucketKey(owner, LOG_BOT_NAME);
   store.chats = store.chats || {};
   store.chats[key] = Array.isArray(store.chats[key]) ? store.chats[key] : [];
@@ -3096,6 +3102,9 @@ function handleGroupCreate(res, me, body) {
   if (name.length < 2) return sendJson(res, 400, { error: "نام گروه حداقل ۲ کاراکتر باشد." });
   const store = loadSocialStore();
   store.groups = store.groups || {};
+  if (groupNameExists(store.groups, name)) {
+    return sendJson(res, 409, { error: "این نام قبلاً برای یک گروه دیگر انتخاب شده است." });
+  }
   const id = `g_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const bots = defaultGroupBotMembers();
   const members = [me, ...bots];
@@ -3131,10 +3140,11 @@ function handleGroupInvite(res, me, body) {
   store.groups = store.groups || {};
   const g = store.groups[groupId];
   if (!g) return sendJson(res, 404, { error: "گروه پیدا نشد." });
+  if (!isGroupOwner(g, me)) {
+    return sendJson(res, 403, { error: "فقط سازنده گروه می‌تواند عضو جدید دعوت کند." });
+  }
   const myKey = normalizeUserKey(me);
   const members = Array.isArray(g.members) ? g.members : [];
-  const isMember = members.some((m) => normalizeUserKey(m) === myKey) || normalizeUserKey(g.owner) === myKey;
-  if (!isMember) return sendJson(res, 403, { error: "شما عضو این گروه نیستید." });
   const uKey = normalizeUserKey(username);
   if (uKey === myKey) return sendJson(res, 400, { error: "نمی‌توانید خودتان را دعوت کنید." });
   if (members.some((m) => normalizeUserKey(m) === uKey)) {
@@ -3153,6 +3163,34 @@ function handleGroupInvite(res, me, body) {
   });
   saveSocialStore(store);
   return sendJson(res, 200, { ok: true, invited: username, groupId, groupName: g.name });
+}
+
+function handleGroupRename(res, me, body) {
+  const groupId = String(body?.groupId || body?.id || "").trim();
+  const name = String(body?.name || "").trim().slice(0, 40);
+  if (!groupId || name.length < 2) {
+    return sendJson(res, 400, { error: "گروه و نام معتبر (حداقل ۲ نویسه) لازم است." });
+  }
+  const store = loadSocialStore();
+  store.groups = store.groups || {};
+  const group = store.groups[groupId];
+  if (!group) return sendJson(res, 404, { error: "گروه پیدا نشد." });
+  if (!isGroupOwner(group, me)) {
+    return sendJson(res, 403, { error: "فقط سازنده گروه می‌تواند نام آن را تغییر دهد." });
+  }
+  if (!canRenameGroup(me, group)) {
+    return sendJson(res, 403, { error: "تغییر نام گروه فعلاً قفل است و نیاز به فعال‌سازی دارد.", locked: true });
+  }
+  if (groupNameExists(store.groups, name, groupId)) {
+    return sendJson(res, 409, { error: "این نام قبلاً برای یک گروه دیگر انتخاب شده است." });
+  }
+  group.name = name;
+  store.groups[groupId] = group;
+  saveSocialStore(store);
+  return sendJson(res, 200, {
+    ok: true,
+    group: { id: groupId, name: group.name, owner: group.owner },
+  });
 }
 
 function handleGroupRespond(res, me, body) {
@@ -3258,6 +3296,8 @@ function handleGroupChatGet(req, res, me) {
     members: g.members || [],
     memberStatuses,
     owner: g.owner,
+    canRename: canRenameGroup(me, g),
+    isGroupOwner: isGroupOwner(g, me),
     messages: messages.slice(-200),
   });
 }
@@ -3540,7 +3580,7 @@ function handleRosterSnapshot(res, me) {
   const friendNamesUnique = [];
   for (const n of friendNames) {
     const k = normalizeUserKey(n);
-    if (!k || seenF.has(k)) continue;
+    if (!k || seenF.has(k) || isGroupBotName(n)) continue;
     seenF.add(k);
     friendNamesUnique.push(n);
   }
@@ -3585,6 +3625,25 @@ function handleRosterSnapshot(res, me) {
       unread,
     };
   });
+  const groupBotInbox = GROUP_BOTS.map((bot) => {
+    const pair = pairBucketKey(me, bot.username);
+    const messages = Array.isArray(store.chats?.[pair]) ? store.chats[pair] : [];
+    const botMessages = messages.filter((message) =>
+      message && normalizeUserKey(message.from) === normalizeUserKey(bot.username)
+    );
+    if (!botMessages.length) return null;
+    const lastMessage = botMessages[botMessages.length - 1];
+    const lastRead = Number((store.readCursors?.[myKeyN] || {})[normalizeUserKey(bot.username)] || 0);
+    const unread = botMessages.filter((message) => Number(message.at || 0) > lastRead).length;
+    return {
+      username: bot.username,
+      displayName: bot.displayName,
+      lastAt: Number(lastMessage.at || 0),
+      preview: String(lastMessage.text || ""),
+      unread,
+    };
+  }).filter(Boolean).sort((a, b) => b.lastAt - a.lastAt);
+  const groupBotInboxUnread = groupBotInbox.reduce((total, item) => total + item.unread, 0);
   let supportUnread = 0;
   const storeMeta = store.supportMeta || {};
   if (!isSupportAdmin(me)) {
@@ -3627,6 +3686,8 @@ function handleRosterSnapshot(res, me) {
     supportInbox,
     supportInboxUnread,
     supportUnread,
+    groupBotInbox,
+    groupBotInboxUnread,
     groups: myGroups,
   });
 }
@@ -4178,6 +4239,12 @@ if (req.method === "POST" && (urlPath === "/api/groups/create" || urlPath === "/
   const me = requireSessionUser(req, res);
   if (!me) return;
   return handleGroupCreate(res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/groups/rename" || urlPath === "/api/roster/groups/rename")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleGroupRename(res, me, body);
 }
 
 if (req.method === "POST" && (urlPath === "/api/groups/invite" || urlPath === "/api/groups/add" || urlPath === "/api/roster/groups/add")) {
