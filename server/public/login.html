@@ -1343,7 +1343,6 @@
               <option value="online" selected>آنلاین</option>
               <option value="busy">مشغول</option>
               <option value="away">مخفی</option>
-              <option value="offline">آفلاین</option>
             </select>
             <span id="lblLoginAs">ورود به عنوان</span>
           </div>
@@ -1402,7 +1401,6 @@
               <select id="statusSel" class="status-select">
                 <option value="online">آنلاین</option>
                 <option value="away">مخفی</option>
-                <option value="offline">آفلاین</option>
               </select>
             </div>
             <div id="statusSub" class="sub-status">آماده در شبکه محلی</div>
@@ -1633,12 +1631,11 @@
       const selectedPresence = $("loginPresenceSelect")?.value || "online";
       const statusSelect = $("statusSel");
       if (statusSelect) {
-        statusSelect.value = ["away", "offline"].includes(selectedPresence) ? selectedPresence : "online";
+        statusSelect.value = selectedPresence === "away" ? "away" : "online";
         $("statusDot").classList.toggle("away", statusSelect.value === "away");
-        $("statusDot").classList.toggle("offline", statusSelect.value === "offline");
         $("statusSub").textContent = statusSelect.value === "away"
           ? "مخفی برای کاربران عادی"
-          : (statusSelect.value === "offline" ? "آفلاین" : "آنلاین در پلتفرم");
+          : "آنلاین در پلتفرم";
       }
       // mark self online so friends list is accurate
       api("/api/presence", { status: (statusSelect && statusSelect.value) || "online" }, "POST").catch(() => {});
@@ -1738,10 +1735,9 @@
     $("statusSel").onchange = async () => {
       const val = $("statusSel").value;
       $("statusDot").classList.toggle("away", val === "away");
-      $("statusDot").classList.toggle("offline", val === "offline");
       $("statusSub").textContent = val === "away"
         ? "مخفی برای کاربران عادی"
-        : (val === "offline" ? "آفلاین" : "آنلاین در پلتفرم");
+        : "آنلاین در پلتفرم";
       await api("/api/presence", { status: val });
     };
 
@@ -3577,7 +3573,7 @@
       const presSel = $("loginPresenceSelect");
       if (presSel) {
         const savedPresence = localStorage.getItem("advin_login_presence");
-        if (savedPresence && ["online", "busy", "away", "offline"].includes(savedPresence)) {
+        if (savedPresence && ["online", "busy", "away"].includes(savedPresence)) {
           presSel.value = savedPresence;
         }
         presSel.addEventListener("change", () => {
