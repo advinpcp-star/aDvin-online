@@ -1117,6 +1117,7 @@
       if (ev.target === document.getElementById("plEditModal")) closePlEditor();
     });
     document.getElementById("plEditSave").addEventListener("click", async () => {
+      console.log("[PL] save click fired");
       const msg = document.getElementById("plEditMsg");
       const okMsg = document.getElementById("plEditOk");
       clearAlert(msg);
@@ -1164,7 +1165,8 @@
         // let the "به‌روزرسانی شد" line be read, then close the editor
         setTimeout(closePlEditor, 900);
       } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(msg, "err", "خطا در ذخیره تغییر.");
+        console.error("[PL] save error", err);
+        if (err.message !== "UNAUTHORIZED") setAlert(msg, "err", "خطا در ذخیره تغییر: " + (err && err.message ? err.message : ""));
       }
     });
 
