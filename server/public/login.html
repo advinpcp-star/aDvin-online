@@ -761,7 +761,7 @@
 
         <form id="loginForm">
           <div class="field"><input id="loginUser" class="input" placeholder="نام کاربری" required /></div>
-          <div class="field"><input id="loginPass" class="input" type="password" placeholder="رمز عبور" required /></div>
+          <div class="field"><input id="loginPass" class="input" type="password" placeholder="رمز عبور" required / autocomplete="new-password"></div>
           <div class="field"><button type="button" id="toRecover" class="link-btn">فراموشی رمز؟</button></div>
           <button class="btn" type="submit">ورود</button>
           <button type="button" id="toReg" class="btn btn-ghost">ساخت اکانت جدید</button>
@@ -769,8 +769,8 @@
 
         <form id="regForm" class="hidden">
           <div class="field"><input id="regUser" class="input" placeholder="نام کاربری" required /></div>
-          <div class="field"><input id="regPass" class="input" type="password" placeholder="رمز عبور" required /></div>
-          <div class="field"><input id="regPass2" class="input" type="password" placeholder="تکرار رمز عبور" required /></div>
+          <div class="field"><input id="regPass" class="input" type="password" placeholder="رمز عبور" required / autocomplete="new-password"></div>
+          <div class="field"><input id="regPass2" class="input" type="password" placeholder="تکرار رمز عبور" required / autocomplete="new-password"></div>
           <div class="field"><input id="q1" class="input" placeholder="سوال ۱: اسم دوست صمیمی‌ات؟" required /></div>
           <div class="field"><input id="q2" class="input" placeholder="سوال ۲: شهر مورد علاقه‌ات؟" required /></div>
           <div class="field"><input id="q3" class="input" placeholder="سوال ۳: عدد یا کلمه رمزی؟" required /></div>
@@ -788,7 +788,7 @@
           <div class="field"><input id="rq1" class="input" placeholder="جواب سوال ۱" required /></div>
           <div class="field"><input id="rq2" class="input" placeholder="جواب سوال ۲" required /></div>
           <div class="field"><input id="rq3" class="input" placeholder="جواب سوال ۳" required /></div>
-          <div class="field"><input id="recPass" class="input" type="password" placeholder="رمز جدید" required /></div>
+          <div class="field"><input id="recPass" class="input" type="password" placeholder="رمز جدید" required / autocomplete="new-password"></div>
           <button class="btn" type="submit">تغییر رمز</button>
           <button type="button" id="backFromRec" class="btn btn-ghost">بازگشت</button>
         </form>

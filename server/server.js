@@ -2898,6 +2898,16 @@ function requireSessionUser(req, res) {
   return sess.username;
 }
 
+function normalizeSearchText(v) {
+  return String(v || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\u200c\u200f]/g, "")
+    .replace(/ي/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[\s_-]+/g, "");
+}
+
 async function collectAllKnownUsernames() {
   const seen = new Set();
   const out = [];
@@ -2925,8 +2935,20 @@ async function collectAllKnownUsernames() {
 
   try {
     const sStore = loadSocialStore();
-    for (const k of Object.keys(sStore.friends || {})) addName(k);
+    for (const [k, arr] of Object.entries(sStore.friends || {})) {
+      addName(k);
+      if (Array.isArray(arr)) arr.forEach((u) => addName(u && u.username ? u.username : u));
+    }
     for (const k of Object.keys(sStore.presence || {})) addName(k);
+    for (const [k, arr] of Object.entries(sStore.requests || {})) {
+      addName(k);
+      if (Array.isArray(arr)) {
+        arr.forEach((r) => addName(r && r.from ? r.from : r));
+      }
+    }
+    for (const k of Object.keys(sStore.chats || {})) {
+      for (const part of String(k).split("__")) addName(part);
+    }
   } catch {}
 
   if (process.env.DATABASE_URL && typeof pool !== "undefined" && pool) {
@@ -2983,10 +3005,19 @@ if (req.method === "GET" && urlPath === "/api/users/search") {
   const reqUrlObj = new URL(req.url || "/", "http://localhost");
   const q = String(reqUrlObj.searchParams.get("q") || "").trim();
   const qKey = normalizeUserKey(q);
+  const qNorm = normalizeSearchText(q);
   const myKey = normalizeUserKey(me);
   const allUsers = (await collectAllKnownUsernames()).filter((u) => normalizeUserKey(u) !== myKey);
-  const filtered = qKey
-    ? allUsers.filter((u) => normalizeUserKey(u).includes(qKey) || u.toLowerCase().includes(q.toLowerCase()))
+  const filtered = qKey || qNorm
+    ? allUsers.filter((u) => {
+        const uKey = normalizeUserKey(u);
+        const uNorm = normalizeSearchText(u);
+        return (
+          (qKey && uKey.includes(qKey)) ||
+          (qNorm && uNorm.includes(qNorm)) ||
+          u.toLowerCase().includes(q.toLowerCase())
+        );
+      })
     : allUsers;
   return sendJson(res, 200, { users: filtered.slice(0, 25) });
 }
