@@ -2592,7 +2592,20 @@ function handleRosterSnapshot(res, me) {
   store.friends = store.friends || {};
   store.requests = store.requests || {};
   const myKey = normalizeUserKey(me);
-  const friendNames = Array.isArray(store.friends[myKey]) ? store.friends[myKey] : [];
+  const rawFriends = Array.isArray(store.friends[myKey]) ? store.friends[myKey] : [];
+  const friendNames = rawFriends
+    .map((u) => (typeof u === "string" ? u : (u && u.username) ? String(u.username) : ""))
+    .map((u) => String(u || "").trim())
+    .filter(Boolean);
+  // de-dupe by normalized key
+  const seenF = new Set();
+  const friendNamesUnique = [];
+  for (const n of friendNames) {
+    const k = normalizeUserKey(n);
+    if (!k || seenF.has(k)) continue;
+    seenF.add(k);
+    friendNamesUnique.push(n);
+  }
   const incomingRequests = [];
   const outgoingRequests = [];
 
@@ -2615,7 +2628,7 @@ function handleRosterSnapshot(res, me) {
   }
 
   return sendJson(res, 200, {
-    friends: friendNames.map((username) => ({
+    friends: friendNamesUnique.map((username) => ({
       username,
       status: store.presence?.[normalizeUserKey(username)] || socialPresence.get(normalizeUserKey(username)) || "online",
     })),
@@ -2638,13 +2651,24 @@ async function handleRosterInvite(req, res, me, body) {
   const store = loadSocialStore();
   store.friends = store.friends || {};
   store.requests = store.requests || {};
-  store.friends[myKey] = Array.isArray(store.friends[myKey]) ? store.friends[myKey] : [];
-  if (store.friends[myKey].some((u) => normalizeUserKey(u) === targetKey)) {
-    return sendJson(res, 409, { error: "این کاربر در لیست شماست." });
+  // normalize friends list entries (string or {username})
+  const rawMyFriends = Array.isArray(store.friends[myKey]) ? store.friends[myKey] : [];
+  store.friends[myKey] = rawMyFriends
+    .map((u) => (typeof u === "string" ? u : (u && u.username) ? String(u.username) : ""))
+    .filter(Boolean);
+  const alreadyFriend = store.friends[myKey].some((u) => normalizeUserKey(u) === targetKey);
+  if (alreadyFriend) {
+    // ensure reverse link exists too
+    store.friends[targetKey] = Array.isArray(store.friends[targetKey]) ? store.friends[targetKey] : [];
+    if (!store.friends[targetKey].some((u) => normalizeUserKey(u) === myKey)) {
+      store.friends[targetKey].push(me);
+      saveSocialStore(store);
+    }
+    return sendJson(res, 200, { ok: true, already: true, message: "این کاربر در لیست دوستان شماست." });
   }
 
   store.requests[targetKey] = Array.isArray(store.requests[targetKey]) ? store.requests[targetKey] : [];
-  if (store.requests[targetKey].some((r) => normalizeUserKey(r?.from || r) === myKey)) {
+  if (store.requests[targetKey].some((r) => normalizeUserKey(typeof r === "string" ? r : (r?.from || "")) === myKey)) {
     return sendJson(res, 409, { error: "دعوت قبلاً ثبت شده است." });
   }
 

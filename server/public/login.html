@@ -1236,13 +1236,13 @@
     function renderFriends() {
       const list = $("friendsList");
       list.replaceChildren();
-      const filtered = allFriends.filter((f) => {
-        const name = typeof f === "string" ? f : f.username;
-        return !q || name.toLowerCase().includes(q);
+      const filtered = (allFriends || []).filter((f) => {
+        const name = typeof f === "string" ? f : (f && f.username);
+        return Boolean(name);
       });
       for (const f of filtered) {
-        const name = typeof f === "string" ? f : f.username;
-        const st = typeof f === "object" && f.status === "away" ? "away" : "online";
+        const name = typeof f === "string" ? f : (f && f.username);
+        const st = typeof f === "object" && f && f.status === "away" ? "away" : "online";
         const row = document.createElement("div");
         row.className = "friend-row" + (activeFriend === name ? " active" : "");
 
@@ -1506,12 +1506,16 @@
           ev.stopPropagation();
           quickAddBtn.disabled = true;
           const res = await api("/api/friends/request", { username: name }, "POST");
-          if (res.ok) {
+          if (res.ok || res.data?.already) {
             closeAddFriendModal();
             await loadFriends();
           } else {
             quickAddBtn.disabled = false;
-            $("modalMsg").textContent = res.data?.error || "ارسال درخواست انجام نشد.";
+            const err = res.data?.error || "ارسال درخواست انجام نشد.";
+            $("modalMsg").textContent = err;
+            if (res.status === 409 || (err && err.indexOf("لیست") !== -1)) {
+              await loadFriends();
+            }
           }
         };
 
@@ -1573,12 +1577,19 @@
     $("modalSendReqBtn").onclick = async () => {
       const target = (addFriendTarget || $("modalFriendInput").value || "").trim();
       if (!target) return;
+      $("modalSendReqBtn").disabled = true;
       const res = await api("/api/friends/request", { username: target }, "POST");
-      if (res.ok) {
+      if (res.ok || res.data?.already) {
         closeAddFriendModal();
         await loadFriends();
-      } else {
-        $("modalMsg").textContent = res.data?.error || "ارسال درخواست انجام نشد.";
+        return;
+      }
+      $("modalSendReqBtn").disabled = false;
+      const err = res.data?.error || "ارسال درخواست انجام نشد.";
+      $("modalMsg").textContent = err;
+      // اگر گفت در لیست است، لیست را رفرش کن تا اگر واقعاً هست دیده شود
+      if (res.status === 409 || (err && err.indexOf("لیست") !== -1)) {
+        await loadFriends();
       }
     };
 
