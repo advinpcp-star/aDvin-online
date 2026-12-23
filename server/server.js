@@ -2526,7 +2526,470 @@ function appendSupportMessage(store, userName, fromRole, text) {
   return msg;
 }
 
+// --- Group bots (Telegram-like) ---
+// Later can gate with premium/paid flags per bot.
+const GROUP_BOTS = [
+  {
+    id: "bot_helper",
+    username: "HelperBot",
+    displayName: "بات راهنما",
+    free: true,
+    description: "دستورات کمکی گروه",
+  },
+  {
+    id: "bot_stats",
+    username: "StatsBot",
+    displayName: "بات آمار",
+    free: true,
+    description: "آمار اعضا و پیام‌ها",
+  },
+  {
+    id: "bot_log",
+    username: "LogBot",
+    displayName: "بات لاگ",
+    free: true,
+    description: "ارسال گزارش گروه به صاحب گروه",
+  },
+];
+
+const LOG_BOT_NAME = "LogBot";
+
+// امکانات ادمین گروه: فعلا فقط برای سازنده رایگان؛ بقیه پولی و غیرفعال
+function isGroupOwner(group, username) {
+  if (!group) return false;
+  return normalizeUserKey(group.owner) === normalizeUserKey(username);
+}
+
+function isSystemAdminUser(username) {
+  return isSupportAdmin(username) || isAdminUser(username) || normalizeUserKey(username) === "admin";
+}
+
+function canUsePaidGroupMods(username) {
+  // بعداً: چک اشتراک/خرید امکانات مدیریت گروه و تب ادمین‌ها
+  return false;
+}
+
+// باز بودن امکانات پولی مدیریت (kick/mute/close و تب ادمین) برای این کاربر
+function hasGroupModUnlock(username) {
+  if (isSystemAdminUser(username)) return true;
+  return canUsePaidGroupMods(username);
+}
+
+function getGroupAdminsMap(group) {
+  if (!group.groupAdmins || typeof group.groupAdmins !== "object") group.groupAdmins = {};
+  return group.groupAdmins;
+}
+
+function getGroupAdminPerms(group, username) {
+  const map = getGroupAdminsMap(group);
+  const rec = map[normalizeUserKey(username)];
+  if (!rec || !Array.isArray(rec.perms)) return [];
+  return rec.perms.map((p) => String(p).toLowerCase());
+}
+
+function isAppointedGroupAdmin(group, username) {
+  return getGroupAdminPerms(group, username).length > 0;
+}
+
+// آیا این کاربر این دستور مدیریتی را در این گروه می‌تواند؟
+function canRunGroupModCommand(username, group, cmd) {
+  const c = String(cmd || "").toLowerCase();
+  // ادمین سیستم: همه چیز
+  if (isSystemAdminUser(username)) return true;
+  // سازنده با آنلاک پولی
+  if (isGroupOwner(group, username) && hasGroupModUnlock(username)) return true;
+  // ادمین منصوب‌شده با پرمیشن همان دستور
+  const perms = getGroupAdminPerms(group, username);
+  if (perms.includes(c)) return true;
+  // aliases
+  if (c === "اخراج" && perms.includes("kick")) return true;
+  if (c === "خفه" && perms.includes("mute")) return true;
+  if ((c === "آزاد") && perms.includes("unmute")) return true;
+  if ((c === "بستن") && perms.includes("closegp")) return true;
+  if ((c === "بازکردن") && perms.includes("opengp")) return true;
+  return false;
+}
+
+// سازنده + آنلاک پولی (یا ادمین سیستم) می‌تواند ادمین منصوب کند
+function canManageGroupAdmins(username, group) {
+  if (!isGroupOwner(group, username) && !isSystemAdminUser(username)) return false;
+  // فقط سازنده واقعی منصوب می‌کند؛ ادمین سیستم اگر سازنده نیست فقط اگر unlock دارد و... user said فقط سازنده
+  if (!isGroupOwner(group, username)) return false;
+  return hasGroupModUnlock(username);
+}
+
+function canUseGroupModCommands(username) {
+  // سازگاری با چک‌های قدیمی بدون گروه
+  return hasGroupModUnlock(username);
+}
+
+
+function getGroupMutes(group) {
+  if (!group.mutes || typeof group.mutes !== "object") group.mutes = {};
+  return group.mutes;
+}
+
+function isUserMutedInGroup(group, username) {
+  const mutes = getGroupMutes(group);
+  const key = normalizeUserKey(username);
+  const exp = mutes[key];
+  if (exp == null) return false;
+  if (exp === true || exp === 0) return true; // permanent
+  const until = Number(exp);
+  if (!Number.isFinite(until)) return false;
+  if (Date.now() >= until) {
+    delete mutes[key];
+    return false;
+  }
+  return true;
+}
+
+function muteRemainingText(group, username) {
+  const mutes = getGroupMutes(group);
+  const exp = mutes[normalizeUserKey(username)];
+  if (exp === true || exp === 0) return "دائمی";
+  const until = Number(exp);
+  if (!Number.isFinite(until)) return "";
+  const sec = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  if (sec < 60) return sec + " ثانیه";
+  if (sec < 3600) return Math.ceil(sec / 60) + " دقیقه";
+  return Math.ceil(sec / 3600) + " ساعت";
+}
+
+
+function deliverLogToGroupOwner(store, group, reporter, note) {
+  const owner = String(group.owner || "").trim();
+  if (!owner) return null;
+  const ownerKey = normalizeUserKey(owner);
+  // LogBot در لیست دوستان صاحب گروه
+  store.friends = store.friends || {};
+  store.friends[ownerKey] = Array.isArray(store.friends[ownerKey]) ? store.friends[ownerKey] : [];
+  const hasLogBot = store.friends[ownerKey].some((u) => {
+    const name = typeof u === "string" ? u : (u && u.username) ? String(u.username) : "";
+    return normalizeUserKey(name) === normalizeUserKey(LOG_BOT_NAME);
+  });
+  if (!hasLogBot) store.friends[ownerKey].unshift(LOG_BOT_NAME);
+
+  const key = pairBucketKey(owner, LOG_BOT_NAME);
+  store.chats = store.chats || {};
+  store.chats[key] = Array.isArray(store.chats[key]) ? store.chats[key] : [];
+  const lines = [
+    "📋 لاگ گروه «" + (group.name || "") + "»",
+    "از: " + reporter,
+  ];
+  if (note) {
+    lines.push("پیام:");
+    lines.push(String(note));
+  } else {
+    lines.push("(بدون توضیح اضافه)");
+  }
+  const message = {
+    id: Date.now() + "_log_" + Math.random().toString(36).slice(2, 8),
+    from: LOG_BOT_NAME,
+    to: owner,
+    text: lines.join(String.fromCharCode(10)).slice(0, 2000),
+    at: Date.now(),
+    type: "log",
+    isBot: true,
+    groupId: group.id || "",
+    groupName: group.name || "",
+    reporter,
+  };
+  store.chats[key].push(message);
+  if (store.chats[key].length > 500) store.chats[key] = store.chats[key].slice(-500);
+  return message;
+}
+
+function isGroupBotName(name) {
+  const k = normalizeUserKey(name);
+  return GROUP_BOTS.some((b) => normalizeUserKey(b.username) === k);
+}
+
+function defaultGroupBotMembers() {
+  return GROUP_BOTS.filter((b) => b.free).map((b) => b.username);
+}
+
+function findGroupBot(name) {
+  const k = normalizeUserKey(name);
+  return GROUP_BOTS.find((b) => normalizeUserKey(b.username) === k) || null;
+}
+
+function pushGroupBotMessage(store, groupId, botUsername, text) {
+  store.groupChats = store.groupChats || {};
+  store.groupChats[groupId] = Array.isArray(store.groupChats[groupId]) ? store.groupChats[groupId] : [];
+  const message = {
+    id: `${Date.now()}_bot_${Math.random().toString(36).slice(2, 8)}`,
+    from: botUsername,
+    groupId,
+    text: String(text || "").slice(0, 4000),
+    at: Date.now() + 1,
+    type: "bot",
+    isBot: true,
+  };
+  store.groupChats[groupId].push(message);
+  if (store.groupChats[groupId].length > 500) {
+    store.groupChats[groupId] = store.groupChats[groupId].slice(-500);
+  }
+  return message;
+}
+
+function runGroupBotCommands(store, groupId, me, text) {
+  const g = store.groups && store.groups[groupId];
+  if (!g) return [];
+  const members = Array.isArray(g.members) ? g.members : [];
+  const raw = String(text || "").trim();
+  if (!raw.startsWith("/")) return [];
+
+  // parse: /cmd or /cmd@BotName args
+  const m = raw.match(/^\/([a-zA-Z0-9_]+)(?:@([a-zA-Z0-9_]+))?(?:\s+([\s\S]*))?$/);
+  if (!m) return [];
+  const cmd = String(m[1] || "").toLowerCase();
+  const targetBot = m[2] ? String(m[2]) : null;
+  const args = String(m[3] || "").trim();
+
+  const replies = [];
+  const botsInGroup = members.filter((name) => isGroupBotName(name));
+  if (!botsInGroup.length) return [];
+
+  const wantBots = targetBot
+    ? botsInGroup.filter((n) => normalizeUserKey(n) === normalizeUserKey(targetBot))
+    : botsInGroup;
+
+  for (const botName of wantBots) {
+    const bot = findGroupBot(botName);
+    if (!bot) continue;
+
+    if (cmd === "start" || cmd === "help" || cmd === "راهنما") {
+      if (normalizeUserKey(bot.username) === normalizeUserKey("HelperBot") || !targetBot) {
+        if (normalizeUserKey(bot.username) === normalizeUserKey("HelperBot") || targetBot) {
+          replies.push(pushGroupBotMessage(store, groupId, bot.username,
+            `سلام ${me} 👋\nمن ${bot.displayName} هستم.\n\nدستورات:\n/help — راهنما\n/members — لیست اعضا\n/ping — تست\n/id — شناسه گروه\n/stats — آمار گروه (StatsBot)\n/log متن — گزارش به صاحب گروه (پولی)\n/kick نام — اخراج (پولی)\n/mute نام [دقیقه] — خفه\n/unmute نام — رفع خفه`));
+          if (!targetBot) break; // one help from helper is enough
+        }
+      }
+      if (normalizeUserKey(bot.username) === normalizeUserKey("StatsBot") && targetBot) {
+        replies.push(pushGroupBotMessage(store, groupId, bot.username,
+          `دستورات ${bot.displayName}:\n/stats — آمار\n/members — اعضا`));
+      }
+      continue;
+    }
+
+    if (cmd === "ping") {
+      replies.push(pushGroupBotMessage(store, groupId, bot.username, `pong ✅ (${bot.displayName})`));
+      if (!targetBot) break;
+      continue;
+    }
+
+    if (cmd === "id") {
+      replies.push(pushGroupBotMessage(store, groupId, bot.username,
+        `گروه: ${g.name}\nشناسه: ${groupId}\nسازنده: ${g.owner}`));
+      if (!targetBot) break;
+      continue;
+    }
+
+    if (cmd === "members" || cmd === "اعضا") {
+      const lines = members.map((u) => {
+        if (isGroupBotName(u)) return `• ${u} (بات)`;
+        if (normalizeUserKey(u) === normalizeUserKey(g.owner)) return `• ${u} (سازنده)`;
+        return `• ${u}`;
+      });
+      replies.push(pushGroupBotMessage(store, groupId, bot.username,
+        `اعضای «${g.name}» (${members.length}):\n${lines.join("\n")}`));
+      if (!targetBot) break;
+      continue;
+    }
+
+    if (cmd === "stats" || cmd === "آمار") {
+      if (normalizeUserKey(bot.username) !== normalizeUserKey("StatsBot") && targetBot) continue;
+      if (normalizeUserKey(bot.username) !== normalizeUserKey("StatsBot") && !targetBot) {
+        // prefer stats bot if present
+        if (botsInGroup.some((n) => normalizeUserKey(n) === normalizeUserKey("StatsBot"))) continue;
+      }
+      const msgs = Array.isArray(store.groupChats[groupId]) ? store.groupChats[groupId] : [];
+      const humans = members.filter((u) => !isGroupBotName(u)).length;
+      const bots = members.filter((u) => isGroupBotName(u)).length;
+      const byUser = {};
+      for (const msg of msgs) {
+        const f = String(msg.from || "");
+        if (!f || isGroupBotName(f)) continue;
+        byUser[f] = (byUser[f] || 0) + 1;
+      }
+      const top = Object.entries(byUser).sort((a, b) => b[1] - a[1]).slice(0, 5)
+        .map(([u, c], i) => `${i + 1}. ${u}: ${c}`).join("\n") || "—";
+      const responder = botsInGroup.find((n) => normalizeUserKey(n) === normalizeUserKey("StatsBot")) || bot.username;
+      if (normalizeUserKey(bot.username) !== normalizeUserKey(responder) && !targetBot) continue;
+      replies.push(pushGroupBotMessage(store, groupId, responder,
+        `📊 آمار «${g.name}»\nاعضای انسانی: ${humans}\nبات‌ها: ${bots}\nکل پیام‌ها: ${msgs.length}\n\nفعال‌ترین‌ها:\n${top}`));
+      if (!targetBot) break;
+      continue;
+    }
+
+    if (cmd === "log" || cmd === "لاگ") {
+      // ensure LogBot is member of group (for older groups created before LogBot)
+      if (!members.some((n) => normalizeUserKey(n) === normalizeUserKey(LOG_BOT_NAME))) {
+        members.push(LOG_BOT_NAME);
+        g.members = members;
+        store.groups[groupId] = g;
+        botsInGroup.push(LOG_BOT_NAME);
+      }
+      // /log پولی است — فقط ادمین سیستم / سازنده با اشتراک / ادمین گروه با پرم log
+      if (!canRunGroupModCommand(me, g, "log")) {
+        replies.push(pushGroupBotMessage(store, groupId, LOG_BOT_NAME,
+          "🔒 دستور /log قفل است و پولی می‌باشد.\nفقط ادمین سیستم رایگان است؛ برای بقیه بعداً با پرداخت فعال می‌شود."));
+        if (!targetBot) break;
+        continue;
+      }
+      const isLogBot = normalizeUserKey(bot.username) === normalizeUserKey(LOG_BOT_NAME);
+      if (!isLogBot && targetBot) continue;
+      if (!isLogBot && !targetBot) {
+        if (botsInGroup.some((n) => normalizeUserKey(n) === normalizeUserKey(LOG_BOT_NAME))) {
+          if (normalizeUserKey(bot.username) !== normalizeUserKey(LOG_BOT_NAME)) continue;
+        }
+      }
+      const note = args || "";
+      const delivered = deliverLogToGroupOwner(store, g, me, note);
+      if (delivered) {
+        replies.push(pushGroupBotMessage(store, groupId, LOG_BOT_NAME,
+          "✅ لاگ برای صاحب گروه («" + (g.owner || "") + "») ارسال شد."));
+      } else {
+        replies.push(pushGroupBotMessage(store, groupId, bot.username,
+          "❌ ارسال لاگ ناموفق بود (صاحب گروه پیدا نشد)."));
+      }
+      if (!targetBot) break;
+      continue;
+    }
+
+    // --- moderation: kick / mute / unmute (free only for group owner; others paid=disabled) ---
+    if (cmd === "kick" || cmd === "mute" || cmd === "unmute" || cmd === "اخراج" || cmd === "خفه" || cmd === "آزاد") {
+      const responder = botsInGroup.find((n) => normalizeUserKey(n) === normalizeUserKey("HelperBot")) || bot.username;
+      if (normalizeUserKey(bot.username) !== normalizeUserKey(responder) && !targetBot) continue;
+      if (targetBot && normalizeUserKey(bot.username) !== normalizeUserKey(targetBot)) continue;
+
+      if (!canRunGroupModCommand(me, g, cmd === "اخراج" ? "kick" : cmd === "خفه" ? "mute" : cmd === "آزاد" ? "unmute" : cmd)) {
+        replies.push(pushGroupBotMessage(store, groupId, responder,
+          "🔒 این دستور برای شما فعال نیست.\nفقط ادمین سیستم / سازنده با اشتراک / ادمین گروه با دسترسی مربوطه."));
+        if (!targetBot) break;
+        continue;
+      }
+
+      // parse: /kick user   /mute user 10   /unmute user
+      const parts = String(args || "").trim().split(/\s+/).filter(Boolean);
+      const targetName = parts[0] || "";
+      if (!targetName) {
+        replies.push(pushGroupBotMessage(store, groupId, responder,
+          "فرمت:\n/kick نام\n/mute نام [دقیقه]\n/unmute نام"));
+        if (!targetBot) break;
+        continue;
+      }
+      if (isGroupBotName(targetName)) {
+        replies.push(pushGroupBotMessage(store, groupId, responder, "نمی‌توان روی بات‌ها این کار را کرد."));
+        if (!targetBot) break;
+        continue;
+      }
+      const tKey = normalizeUserKey(targetName);
+      if (tKey === normalizeUserKey(g.owner)) {
+        replies.push(pushGroupBotMessage(store, groupId, responder, "نمی‌توان سازنده گروه را هدف گرفت."));
+        if (!targetBot) break;
+        continue;
+      }
+      const memberHit = members.find((m) => normalizeUserKey(m) === tKey);
+      if (!memberHit && cmd !== "unmute" && cmd !== "آزاد") {
+        replies.push(pushGroupBotMessage(store, groupId, responder, "این کاربر عضو گروه نیست: " + targetName));
+        if (!targetBot) break;
+        continue;
+      }
+
+      if (cmd === "kick" || cmd === "اخراج") {
+        g.members = members.filter((m) => normalizeUserKey(m) !== tKey);
+        const mutes = getGroupMutes(g);
+        delete mutes[tKey];
+        store.groups[groupId] = g;
+        replies.push(pushGroupBotMessage(store, groupId, responder,
+          "🚪 " + (memberHit || targetName) + " از گروه اخراج شد. (توسط " + me + ")"));
+        if (!targetBot) break;
+        continue;
+      }
+
+      if (cmd === "mute" || cmd === "خفه") {
+        const mutes = getGroupMutes(g);
+        let minutes = parts[1] != null ? Number(parts[1]) : 0;
+        if (!Number.isFinite(minutes) || minutes < 0) minutes = 0;
+        if (minutes > 0) {
+          mutes[tKey] = Date.now() + Math.floor(minutes * 60 * 1000);
+          store.groups[groupId] = g;
+          replies.push(pushGroupBotMessage(store, groupId, responder,
+            "🔇 " + (memberHit || targetName) + " برای " + minutes + " دقیقه خفه شد. (توسط " + me + ")"));
+        } else {
+          mutes[tKey] = true; // permanent until unmute
+          store.groups[groupId] = g;
+          replies.push(pushGroupBotMessage(store, groupId, responder,
+            "🔇 " + (memberHit || targetName) + " تا اطلاع ثانوی خفه شد. (توسط " + me + ")"));
+        }
+        if (!targetBot) break;
+        continue;
+      }
+
+      if (cmd === "unmute" || cmd === "آزاد") {
+        const mutes = getGroupMutes(g);
+        if (mutes[tKey] == null) {
+          replies.push(pushGroupBotMessage(store, groupId, responder, "این کاربر خفه نیست."));
+        } else {
+          delete mutes[tKey];
+          store.groups[groupId] = g;
+          replies.push(pushGroupBotMessage(store, groupId, responder,
+            "🔊 " + targetName + " از خفه خارج شد. (توسط " + me + ")"));
+        }
+        if (!targetBot) break;
+        continue;
+      }
+    }
+
+    // --- close / open group (paid; free only for system admin) ---
+    if (cmd === "closegp" || cmd === "opengp" || cmd === "بستن" || cmd === "بازکردن") {
+      const responder = botsInGroup.find((n) => normalizeUserKey(n) === normalizeUserKey("HelperBot")) || bot.username;
+      if (normalizeUserKey(bot.username) !== normalizeUserKey(responder) && !targetBot) continue;
+      if (targetBot && normalizeUserKey(bot.username) !== normalizeUserKey(targetBot)) continue;
+
+      if (!canRunGroupModCommand(me, g, cmd === "بستن" ? "closegp" : cmd === "بازکردن" ? "opengp" : cmd)) {
+        replies.push(pushGroupBotMessage(store, groupId, responder,
+          "🔒 دستور بستن/باز کردن گروه برای شما فعال نیست."));
+        if (!targetBot) break;
+        continue;
+      }
+
+      if (cmd === "opengp" || cmd === "بازکردن") {
+        g.closedUntil = 0;
+        store.groups[groupId] = g;
+        replies.push(pushGroupBotMessage(store, groupId, responder,
+          "🔓 گروه باز شد. می‌توانید چت کنید.\nتوسط: " + me));
+        if (!targetBot) break;
+        continue;
+      }
+
+      // closegp [hours]
+      const parts = String(args || "").trim().split(/\s+/).filter(Boolean);
+      let hours = parts[0] != null ? Number(parts[0]) : 0;
+      if (!Number.isFinite(hours) || hours <= 0) {
+        replies.push(pushGroupBotMessage(store, groupId, responder,
+          "فرمت: /closegp ساعت\nمثال: /closegp 12"));
+        if (!targetBot) break;
+        continue;
+      }
+      if (hours > 24 * 30) hours = 24 * 30; // max 30 days
+      g.closedUntil = Date.now() + Math.floor(hours * 3600 * 1000);
+      store.groups[groupId] = g;
+      replies.push(pushGroupBotMessage(store, groupId, responder,
+        "🔒 گروه بسته شد تا " + hours + " ساعت دیگر.\nدر این مدت کسی نمی‌تواند در گروه حرف بزند.\nتوسط: " + me + "\nبرای باز کردن زودتر: /opengp"));
+      if (!targetBot) break;
+      continue;
+    }
+  }
+
+  return replies;
+}
+
 function listUserGroups(store, username) {
+
   const myKey = normalizeUserKey(username);
   store.groups = store.groups && typeof store.groups === "object" ? store.groups : {};
   const out = [];
@@ -2553,15 +3016,29 @@ function handleGroupCreate(res, me, body) {
   const store = loadSocialStore();
   store.groups = store.groups || {};
   const id = `g_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  const bots = defaultGroupBotMembers();
+  const members = [me, ...bots];
   store.groups[id] = {
     id,
     name,
     owner: me,
-    members: [me],
+    members,
+    bots: bots.slice(),
     createdAt: Date.now(),
   };
+  // welcome message from helper bot
+  store.groupChats = store.groupChats || {};
+  store.groupChats[id] = [];
+  pushGroupBotMessage(
+    store,
+    id,
+    "HelperBot",
+    `به گروه «${name}» خوش آمدید 🎉
+بات‌های پیش‌فرض اضافه شدند.
+برای شروع بنویسید: /help`
+  );
   saveSocialStore(store);
-  return sendJson(res, 200, { ok: true, group: { id, name, owner: me, members: [me] } });
+  return sendJson(res, 200, { ok: true, group: { id, name, owner: me, members } });
 }
 
 function handleGroupInvite(res, me, body) {
@@ -2678,8 +3155,9 @@ function handleGroupChatGet(req, res, me) {
   const messages = Array.isArray(store.groupChats[groupId]) ? store.groupChats[groupId] : [];
   const memberStatuses = (Array.isArray(g.members) ? g.members : []).map((username) => ({
     username,
-    status: (typeof resolveFriendStatus === "function") ? resolveFriendStatus(username) : "offline",
+    status: isGroupBotName(username) ? "online" : ((typeof resolveFriendStatus === "function") ? resolveFriendStatus(username) : "offline"),
     isOwner: normalizeUserKey(username) === normalizeUserKey(g.owner),
+    isBot: isGroupBotName(username),
   }));
   return sendJson(res, 200, {
     groupId,
@@ -2691,6 +3169,75 @@ function handleGroupChatGet(req, res, me) {
   });
 }
 
+
+function handleGroupAdminsSet(res, me, body) {
+  const groupId = String(body?.groupId || "").trim();
+  const username = String(body?.username || "").trim();
+  let perms = Array.isArray(body?.perms) ? body.perms : [];
+  perms = perms.map((p) => String(p || "").toLowerCase()).filter((p) =>
+    ["kick", "mute", "unmute", "closegp", "opengp", "log"].includes(p)
+  );
+  if (!groupId || !username) return sendJson(res, 400, { error: "گروه و نام کاربری لازم است." });
+  const store = loadSocialStore();
+  store.groups = store.groups || {};
+  const g = store.groups[groupId];
+  if (!g) return sendJson(res, 404, { error: "گروه پیدا نشد." });
+  if (!canManageGroupAdmins(me, g)) {
+    return sendJson(res, 403, {
+      error: "تب ادمین گروه قفل است. فقط سازنده با اشتراک (یا ادمین سیستم به‌عنوان سازنده) می‌تواند ادمین اضافه کند.",
+      locked: true,
+    });
+  }
+  if (isGroupBotName(username)) return sendJson(res, 400, { error: "بات را نمی‌توان ادمین کرد." });
+  if (normalizeUserKey(username) === normalizeUserKey(g.owner)) {
+    return sendJson(res, 400, { error: "سازنده گروه از قبل دسترسی کامل دارد." });
+  }
+  const members = Array.isArray(g.members) ? g.members : [];
+  if (!members.some((m) => normalizeUserKey(m) === normalizeUserKey(username))) {
+    return sendJson(res, 400, { error: "ابتدا کاربر باید عضو گروه باشد." });
+  }
+  const map = getGroupAdminsMap(g);
+  const key = normalizeUserKey(username);
+  if (!perms.length) {
+    delete map[key];
+  } else {
+    map[key] = { username, perms, by: me, at: Date.now() };
+  }
+  g.groupAdmins = map;
+  store.groups[groupId] = g;
+  // announce in group chat
+  if (perms.length) {
+    pushGroupBotMessage(store, groupId, "HelperBot",
+      "🛡️ " + username + " به‌عنوان ادمین گروه توسط سازنده گروه اضافه شد.\nدسترسی‌ها: " + perms.join(", "));
+  } else {
+    pushGroupBotMessage(store, groupId, "HelperBot",
+      "🛡️ دسترسی ادمین " + username + " توسط سازنده گروه برداشته شد.");
+  }
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, username, perms, groupAdmins: map });
+}
+
+function handleGroupAdminsList(req, res, me) {
+  const urlObj = new URL(req.url || "/", "http://localhost");
+  const groupId = String(urlObj.searchParams.get("groupId") || "").trim();
+  if (!groupId) return sendJson(res, 400, { error: "groupId لازم است." });
+  const store = loadSocialStore();
+  const g = assertGroupMember(store, groupId, me);
+  if (!g) return sendJson(res, 403, { error: "عضو این گروه نیستید." });
+  const map = getGroupAdminsMap(g);
+  const list = Object.values(map);
+  return sendJson(res, 200, {
+    groupId,
+    owner: g.owner,
+    canManage: canManageGroupAdmins(me, g),
+    locked: !hasGroupModUnlock(me),
+    isOwner: isGroupOwner(g, me),
+    isSystemAdmin: isSystemAdminUser(me),
+    groupAdmins: list,
+  });
+}
+
+
 function handleGroupChatPost(res, me, body) {
   const groupId = String(body?.groupId || body?.id || "").trim();
   const text = String(body?.text || "").trim();
@@ -2698,6 +3245,30 @@ function handleGroupChatPost(res, me, body) {
   const store = loadSocialStore();
   const g = assertGroupMember(store, groupId, me);
   if (!g) return sendJson(res, 403, { error: "عضو این گروه نیستید." });
+  // closed group: nobody chats except system-admin sending open/close commands
+  if (isGroupClosed(g)) {
+    const raw = text.trim();
+    const isOpenCloseCmd = /^\/(opengp|closegp|بستن|بازکردن)(\s|$|@)/i.test(raw);
+    const openCloseOk = isOpenCloseCmd && (
+      canRunGroupModCommand(me, g, "opengp") || canRunGroupModCommand(me, g, "closegp")
+    );
+    if (!openCloseOk) {
+      saveSocialStore(store);
+      return sendJson(res, 403, {
+        error: "گروه بسته است" + (groupClosedRemainingText(g) ? (" (حدود " + groupClosedRemainingText(g) + " دیگر)") : "") + ".",
+        closed: true,
+      });
+    }
+  }
+
+  // mute check (commands still blocked while muted)
+  if (isUserMutedInGroup(g, me)) {
+    saveSocialStore(store); // in case mute expired cleanup
+    return sendJson(res, 403, {
+      error: "شما در این گروه خفه هستید" + (muteRemainingText(g, me) ? (" (" + muteRemainingText(g, me) + ")") : "") + ".",
+      muted: true,
+    });
+  }
   store.groupChats = store.groupChats || {};
   store.groupChats[groupId] = Array.isArray(store.groupChats[groupId]) ? store.groupChats[groupId] : [];
   const message = {
@@ -2709,9 +3280,11 @@ function handleGroupChatPost(res, me, body) {
     type: "text",
   };
   store.groupChats[groupId].push(message);
+  // bot command replies (Telegram-like)
+  const botReplies = runGroupBotCommands(store, groupId, me, text);
   if (store.groupChats[groupId].length > 500) store.groupChats[groupId] = store.groupChats[groupId].slice(-500);
   saveSocialStore(store);
-  return sendJson(res, 200, { ok: true, message });
+  return sendJson(res, 200, { ok: true, message, botReplies });
 }
 
 
@@ -3440,6 +4013,12 @@ async function _handleApiRouteInner(req, res, urlPath) {
     return handleGroupChatGet(req, res, me);
   }
 
+  if (req.method === "GET" && (urlPath === "/api/groups/admins" || urlPath === "/api/roster/groups/admins")) {
+    const me = requireSessionUser(req, res);
+    if (!me) return;
+    return handleGroupAdminsList(req, res, me);
+  }
+
   if (req.method !== "POST") {
     return sendJson(res, 405, { error: "متد مجاز نیست." });
   }
@@ -3523,10 +4102,31 @@ if (req.method === "POST" && (urlPath === "/api/groups/remove" || urlPath === "/
   return handleGroupRemoveMember(res, me, body);
 }
 
+if (req.method === "POST" && (urlPath === "/api/groups/admins" || urlPath === "/api/roster/groups/admins")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleGroupAdminsSet(res, me, body);
+}
+
 if (req.method === "POST" && (urlPath === "/api/groups/chat" || urlPath === "/api/roster/groups/chat")) {
   const me = requireSessionUser(req, res);
   if (!me) return;
   return handleGroupChatPost(res, me, body);
+}
+
+if (req.method === "GET" && (urlPath === "/api/groups/bots" || urlPath === "/api/roster/groups/bots")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return sendJson(res, 200, {
+    bots: GROUP_BOTS.map((b) => ({
+      id: b.id,
+      username: b.username,
+      displayName: b.displayName,
+      free: !!b.free,
+      description: b.description || "",
+      // later: price, premiumOnly
+    })),
+  });
 }
 
 if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
