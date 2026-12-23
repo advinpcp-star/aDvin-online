@@ -2495,11 +2495,13 @@ function isUserCurrentlyOnline(username) {
   return false;
 }
 
-function resolveFriendStatus(username) {
+function resolveFriendStatus(username, viewerUsername) {
   const key = normalizeUserKey(username);
   if (!isUserCurrentlyOnline(username)) return "offline";
   const live = socialPresence.get(key);
-  if (live === "away" || (live && live.status === "away")) return "away";
+  if (live === "away" || (live && live.status === "away")) {
+    return isSupportAdmin(viewerUsername) ? "online" : "offline";
+  }
   return "online";
 }
 
@@ -2743,6 +2745,40 @@ function defaultGroupBotMembers() {
   return GROUP_BOTS.filter((b) => b.free).map((b) => b.username);
 }
 
+function ensureDefaultGroupBots(store, groupId, group) {
+  if (!store || !group || typeof group !== "object") return false;
+  const members = Array.isArray(group.members) ? group.members : [];
+  const botNames = defaultGroupBotMembers();
+  let changed = !Array.isArray(group.members);
+
+  for (const botName of botNames) {
+    if (!members.some((name) => normalizeUserKey(name) === normalizeUserKey(botName))) {
+      members.push(botName);
+      changed = true;
+    }
+  }
+  group.members = members;
+  if (!Array.isArray(group.bots) ||
+      botNames.some((name) => !group.bots.some((oldName) => normalizeUserKey(oldName) === normalizeUserKey(name)))) {
+    group.bots = botNames.slice();
+    changed = true;
+  }
+
+  if (!group.botsInitialized) {
+    pushGroupBotMessage(
+      store,
+      groupId,
+      "HelperBot",
+      "بات‌های گروه فعال شدند 🤖\nبرای دیدن دستورات، بنویسید: /help"
+    );
+    group.botsInitialized = true;
+    changed = true;
+  }
+
+  store.groups[groupId] = group;
+  return changed;
+}
+
 function findGroupBot(name) {
   const k = normalizeUserKey(name);
   return GROUP_BOTS.find((b) => normalizeUserKey(b.username) === k) || null;
@@ -2770,6 +2806,7 @@ function pushGroupBotMessage(store, groupId, botUsername, text) {
 function runGroupBotCommands(store, groupId, me, text) {
   const g = store.groups && store.groups[groupId];
   if (!g) return [];
+  ensureDefaultGroupBots(store, groupId, g);
   const members = Array.isArray(g.members) ? g.members : [];
   const raw = String(text || "").trim();
   if (!raw.startsWith("/")) return [];
@@ -3019,6 +3056,16 @@ function runGroupBotCommands(store, groupId, me, text) {
     }
   }
 
+  if (!replies.length && botsInGroup.length) {
+    const helperName = botsInGroup.find((name) =>
+      normalizeUserKey(name) === normalizeUserKey("HelperBot")
+    ) || botsInGroup[0];
+    const message = targetBot && !wantBots.length
+      ? `بات «${targetBot}» عضو این گروه نیست.`
+      : `دستور «/${cmd}» شناخته نشد. برای دیدن راهنما بنویسید: /help`;
+    replies.push(pushGroupBotMessage(store, groupId, helperName, message));
+  }
+
   return replies;
 }
 
@@ -3058,6 +3105,7 @@ function handleGroupCreate(res, me, body) {
     owner: me,
     members,
     bots: bots.slice(),
+    botsInitialized: true,
     createdAt: Date.now(),
   };
   // welcome message from helper bot
@@ -3166,6 +3214,16 @@ function handleGroupRemoveMember(res, me, body) {
 
 function handleGroupList(res, me) {
   const store = loadSocialStore();
+  let changed = false;
+  for (const [groupId, group] of Object.entries(store.groups || {})) {
+    if (!group || typeof group !== "object") continue;
+    const members = Array.isArray(group.members) ? group.members : [];
+    if (members.some((member) => normalizeUserKey(member) === normalizeUserKey(me)) ||
+        normalizeUserKey(group.owner) === normalizeUserKey(me)) {
+      changed = ensureDefaultGroupBots(store, groupId, group) || changed;
+    }
+  }
+  if (changed) saveSocialStore(store);
   return sendJson(res, 200, { groups: listUserGroups(store, me) });
 }
 
@@ -3185,11 +3243,12 @@ function handleGroupChatGet(req, res, me) {
   const store = loadSocialStore();
   const g = assertGroupMember(store, groupId, me);
   if (!g) return sendJson(res, 403, { error: "عضو این گروه نیستید." });
+  if (ensureDefaultGroupBots(store, groupId, g)) saveSocialStore(store);
   store.groupChats = store.groupChats || {};
   const messages = Array.isArray(store.groupChats[groupId]) ? store.groupChats[groupId] : [];
   const memberStatuses = (Array.isArray(g.members) ? g.members : []).map((username) => ({
     username,
-    status: isGroupBotName(username) ? "online" : ((typeof resolveFriendStatus === "function") ? resolveFriendStatus(username) : "offline"),
+    status: isGroupBotName(username) ? "online" : ((typeof resolveFriendStatus === "function") ? resolveFriendStatus(username, me) : "offline"),
     isOwner: normalizeUserKey(username) === normalizeUserKey(g.owner),
     isBot: isGroupBotName(username),
   }));
@@ -3279,6 +3338,7 @@ function handleGroupChatPost(res, me, body) {
   const store = loadSocialStore();
   const g = assertGroupMember(store, groupId, me);
   if (!g) return sendJson(res, 403, { error: "عضو این گروه نیستید." });
+  ensureDefaultGroupBots(store, groupId, g);
   // closed group: nobody chats except system-admin sending open/close commands
   if (isGroupClosed(g)) {
     const raw = text.trim();
@@ -3297,7 +3357,7 @@ function handleGroupChatPost(res, me, body) {
 
   // mute check (commands still blocked while muted)
   if (isUserMutedInGroup(g, me)) {
-    saveSocialStore(store); // in case mute expired cleanup
+    saveSocialStore(store); // also persists expired-mute cleanup and bot migration
     return sendJson(res, 403, {
       error: "شما در این گروه خفه هستید" + (muteRemainingText(g, me) ? (" (" + muteRemainingText(g, me) + ")") : "") + ".",
       muted: true,
@@ -3521,7 +3581,7 @@ function handleRosterSnapshot(res, me) {
     }
     return {
       username,
-      status: resolveFriendStatus(username),
+      status: resolveFriendStatus(username, me),
       unread,
     };
   });
@@ -4012,7 +4072,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
       return sendJson(res, 200, {
         messages: view,
         peerReadAt: Date.now(),
-        peerStatus: resolveFriendStatus(userName),
+        peerStatus: resolveFriendStatus(userName, me),
         with: userName,
         support: true,
       });
@@ -4028,7 +4088,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
     store.readCursors[myKey][peerKey] = lastAt;
     saveSocialStore(store);
     const peerRead = Number((store.readCursors[peerKey] || {})[myKey] || 0);
-    const peerStatus = resolveFriendStatus(withUser);
+    const peerStatus = resolveFriendStatus(withUser, me);
     return sendJson(res, 200, {
       messages: messages.slice(-150),
       peerReadAt: peerRead,

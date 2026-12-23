@@ -187,7 +187,8 @@
     .user-row { display: flex; align-items: center; gap: 5px; }
     .username-txt { font-size: 14px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; border: 1px solid #fff; display: inline-block; }
-    .status-dot.away { background: #f59e0b; }
+    .status-dot.away { background: #8b5cf6; }
+    .status-dot.offline { background: #94a3b8; }
     .status-select {
       height: 20px;
       border-radius: 2px;
@@ -471,36 +472,70 @@
     .friends-list {
       flex: 1;
       overflow-y: auto;
-      background: linear-gradient(180deg, #eaf3ff, #cfe2fa);
+      padding: 8px;
+      background:
+        radial-gradient(circle at 90% 0%, rgba(147,197,253,.28), transparent 38%),
+        linear-gradient(180deg, #edf5ff, #d7e7fb);
     }
+    #friendsList, #groupsList, #supportList { display: flex; flex-direction: column; gap: 7px; }
     .friend-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 7px 9px;
-      border-bottom: 1px solid rgba(15, 44, 99, 0.16);
+      gap: 10px;
+      margin: 0 1px;
+      padding: 10px 11px;
+      border: 1px solid rgba(148, 163, 184, .32);
+      border-radius: 12px;
+      background: rgba(255,255,255,.82);
+      box-shadow: 0 3px 10px rgba(15, 44, 99, .06);
       cursor: pointer;
       color: var(--ink-dark);
+      transition: background .16s ease, border-color .16s ease, transform .16s ease, box-shadow .16s ease;
     }
-    .friend-row:hover { background: var(--rose-hover); }
-    .friend-row.active { background: var(--rose-active); }
-    .f-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; flex-shrink: 0; }
-    .f-dot.away { background: #d97706; }
-    .f-dot.offline { background: #94a3b8; }
+    .friend-row:hover { background: #fff; border-color: #93c5fd; transform: translateY(-1px); box-shadow: 0 7px 16px rgba(37,99,235,.12); }
+    .friend-row.active { background: #eff6ff; border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96,165,250,.16); }
+    .f-dot { width: 9px; height: 9px; border-radius: 50%; background: #16a34a; flex-shrink: 0; box-shadow: 0 0 0 3px rgba(22,163,74,.12); }
+    .f-dot.away { background: #8b5cf6; }
+    .f-dot.offline { background: #94a3b8; box-shadow: 0 0 0 3px rgba(148,163,184,.14); }
     .f-info { flex: 1; min-width: 0; }
-    .f-name { font-size: 12.5px; font-weight: 700; color: #0b1930; }
+    .f-name { font-size: 13px; font-weight: 800; color: #0b1930; }
     .f-sub { font-size: 10.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .f-badge {
-      width: 28px; height: 28px;
-      border-radius: 3px;
-      background: #0f2c63;
+      width: 34px; height: 34px;
+      border-radius: 11px;
+      background: linear-gradient(145deg, #2563eb, #0f2c63);
       color: #fff;
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 900;
       display: grid;
       place-items: center;
       flex-shrink: 0;
+      box-shadow: 0 4px 10px rgba(15,44,99,.18);
     }
+    .group-row .group-icon {
+      width: 30px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      border-radius: 10px;
+      color: #fff;
+      background: linear-gradient(145deg, #8b5cf6, #4f46e5);
+      font-size: 16px;
+      box-shadow: 0 4px 10px rgba(79,70,229,.2);
+    }
+    .group-row .f-badge { background: linear-gradient(145deg, #a78bfa, #6d28d9); }
+    .group-create-row {
+      display: flex;
+      gap: 7px;
+      padding: 9px;
+      margin: 2px 8px 4px;
+      border: 1px solid rgba(96,165,250,.35);
+      border-radius: 12px;
+      background: rgba(255,255,255,.78);
+      box-shadow: 0 4px 12px rgba(15,44,99,.06);
+    }
+    .group-create-row .search-input { min-width: 0; border-radius: 9px; }
 
     /* Modern private chat (messenger-style) */
     .chat-drawer {
@@ -1283,8 +1318,8 @@
             <select id="loginPresenceSelect" class="launcher-select">
               <option value="online" selected>آنلاین</option>
               <option value="busy">مشغول</option>
-              <option value="away">غایب</option>
-              <option value="offline">نامرئی</option>
+              <option value="away">مخفی</option>
+              <option value="offline">آفلاین</option>
             </select>
             <span id="lblLoginAs">ورود به عنوان</span>
           </div>
@@ -1342,7 +1377,8 @@
               <span id="statusDot" class="status-dot"></span>
               <select id="statusSel" class="status-select">
                 <option value="online">آنلاین</option>
-                <option value="away">غایب</option>
+                <option value="away">مخفی</option>
+                <option value="offline">آفلاین</option>
               </select>
             </div>
             <div id="statusSub" class="sub-status">آماده در شبکه محلی</div>
@@ -1378,7 +1414,7 @@
             <div id="friendsList" class="friends-list"></div>
 
             <div id="groupsPlaceholder" class="friends-list hidden">
-              <div style="padding:10px;display:flex;gap:6px;border-bottom:1px solid rgba(30,58,138,.25);">
+              <div class="group-create-row">
                 <input id="newGroupName" class="search-input" placeholder="نام گروه جدید..." style="flex:1;" />
                 <button type="button" id="createGroupBtn" class="add-res-btn" style="padding:6px 10px;">ساخت</button>
               </div>
@@ -1539,12 +1575,22 @@
       $("clientStage").classList.remove("hidden");
       $("meName").textContent = username;
       $("avatarBox").textContent = (username || "A").slice(0, 1).toUpperCase();
+      const selectedPresence = $("loginPresenceSelect")?.value || "online";
+      const statusSelect = $("statusSel");
+      if (statusSelect) {
+        statusSelect.value = ["away", "offline"].includes(selectedPresence) ? selectedPresence : "online";
+        $("statusDot").classList.toggle("away", statusSelect.value === "away");
+        $("statusDot").classList.toggle("offline", statusSelect.value === "offline");
+        $("statusSub").textContent = statusSelect.value === "away"
+          ? "مخفی برای کاربران عادی"
+          : (statusSelect.value === "offline" ? "آفلاین" : "آنلاین در پلتفرم");
+      }
       // mark self online so friends list is accurate
-      api("/api/presence", { status: ($("statusSel") && $("statusSel").value) || "online" }, "POST").catch(() => {});
+      api("/api/presence", { status: (statusSelect && statusSelect.value) || "online" }, "POST").catch(() => {});
       loadFriends();
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(() => {
-        api("/api/presence", { status: ($("statusSel") && $("statusSel").value) || "online" }, "POST").catch(() => {});
+        api("/api/presence", { status: (statusSelect && statusSelect.value) || "online" }, "POST").catch(() => {});
         loadFriends();
         if (activeFriend) loadChat(false);
         if (activeGroupId) loadGroupRoom(false);
@@ -1600,7 +1646,10 @@
     $("statusSel").onchange = async () => {
       const val = $("statusSel").value;
       $("statusDot").classList.toggle("away", val === "away");
-      $("statusSub").textContent = val === "away" ? "غایب" : "آماده در شبکه محلی";
+      $("statusDot").classList.toggle("offline", val === "offline");
+      $("statusSub").textContent = val === "away"
+        ? "مخفی برای کاربران عادی"
+        : (val === "offline" ? "آفلاین" : "آنلاین در پلتفرم");
       await api("/api/presence", { status: val });
     };
 
@@ -1692,14 +1741,14 @@
       for (const f of filtered) {
         const name = typeof f === "string" ? f : (f && f.username);
         const rawSt = (typeof f === "object" && f && f.status) ? String(f.status) : "offline";
-        const st = rawSt === "online" || rawSt === "away" ? rawSt : "offline";
+        const st = rawSt === "online" ? "online" : "offline";
         const unread = (typeof f === "object" && f && Number(f.unread || 0)) || 0;
         totalUnread += unread;
         const row = document.createElement("div");
         row.className = "friend-row" + (activeFriend === name ? " active" : "");
 
         const dot = document.createElement("span");
-        dot.className = "f-dot" + (st === "away" ? " away" : (st === "offline" ? " offline" : ""));
+        dot.className = "f-dot" + (st === "offline" ? " offline" : "");
 
         const info = document.createElement("div");
         info.className = "f-info";
@@ -1708,7 +1757,7 @@
         nDiv.textContent = name;
         const sDiv = document.createElement("div");
         sDiv.className = "f-sub";
-        sDiv.textContent = st === "away" ? "غایب" : (st === "online" ? "آنلاین" : "آفلاین");
+        sDiv.textContent = st === "online" ? "آنلاین" : "آفلاین";
         info.appendChild(nDiv);
         info.appendChild(sDiv);
 
@@ -2153,9 +2202,10 @@
       }
       for (const g of groups) {
         const row = document.createElement("div");
-        row.className = "friend-row" + (activeGroupId === g.id ? " active" : "");
+        row.className = "friend-row group-row" + (activeGroupId === g.id ? " active" : "");
         const dot = document.createElement("span");
-        dot.className = "f-dot";
+        dot.className = "group-icon";
+        dot.textContent = "👥";
         const info = document.createElement("div");
         info.className = "f-info";
         const nDiv = document.createElement("div");
@@ -2243,11 +2293,11 @@
       const list = Array.isArray(memberStatuses) ? memberStatuses : [];
       for (const m of list) {
         const name = m.username || m;
-        const st = (m.status === "online" || m.status === "away") ? m.status : "offline";
+        const st = m.status === "online" ? "online" : "offline";
         const row = document.createElement("div");
         row.className = "friend-row";
         const dot = document.createElement("span");
-        dot.className = "f-dot" + (st === "away" ? " away" : (st === "offline" ? " offline" : ""));
+        dot.className = "f-dot" + (st === "offline" ? " offline" : "");
         const info = document.createElement("div");
         info.className = "f-info";
         const nDiv = document.createElement("div");
@@ -2260,9 +2310,9 @@
         if (isBot) {
           sDiv.innerHTML = '<span style="color:#7c3aed;font-weight:900;">بات</span> · همیشه آنلاین';
         } else if (isFounder) {
-          sDiv.innerHTML = '<span style="color:#b45309;font-weight:900;">سازنده</span> · ' + (st === "away" ? "غایب" : (st === "online" ? "آنلاین" : "آفلاین"));
+          sDiv.innerHTML = '<span style="color:#b45309;font-weight:900;">سازنده</span> · ' + (st === "online" ? "آنلاین" : "آفلاین");
         } else {
-          sDiv.textContent = st === "away" ? "غایب" : (st === "online" ? "آنلاین" : "آفلاین");
+          sDiv.textContent = st === "online" ? "آنلاین" : "آفلاین";
         }
         info.appendChild(nDiv);
         info.appendChild(sDiv);
@@ -3016,9 +3066,7 @@
           if ($("chatState") && data.peerStatus != null) {
             const st = String(data.peerStatus || "offline");
             if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
-            else if (st === "away") $("chatState").textContent = "غایب";
-            else if (st === "online") $("chatState").textContent = "آنلاین";
-            else $("chatState").textContent = "آفلاین";
+            else $("chatState").textContent = st === "online" ? "آنلاین" : "آفلاین";
           }
           return;
         }
@@ -3034,9 +3082,7 @@
         if ($("chatState")) {
           const st = String(data.peerStatus || "offline");
           if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
-          else if (st === "away") $("chatState").textContent = "غایب";
-          else if (st === "online") $("chatState").textContent = "آنلاین";
-          else $("chatState").textContent = "آفلاین";
+          else $("chatState").textContent = st === "online" ? "آنلاین" : "آفلاین";
         }
         if (!msgs.length) {
           const empty = document.createElement("div");
@@ -3213,9 +3259,13 @@
         });
       }
       const presSel = $("loginPresenceSelect");
-      if (presSel && $("presenceSelect")) {
+      if (presSel) {
+        const savedPresence = localStorage.getItem("advin_login_presence");
+        if (savedPresence && ["online", "busy", "away", "offline"].includes(savedPresence)) {
+          presSel.value = savedPresence;
+        }
         presSel.addEventListener("change", () => {
-          $("presenceSelect").value = presSel.value;
+          localStorage.setItem("advin_login_presence", presSel.value);
         });
       }
       const langSwitch = $("langSwitch");
