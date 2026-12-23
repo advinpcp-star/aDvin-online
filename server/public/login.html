@@ -6,202 +6,612 @@
   <title>aDvin Game</title>
   <style>
     :root {
-      --bg: #050d1f;
-      --panel: #0b1936;
-      --panel-2: #0f234a;
-      --border: rgba(56, 189, 248, 0.35);
-      --text: #eef6ff;
-      --muted: #9fb7d6;
-      --accent: #38bdf8;
-      --btn: #1d4ed8;
+      --bg-dark: #07142b;
+      --red-top: #1d4ed8;
+      --red-mid: #0f2957;
+      --red-glow: #38bdf8;
+      --rose-list: #dceaff;
+      --rose-hover: #c5dcfb;
+      --rose-active: #a9cbf8;
+      --rail-bg: #081834;
+      --ink-dark: #0b1930;
+      --ink-muted: #3b5882;
+      --ink-light: #f0f7ff;
+      --border: #1e3a6e;
+      --accent-blue: #38bdf8;
     }
     * { box-sizing: border-box; }
-    body {
+    html, body {
       margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 14px;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #050e1f;
       font-family: Tahoma, "Segoe UI", sans-serif;
-      color: var(--text);
-      background: radial-gradient(circle at 75% 20%, rgba(56, 189, 248, 0.22), transparent 45%), linear-gradient(160deg, #0b1d4a, var(--bg));
+      color: var(--ink-light);
+      overflow: hidden;
     }
     .hidden { display: none !important; }
-    .auth-box {
+
+    /* Auth stage styled in the same Garena+ frame */
+    .stage {
       width: 100%;
-      max-width: 420px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 20px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 12px;
+      background: radial-gradient(circle at 50% 15%, rgba(56, 189, 248, 0.25), #061024 70%);
     }
-    .auth-box h1 { margin: 0 0 14px; font-size: 20px; color: #7dd3fc; text-align: center; }
-    .field { margin-bottom: 10px; }
-    .input, .select {
-      width: 100%; height: 36px; border-radius: 6px; border: 1px solid rgba(148, 197, 255, 0.3);
-      background: #f1f7ff; color: #0b1730; padding: 0 10px; font-size: 12.5px;
+    .client-window {
+      width: 410px;
+      max-width: 100%;
+      height: 670px;
+      max-height: 96vh;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid #254a8a;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.85);
+      background: linear-gradient(180deg, var(--red-top) 0%, var(--red-mid) 36%, #091a38 100%);
+    }
+
+    /* Titlebar */
+    .titlebar {
+      height: 28px;
+      padding: 0 8px 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(180deg, #0c234c, #061229);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 12px;
+      font-weight: 700;
+      user-select: none;
+    }
+    .title-brand { display: flex; align-items: center; gap: 6px; color: #dbeafe; }
+    .lan-badge {
+      display: inline-grid;
+      place-items: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      background: #1d4ed8;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 900;
+      border: 1px solid #7dd3fc;
+    }
+    .win-btns { display: flex; gap: 4px; }
+    .win-btn {
+      width: 20px; height: 18px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(0,0,0,0.35);
+      color: #e0f2fe;
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+      border-radius: 2px;
+    }
+
+    /* Auth panel inside window */
+    .auth-panel {
+      flex: 1;
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      background: linear-gradient(180deg, rgba(18,58,122,0.94), rgba(6,16,38,0.98));
+    }
+    .auth-logo {
+      text-align: center;
+      margin-bottom: 8px;
+    }
+    .auth-logo .big { font-size: 24px; font-weight: 900; color: #fff; letter-spacing: 0.5px; }
+    .auth-logo .sub { font-size: 11px; color: #dbeafe; opacity: 0.85; }
+    .field { margin-bottom: 8px; }
+    .input {
+      width: 100%;
+      height: 34px;
+      border-radius: 3px;
+      border: 1px solid #1e3a8a;
+      background: #eef6ff;
+      color: var(--ink-dark);
+      padding: 0 10px;
+      font-size: 12.5px;
+      outline: none;
     }
     .btn {
-      width: 100%; height: 38px; border-radius: 6px; border: 1px solid rgba(125, 211, 252, 0.45);
-      background: linear-gradient(180deg, var(--btn), #0f172a); color: #fff; font-weight: 700; cursor: pointer; margin-bottom: 8px;
+      width: 100%;
+      height: 36px;
+      border-radius: 3px;
+      border: 1px solid #7dd3fc;
+      background: linear-gradient(180deg, #2563eb, #102a5c);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      margin-bottom: 6px;
     }
-    .btn-sec { background: rgba(15, 35, 74, 0.85); color: var(--muted); }
-    .link { background: none; border: none; color: #7dd3fc; text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
-    .msg { min-height: 18px; font-size: 12px; text-align: center; color: #fda4af; }
-    .msg.ok { color: #7dd3fc; }
-    .backup { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; font-size: 12px; line-height: 1.8; }
+    .btn-ghost {
+      background: rgba(6, 16, 38, 0.65);
+      border-color: rgba(125, 211, 252, 0.4);
+      color: #e0f2fe;
+    }
+    .link-btn {
+      background: none; border: none; color: #fde68a;
+      font-size: 11.5px; text-decoration: underline; cursor: pointer; padding: 0;
+    }
+    .backup-box {
+      background: rgba(6, 16, 38, 0.8);
+      border: 1px solid #38bdf8;
+      border-radius: 4px;
+      padding: 12px;
+      font-size: 12px;
+      line-height: 1.9;
+      margin-bottom: 10px;
+    }
+    .msg {
+      min-height: 18px;
+      text-align: center;
+      font-size: 12px;
+      color: #fde047;
+    }
+    .msg.err { color: #bae6fd; }
 
-    .shell {
-      width: 100%; max-width: 760px; height: 540px;
-      display: grid; grid-template-columns: 62px 1fr;
-      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+    /* Profile header (Garena+ red banner) */
+    .profile-banner {
+      padding: 8px 10px;
+      background: linear-gradient(135deg, #2563eb 0%, #0f2c63 55%, #06132b 100%);
+      border-bottom: 1px solid #1e3a8a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
-    .rail {
-      background: #061026; border-left: 1px solid rgba(148, 197, 255, 0.16);
-      display: flex; flex-direction: column; align-items: center; padding: 10px 6px; gap: 10px;
+    .profile-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .avatar-frame {
+      width: 52px; height: 52px;
+      border: 2px solid #38bdf8;
+      border-radius: 3px;
+      background: #091b3b;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      font-weight: 900;
+      color: #fff;
+      flex-shrink: 0;
     }
-    .rail-btn {
-      width: 46px; height: 46px; border-radius: 8px; border: 1px solid rgba(148, 197, 255, 0.25);
-      background: var(--panel-2); color: #e0f2fe; font-size: 10px; font-weight: 700; cursor: pointer;
-      display: grid; place-items: center; text-align: center;
+    .user-meta { min-width: 0; }
+    .user-row { display: flex; align-items: center; gap: 5px; }
+    .username-txt { font-size: 14px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; border: 1px solid #fff; display: inline-block; }
+    .status-dot.away { background: #f59e0b; }
+    .status-select {
+      height: 20px;
+      border-radius: 2px;
+      border: 1px solid rgba(255,255,255,0.35);
+      background: rgba(0,0,0,0.45);
+      color: #fff;
+      font-size: 10.5px;
+      cursor: pointer;
     }
-    .rail-btn.active { border-color: var(--accent); background: #1d4ed8; }
+    .sub-status { font-size: 11px; color: #dbeafe; margin-top: 2px; }
+    .profile-right { text-align: left; font-size: 11px; flex-shrink: 0; }
+    .stat-line { color: #fde047; font-weight: 700; }
+    .stat-gem { color: #7dd3fc; font-weight: 700; margin-top: 2px; }
+    .logout-mini {
+      margin-top: 4px;
+      background: rgba(0,0,0,0.4);
+      border: 1px solid rgba(255,255,255,0.28);
+      color: #fff;
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    /* Search & Add Friend bar */
+    .search-bar {
+      padding: 6px 8px;
+      background: #0c2450;
+      border-bottom: 1px solid #173366;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .search-input {
+      flex: 1;
+      height: 26px;
+      border: 1px solid #1e3a8a;
+      border-radius: 2px;
+      background: #fff;
+      color: var(--ink-dark);
+      padding: 0 8px;
+      font-size: 12px;
+      outline: none;
+    }
+    .add-btn {
+      width: 34px;
+      height: 26px;
+      border: 1px solid #7dd3fc;
+      border-radius: 2px;
+      background: linear-gradient(180deg, #2563eb, #102a5c);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    /* Body: Left vertical rail + Right main pane */
+    .body-split {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+    .left-rail {
+      width: 58px;
+      background: var(--rail-bg);
+      border-left: 1px solid #173366;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px 4px;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .rail-icon {
+      width: 46px;
+      height: 44px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: linear-gradient(180deg, #102a5c, #07142e);
+      color: #e0f2fe;
+      font-size: 9.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+    .rail-icon.active {
+      border-color: #38bdf8;
+      box-shadow: inset 0 0 0 1px #7dd3fc, 0 0 10px rgba(56, 189, 248, 0.45);
+      background: linear-gradient(180deg, #1d4ed8, #0b1f47);
+    }
     .rail-spacer { flex: 1; }
-    .main { display: flex; flex-direction: column; min-width: 0; }
-    .topbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 14px; background: #081530; border-bottom: 1px solid rgba(148, 197, 255, 0.16);
+    .lan-rail-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 4px;
+      border: 1px solid #38bdf8;
+      background: linear-gradient(180deg, #1d4ed8, #0a1b3d);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.15;
     }
-    .profile { display: flex; align-items: center; gap: 10px; }
-    .avatar { width: 34px; height: 34px; border-radius: 8px; background: #1d4ed8; display: grid; place-items: center; font-weight: 700; }
-    .top-actions { display: flex; align-items: center; gap: 8px; }
-    .top-actions .select { width: 105px; height: 30px; }
-    .mini-btn { height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-2); color: #fff; cursor: pointer; font-size: 12px; }
-    .content { flex: 1; padding: 14px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
-    .add-row { display: flex; gap: 8px; }
-    .friends-grid { display: grid; grid-template-columns: 230px 1fr; gap: 12px; flex: 1; min-height: 280px; }
-    .friend-list { border: 1px solid rgba(148, 197, 255, 0.2); border-radius: 8px; padding: 6px; overflow: auto; background: rgba(5, 13, 31, 0.55); }
-    .friend-item {
-      padding: 8px 10px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; font-size: 12.5px;
+    .lan-rail-btn.active {
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+      border-color: #fff;
     }
-    .friend-item:hover, .friend-item.active { background: rgba(56, 189, 248, 0.2); }
-    .chat-pane {
-      border: 1px solid rgba(148, 197, 255, 0.2); border-radius: 8px; padding: 10px;
-      display: flex; flex-direction: column; background: rgba(5, 13, 31, 0.45);
+
+    .right-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: linear-gradient(180deg, #1d4ed8 0%, #dceaff 22%, #dceaff 100%);
     }
-    .chat-log { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; font-size: 12.5px; }
-    .bubble { max-width: 78%; padding: 7px 10px; border-radius: 8px; background: #132a58; align-self: flex-start; }
-    .bubble.me { background: #1d4ed8; align-self: flex-end; }
-    .chat-form { display: flex; gap: 6px; }
-    .lan-card {
-      border: 1px solid var(--border); border-radius: 10px; padding: 20px; background: rgba(15, 35, 74, 0.55);
-      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+
+    /* Friends sub-tabs */
+    .subtabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      height: 30px;
+      background: #0f2c63;
+      border-bottom: 1px solid #1e3a8a;
     }
-    .lan-card h2 { margin: 0 0 6px; font-size: 18px; color: #7dd3fc; }
-    .lan-card p { margin: 0; font-size: 12.5px; color: var(--muted); }
-    .launch-btn {
-      padding: 12px 22px; border-radius: 8px; border: 1px solid #7dd3fc;
-      background: linear-gradient(180deg, #2563eb, #0f172a); color: #fff; font-weight: 700; cursor: pointer; white-space: nowrap;
+    .subtab {
+      border: none;
+      background: transparent;
+      color: #dbeafe;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .subtab.active {
+      background: #dceaff;
+      color: #0b2452;
+    }
+
+    /* Friends list & inline chat */
+    .friends-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .friends-list {
+      flex: 1;
+      overflow-y: auto;
+      background: linear-gradient(180deg, #eaf3ff, #cfe2fa);
+    }
+    .friend-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border-bottom: 1px solid rgba(15, 44, 99, 0.16);
+      cursor: pointer;
+      color: var(--ink-dark);
+    }
+    .friend-row:hover { background: var(--rose-hover); }
+    .friend-row.active { background: var(--rose-active); }
+    .f-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; flex-shrink: 0; }
+    .f-dot.away { background: #d97706; }
+    .f-info { flex: 1; min-width: 0; }
+    .f-name { font-size: 12.5px; font-weight: 700; color: #0b1930; }
+    .f-sub { font-size: 10.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .f-badge {
+      width: 28px; height: 28px;
+      border-radius: 3px;
+      background: #0f2c63;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    /* Inline chat drawer inside Friends tab (no popup) */
+    .inline-chat {
+      height: 215px;
+      border-top: 2px solid #2563eb;
+      background: #081836;
+      color: #f0f7ff;
+      display: flex;
+      flex-direction: column;
+    }
+    .inline-chat-head {
+      padding: 5px 9px;
+      background: #0d2654;
+      font-size: 11.5px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .inline-chat-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+    }
+    .msg-bubble {
+      max-width: 82%;
+      padding: 5px 8px;
+      border-radius: 4px;
+      background: #13316b;
+      color: #fff;
+      align-self: flex-start;
+      word-break: break-word;
+    }
+    .msg-bubble.me {
+      background: #1d4ed8;
+      align-self: flex-end;
+    }
+    .inline-chat-form {
+      display: flex;
+      gap: 5px;
+      padding: 6px;
+      background: #061229;
+    }
+    .inline-chat-input {
+      flex: 1;
+      height: 28px;
+      border: 1px solid #1e3a8a;
+      border-radius: 3px;
+      background: #eef6ff;
+      color: #0b1930;
+      padding: 0 8px;
+      font-size: 12px;
+    }
+    .send-btn {
+      height: 28px;
+      padding: 0 12px;
+      border: 1px solid #7dd3fc;
+      border-radius: 3px;
+      background: #1d4ed8;
+      color: #fff;
+      font-weight: 700;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+
+    /* Game LANs view */
+    .lan-area {
+      flex: 1;
+      padding: 14px;
+      background: linear-gradient(180deg, #0b224b, #050f24);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .lan-box {
+      border: 1px solid #38bdf8;
+      border-radius: 5px;
+      padding: 14px;
+      background: rgba(15, 44, 99, 0.42);
+    }
+    .lan-box h3 { margin: 0 0 6px; font-size: 15px; color: #dbeafe; }
+    .lan-box p { margin: 0 0 12px; font-size: 12px; color: #dbeafe; }
+    .open-client-btn {
+      width: 100%;
+      height: 38px;
+      border: 1px solid #7dd3fc;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #2563eb, #0f2957);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
     }
   </style>
 </head>
 <body>
-  <div id="authWrap" class="auth-box">
-    <h1>aDvin Game</h1>
+  <div id="authStage" class="stage">
+    <div class="client-window">
+      <div class="titlebar">
+        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+</span></div>
+        <div class="win-btns">
+          <button type="button" class="win-btn">-</button>
+          <button type="button" class="win-btn">x</button>
+        </div>
+      </div>
 
-    <form id="loginForm">
-      <div class="field"><input id="loginUser" class="input" placeholder="نام کاربری" required /></div>
-      <div class="field"><input id="loginPass" class="input" type="password" placeholder="رمز عبور" required /></div>
-      <div class="field"><button type="button" id="toRecover" class="link">فراموشی رمز؟</button></div>
-      <button class="btn" type="submit">ورود</button>
-      <button type="button" id="toReg" class="btn btn-sec">ساخت اکانت جدید</button>
-    </form>
+      <div class="auth-panel">
+        <div class="auth-logo">
+          <div class="big">aDvin Game+</div>
+          <div class="sub">ورود به کلاینت دوستان و شبکه محلی</div>
+        </div>
 
-    <form id="regForm" class="hidden">
-      <div class="field"><input id="regUser" class="input" placeholder="نام کاربری" required /></div>
-      <div class="field"><input id="regPass" class="input" type="password" placeholder="رمز عبور" required /></div>
-      <div class="field"><input id="regPass2" class="input" type="password" placeholder="تکرار رمز عبور" required /></div>
-      <div class="field"><input id="q1" class="input" placeholder="سوال ۱: اسم دوست صمیمی‌ات؟" required /></div>
-      <div class="field"><input id="q2" class="input" placeholder="سوال ۲: شهر مورد علاقه‌ات؟" required /></div>
-      <div class="field"><input id="q3" class="input" placeholder="سوال ۳: عدد یا کلمه رمزی؟" required /></div>
-      <button class="btn" type="submit">ثبت‌نام</button>
-      <button type="button" id="backFromReg" class="btn btn-sec">بازگشت</button>
-    </form>
+        <form id="loginForm">
+          <div class="field"><input id="loginUser" class="input" placeholder="نام کاربری" required /></div>
+          <div class="field"><input id="loginPass" class="input" type="password" placeholder="رمز عبور" required /></div>
+          <div class="field"><button type="button" id="toRecover" class="link-btn">فراموشی رمز؟</button></div>
+          <button class="btn" type="submit">ورود</button>
+          <button type="button" id="toReg" class="btn btn-ghost">ساخت اکانت جدید</button>
+        </form>
 
-    <div id="backupBox" class="hidden">
-      <div id="backupText" class="backup"></div>
-      <button type="button" id="backupOk" class="btn">عکس گرفتم، ورود به کلاینت</button>
+        <form id="regForm" class="hidden">
+          <div class="field"><input id="regUser" class="input" placeholder="نام کاربری" required /></div>
+          <div class="field"><input id="regPass" class="input" type="password" placeholder="رمز عبور" required /></div>
+          <div class="field"><input id="regPass2" class="input" type="password" placeholder="تکرار رمز عبور" required /></div>
+          <div class="field"><input id="q1" class="input" placeholder="سوال ۱: اسم دوست صمیمی‌ات؟" required /></div>
+          <div class="field"><input id="q2" class="input" placeholder="سوال ۲: شهر مورد علاقه‌ات؟" required /></div>
+          <div class="field"><input id="q3" class="input" placeholder="سوال ۳: عدد یا کلمه رمزی؟" required /></div>
+          <button class="btn" type="submit">ثبت‌نام</button>
+          <button type="button" id="backFromReg" class="btn btn-ghost">بازگشت</button>
+        </form>
+
+        <div id="backupBox" class="hidden">
+          <div id="backupText" class="backup-box"></div>
+          <button type="button" id="backupOk" class="btn">عکس گرفتم، ورود به کلاینت</button>
+        </div>
+
+        <form id="recForm" class="hidden">
+          <div class="field"><input id="recUser" class="input" placeholder="نام کاربری" required /></div>
+          <div class="field"><input id="rq1" class="input" placeholder="جواب سوال ۱" required /></div>
+          <div class="field"><input id="rq2" class="input" placeholder="جواب سوال ۲" required /></div>
+          <div class="field"><input id="rq3" class="input" placeholder="جواب سوال ۳" required /></div>
+          <div class="field"><input id="recPass" class="input" type="password" placeholder="رمز جدید" required /></div>
+          <button class="btn" type="submit">تغییر رمز</button>
+          <button type="button" id="backFromRec" class="btn btn-ghost">بازگشت</button>
+        </form>
+
+        <div id="authMsg" class="msg"></div>
+      </div>
     </div>
-
-    <form id="recForm" class="hidden">
-      <div class="field"><input id="recUser" class="input" placeholder="نام کاربری" required /></div>
-      <div class="field"><input id="rq1" class="input" placeholder="جواب سوال ۱" required /></div>
-      <div class="field"><input id="rq2" class="input" placeholder="جواب سوال ۲" required /></div>
-      <div class="field"><input id="rq3" class="input" placeholder="جواب سوال ۳" required /></div>
-      <div class="field"><input id="recPass" class="input" type="password" placeholder="رمز جدید" required /></div>
-      <button class="btn" type="submit">تغییر رمز</button>
-      <button type="button" id="backFromRec" class="btn btn-sec">بازگشت</button>
-    </form>
-
-    <div id="authMsg" class="msg"></div>
   </div>
 
-  <div id="clientShell" class="shell hidden">
-    <aside class="rail">
-      <button type="button" id="tabFriendsBtn" class="rail-btn active">دوستان</button>
-      <div class="rail-spacer"></div>
-      <button type="button" id="tabLanBtn" class="rail-btn">Game<br/>LANs</button>
-    </aside>
-
-    <section class="main">
-      <header class="topbar">
-        <div class="profile">
-          <div id="avatarChar" class="avatar">A</div>
-          <div>
-            <div id="meName" style="font-weight:700;font-size:13px;">-</div>
-            <div id="meStatusText" style="font-size:11px;color:#7dd3fc;">آنلاین</div>
-          </div>
-        </div>
-        <div class="top-actions">
-          <select id="statusSel" class="select">
-            <option value="online">آنلاین</option>
-            <option value="away">غایب</option>
-          </select>
-          <button type="button" id="logoutBtn" class="mini-btn">خروج</button>
-        </div>
-      </header>
-
-      <div id="friendsView" class="content">
-        <form id="addFriendForm" class="add-row">
-          <input id="friendInput" class="input" placeholder="نام کاربری دوست برای Add..." required />
-          <button type="submit" class="mini-btn">Add Friend</button>
-        </form>
-        <div class="friends-grid">
-          <div id="friendList" class="friend-list"></div>
-          <div class="chat-pane">
-            <div id="chatHeader" style="font-size:12.5px;color:#7dd3fc;margin-bottom:8px;">یک دوست انتخاب کن</div>
-            <div id="chatLog" class="chat-log"></div>
-            <form id="chatForm" class="chat-form">
-              <input id="chatInput" class="input" placeholder="پیام به دوست..." disabled />
-              <button id="chatSend" class="mini-btn" type="submit" disabled>ارسال</button>
-            </form>
-          </div>
+  <div id="clientStage" class="stage hidden">
+    <div class="client-window">
+      <div class="titlebar">
+        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+ (Beta)</span></div>
+        <div class="win-btns">
+          <button type="button" class="win-btn">-</button>
+          <button type="button" class="win-btn">x</button>
         </div>
       </div>
 
-      <div id="lanView" class="content hidden">
-        <div class="lan-card">
-          <div>
-            <h2>Game LANs</h2>
-            <p>کلاینت شبکهٔ محلی aDvin Game آماده است.</p>
+      <div class="profile-banner">
+        <div class="profile-left">
+          <div id="avatarBox" class="avatar-frame">A</div>
+          <div class="user-meta">
+            <div class="user-row">
+              <span id="meName" class="username-txt">-</span>
+              <span id="statusDot" class="status-dot"></span>
+              <select id="statusSel" class="status-select">
+                <option value="online">آنلاین</option>
+                <option value="away">غایب</option>
+              </select>
+            </div>
+            <div id="statusSub" class="sub-status">آماده در شبکه محلی</div>
           </div>
-          <button type="button" id="launchClientBtn" class="launch-btn">باز کردن کلاینت</button>
         </div>
-        <div id="lanMsg" class="msg ok"></div>
+        <div class="profile-right">
+          <div class="stat-line">LV 1</div>
+          <div class="stat-gem">aDvin</div>
+          <button type="button" id="logoutBtn" class="logout-mini">خروج</button>
+        </div>
       </div>
-    </section>
+
+      <div class="search-bar">
+        <input id="friendSearch" class="search-input" placeholder="جستجو یا افزودن دوست..." />
+        <button type="button" id="addFriendBtn" class="add-btn" title="Add Friend">+</button>
+      </div>
+
+      <div class="body-split">
+        <aside class="left-rail">
+          <button type="button" id="railFriends" class="rail-icon active"><span>FRIENDS</span></button>
+          <button type="button" class="rail-icon" data-slot="1"><span>SLOT 1</span></button>
+          <button type="button" class="rail-icon" data-slot="2"><span>SLOT 2</span></button>
+          <button type="button" class="rail-icon" data-slot="3"><span>SLOT 3</span></button>
+          <div class="rail-spacer"></div>
+          <button type="button" id="railLan" class="lan-rail-btn"><span>LAN</span><span>Game</span></button>
+        </aside>
+
+        <section class="right-pane">
+          <div id="friendsPane" class="friends-area">
+            <div class="subtabs">
+              <button type="button" id="subFriends" class="subtab active">دوستان</button>
+              <button type="button" id="subGroups" class="subtab">گروه‌ها</button>
+            </div>
+
+            <div id="friendsList" class="friends-list"></div>
+
+            <div id="groupsPlaceholder" class="friends-list hidden" style="padding:14px;color:#0c2450;font-size:12px;">
+              لیست گروه‌های دوستان در همین بخش نمایش داده می‌شود.
+            </div>
+
+            <div class="inline-chat">
+              <div class="inline-chat-head">
+                <span id="chatTitle">چت داخلی — یک دوست انتخاب کن</span>
+                <span id="chatState" style="color:#fde047;font-size:10.5px;">آماده</span>
+              </div>
+              <div id="chatLog" class="inline-chat-log"></div>
+              <form id="chatForm" class="inline-chat-form">
+                <input id="chatInput" class="inline-chat-input" placeholder="پیام خصوصی..." disabled />
+                <button id="chatSend" class="send-btn" type="submit" disabled>ارسال</button>
+              </form>
+            </div>
+          </div>
+
+          <div id="lanPane" class="lan-area hidden">
+            <div class="lan-box">
+              <h3>Game LANs</h3>
+              <p>اتصال شبکه محلی aDvin Game آماده است.</p>
+              <button type="button" id="openClientBtn" class="open-client-btn">باز کردن کلاینت</button>
+            </div>
+            <div id="lanMsg" class="msg"></div>
+          </div>
+        </section>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -210,65 +620,77 @@
     const USER_KEY = "advin_user";
     let activeFriend = null;
     let pendingReg = null;
+    let allFriends = [];
+    let pollTimer = null;
 
-    function setAuthMsg(t, ok = false) {
-      $("authMsg").textContent = t || "";
-      $("authMsg").classList.toggle("ok", ok);
+    function setAuthMsg(txt, isErr = false) {
+      $("authMsg").textContent = txt || "";
+      $("authMsg").classList.toggle("err", isErr);
     }
 
-    function showAuth(id) {
+    function showAuthForm(id) {
       ["loginForm", "regForm", "backupBox", "recForm"].forEach((k) => $(k).classList.toggle("hidden", k !== id));
-    }
-
-    function openShell(username) {
-      localStorage.setItem(USER_KEY, username);
-      $("authWrap").classList.add("hidden");
-      $("clientShell").classList.remove("hidden");
-      $("meName").textContent = username;
-      $("avatarChar").textContent = username.slice(0, 1).toUpperCase() || "A";
-      loadFriends();
     }
 
     async function api(url, body, method = "POST") {
       const headers = { "Content-Type": "application/json" };
       const tok = localStorage.getItem(TOKEN_KEY);
       if (tok) headers["Authorization"] = "Bearer " + tok;
-      const res = await fetch(url, { method, headers, body: method === "GET" ? undefined : JSON.stringify(body) });
+      const res = await fetch(url, {
+        method,
+        headers,
+        body: method === "GET" ? undefined : JSON.stringify(body),
+      });
       const data = await res.json().catch(() => ({}));
       return { ok: res.ok, data };
     }
 
-    $("toReg").onclick = () => { setAuthMsg(""); showAuth("regForm"); };
-    $("backFromReg").onclick = () => { setAuthMsg(""); showAuth("loginForm"); };
-    $("toRecover").onclick = () => { setAuthMsg(""); $("recUser").value = $("loginUser").value.trim(); showAuth("recForm"); };
-    $("backFromRec").onclick = () => { setAuthMsg(""); showAuth("loginForm"); };
+    function openClient(username) {
+      localStorage.setItem(USER_KEY, username);
+      $("authStage").classList.add("hidden");
+      $("clientStage").classList.remove("hidden");
+      $("meName").textContent = username;
+      $("avatarBox").textContent = (username || "A").slice(0, 1).toUpperCase();
+      loadFriends();
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(() => {
+        loadFriends();
+        if (activeFriend) loadChat();
+      }, 4000);
+    }
+
+    $("toReg").onclick = () => { setAuthMsg(""); showAuthForm("regForm"); };
+    $("backFromReg").onclick = () => { setAuthMsg(""); showAuthForm("loginForm"); };
+    $("toRecover").onclick = () => { setAuthMsg(""); $("recUser").value = $("loginUser").value.trim(); showAuthForm("recForm"); };
+    $("backFromRec").onclick = () => { setAuthMsg(""); showAuthForm("loginForm"); };
 
     $("loginForm").onsubmit = async (e) => {
       e.preventDefault();
-      const { ok, data } = await api("/api/login", { username: $("loginUser").value.trim(), password: $("loginPass").value });
-      if (!ok || !data.token) return setAuthMsg(data.error || "ورود ناموفق");
+      const u = $("loginUser").value.trim();
+      const { ok, data } = await api("/api/login", { username: u, password: $("loginPass").value });
+      if (!ok || !data.token) return setAuthMsg(data.error || "ورود ناموفق", true);
       localStorage.setItem(TOKEN_KEY, data.token);
-      openShell(data.username || $("loginUser").value.trim());
+      openClient(data.username || u);
     };
 
     $("regForm").onsubmit = async (e) => {
       e.preventDefault();
-      if ($("regPass").value !== $("regPass2").value) return setAuthMsg("رمزها یکسان نیستند.");
+      if ($("regPass").value !== $("regPass2").value) return setAuthMsg("رمزها یکسان نیستند.", true);
+      const u = $("regUser").value.trim();
       const answers = [$("q1").value.trim(), $("q2").value.trim(), $("q3").value.trim()];
-      const username = $("regUser").value.trim();
-      const { ok, data } = await api("/api/register", { username, password: $("regPass").value, answers });
-      if (!ok || !data.token) return setAuthMsg(data.error || "ثبت‌نام ناموفق");
-      pendingReg = { token: data.token, username: data.username || username };
-      $("backupText").innerHTML = `<b>نام کاربری:</b> ${username}<br>۱: ${answers[0]}<br>۲: ${answers[1]}<br>۳: ${answers[2]}`;
-      showAuth("backupBox");
+      const { ok, data } = await api("/api/register", { username: u, password: $("regPass").value, answers });
+      if (!ok || !data.token) return setAuthMsg(data.error || "ثبت‌نام ناموفق", true);
+      pendingReg = { token: data.token, username: data.username || u };
+      $("backupText").innerHTML = `<b>نام کاربری:</b> ${u}<br>۱: ${answers[0]}<br>۲: ${answers[1]}<br>۳: ${answers[2]}`;
+      showAuthForm("backupBox");
     };
 
     $("backupOk").onclick = () => {
-      if (pendingReg) {
-        localStorage.setItem(TOKEN_KEY, pendingReg.token);
-        openShell(pendingReg.username);
-        pendingReg = null;
-      }
+      if (!pendingReg) return;
+      localStorage.setItem(TOKEN_KEY, pendingReg.token);
+      const name = pendingReg.username;
+      pendingReg = null;
+      openClient(name);
     };
 
     $("recForm").onsubmit = async (e) => {
@@ -276,68 +698,124 @@
       const { ok, data } = await api("/api/recover", {
         username: $("recUser").value.trim(),
         answers: [$("rq1").value.trim(), $("rq2").value.trim(), $("rq3").value.trim()],
-        newPassword: $("recPass").value
+        newPassword: $("recPass").value,
       });
-      if (!ok) return setAuthMsg(data.error || "بازیابی ناموفق");
-      showAuth("loginForm");
-      setAuthMsg("رمز تغییر کرد؛ وارد شوید.", true);
-    };
-
-    $("tabFriendsBtn").onclick = () => {
-      $("tabFriendsBtn").classList.add("active");
-      $("tabLanBtn").classList.remove("active");
-      $("friendsView").classList.remove("hidden");
-      $("lanView").classList.add("hidden");
-    };
-
-    $("tabLanBtn").onclick = () => {
-      $("tabLanBtn").classList.add("active");
-      $("tabFriendsBtn").classList.remove("active");
-      $("lanView").classList.remove("hidden");
-      $("friendsView").classList.add("hidden");
+      if (!ok) return setAuthMsg(data.error || "بازیابی ناموفق", true);
+      showAuthForm("loginForm");
+      setAuthMsg("رمز تغییر کرد؛ وارد شوید.", false);
     };
 
     $("statusSel").onchange = async () => {
       const val = $("statusSel").value;
-      $("meStatusText").textContent = val === "away" ? "غایب" : "آنلاین";
+      $("statusDot").classList.toggle("away", val === "away");
+      $("statusSub").textContent = val === "away" ? "غایب" : "آماده در شبکه محلی";
       await api("/api/presence", { status: val });
     };
 
-    $("logoutBtn").onclick = () => {
+    $("logoutBtn").onclick = async () => {
+      await api("/api/logout", {});
       localStorage.removeItem(TOKEN_KEY);
       activeFriend = null;
-      $("clientShell").classList.add("hidden");
-      $("authWrap").classList.remove("hidden");
-      showAuth("loginForm");
+      if (pollTimer) clearInterval(pollTimer);
+      $("clientStage").classList.add("hidden");
+      $("authStage").classList.remove("hidden");
+      showAuthForm("loginForm");
     };
 
-    async function loadFriends() {
-      const { ok, data } = await api("/api/friends", null, "GET");
-      const list = $("friendList");
+    $("railFriends").onclick = () => {
+      $("railFriends").classList.add("active");
+      $("railLan").classList.remove("active");
+      $("friendsPane").classList.remove("hidden");
+      $("lanPane").classList.add("hidden");
+    };
+
+    $("railLan").onclick = () => {
+      $("railLan").classList.add("active");
+      $("railFriends").classList.remove("active");
+      $("lanPane").classList.remove("hidden");
+      $("friendsPane").classList.add("hidden");
+    };
+
+    $("subFriends").onclick = () => {
+      $("subFriends").classList.add("active");
+      $("subGroups").classList.remove("active");
+      $("friendsList").classList.remove("hidden");
+      $("groupsPlaceholder").classList.add("hidden");
+    };
+
+    $("subGroups").onclick = () => {
+      $("subGroups").classList.add("active");
+      $("subFriends").classList.remove("active");
+      $("groupsPlaceholder").classList.remove("hidden");
+      $("friendsList").classList.add("hidden");
+    };
+
+    function renderFriends() {
+      const q = ($("friendSearch").value || "").trim().toLowerCase();
+      const list = $("friendsList");
       list.replaceChildren();
-      const friends = ok && Array.isArray(data.friends) ? data.friends : [];
-      for (const f of friends) {
+      const filtered = allFriends.filter((f) => {
         const name = typeof f === "string" ? f : f.username;
-        const status = typeof f === "object" && f.status === "away" ? "غایب" : "آنلاین";
+        return !q || name.toLowerCase().includes(q);
+      });
+      for (const f of filtered) {
+        const name = typeof f === "string" ? f : f.username;
+        const st = typeof f === "object" && f.status === "away" ? "away" : "online";
         const row = document.createElement("div");
-        row.className = "friend-item" + (activeFriend === name ? " active" : "");
-        const nSpan = document.createElement("span");
-        nSpan.textContent = name;
-        const sSpan = document.createElement("span");
-        sSpan.style.fontSize = "11px";
-        sSpan.style.color = "#7dd3fc";
-        sSpan.textContent = status;
-        row.appendChild(nSpan);
-        row.appendChild(sSpan);
+        row.className = "friend-row" + (activeFriend === name ? " active" : "");
+
+        const dot = document.createElement("span");
+        dot.className = "f-dot" + (st === "away" ? " away" : "");
+
+        const info = document.createElement("div");
+        info.className = "f-info";
+        const nDiv = document.createElement("div");
+        nDiv.className = "f-name";
+        nDiv.textContent = name;
+        const sDiv = document.createElement("div");
+        sDiv.className = "f-sub";
+        sDiv.textContent = st === "away" ? "غایب" : "آنلاین";
+        info.appendChild(nDiv);
+        info.appendChild(sDiv);
+
+        const badge = document.createElement("div");
+        badge.className = "f-badge";
+        badge.textContent = name.slice(0, 1).toUpperCase();
+
+        row.appendChild(dot);
+        row.appendChild(info);
+        row.appendChild(badge);
         row.onclick = () => selectFriend(name);
         list.appendChild(row);
       }
     }
 
+    async function loadFriends() {
+      const { ok, data } = await api("/api/friends", null, "GET");
+      if (ok && Array.isArray(data.friends)) {
+        allFriends = data.friends;
+        renderFriends();
+      }
+    }
+
+    $("friendSearch").oninput = renderFriends;
+
+    $("addFriendBtn").onclick = async () => {
+      const target = ($("friendSearch").value || "").trim();
+      if (!target) return;
+      const { ok, data } = await api("/api/friends/add", { username: target });
+      if (ok) {
+        $("friendSearch").value = "";
+        await loadFriends();
+      } else {
+        $("chatState").textContent = data.error || "خطا در افزودن";
+      }
+    };
+
     async function selectFriend(name) {
       activeFriend = name;
-      loadFriends();
-      $("chatHeader").textContent = "چت با " + name;
+      renderFriends();
+      $("chatTitle").textContent = "چت داخلی — " + name;
       $("chatInput").disabled = false;
       $("chatSend").disabled = false;
       await loadChat();
@@ -346,30 +824,18 @@
     async function loadChat() {
       if (!activeFriend) return;
       const { ok, data } = await api(`/api/friends/chat?with=${encodeURIComponent(activeFriend)}`, null, "GET");
+      if (!ok) return;
       const log = $("chatLog");
       log.replaceChildren();
-      const me = localStorage.getItem(USER_KEY);
-      for (const m of (ok && Array.isArray(data.messages) ? data.messages : [])) {
+      const me = (localStorage.getItem(USER_KEY) || "").toLowerCase();
+      for (const m of (Array.isArray(data.messages) ? data.messages : [])) {
         const div = document.createElement("div");
-        div.className = "bubble" + (m.from === me ? " me" : "");
+        div.className = "msg-bubble" + (String(m.from || "").toLowerCase() === me ? " me" : "");
         div.textContent = m.text;
         log.appendChild(div);
       }
       log.scrollTop = log.scrollHeight;
     }
-
-    $("addFriendForm").onsubmit = async (e) => {
-      e.preventDefault();
-      const target = $("friendInput").value.trim();
-      if (!target) return;
-      const { ok, data } = await api("/api/friends/add", { username: target });
-      if (ok) {
-        $("friendInput").value = "";
-        loadFriends();
-      } else {
-        alert(data.error || "خطا در افزودن دوست");
-      }
-    };
 
     $("chatForm").onsubmit = async (e) => {
       e.preventDefault();
@@ -379,16 +845,16 @@
       const { ok } = await api("/api/friends/chat", { to: activeFriend, text });
       if (ok) {
         $("chatInput").value = "";
-        loadChat();
+        await loadChat();
       }
     };
 
-    $("launchClientBtn").onclick = () => {
-      $("lanMsg").textContent = "دکمهٔ باز کردن کلاینت فعال است (مسیر کلاینت هنوز متصل نشده).";
+    $("openClientBtn").onclick = () => {
+      $("lanMsg").textContent = "دکمه باز کردن کلاینت آماده است.";
     };
 
     if (localStorage.getItem(TOKEN_KEY) && localStorage.getItem(USER_KEY)) {
-      openShell(localStorage.getItem(USER_KEY));
+      openClient(localStorage.getItem(USER_KEY));
     }
   </script>
 </body>
