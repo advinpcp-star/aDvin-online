@@ -868,7 +868,15 @@
         body: method === "GET" ? undefined : JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
-      return { ok: res.ok, data };
+      if (res.status === 401 && !url.endsWith("/api/login") && !url.endsWith("/api/register") && !url.endsWith("/api/recover")) {
+        localStorage.removeItem(TOKEN_KEY);
+        if (pollTimer) clearInterval(pollTimer);
+        $("clientStage").classList.add("hidden");
+        $("authStage").classList.remove("hidden");
+        showAuthForm("loginForm");
+        setAuthMsg("نشست منقضی شده؛ دوباره وارد شوید.", true);
+      }
+      return { ok: res.ok, status: res.status, data };
     }
 
     function openClient(username) {

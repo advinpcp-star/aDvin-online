@@ -2892,13 +2892,83 @@ function requireSessionUser(req, res) {
   return sess.username;
 }
 
-function findUserRecord(usernameInput) {
+async function collectAllKnownUsernames() {
+  const seen = new Set();
+  const out = [];
+  const addName = (raw) => {
+    const uname = String(raw || "").trim();
+    const uk = normalizeUserKey(uname);
+    if (!uk || seen.has(uk)) return;
+    seen.add(uk);
+    out.push(uname);
+  };
+
+  const usersStore = loadUsersStore();
+  const usersMap = usersStore.users || {};
+  for (const [k, u] of Object.entries(usersMap)) {
+    addName((u && u.username) || k);
+  }
+
+  for (const sess of sessions.values()) {
+    addName(sess && sess.username);
+  }
+
+  for (const key of socialPresence.keys()) {
+    addName(key);
+  }
+
+  try {
+    const sStore = loadSocialStore();
+    for (const k of Object.keys(sStore.friends || {})) addName(k);
+    for (const k of Object.keys(sStore.presence || {})) addName(k);
+  } catch {}
+
+  if (process.env.DATABASE_URL && typeof pool !== "undefined" && pool) {
+    try {
+      const res = await pool.query(`SELECT username FROM players LIMIT 1000`);
+      for (const row of res.rows || []) {
+        addName(row && row.username);
+      }
+    } catch {}
+  }
+
+  return out;
+}
+
+async function findUserRecord(usernameInput) {
   const targetKey = normalizeUserKey(usernameInput);
   if (!targetKey) return null;
   const usersStore = loadUsersStore();
-  return Object.values(usersStore.users || {}).find(
+  const usersMap = usersStore.users || {};
+  if (usersMap[targetKey] && usersMap[targetKey].username) {
+    return usersMap[targetKey];
+  }
+  const byVal = Object.values(usersMap).find(
     (u) => u && normalizeUserKey(u.username) === targetKey
-  ) || null;
+  );
+  if (byVal) return byVal;
+  for (const [k, v] of Object.entries(usersMap)) {
+    if (normalizeUserKey(k) === targetKey) {
+      return { username: v?.username || k };
+    }
+  }
+  for (const sess of sessions.values()) {
+    if (sess && normalizeUserKey(sess.username) === targetKey) {
+      return { username: sess.username };
+    }
+  }
+  if (process.env.DATABASE_URL && typeof pool !== "undefined" && pool) {
+    try {
+      const res = await pool.query(
+        `SELECT username FROM players WHERE LOWER(TRIM(username)) = $1 LIMIT 1`,
+        [targetKey]
+      );
+      if (res.rows && res.rows[0] && res.rows[0].username) {
+        return { username: res.rows[0].username };
+      }
+    } catch {}
+  }
+  return null;
 }
 
 if (req.method === "GET" && urlPath === "/api/users/search") {
@@ -2908,14 +2978,11 @@ if (req.method === "GET" && urlPath === "/api/users/search") {
   const q = String(reqUrlObj.searchParams.get("q") || "").trim();
   const qKey = normalizeUserKey(q);
   const myKey = normalizeUserKey(me);
-  const usersStore = loadUsersStore();
-  const allUsers = Object.values(usersStore.users || {})
-    .filter((u) => u && u.username && normalizeUserKey(u.username) !== myKey)
-    .map((u) => u.username);
+  const allUsers = (await collectAllKnownUsernames()).filter((u) => normalizeUserKey(u) !== myKey);
   const filtered = qKey
     ? allUsers.filter((u) => normalizeUserKey(u).includes(qKey) || u.toLowerCase().includes(q.toLowerCase()))
     : allUsers;
-  return sendJson(res, 200, { users: filtered.slice(0, 15) });
+  return sendJson(res, 200, { users: filtered.slice(0, 25) });
 }
 
 if (req.method === "GET" && urlPath === "/api/friends") {
@@ -2940,8 +3007,9 @@ if (req.method === "GET" && urlPath === "/api/friends") {
     } else {
       const hit = fromList.find((r) => normalizeUserKey(r.from || r) === myKey);
       if (hit) {
-        const rec = Object.values(loadUsersStore().users || {}).find((u) => u && normalizeUserKey(u.username) === toKey);
-        outgoing.push({ to: rec ? rec.username : toKey, status: hit.status || "pending", at: hit.at || Date.now() });
+        const knownList = await collectAllKnownUsernames();
+        const foundName = knownList.find((u) => normalizeUserKey(u) === toKey);
+        outgoing.push({ to: foundName || toKey, status: hit.status || "pending", at: hit.at || Date.now() });
       }
     }
   }
@@ -2959,7 +3027,7 @@ if (req.method === "POST" && urlPath === "/api/friends/request") {
   const me = requireSessionUser(req, res);
   if (!me) return;
   const targetInput = String(body?.username || "").trim();
-  const targetUser = findUserRecord(targetInput);
+  const targetUser = await findUserRecord(targetInput);
   if (!targetUser) return sendJson(res, 404, { error: "کاربر پیدا نشد." });
   const myKey = normalizeUserKey(me);
   const targetKey = normalizeUserKey(targetUser.username);
@@ -3017,7 +3085,7 @@ if (req.method === "POST" && urlPath === "/api/friends/add") {
   const me = requireSessionUser(req, res);
   if (!me) return;
   const targetInput = String(body?.username || "").trim();
-  const targetUser = findUserRecord(targetInput);
+  const targetUser = await findUserRecord(targetInput);
   if (!targetUser) return sendJson(res, 404, { error: "کاربر پیدا نشد." });
   const myKey = normalizeUserKey(me);
   const targetKey = normalizeUserKey(targetUser.username);
