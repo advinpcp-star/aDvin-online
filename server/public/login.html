@@ -1552,18 +1552,18 @@
         $("modalMsg").textContent = `انتخاب شد: ${users[0]}`;
       }
     }
-
-      addFriendTarget = "";
-      $("addFriendModal").classList.remove("hidden");
-      $("modalMsg").textContent = "";
-      $("modalResults").replaceChildren();
-      $("modalResults").classList.add("hidden");
-      $("modalSendReqBtn").disabled = true;
-      $("modalFriendInput").value = seed;
-      $("modalFriendInput").focus();
-      if (seed) runAddFriendSearch(seed);
-    };
-
+    if ($("addFriendBtn")) {
+      $("addFriendBtn").onclick = () => {
+        addFriendTarget = "";
+        $("addFriendModal").classList.remove("hidden");
+        $("modalMsg").textContent = "";
+        $("modalResults").replaceChildren();
+        $("modalResults").classList.add("hidden");
+        $("modalSendReqBtn").disabled = true;
+        $("modalFriendInput").value = "";
+        $("modalFriendInput").focus();
+      };
+    }
     $("closeAddModal").onclick = closeAddFriendModal;
 
     $("modalSearchBtn").onclick = () => {

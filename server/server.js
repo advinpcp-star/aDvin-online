@@ -2764,6 +2764,7 @@ async function handleApiRoute(req, res, urlPath) {
   }
 
   if (urlPath === "/api/login") {
+    console.log("[ADVIN_DIAG] login attempt user=" + String(body?.username || "").trim());
     const usernameInput = String(body?.username || "").trim();
     const password = String(body?.password || "");
     const key = normalizeUserKey(usernameInput);
@@ -3323,14 +3324,27 @@ function serveStaticFile(reqPath, res, reqHeaders = {}) {
   trySendFiles(candidates, res, 0, reqHeaders).catch(() => {});
 }
 
+console.log("[ADVIN_DIAG] boot build=v20 hasDbUrl=" + Boolean(process.env.DATABASE_URL));
 const server = http.createServer(async (req, res) => {
   const rawPath = (req.url || "/").split("?")[0];
+  if (
+    urlPath === "/api/login" ||
+    urlPath === "/api/friends" ||
+    urlPath === "/api/users/search" ||
+    urlPath === "/api/friends/request" ||
+    urlPath === "/api/friends/add" ||
+    urlPath === "/api/friends/respond"
+  ) {
+    const hasAuth = Boolean(req.headers?.authorization);
+    console.log(`[ADVIN_DIAG] req method=${req.method} path=${urlPath} auth=${hasAuth} reqId=${req.headers?.["x-railway-request-id"] || "-"}`);
+  }
+
   const urlPath = rawPath.length > 1 && rawPath.endsWith("/") ? rawPath.slice(0, -1) : rawPath;
 
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  res.setHeader("x-advin-build", "v17");
+  res.setHeader("x-advin-build", "v20");
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     res.end();
