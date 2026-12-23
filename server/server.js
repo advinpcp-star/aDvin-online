@@ -1787,7 +1787,7 @@ async function verifySecret(secret, stored) {
 
 function issueToken(username) {
   const token = crypto.randomBytes(32).toString("hex");
-  sessions.set(token, { username, createdAt: Date.now() });
+  sessions.set(token, { username, createdAt: Date.now(), lastSeenAt: Date.now() });
   return token;
 }
 
@@ -2467,8 +2467,19 @@ function isSupportAdmin(username) {
 function isUserCurrentlyOnline(username) {
   const key = normalizeUserKey(username);
   if (!key) return false;
+  const now = Date.now();
+  const maxSessionAgeMs = 15000;
+  const livePresence = socialPresence.get(key);
+  if (livePresence &&
+      (livePresence === "offline" ||
+       (typeof livePresence === "object" && livePresence.status === "offline"))) {
+    return false;
+  }
   for (const sess of sessions.values()) {
-    if (sess && normalizeUserKey(sess.username) === key) return true;
+    if (sess && normalizeUserKey(sess.username) === key) {
+      const seenAt = Number(sess.lastSeenAt || sess.createdAt || 0);
+      if (!seenAt || now - seenAt <= maxSessionAgeMs) return true;
+    }
   }
   try {
     if (typeof wss !== "undefined" && wss && typeof getConnectedUserKeys === "function") {
@@ -2476,8 +2487,11 @@ function isUserCurrentlyOnline(username) {
       if (keys && keys.has(key)) return true;
     }
   } catch {}
-  // live in-memory presence only (not persisted store — that stays stale)
-  if (socialPresence.has(key)) return true;
+  if (livePresence) {
+    if (typeof livePresence === "string") return livePresence !== "offline";
+    if (livePresence.status !== "offline" &&
+        now - Number(livePresence.lastSeenAt || 0) <= maxSessionAgeMs) return true;
+  }
   return false;
 }
 
@@ -2485,7 +2499,7 @@ function resolveFriendStatus(username) {
   const key = normalizeUserKey(username);
   if (!isUserCurrentlyOnline(username)) return "offline";
   const live = socialPresence.get(key);
-  if (live === "away") return "away";
+  if (live === "away" || (live && live.status === "away")) return "away";
   return "online";
 }
 
@@ -3300,6 +3314,7 @@ function requireSessionUser(req, res) {
     sendJson(res, 401, { error: "نشست معتبر نیست." });
     return null;
   }
+  sess.lastSeenAt = Date.now();
   return sess.username;
 }
 
@@ -4174,11 +4189,13 @@ if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/
 if (req.method === "POST" && urlPath === "/api/presence") {
   const me = requireSessionUser(req, res);
   if (!me) return;
-  const status = body?.status === "away" ? "away" : "online";
-  socialPresence.set(normalizeUserKey(me), status);
+  const status = body?.status === "away" ? "away" :
+                 body?.status === "offline" ? "offline" : "online";
+  const key = normalizeUserKey(me);
+  socialPresence.set(key, { status, lastSeenAt: Date.now() });
   const store = loadSocialStore();
   store.presence = store.presence || {};
-  store.presence[normalizeUserKey(me)] = status;
+  store.presence[key] = status;
   saveSocialStore(store);
   return sendJson(res, 200, { ok: true, status });
 }

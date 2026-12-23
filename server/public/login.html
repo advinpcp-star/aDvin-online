@@ -1326,19 +1326,9 @@
           <div id="lanPane" class="lan-area hidden">
             <div id="lanStartBox" class="lan-box">
               <h3>Game LANs</h3>
-              <p>کلاینت در یک مینی‌تب همین‌جا باز می‌شود (نه صفحه کامل جدا).</p>
-              <button type="button" id="openClientBtn" class="open-client-btn">اتصال و باز کردن مینی‌تب کلاینت</button>
+              <p>کلاینت در یک پنجره مستقل کامل از برنامه باز می‌شود.</p>
+              <button type="button" id="openClientBtn" class="open-client-btn">اتصال و باز کردن پنجره کلاینت</button>
               <div id="lanMsg" class="msg" style="margin-top:8px;"></div>
-            </div>
-            <div id="miniClientTab" class="mini-client-tab">
-              <div class="mini-client-bar">
-                <span class="dot"></span>
-                <span>کلاینت بازی</span>
-                <span class="spacer"></span>
-                <button type="button" id="miniClientReload" title="بارگذاری مجدد">↻</button>
-                <button type="button" id="miniClientClose" title="بستن">✕</button>
-              </div>
-              <iframe id="miniClientFrame" class="mini-client-frame" title="aDvin Client"></iframe>
             </div>
           </div>
         </section>
@@ -1506,6 +1496,23 @@
       $("authStage").classList.remove("hidden");
       showAuthForm("loginForm");
     };
+
+    window.addEventListener("pagehide", () => {
+      const tok = localStorage.getItem(TOKEN_KEY);
+      if (!tok) return;
+      try {
+        fetch("/api/presence", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + tok
+          },
+          body: JSON.stringify({ status: "offline" }),
+          keepalive: true,
+          cache: "no-store"
+        }).catch(() => {});
+      } catch {}
+    });
 
     $("railFriends").onclick = () => {
       $("railFriends").classList.add("active");
@@ -2975,6 +2982,24 @@
         $("lanMsg").classList.add("err");
         return;
       }
+      const screenWidth = Number(window.screen && window.screen.width || 1280);
+      const screenHeight = Number(window.screen && window.screen.height || 800);
+      const popupWidth = Math.max(960, Math.min(screenWidth, 1280));
+      const popupHeight = Math.max(600, Math.min(screenHeight, 800));
+      const popupLeft = Math.max(0, Math.round((screenWidth - popupWidth) / 2));
+      const popupTop = Math.max(0, Math.round((screenHeight - popupHeight) / 2));
+      const lanWindow = window.open(
+        "about:blank",
+        "AdvinLANGameWindow",
+        `popup=yes,width=${popupWidth},height=${popupHeight},left=${popupLeft},top=${popupTop},resizable=yes,scrollbars=yes`
+      );
+      if (!lanWindow) {
+        $("lanMsg").textContent = "مرورگر اجازه باز شدن پنجره بازی را نداد.";
+        $("lanMsg").classList.add("err");
+        return;
+      }
+      lanWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>در حال اتصال...</title></head><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#091426;color:#fff;font-family:tahoma"><div>در حال اتصال به کلاینت بازی...</div></body></html>');
+      lanWindow.document.close();
       localStorage.setItem("mode_token", tok);
       localStorage.setItem("advin_username", user);
       $("lanMsg").classList.remove("err");
@@ -2983,6 +3008,7 @@
         if (!ok) {
           $("lanMsg").textContent = (data && data.error) || "نشست معتبر نیست.";
           $("lanMsg").classList.add("err");
+          if (!lanWindow.closed) lanWindow.close();
           return;
         }
         if (data.username) localStorage.setItem("advin_username", data.username);
@@ -2992,41 +3018,15 @@
         if (data.nextLevelXp != null) localStorage.setItem("advin_next_xp", String(data.nextLevelXp));
         if (data.xpPct != null) localStorage.setItem("advin_xp_pct", String(data.xpPct));
         if (data.onlinePoints != null) localStorage.setItem("advin_online_pts", String(data.onlinePoints));
-        // open mini tab (iframe) — not a full separate page
-        const frame = $("miniClientFrame");
-        const tab = $("miniClientTab");
-        const start = $("lanStartBox");
-        if (frame && tab) {
-          frame.src = "/index.html";
-          tab.classList.add("open");
-          if (start) start.classList.add("hidden-soft");
-          $("lanMsg").textContent = "مینی‌تب کلاینت باز شد.";
-        }
+        lanWindow.location.replace("/index.html");
+        lanWindow.focus();
+        $("lanMsg").textContent = "پنجره مستقل کلاینت بازی باز شد.";
       }).catch(() => {
         $("lanMsg").textContent = "خطا در اتصال.";
         $("lanMsg").classList.add("err");
+        if (!lanWindow.closed) lanWindow.close();
       });
     };
-
-    if ($("miniClientClose")) {
-      $("miniClientClose").onclick = () => {
-        const frame = $("miniClientFrame");
-        const tab = $("miniClientTab");
-        const start = $("lanStartBox");
-        if (frame) frame.src = "about:blank";
-        if (tab) tab.classList.remove("open");
-        if (start) start.classList.remove("hidden-soft");
-        if ($("lanMsg")) $("lanMsg").textContent = "";
-      };
-    }
-    if ($("miniClientReload")) {
-      $("miniClientReload").onclick = () => {
-        const frame = $("miniClientFrame");
-        if (frame && frame.src && frame.src !== "about:blank") {
-          frame.src = "/index.html";
-        }
-      };
-    }
 
     if (localStorage.getItem(TOKEN_KEY) && localStorage.getItem(USER_KEY)) {
       openClient(localStorage.getItem(USER_KEY));
