@@ -188,7 +188,24 @@
     .username-txt { font-size: 14px; font-weight: 900; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; border: 1px solid #fff; display: inline-block; }
     .status-dot.away { background: #8b5cf6; }
+    .status-dot.busy { background: #ef4444; }
     .status-dot.offline { background: #94a3b8; }
+    .status-text-input {
+      width: 100%;
+      max-width: 190px;
+      margin-top: 3px;
+      height: 20px;
+      padding: 0 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(0,0,0,0.28);
+      color: #fff;
+      font: inherit;
+      font-size: 10.5px;
+      outline: none;
+    }
+    .status-text-input::placeholder { color: rgba(219,234,254,0.65); }
+    .status-text-input:focus { border-color: #7dd3fc; background: rgba(0,0,0,0.42); }
     .status-select {
       height: 20px;
       border-radius: 2px;
@@ -203,15 +220,31 @@
     .stat-line { color: #fde047; font-weight: 700; }
     .stat-gem { color: #7dd3fc; font-weight: 700; margin-top: 2px; }
     .logout-mini {
-      margin-top: 4px;
-      background: rgba(0,0,0,0.4);
-      border: 1px solid rgba(255,255,255,0.28);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.32);
+      background: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.04));
       color: #fff;
-      font-size: 10px;
-      padding: 1px 6px;
-      border-radius: 2px;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .2px;
       cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,.28);
+      transition: background .16s ease, border-color .16s ease, transform .12s ease, box-shadow .16s ease;
     }
+    .logout-mini svg { width: 13px; height: 13px; stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .logout-mini:hover {
+      background: linear-gradient(180deg, #ef4444, #b91c1c);
+      border-color: rgba(255,255,255,0.55);
+      box-shadow: 0 4px 12px rgba(220,38,38,.45);
+    }
+    .logout-mini:active { transform: translateY(1px); }
+    .logout-mini:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
 
     /* Search & Add Friend bar */
     .search-bar {
@@ -520,10 +553,13 @@
     .friend-row.active { background: #eff6ff; border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96,165,250,.16); }
     .f-dot { width: 9px; height: 9px; border-radius: 50%; background: #16a34a; flex-shrink: 0; box-shadow: 0 0 0 3px rgba(22,163,74,.12); }
     .f-dot.away { background: #8b5cf6; }
+    .f-dot.busy { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.16); }
     .f-dot.offline { background: #94a3b8; box-shadow: 0 0 0 3px rgba(148,163,184,.14); }
     .f-info { flex: 1; min-width: 0; }
     .f-name { font-size: 13px; font-weight: 800; color: #0b1930; }
     .f-sub { font-size: 10.5px; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .f-status-text { font-size: 10.5px; color: #1d4ed8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .f-status-text.is-offline { color: var(--ink-muted); }
     .f-badge {
       width: 34px; height: 34px;
       border-radius: 11px;
@@ -1400,16 +1436,21 @@
               <span id="statusDot" class="status-dot"></span>
               <select id="statusSel" class="status-select">
                 <option value="online">آنلاین</option>
+                <option value="busy">مشغول</option>
                 <option value="away">مخفی</option>
               </select>
             </div>
             <div id="statusSub" class="sub-status">آماده در شبکه محلی</div>
+            <input id="statusTextInput" class="status-text-input" type="text" maxlength="40"
+                   placeholder="استاتوس کوتاه…" aria-label="استاتوس کوتاه" autocomplete="off">
           </div>
         </div>
         <div class="profile-right">
-          <div class="stat-line">LV 1</div>
-          <div class="stat-gem">aDvin</div>
-          <button type="button" id="logoutBtn" class="logout-mini">خروج</button>
+          <div class="stat-line" id="profileLevelBadge">LV 1</div>
+          <button type="button" id="logoutBtn" class="logout-mini">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h10"/></svg>
+            <span>خروج</span>
+          </button>
         </div>
       </div>
 
@@ -1565,6 +1606,7 @@
     let pendingReg = null;
     let allFriends = [];
     let pollTimer = null;
+    let profileLevelTimer = null;
     let lanGameWindow = null;
 
     function setAuthMsg(txt, isErr = false) {
@@ -1631,14 +1673,16 @@
       const selectedPresence = $("loginPresenceSelect")?.value || "online";
       const statusSelect = $("statusSel");
       if (statusSelect) {
-        statusSelect.value = selectedPresence === "away" ? "away" : "online";
+        statusSelect.value = ["away", "busy"].includes(selectedPresence) ? selectedPresence : "online";
         $("statusDot").classList.toggle("away", statusSelect.value === "away");
+        $("statusDot").classList.toggle("busy", statusSelect.value === "busy");
         $("statusSub").textContent = statusSelect.value === "away"
           ? "مخفی برای کاربران عادی"
-          : "آنلاین در پلتفرم";
+          : (statusSelect.value === "busy" ? "مشغول" : "آنلاین در پلتفرم");
       }
       // mark self online so friends list is accurate
       api("/api/presence", { status: (statusSelect && statusSelect.value) || "online" }, "POST").catch(() => {});
+      loadMyStatusText();
       loadFriends();
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(() => {
@@ -1647,6 +1691,8 @@
         if (activeFriend) loadChat(false);
         if (activeGroupId) loadGroupRoom(false);
       }, 1500);
+      if (profileLevelTimer) clearInterval(profileLevelTimer);
+      profileLevelTimer = setInterval(refreshProfileLevel, 60000);
     }
 
     $("toReg").onclick = () => { setAuthMsg(""); showAuthForm("regForm"); };
@@ -1735,11 +1781,68 @@
     $("statusSel").onchange = async () => {
       const val = $("statusSel").value;
       $("statusDot").classList.toggle("away", val === "away");
+      $("statusDot").classList.toggle("busy", val === "busy");
       $("statusSub").textContent = val === "away"
         ? "مخفی برای کاربران عادی"
-        : "آنلاین در پلتفرم";
+        : (val === "busy" ? "مشغول" : "آنلاین در پلتفرم");
       await api("/api/presence", { status: val });
     };
+
+    // ---- profile badge level (separate leveling system: server profile_levels.json) ----
+    function applyProfileLevel(level) {
+      const el = $("profileLevelBadge");
+      if (!el) return;
+      const n = Math.max(1, Math.min(100, Math.floor(Number(level) || 1)));
+      el.textContent = "LV " + n;
+    }
+    async function refreshProfileLevel() {
+      try {
+        const { ok, data } = await api("/api/me", null, "GET");
+        if (ok && data.profileLevel != null) applyProfileLevel(data.profileLevel);
+      } catch {}
+    }
+
+    // ---- status text (one short line shown under the username) ----
+    let statusTextSaveTimer = null;
+    function applyStatusTextToUi(text) {
+      const inp = $("statusTextInput");
+      if (inp && document.activeElement !== inp) inp.value = text || "";
+    }
+    async function saveStatusText(text) {
+      try {
+        const { ok, data } = await api("/api/status-text", { text: text || "" }, "POST");
+        if (ok && typeof data.statusText === "string") {
+          const inp = $("statusTextInput");
+          if (inp && document.activeElement !== inp) inp.value = data.statusText;
+        }
+      } catch {}
+    }
+    if ($("statusTextInput")) {
+      const inp = $("statusTextInput");
+      inp.addEventListener("input", () => {
+        if (statusTextSaveTimer) clearTimeout(statusTextSaveTimer);
+        statusTextSaveTimer = setTimeout(() => saveStatusText(inp.value), 500);
+      });
+      inp.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          if (statusTextSaveTimer) clearTimeout(statusTextSaveTimer);
+          saveStatusText(inp.value);
+          inp.blur();
+        }
+      });
+      inp.addEventListener("blur", () => {
+        if (statusTextSaveTimer) clearTimeout(statusTextSaveTimer);
+        saveStatusText(inp.value);
+      });
+    }
+    async function loadMyStatusText() {
+      try {
+        const { ok, data } = await api("/api/me", null, "GET");
+        if (ok && typeof data.statusText === "string") applyStatusTextToUi(data.statusText);
+        if (ok && data.profileLevel != null) applyProfileLevel(data.profileLevel);
+      } catch {}
+    }
 
     $("logoutBtn").onclick = async () => {
       let logoutFailed = false;
@@ -1866,14 +1969,14 @@
       for (const f of filtered) {
         const name = typeof f === "string" ? f : (f && f.username);
         const rawSt = (typeof f === "object" && f && f.status) ? String(f.status) : "offline";
-        const st = rawSt === "online" ? "online" : "offline";
+        const st = rawSt === "online" ? "online" : (rawSt === "busy" ? "busy" : "offline");
         const unread = (typeof f === "object" && f && Number(f.unread || 0)) || 0;
         totalUnread += unread;
         const row = document.createElement("div");
         row.className = "friend-row" + (activeFriend === name ? " active" : "");
 
         const dot = document.createElement("span");
-        dot.className = "f-dot" + (st === "offline" ? " offline" : "");
+        dot.className = "f-dot" + (st === "offline" ? " offline" : (st === "busy" ? " busy" : ""));
 
         const info = document.createElement("div");
         info.className = "f-info";
@@ -1882,9 +1985,16 @@
         nDiv.textContent = name;
         const sDiv = document.createElement("div");
         sDiv.className = "f-sub";
-        sDiv.textContent = st === "online" ? "آنلاین" : "آفلاین";
+        sDiv.textContent = st === "online" ? "آنلاین" : (st === "busy" ? "مشغول" : "آفلاین");
         info.appendChild(nDiv);
         info.appendChild(sDiv);
+        const stText = (typeof f === "object" && f && f.statusText) ? String(f.statusText).trim() : "";
+        if (stText) {
+          const tDiv = document.createElement("div");
+          tDiv.className = "f-status-text" + (st === "offline" ? " is-offline" : "");
+          tDiv.textContent = stText;
+          info.appendChild(tDiv);
+        }
 
         if (unread > 0) {
           const ub = document.createElement("div");
@@ -2422,6 +2532,13 @@
         sDiv.textContent = (g.members?.length || 1) + " عضو";
         info.appendChild(nDiv);
         info.appendChild(sDiv);
+        const mStText = (!isBot && m && m.statusText) ? String(m.statusText).trim() : "";
+        if (mStText) {
+          const tDiv = document.createElement("div");
+          tDiv.className = "f-status-text" + (st === "offline" ? " is-offline" : "");
+          tDiv.textContent = mStText;
+          info.appendChild(tDiv);
+        }
         const badge = document.createElement("div");
         badge.className = "f-badge";
         badge.textContent = (g.name || "گ").slice(0, 1);
@@ -2504,11 +2621,11 @@
       const list = Array.isArray(memberStatuses) ? memberStatuses : [];
       for (const m of list) {
         const name = m.username || m;
-        const st = m.status === "online" ? "online" : "offline";
+        const st = m.status === "online" ? "online" : (m.status === "busy" ? "busy" : "offline");
         const row = document.createElement("div");
         row.className = "friend-row";
         const dot = document.createElement("span");
-        dot.className = "f-dot" + (st === "offline" ? " offline" : "");
+        dot.className = "f-dot" + (st === "offline" ? " offline" : (st === "busy" ? " busy" : ""));
         const info = document.createElement("div");
         info.className = "f-info";
         const nDiv = document.createElement("div");
@@ -2521,9 +2638,9 @@
         if (isBot) {
           sDiv.innerHTML = '<span style="color:#7c3aed;font-weight:900;">بات</span> · همیشه آنلاین';
         } else if (isFounder) {
-          sDiv.innerHTML = '<span style="color:#b45309;font-weight:900;">سازنده</span> · ' + (st === "online" ? "آنلاین" : "آفلاین");
+          sDiv.innerHTML = '<span style="color:#b45309;font-weight:900;">سازنده</span> · ' + (st === "online" ? "آنلاین" : (st === "busy" ? "مشغول" : "آفلاین"));
         } else {
-          sDiv.textContent = st === "online" ? "آنلاین" : "آفلاین";
+          sDiv.textContent = st === "online" ? "آنلاین" : (st === "busy" ? "مشغول" : "آفلاین");
         }
         info.appendChild(nDiv);
         info.appendChild(sDiv);
@@ -3380,7 +3497,7 @@
             const st = String(data.peerStatus || "offline");
             if (groupBotMode) $("chatState").textContent = "بات گروه";
             else if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
-            else $("chatState").textContent = st === "online" ? "آنلاین" : "آفلاین";
+            else $("chatState").textContent = st === "online" ? "آنلاین" : (st === "busy" ? "مشغول" : "آفلاین");
           }
           return;
         }
@@ -3397,7 +3514,7 @@
           const st = String(data.peerStatus || "offline");
           if (groupBotMode) $("chatState").textContent = "بات گروه";
           else if (data.peerIsBot || (supportMode && !isSupportAdminClient)) $("chatState").textContent = "پشتیبانی";
-          else $("chatState").textContent = st === "online" ? "آنلاین" : "آفلاین";
+          else $("chatState").textContent = st === "online" ? "آنلاین" : (st === "busy" ? "مشغول" : "آفلاین");
         }
         if (!msgs.length) {
           const empty = document.createElement("div");

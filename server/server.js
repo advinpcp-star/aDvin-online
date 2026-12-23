@@ -14,6 +14,7 @@ const { createQuizEngine } = require("./quiz_engine.js");
 const { createBackgammonEngine } = require("./backgammon_engine.js");
 const { createJsonStore } = require("./json_store");
 const { createPerfDiag } = require("./perf_diag");
+const { createProfileLevelStore } = require("./profileLevel");
 const {
   normalizeGameMode,
   inferGameModeForRoom,
@@ -214,6 +215,8 @@ function getUserHostBanExpiry(roomId, host, username) {
 const LADDER_ARCHIVE_FILE = path.join(DATA_DIR, "ladder_seasons.json");
 const LOBBY_CONFIG_FILE = path.join(DATA_DIR, "lobby_config.json");
 const MODERATION_FILE = path.join(DATA_DIR, "moderation.json");
+// Profile badge leveling (separate from match levels): own XP + own JSON file.
+const profileLevels = createProfileLevelStore({ dataDir: DATA_DIR });
 const ADMIN_AUTH_FILE = path.join(__dirname, "admin_auth.json");
 const ADMIN_HTML_FILE = path.join(__dirname, "admin.html");
 const QUIZ_ADMIN_AUTH_FILE = path.join(__dirname, "quiz_admin_auth.json");
@@ -1728,6 +1731,8 @@ function flushOnlinePoints(serverWss, now = Date.now()) {
         user.onlinePoints = Math.max(0, Number(user.onlinePoints) || 0) + gainedMinutes;
         changed = true;
       }
+      // profile badge leveling: +50 XP per online minute, own store (profile_levels.json)
+      try { profileLevels.addOnlineXp(key, gainedMinutes); } catch (_) {}
     }
   }
 
@@ -1953,6 +1958,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         username: u.username,
         uid: u.uid ?? null,
         level: clampRoomLevel(u.level, 1),
+        profileLevel: profileLevels.getProfileLevel(u.username).level,
+        profileXp: profileLevels.getProfileLevel(u.username).totalXp,
         ladderPoints: Number(userLadders.hokm.points ?? 1000),
         ladderPointsHokm2: Number(userLadders.hokm2.points ?? 1000),
         ladderPointsQuiz: Number(userLadders.quiz?.points ?? 1000),
@@ -1996,6 +2003,29 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     }
     list.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || a.username.localeCompare(b.username));
     return sendJson(res, 200, { users: list, now });
+  }
+
+  // --- profile badge leveling: set XP or level of a user by admin ---
+  if (req.method === "POST" && urlPath === "/api/admin/profile-level") {
+    const target = String(body?.username || "").trim();
+    if (!target) return sendJson(res, 400, { error: "نام کاربری الزامی است." });
+    const mode = String(body?.mode || "xp").toLowerCase();
+    let result;
+    if (mode === "level") {
+      const lvl = Math.floor(Number(body?.level));
+      if (!Number.isFinite(lvl) || lvl < 1 || lvl > 100) {
+        return sendJson(res, 400, { error: "سطح باید بین ۱ تا ۱۰۰ باشد." });
+      }
+      result = profileLevels.setXp(target, profileLevels.totalXpForLevel(lvl));
+    } else {
+      const xp = Number(body?.xp);
+      if (!Number.isFinite(xp) || xp < 0) {
+        return sendJson(res, 400, { error: "مقدار XP نامعتبر است." });
+      }
+      result = profileLevels.setXp(target, Math.floor(xp));
+    }
+    profileLevels.flush();
+    return sendJson(res, 200, { ok: true, username: target, profileLevel: result.level, profileXp: result.totalXp });
   }
 
   if ((req.method === "GET" || req.method === "POST") && urlPath === "/api/admin/users/mutes") {
@@ -2459,6 +2489,7 @@ function loadSocialStore() {
       requests: parsed && typeof parsed.requests === "object" ? parsed.requests : {},
       chats: parsed && typeof parsed.chats === "object" ? parsed.chats : {},
       presence: parsed && typeof parsed.presence === "object" ? parsed.presence : {},
+      statusText: parsed && typeof parsed.statusText === "object" ? parsed.statusText : {},
       readCursors: parsed && typeof parsed.readCursors === "object" ? parsed.readCursors : {},
       supportThreads: parsed && typeof parsed.supportThreads === "object" ? parsed.supportThreads : {},
       supportMeta: parsed && typeof parsed.supportMeta === "object" ? parsed.supportMeta : {},
@@ -2467,7 +2498,7 @@ function loadSocialStore() {
       groupChats: parsed && typeof parsed.groupChats === "object" ? parsed.groupChats : {},
     };
   } catch {
-    return { friends: {}, requests: {}, chats: {}, presence: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {}, groupInvites: {}, groupChats: {} };
+    return { friends: {}, requests: {}, chats: {}, presence: {}, statusText: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {}, groupInvites: {}, groupChats: {} };
   }
 }
 
@@ -2519,13 +2550,44 @@ function isUserCurrentlyOnline(username) {
   return false;
 }
 
+const STATUS_TEXT_MAX = 40;
+
+function getUserStatusText(username, store) {
+  try {
+    const st = store || loadSocialStore();
+    const map = (st && st.statusText) || {};
+    const val = map[normalizeUserKey(username)];
+    return typeof val === "string" ? val.trim().slice(0, STATUS_TEXT_MAX) : "";
+  } catch {
+    return "";
+  }
+}
+
+function setUserStatusText(username, text) {
+  const key = normalizeUserKey(username);
+  if (!key) return "";
+  const clean = String(text == null ? "" : text)
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, STATUS_TEXT_MAX);
+  const store = loadSocialStore();
+  store.statusText = store.statusText || {};
+  if (clean) store.statusText[key] = clean;
+  else delete store.statusText[key];
+  saveSocialStore(store);
+  return clean;
+}
+
 function resolveFriendStatus(username, viewerUsername) {
   const key = normalizeUserKey(username);
   if (!isUserCurrentlyOnline(username)) return "offline";
   const live = socialPresence.get(key);
-  if (live === "away" || (live && live.status === "away")) {
+  const liveStatus = typeof live === "string" ? live : (live && live.status) || "";
+  if (liveStatus === "away") {
     return isSupportAdmin(viewerUsername) ? "online" : "offline";
   }
+  if (liveStatus === "busy") return "busy";
   return "online";
 }
 
@@ -3311,6 +3373,7 @@ function handleGroupChatGet(req, res, me) {
   const memberStatuses = (Array.isArray(g.members) ? g.members : []).map((username) => ({
     username,
     status: isGroupBotName(username) ? "online" : ((typeof resolveFriendStatus === "function") ? resolveFriendStatus(username, me) : "offline"),
+    statusText: getUserStatusText(username, store),
     isOwner: normalizeUserKey(username) === normalizeUserKey(g.owner),
     isBot: isGroupBotName(username),
   }));
@@ -3646,6 +3709,7 @@ function handleRosterSnapshot(res, me) {
     return {
       username,
       status: resolveFriendStatus(username, me),
+      statusText: getUserStatusText(username, store),
       unread,
     };
   });
@@ -4080,6 +4144,9 @@ async function _handleApiRouteInner(req, res, urlPath) {
       ladderPointsQuiz: profile.ladderPointsQuiz,
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladders: profile.ladderByGame,
+      statusText: getUserStatusText(sess.username),
+      // separate profile badge level (profile_levels.json) — not the match level above
+      profileLevel: profileLevels.getProfileLevel(sess.username).level,
       isAdmin: isAdminUser(sess.username),
     });
   }
@@ -4359,6 +4426,13 @@ if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/
   return sendJson(res, 200, { ok: true, message });
 }
 
+if (req.method === "POST" && urlPath === "/api/status-text") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const saved = setUserStatusText(me, body?.text);
+  return sendJson(res, 200, { ok: true, statusText: saved });
+}
+
 if (req.method === "POST" && urlPath === "/api/presence") {
   const me = requireSessionUser(req, res);
   if (!me) return;
@@ -4522,6 +4596,7 @@ if (req.method === "POST" && urlPath === "/api/presence") {
     const profile = buildUserProfile(user);
     return sendJson(res, 200, {
       username: user.username,
+      profileLevel: profileLevels.getProfileLevel(user.username).level,
       uid: user.uid ?? null,
       level: profile.level,
       xp: profile.xp,
@@ -8395,6 +8470,7 @@ setInterval(() => {
 
 // Persist any debounced JSON writes still pending when the process exits.
 process.on("exit", () => {
+  try { profileLevels.flush(); } catch (_) {}
   for (const store of jsonStores.values()) {
     try {
       store.flushSyncOnExit();
