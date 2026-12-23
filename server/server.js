@@ -2438,9 +2438,10 @@ function loadSocialStore() {
       readCursors: parsed && typeof parsed.readCursors === "object" ? parsed.readCursors : {},
       supportThreads: parsed && typeof parsed.supportThreads === "object" ? parsed.supportThreads : {},
       supportMeta: parsed && typeof parsed.supportMeta === "object" ? parsed.supportMeta : {},
+      groups: parsed && typeof parsed.groups === "object" ? parsed.groups : {},
     };
   } catch {
-    return { friends: {}, requests: {}, chats: {}, presence: {}, readCursors: {}, supportThreads: {}, supportMeta: {} };
+    return { friends: {}, requests: {}, chats: {}, presence: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {} };
   }
 }
 
@@ -2492,9 +2493,77 @@ function appendSupportMessage(store, userName, fromRole, text) {
   meta.lastAt = msg.at;
   if (fromRole === "user") meta.unreadAdmin = (Number(meta.unreadAdmin) || 0) + 1;
   else meta.unreadUser = (Number(meta.unreadUser) || 0) + 1;
+
   store.supportMeta[key] = meta;
   return msg;
 }
+
+function listUserGroups(store, username) {
+  const myKey = normalizeUserKey(username);
+  store.groups = store.groups && typeof store.groups === "object" ? store.groups : {};
+  const out = [];
+  for (const [gid, g] of Object.entries(store.groups)) {
+    if (!g || typeof g !== "object") continue;
+    const members = Array.isArray(g.members) ? g.members : [];
+    if (members.some((m) => normalizeUserKey(m) === myKey) || normalizeUserKey(g.owner) === myKey) {
+      out.push({
+        id: gid,
+        name: g.name || gid,
+        owner: g.owner || "",
+        members: members.slice(),
+        createdAt: Number(g.createdAt || 0),
+      });
+    }
+  }
+  out.sort((a, b) => b.createdAt - a.createdAt);
+  return out;
+}
+
+function handleGroupCreate(res, me, body) {
+  const name = String(body?.name || "").trim().slice(0, 40);
+  if (name.length < 2) return sendJson(res, 400, { error: "نام گروه حداقل ۲ کاراکتر باشد." });
+  const store = loadSocialStore();
+  store.groups = store.groups || {};
+  const id = `g_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  store.groups[id] = {
+    id,
+    name,
+    owner: me,
+    members: [me],
+    createdAt: Date.now(),
+  };
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, group: { id, name, owner: me, members: [me] } });
+}
+
+function handleGroupAddMember(res, me, body) {
+  const groupId = String(body?.groupId || body?.id || "").trim();
+  const username = String(body?.username || body?.member || "").trim();
+  if (!groupId || !username) return sendJson(res, 400, { error: "گروه و نام کاربری لازم است." });
+  const store = loadSocialStore();
+  store.groups = store.groups || {};
+  const g = store.groups[groupId];
+  if (!g) return sendJson(res, 404, { error: "گروه پیدا نشد." });
+  const myKey = normalizeUserKey(me);
+  const members = Array.isArray(g.members) ? g.members : [];
+  const isMember = members.some((m) => normalizeUserKey(m) === myKey) || normalizeUserKey(g.owner) === myKey;
+  if (!isMember) return sendJson(res, 403, { error: "شما عضو این گروه نیستید." });
+  const uKey = normalizeUserKey(username);
+  if (members.some((m) => normalizeUserKey(m) === uKey)) {
+    return sendJson(res, 200, { ok: true, group: g, already: true });
+  }
+  members.push(username);
+  g.members = members;
+  store.groups[groupId] = g;
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, group: { id: groupId, name: g.name, owner: g.owner, members } });
+}
+
+function handleGroupList(res, me) {
+  const store = loadSocialStore();
+  return sendJson(res, 200, { groups: listUserGroups(store, me) });
+}
+
 
 
 function pairChatKey(a, b) {
@@ -2703,20 +2772,7 @@ function handleRosterSnapshot(res, me) {
   if (!isSupportAdmin(me)) {
     const myMeta = storeMeta[myKeyN] || {};
     supportUnread = Number(myMeta.unreadUser || 0) || 0;
-    const hasBot = friendsOut.some((f) => isSupportBotName(f.username));
-    if (!hasBot) {
-      friendsOut.unshift({
-        username: SUPPORT_BOT_NAME,
-        status: "online",
-        unread: supportUnread,
-        isSupportBot: true,
-      });
-    } else {
-      friendsOut = friendsOut.map((f) => {
-        if (isSupportBotName(f.username)) return Object.assign({}, f, { unread: supportUnread, isSupportBot: true, status: "online" });
-        return f;
-      });
-    }
+    // bot is accessed from Support tab, not mixed into friends list
   }
 
   let supportInbox = [];
@@ -2732,6 +2788,8 @@ function handleRosterSnapshot(res, me) {
     supportInboxUnread = supportInbox.reduce((s, x) => s + (x.unread || 0), 0);
   }
 
+  const myGroups = listUserGroups(store, me);
+
   return sendJson(res, 200, {
     friends: friendsOut,
     incomingRequests,
@@ -2740,6 +2798,8 @@ function handleRosterSnapshot(res, me) {
     supportBot: SUPPORT_BOT_NAME,
     supportInbox,
     supportInboxUnread,
+    supportUnread,
+    groups: myGroups,
   });
 }
 
@@ -3208,6 +3268,12 @@ async function _handleApiRouteInner(req, res, urlPath) {
     });
   }
 
+  if (req.method === "GET" && (urlPath === "/api/groups" || urlPath === "/api/roster/groups")) {
+    const me = requireSessionUser(req, res);
+    if (!me) return;
+    return handleGroupList(res, me);
+  }
+
   if (req.method !== "POST") {
     return sendJson(res, 405, { error: "متد مجاز نیست." });
   }
@@ -3251,6 +3317,18 @@ if (req.method === "POST" && (urlPath === "/api/roster/clear-chat" || urlPath ==
   const me = requireSessionUser(req, res);
   if (!me) return;
   return handleRosterClearChat(res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/groups/create" || urlPath === "/api/roster/groups/create")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleGroupCreate(res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/groups/add" || urlPath === "/api/roster/groups/add")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleGroupAddMember(res, me, body);
 }
 
 if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
@@ -3680,7 +3758,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (urlPath === "/api/friends" || urlPath === "/api/users/search" || urlPath.startsWith("/api/friends/") || urlPath === "/api/roster" || urlPath.startsWith("/api/roster/")) {
+  if (urlPath === "/api/friends" || urlPath === "/api/users/search" || urlPath.startsWith("/api/friends/") || urlPath === "/api/roster" || urlPath.startsWith("/api/roster/") || urlPath === "/api/groups" || urlPath.startsWith("/api/groups/")) {
     if (req.method === "HEAD") {
       return sendJson(res, 200, { ok: true });
     }

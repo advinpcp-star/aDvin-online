@@ -1194,14 +1194,27 @@
             <div class="subtabs">
               <button type="button" id="subFriends" class="subtab active">دوستان</button>
               <button type="button" id="subGroups" class="subtab">گروه‌ها</button>
-              <button type="button" id="subSupport" class="subtab hidden">پشتیبانی <span id="supportTabBadge" class="rail-badge hidden" style="position:static;display:inline-grid;margin-right:4px;">0</span></button>
+              <button type="button" id="subSupport" class="subtab">پشتیبانی <span id="supportTabBadge" class="rail-badge hidden" style="position:static;display:inline-grid;margin-right:4px;">0</span></button>
             </div>
 
             <div id="reqBox" class="req-box hidden"></div>
             <div id="friendsList" class="friends-list"></div>
 
-            <div id="groupsPlaceholder" class="friends-list hidden" style="padding:14px;color:#0c2450;font-size:12px;">
-              لیست گروه‌های دوستان در همین بخش نمایش داده می‌شود.
+            <div id="groupsPlaceholder" class="friends-list hidden">
+              <div style="padding:10px;display:flex;gap:6px;border-bottom:1px solid rgba(30,58,138,.25);">
+                <input id="newGroupName" class="search-input" placeholder="نام گروه جدید..." style="flex:1;" />
+                <button type="button" id="createGroupBtn" class="add-res-btn" style="padding:6px 10px;">ساخت</button>
+              </div>
+              <div id="groupsList" style="padding:8px;"></div>
+              <div id="groupDetail" class="hidden" style="padding:10px;border-top:1px solid rgba(30,58,138,.2);">
+                <div style="font-weight:800;margin-bottom:6px;" id="groupDetailTitle">گروه</div>
+                <div id="groupMembers" style="font-size:12px;margin-bottom:8px;color:#334155;"></div>
+                <div style="display:flex;gap:6px;">
+                  <input id="groupAddUser" class="search-input" placeholder="افزودن عضو (نام کاربری)" style="flex:1;" />
+                  <button type="button" id="groupAddBtn" class="add-res-btn" style="padding:6px 10px;">افزودن</button>
+                </div>
+                <div id="groupMsg" class="add-modal-msg" style="margin-top:6px;"></div>
+              </div>
             </div>
             <div id="supportList" class="friends-list hidden"></div>
 
@@ -1235,8 +1248,8 @@
           <div id="lanPane" class="lan-area hidden">
             <div class="lan-box">
               <h3>Game LANs</h3>
-              <p>اتصال شبکه محلی aDvin Game آماده است.</p>
-              <button type="button" id="openClientBtn" class="open-client-btn">باز کردن کلاینت</button>
+              <p>با زدن دکمه زیر وارد کلاینت بازی می‌شوید.</p>
+              <button type="button" id="openClientBtn" class="open-client-btn">اتصال و باز کردن کلاینت</button>
             </div>
             <div id="lanMsg" class="msg"></div>
           </div>
@@ -1412,8 +1425,10 @@
     $("railLan").onclick = () => {
       $("railLan").classList.add("active");
       $("railFriends").classList.remove("active");
-      $("lanPane").classList.remove("hidden");
       $("friendsPane").classList.add("hidden");
+      $("lanPane").classList.remove("hidden");
+      // auto-start client connect
+      if ($("openClientBtn")) $("openClientBtn").click();
     };
 
     $("subFriends").onclick = () => {
@@ -1728,10 +1743,13 @@
         isSupportAdminClient = Boolean(data.isAdmin);
         supportBotName = data.supportBot || "پشتیبانی";
         supportInbox = Array.isArray(data.supportInbox) ? data.supportInbox : [];
+        window.__advinGroups = Array.isArray(data.groups) ? data.groups : [];
         if ($("subSupport")) {
-          $("subSupport").classList.toggle("hidden", !isSupportAdminClient);
+          $("subSupport").classList.remove("hidden");
           const badge = $("supportTabBadge");
-          const u = Number(data.supportInboxUnread || 0);
+          const u = isSupportAdminClient
+            ? Number(data.supportInboxUnread || 0)
+            : Number(data.supportUnread || 0);
           if (badge) {
             if (u > 0) {
               badge.textContent = u > 99 ? "99+" : String(u);
@@ -1741,6 +1759,7 @@
         }
         renderFriends();
         renderSupportInbox();
+        renderGroups();
         renderRequests(inc, out);
         if ($("notifBtn")) {
           $("notifBtn").dataset.count = String(inc.length);
@@ -1813,19 +1832,104 @@
     }
 
     if ($("subSupport")) {
-      $("subSupport").onclick = () => {
-        supportMode = true;
-        activeFriend = null;
+      $("subSupport").onclick = async () => {
         $("subSupport").classList.add("active");
         $("subFriends").classList.remove("active");
         $("subGroups").classList.remove("active");
         $("friendsList").classList.add("hidden");
         $("groupsPlaceholder").classList.add("hidden");
         $("chatDrawer").classList.add("hidden");
-        $("supportList").classList.remove("hidden");
-        renderSupportInbox();
+        if (isSupportAdminClient) {
+          supportMode = true;
+          activeFriend = null;
+          $("supportList").classList.remove("hidden");
+          renderSupportInbox();
+        } else {
+          // normal user: open chat with support bot
+          supportMode = false;
+          if ($("supportList")) $("supportList").classList.add("hidden");
+          await selectFriend(supportBotName || "پشتیبانی");
+        }
       };
     }
+
+    function renderGroups() {
+      const list = $("groupsList");
+      if (!list) return;
+      list.replaceChildren();
+      const groups = Array.isArray(window.__advinGroups) ? window.__advinGroups : [];
+      if (!groups.length) {
+        const empty = document.createElement("div");
+        empty.style.cssText = "padding:12px;color:#64748b;font-size:12px;text-align:center;";
+        empty.textContent = "هنوز گروهی ندارید. یک گروه بسازید.";
+        list.appendChild(empty);
+        return;
+      }
+      for (const g of groups) {
+        const row = document.createElement("div");
+        row.className = "friend-row";
+        const info = document.createElement("div");
+        info.className = "f-info";
+        const n = document.createElement("div");
+        n.className = "f-name";
+        n.textContent = g.name;
+        const s = document.createElement("div");
+        s.className = "f-sub";
+        s.textContent = (g.members?.length || 1) + " عضو";
+        info.appendChild(n);
+        info.appendChild(s);
+        const badge = document.createElement("div");
+        badge.className = "f-badge";
+        badge.textContent = (g.name || "گ").slice(0, 1);
+        row.appendChild(info);
+        row.appendChild(badge);
+        row.onclick = () => openGroupDetail(g);
+        list.appendChild(row);
+      }
+    }
+
+    let activeGroupId = null;
+    function openGroupDetail(g) {
+      activeGroupId = g.id;
+      $("groupDetail").classList.remove("hidden");
+      $("groupDetailTitle").textContent = g.name;
+      $("groupMembers").textContent = "اعضا: " + (g.members || []).join("، ");
+      $("groupMsg").textContent = "";
+      $("groupAddUser").value = "";
+    }
+
+    if ($("createGroupBtn")) {
+      $("createGroupBtn").onclick = async () => {
+        const name = ($("newGroupName").value || "").trim();
+        if (name.length < 2) return;
+        const res = await api("/api/groups/create", { name }, "POST");
+        if (!res.ok) {
+          alert(res.data?.error || "ساخت گروه ناموفق");
+          return;
+        }
+        $("newGroupName").value = "";
+        await loadFriends();
+        $("subGroups").click();
+      };
+    }
+    if ($("groupAddBtn")) {
+      $("groupAddBtn").onclick = async () => {
+        if (!activeGroupId) return;
+        const username = ($("groupAddUser").value || "").trim();
+        if (!username) return;
+        const res = await api("/api/groups/add", { groupId: activeGroupId, username }, "POST");
+        if (!res.ok) {
+          $("groupMsg").textContent = res.data?.error || "افزودن ناموفق";
+          return;
+        }
+        $("groupMsg").textContent = "عضو اضافه شد.";
+        $("groupAddUser").value = "";
+        await loadFriends();
+        const g = (window.__advinGroups || []).find((x) => x.id === activeGroupId);
+        if (g) openGroupDetail(g);
+      };
+    }
+
 
 
     let addFriendTarget = "";
@@ -2202,7 +2306,38 @@
     }
 
     $("openClientBtn").onclick = () => {
-      $("lanMsg").textContent = "دکمه باز کردن کلاینت آماده است.";
+      const tok = localStorage.getItem(TOKEN_KEY) || "";
+      const user = localStorage.getItem(USER_KEY) || "";
+      if (!tok || !user) {
+        $("lanMsg").textContent = "ابتدا وارد حساب شوید.";
+        $("lanMsg").classList.add("err");
+        return;
+      }
+      // sync keys expected by game client (index.html)
+      localStorage.setItem("mode_token", tok);
+      localStorage.setItem("advin_username", user);
+      $("lanMsg").classList.remove("err");
+      $("lanMsg").textContent = "در حال اتصال به کلاینت...";
+      // verify session then open client
+      api("/api/me", null, "GET").then(({ ok, data }) => {
+        if (!ok) {
+          $("lanMsg").textContent = (data && data.error) || "نشست معتبر نیست.";
+          $("lanMsg").classList.add("err");
+          return;
+        }
+        if (data.username) localStorage.setItem("advin_username", data.username);
+        if (data.uid != null) localStorage.setItem("advin_uid", String(data.uid));
+        if (data.level != null) localStorage.setItem("advin_level", String(data.level));
+        if (data.xp != null) localStorage.setItem("advin_xp", String(data.xp));
+        if (data.nextLevelXp != null) localStorage.setItem("advin_next_xp", String(data.nextLevelXp));
+        if (data.xpPct != null) localStorage.setItem("advin_xp_pct", String(data.xpPct));
+        if (data.onlinePoints != null) localStorage.setItem("advin_online_pts", String(data.onlinePoints));
+        $("lanMsg").textContent = "متصل شد — ورود به کلاینت...";
+        window.location.href = "/index.html";
+      }).catch(() => {
+        $("lanMsg").textContent = "خطا در اتصال.";
+        $("lanMsg").classList.add("err");
+      });
     };
 
     if (localStorage.getItem(TOKEN_KEY) && localStorage.getItem(USER_KEY)) {
