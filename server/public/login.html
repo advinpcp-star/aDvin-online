@@ -336,6 +336,129 @@
       background: #dceaff;
       color: #0b2452;
     }
+    .group-admins-panel {
+     display: flex;
+     flex-direction: column;
+     gap: 12px;
+     padding: 14px;
+     overflow: auto;
+     color: #0f172a;
+     background: linear-gradient(160deg, #f8fbff, #dceaff);
+    }
+    .group-admin-card {
+     padding: 12px;
+     border: 1px solid rgba(37, 99, 235, .16);
+     border-radius: 12px;
+     background: rgba(255,255,255,.92);
+     box-shadow: 0 5px 16px rgba(15, 44, 99, .08);
+    }
+    .group-admin-card-title {
+     margin: 0 0 4px;
+     color: #12336c;
+     font-size: 13px;
+     font-weight: 900;
+    }
+    .group-admin-muted {
+     color: #64748b;
+     font-size: 11px;
+     line-height: 1.5;
+    }
+    .group-admin-list {
+     display: grid;
+     gap: 8px;
+    }
+    .group-admin-row {
+     display: flex;
+     align-items: center;
+     gap: 8px;
+     padding: 9px;
+     border: 1px solid #e2e8f0;
+     border-radius: 9px;
+     background: #fff;
+    }
+    .group-admin-perms {
+     display: flex;
+     flex-wrap: wrap;
+     gap: 4px;
+     margin-top: 5px;
+    }
+    .group-admin-perm {
+     padding: 2px 6px;
+     border-radius: 999px;
+     color: #1d4ed8;
+     background: #eff6ff;
+     font-size: 10px;
+     font-weight: 700;
+    }
+    .group-admin-perm-grid {
+     display: grid;
+     grid-template-columns: repeat(2, minmax(0, 1fr));
+     gap: 7px;
+     margin-top: 10px;
+    }
+    .group-admin-perm-option {
+     display: flex;
+     align-items: center;
+     gap: 6px;
+     min-width: 0;
+     padding: 8px;
+     border: 1px solid #dbeafe;
+     border-radius: 8px;
+     color: #334155;
+     background: #f8fbff;
+     font-size: 11px;
+     cursor: pointer;
+    }
+    .group-admin-perm-option input { flex: 0 0 auto; }
+    .group-admin-lock {
+     padding: 10px 12px;
+     border: 1px solid #f5d08a;
+     border-radius: 10px;
+     color: #854d0e;
+     background: #fffbeb;
+     font-size: 11px;
+     line-height: 1.55;
+    }
+    .group-feature-page {
+     flex: 1;
+     min-height: 0;
+     overflow: auto;
+     padding: 14px;
+     color: #1e293b;
+     background: linear-gradient(160deg, #f5f3ff, #e0e7ff);
+    }
+    .group-feature-head {
+     display: flex;
+     align-items: center;
+     gap: 10px;
+     margin: -14px -14px 14px;
+     padding: 12px 14px;
+     color: #f8fafc;
+     background: linear-gradient(120deg, #312e81, #5b21b6);
+     box-shadow: 0 4px 14px rgba(49, 46, 129, .2);
+    }
+    .group-feature-back {
+     border: 1px solid rgba(255,255,255,.4);
+     border-radius: 8px;
+     padding: 6px 10px;
+     color: #fff;
+     background: rgba(255,255,255,.12);
+     font-weight: 800;
+     cursor: pointer;
+    }
+    .group-feature-cmd {
+     display: grid;
+     grid-template-columns: auto minmax(0, 1fr) auto;
+     align-items: center;
+     gap: 9px;
+     padding: 9px 0;
+     border-bottom: 1px solid rgba(30,58,138,.1);
+    }
+    @media (max-width: 420px) {
+     .group-admins-panel, .group-feature-page { padding: 10px; }
+     .group-admin-perm-grid { grid-template-columns: 1fr; }
+     .group-feature-head { margin: -10px -10px 12px; }
+    }
 
     /* Friends list & inline chat */
     .friends-area {
@@ -1261,11 +1384,11 @@
               </div>
               <div id="groupsList"></div>
               <div id="groupRoom" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0;">
-                <div style="padding:8px 10px;background:#0f2c63;color:#e0f2fe;display:flex;align-items:center;gap:8px;font-weight:800;font-size:12.5px;">
+                <div id="groupRoomTopbar" style="padding:8px 10px;background:#0f2c63;color:#e0f2fe;display:flex;align-items:center;gap:8px;font-weight:800;font-size:12.5px;">
                   <button type="button" id="groupRoomBack" class="chat-back-btn">←</button>
                   <span id="groupRoomTitle" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">گروه</span>
                 </div>
-                <div class="subtabs" style="grid-template-columns:1fr 1fr 1fr 1fr;height:32px;">
+                <div id="groupRoomTabs" class="subtabs" style="grid-template-columns:1fr 1fr 1fr 1fr;height:32px;">
                   <button type="button" id="grpTabChat" class="subtab active">چت</button>
                   <button type="button" id="grpTabMembers" class="subtab">اعضا</button>
                   <button type="button" id="grpTabAdmins" class="subtab">ادمین‌ها</button>
@@ -1290,8 +1413,8 @@
                     <div id="groupMsg" class="add-modal-msg"></div>
                   </div>
                 </div>
-                <div id="groupAdminsPanel" class="hidden" style="display:none;flex:1;min-height:0;overflow:auto;padding:10px;background:rgba(15,44,99,.07);font-size:12px;"></div>
-                <div id="groupBotsPanel" class="hidden" style="display:none;flex:1;min-height:0;overflow:auto;padding:10px;background:linear-gradient(180deg,rgba(76,29,149,.12),rgba(15,44,99,.06));font-size:12px;color:#1e293b;line-height:1.5;"></div>
+                <div id="groupAdminsPanel" class="group-admins-panel hidden" style="display:none;flex:1;min-height:0;"></div>
+                <div id="groupBotsPanel" class="group-feature-page hidden" style="display:none;flex-direction:column;line-height:1.5;"></div>
               </div>
             </div>
             <div id="supportList" class="friends-list hidden"></div>
@@ -2060,6 +2183,9 @@
     let groupChatBusy = false;
 
     function setGroupRoomTab(tab) {
+      const featurePage = tab === "bots";
+      if ($("groupRoomTopbar")) $("groupRoomTopbar").classList.toggle("hidden", featurePage);
+      if ($("groupRoomTabs")) $("groupRoomTabs").classList.toggle("hidden", featurePage);
       const tabs = {
         chat: $("grpTabChat"),
         members: $("grpTabMembers"),
@@ -2258,15 +2384,29 @@
       const me = (localStorage.getItem(USER_KEY) || "").toLowerCase();
       const isSysAdmin = !!(isSupportAdminClient || me === "admin");
 
+      const featureHead = document.createElement("div");
+      featureHead.className = "group-feature-head";
+      const backBtn = document.createElement("button");
+      backBtn.type = "button";
+      backBtn.className = "group-feature-back";
+      backBtn.textContent = "← بازگشت به گروه";
+      backBtn.onclick = () => setGroupRoomTab("chat");
+      const featureTitle = document.createElement("strong");
+      featureTitle.textContent = "امکانات و دستورات گروه";
+      featureHead.append(backBtn, featureTitle);
+      panel.appendChild(featureHead);
+
       const head = document.createElement("div");
-      head.style.cssText = "font-weight:900;color:#5b21b6;margin-bottom:8px;font-size:13px;";
-      head.textContent = "🤖 تمام دستورات بات گروه";
+      head.className = "group-admin-card-title";
+      head.textContent = "دستورات کاربردی";
       panel.appendChild(head);
 
+      const freeCard = document.createElement("section");
+      freeCard.className = "group-admin-card";
       const freeTitle = document.createElement("div");
-      freeTitle.style.cssText = "font-weight:800;color:#15803d;margin:6px 0 4px;padding:4px 6px;background:rgba(22,163,74,.1);border-radius:6px;";
-      freeTitle.textContent = "✅ رایگان — الان می‌توانید استفاده کنید";
-      panel.appendChild(freeTitle);
+      freeTitle.className = "group-admin-muted";
+      freeTitle.textContent = "برای اجرای هر دستور، روی «استفاده» بزنید؛ دستور در کادر چت قرار می‌گیرد.";
+      freeCard.appendChild(freeTitle);
 
       const freeCmds = [
         { cmd: "/help", desc: "راهنمای دستورات" },
@@ -2275,43 +2415,49 @@
         { cmd: "/members", desc: "لیست اعضا" },
         { cmd: "/stats", desc: "آمار گروه" },
       ];
-      for (const c of freeCmds) {
-        const row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;gap:8px;padding:5px 4px;border-bottom:1px solid rgba(30,58,138,.1);";
-        const badge = document.createElement("span");
-        badge.style.cssText = "font-size:10px;font-weight:900;color:#fff;background:#16a34a;border-radius:4px;padding:2px 6px;flex-shrink:0;";
-        badge.textContent = "باز";
-        const body = document.createElement("div");
-        body.style.flex = "1";
-        body.innerHTML = "<b style='color:#0f172a'>" + c.cmd + "</b><div style='font-size:11px;color:#475569'>" + c.desc + "</div>";
-        const useBtn = document.createElement("button");
-        useBtn.type = "button";
-        useBtn.className = "add-res-btn";
-        useBtn.style.cssText = "padding:4px 8px;font-size:11px;";
-        useBtn.textContent = "بزن";
-        useBtn.onclick = () => {
-          const input = $("groupChatInput");
-          if (!input) return;
-          const base = c.cmd.split(" ")[0];
-          input.value = base + " ";
-          input.focus();
-          panel.classList.add("hidden");
-        };
-        row.appendChild(badge);
-        row.appendChild(body);
-        row.appendChild(useBtn);
-        panel.appendChild(row);
-      }
+      const addCommandRows = (target, commands, isPaid) => {
+        for (const c of commands) {
+          const row = document.createElement("div");
+          row.className = "group-feature-cmd";
+          const badge = document.createElement("span");
+          badge.className = "group-admin-perm";
+          badge.textContent = isPaid ? (isSysAdmin ? "فعال" : "قفل") : "رایگان";
+          const body = document.createElement("div");
+          const command = document.createElement("strong");
+          command.textContent = c.cmd;
+          const desc = document.createElement("div");
+          desc.className = "group-admin-muted";
+          desc.textContent = c.desc;
+          body.append(command, desc);
+          const useBtn = document.createElement("button");
+          useBtn.type = "button";
+          useBtn.className = "add-res-btn";
+          useBtn.style.cssText = "padding:6px 9px;font-size:11px;";
+          useBtn.textContent = isPaid && !isSysAdmin ? "قفل" : "استفاده";
+          useBtn.onclick = () => {
+            if (isPaid && !isSysAdmin) {
+              alert("این دستور در حال حاضر قفل است و نیاز به پرداخت دارد.");
+              return;
+            }
+            const input = $("groupChatInput");
+            if (!input) return;
+            input.value = c.cmd.split(" ")[0] + " ";
+            setGroupRoomTab("chat");
+            input.focus();
+          };
+          row.append(badge, body, useBtn);
+          target.appendChild(row);
+        }
+      };
+      addCommandRows(freeCard, freeCmds, false);
+      panel.appendChild(freeCard);
 
+      const paidCard = document.createElement("section");
+      paidCard.className = "group-admin-card";
       const paidTitle = document.createElement("div");
-      paidTitle.style.cssText = "font-weight:800;margin:10px 0 4px;padding:4px 6px;border-radius:6px;" +
-        (isSysAdmin
-          ? "color:#1d4ed8;background:rgba(37,99,235,.12);"
-          : "color:#b45309;background:rgba(245,158,11,.12);");
-      paidTitle.textContent = isSysAdmin
-        ? "🔓 مدیریت — برای شما (ادمین سیستم) باز است"
-        : "🔒 مدیریت — قفل / نیاز به پرداخت";
-      panel.appendChild(paidTitle);
+      paidTitle.className = "group-admin-card-title";
+      paidTitle.textContent = "دستورات مدیریتی";
+      paidCard.appendChild(paidTitle);
 
       const paidCmds = [
         { cmd: "/log متن", desc: "ارسال گزارش به صاحب گروه" },
@@ -2322,46 +2468,14 @@
         { cmd: "/closegp 12", desc: "بستن گروه به مدت ۱۲ ساعت (هیچ‌کس نتواند حرف بزند)" },
         { cmd: "/opengp", desc: "باز کردن گروه قبل از پایان زمان" },
       ];
-      for (const c of paidCmds) {
-        const row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;gap:8px;padding:5px 4px;border-bottom:1px solid rgba(30,58,138,.1);" +
-          (isSysAdmin ? "" : "opacity:.85;");
-        const badge = document.createElement("span");
-        badge.style.cssText = "font-size:10px;font-weight:900;color:#fff;border-radius:4px;padding:2px 6px;flex-shrink:0;" +
-          (isSysAdmin ? "background:#2563eb;" : "background:#b45309;");
-        badge.textContent = isSysAdmin ? "باز" : "پولی";
-        const body = document.createElement("div");
-        body.style.flex = "1";
-        body.innerHTML = "<b style='color:#0f172a'>" + c.cmd + "</b><div style='font-size:11px;color:#475569'>" + c.desc + "</div>";
-        const useBtn = document.createElement("button");
-        useBtn.type = "button";
-        useBtn.className = "add-res-btn";
-        useBtn.style.cssText = "padding:4px 8px;font-size:11px;" + (isSysAdmin ? "" : "opacity:.7;");
-        useBtn.textContent = isSysAdmin ? "بزن" : "قفل";
-        useBtn.onclick = () => {
-          if (!isSysAdmin) {
-            alert("این دستور قفل است و نیاز به پرداخت دارد.\\nفعلاً فقط برای ادمین سیستم باز است.");
-            return;
-          }
-          const input = $("groupChatInput");
-          if (!input) return;
-          const base = c.cmd.split(" ")[0];
-          input.value = base + " ";
-          input.focus();
-          panel.classList.add("hidden");
-        };
-        row.appendChild(badge);
-        row.appendChild(body);
-        row.appendChild(useBtn);
-        panel.appendChild(row);
-      }
+      addCommandRows(paidCard, paidCmds, true);
 
       const foot = document.createElement("div");
-      foot.style.cssText = "margin-top:10px;font-size:11px;color:#64748b;line-height:1.45;";
-      foot.textContent = isSysAdmin
-        ? "شما ادمین سیستم هستید؛ همه دستورات مدیریت برای شما فعال است."
-        : "دستورات مدیریت برای همه (حتی سازنده گروه) قفل است تا با پرداخت فعال شود.";
-      panel.appendChild(foot);
+      foot.className = "group-admin-muted";
+      foot.style.marginTop = "8px";
+      foot.textContent = "دسترسی دستورات مدیریتی بر اساس مجوزهای حساب و گروه بررسی می‌شود.";
+      paidCard.appendChild(foot);
+      panel.appendChild(paidCard);
     }
 
 
@@ -2379,49 +2493,69 @@
       if (!panel || !activeGroupId) return;
       panel.replaceChildren();
 
-      const head = document.createElement("div");
-      head.style.cssText = "font-weight:900;color:#1e3a8a;margin-bottom:8px;";
-      head.textContent = "🛡️ ادمین‌های گروه";
-      panel.appendChild(head);
-
-      const res = await api(`/api/groups/admins?groupId=${encodeURIComponent(activeGroupId)}`, null, "GET");
+      const [res, groupRes] = await Promise.all([
+        api(`/api/groups/admins?groupId=${encodeURIComponent(activeGroupId)}`, null, "GET"),
+        api(`/api/groups/chat?groupId=${encodeURIComponent(activeGroupId)}`, null, "GET"),
+      ]);
       if (!res.ok) {
         const err = document.createElement("div");
-        err.style.color = "#b91c1c";
+        err.className = "group-admin-lock";
         err.textContent = res.data?.error || "خطا در بارگذاری";
         panel.appendChild(err);
         return;
       }
       const data = res.data || {};
-      const locked = !!data.locked && !data.canManage;
       const canManage = !!data.canManage;
+
+      const heading = document.createElement("section");
+      heading.className = "group-admin-card";
+      const title = document.createElement("h3");
+      title.className = "group-admin-card-title";
+      title.textContent = "🛡️ مدیریت ادمین‌های گروه";
+      const subtitle = document.createElement("div");
+      subtitle.className = "group-admin-muted";
+      subtitle.textContent = "برای هر عضو، دسترسی‌های موردنیاز را انتخاب کنید.";
+      heading.append(title, subtitle);
+      panel.appendChild(heading);
 
       if (!canManage) {
         const lockBox = document.createElement("div");
-        lockBox.style.cssText = "padding:10px;border-radius:8px;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.4);color:#92400e;font-weight:700;line-height:1.5;";
-        lockBox.innerHTML = "🔒 این تب <b>پولی</b> است و قفل می‌باشد.<br/>فقط سازنده گروه بعد از خرید اشتراک می‌تواند ادمین اضافه کند.<br/>فعلاً برای ادمین سیستم (اگر سازنده گروه باشد) باز است.";
+        lockBox.className = "group-admin-lock";
+        lockBox.textContent = "🔒 افزودن و ویرایش ادمین‌ها در حال حاضر برای این حساب فعال نیست. فقط سازنده گروه با دسترسی لازم می‌تواند این بخش را مدیریت کند.";
         panel.appendChild(lockBox);
-        // still show current admins list read-only
       }
 
-      const listTitle = document.createElement("div");
-      listTitle.style.cssText = "margin:10px 0 4px;font-weight:800;color:#334155;";
+      const listCard = document.createElement("section");
+      listCard.className = "group-admin-card";
+      const listTitle = document.createElement("h3");
+      listTitle.className = "group-admin-card-title";
       listTitle.textContent = "ادمین‌های فعلی";
-      panel.appendChild(listTitle);
-
+      listCard.appendChild(listTitle);
       const admins = Array.isArray(data.groupAdmins) ? data.groupAdmins : [];
       if (!admins.length) {
         const empty = document.createElement("div");
-        empty.style.cssText = "color:#64748b;font-size:11px;margin-bottom:8px;";
+        empty.className = "group-admin-muted";
         empty.textContent = "هنوز ادمینی منصوب نشده.";
-        panel.appendChild(empty);
+        listCard.appendChild(empty);
       } else {
+        const adminList = document.createElement("div");
+        adminList.className = "group-admin-list";
         for (const a of admins) {
           const row = document.createElement("div");
-          row.style.cssText = "display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(30,58,138,.12);";
+          row.className = "group-admin-row";
           const info = document.createElement("div");
-          info.style.flex = "1";
-          info.innerHTML = "<b>" + (a.username || "") + "</b><div style='font-size:11px;color:#64748b'>" + (Array.isArray(a.perms) ? a.perms.join(", ") : "") + "</div>";
+          info.style.cssText = "flex:1;min-width:0;";
+          const user = document.createElement("strong");
+          user.textContent = a.username || "";
+          const perms = document.createElement("div");
+          perms.className = "group-admin-perms";
+          for (const perm of (Array.isArray(a.perms) ? a.perms : [])) {
+            const badge = document.createElement("span");
+            badge.className = "group-admin-perm";
+            badge.textContent = GROUP_ADMIN_PERM_OPTS.find((option) => option.id === perm)?.label || perm;
+            perms.appendChild(badge);
+          }
+          info.append(user, perms);
           row.appendChild(info);
           if (canManage) {
             const rm = document.createElement("button");
@@ -2432,34 +2566,57 @@
               if (!confirm("دسترسی ادمین این کاربر حذف شود؟")) return;
               const r = await api("/api/groups/admins", { groupId: activeGroupId, username: a.username, perms: [] }, "POST");
               if (!r.ok) return alert(r.data?.error || "ناموفق");
-              await loadGroupRoom(true);
-              renderGroupAdminsPanel();
+              await renderGroupAdminsPanel();
             };
             row.appendChild(rm);
           }
-          panel.appendChild(row);
+          adminList.appendChild(row);
         }
+        listCard.appendChild(adminList);
       }
+      panel.appendChild(listCard);
 
       if (!canManage) return;
 
-      const addTitle = document.createElement("div");
-      addTitle.style.cssText = "margin:12px 0 6px;font-weight:800;color:#1d4ed8;";
-      addTitle.textContent = "افزودن ادمین + انتخاب دستورات";
-      panel.appendChild(addTitle);
-
-      const nameInp = document.createElement("input");
+      const addCard = document.createElement("section");
+      addCard.className = "group-admin-card";
+      const addTitle = document.createElement("h3");
+      addTitle.className = "group-admin-card-title";
+      addTitle.textContent = "افزودن ادمین";
+      const addHint = document.createElement("div");
+      addHint.className = "group-admin-muted";
+      addHint.textContent = "عضو گروه را انتخاب کنید و دسترسی‌های لازم را علامت بزنید.";
+      const nameInp = document.createElement("select");
       nameInp.className = "search-input";
-      nameInp.placeholder = "نام کاربری عضو گروه...";
-      nameInp.style.marginBottom = "8px";
-      panel.appendChild(nameInp);
+      nameInp.style.cssText = "width:100%;margin-top:10px;";
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "انتخاب عضو گروه...";
+      nameInp.appendChild(placeholder);
+      const groupMembers = Array.isArray(groupRes.data?.members) ? groupRes.data.members : [];
+      const eligibleMembers = groupMembers.filter((username) =>
+        username &&
+        !/bot$/i.test(String(username)) &&
+        String(username).toLowerCase() !== String(data.owner || activeGroupOwner).toLowerCase()
+      );
+      for (const username of eligibleMembers) {
+        const option = document.createElement("option");
+        option.value = username;
+        option.textContent = username;
+        nameInp.appendChild(option);
+      }
+      if (!groupRes.ok || !eligibleMembers.length) {
+        placeholder.textContent = groupRes.ok ? "عضو دیگری برای انتخاب وجود ندارد" : "دریافت اعضای گروه ناموفق بود";
+        nameInp.disabled = true;
+      }
+      addCard.append(addTitle, addHint, nameInp);
 
       const checks = document.createElement("div");
-      checks.style.cssText = "display:flex;flex-direction:column;gap:4px;margin-bottom:8px;";
+      checks.className = "group-admin-perm-grid";
       const checkEls = [];
       for (const opt of GROUP_ADMIN_PERM_OPTS) {
         const lab = document.createElement("label");
-        lab.style.cssText = "display:flex;align-items:center;gap:6px;cursor:pointer;";
+        lab.className = "group-admin-perm-option";
         const cb = document.createElement("input");
         cb.type = "checkbox";
         cb.value = opt.id;
@@ -2470,16 +2627,16 @@
         lab.appendChild(span);
         checks.appendChild(lab);
       }
-      panel.appendChild(checks);
+      addCard.appendChild(checks);
 
       const saveBtn = document.createElement("button");
       saveBtn.type = "button";
       saveBtn.className = "add-res-btn";
-      saveBtn.style.cssText = "width:100%;padding:8px;";
+      saveBtn.style.cssText = "width:100%;padding:10px;margin-top:12px;";
       saveBtn.textContent = "ثبت ادمین";
       saveBtn.onclick = async () => {
         const username = (nameInp.value || "").trim();
-        if (!username) return alert("نام کاربری را وارد کنید");
+        if (!username) return alert("یک عضو گروه را انتخاب کنید.");
         const perms = checkEls.filter((c) => c.checked).map((c) => c.value);
         if (!perms.length) return alert("حداقل یک دستور را تیک بزنید");
         saveBtn.disabled = true;
@@ -2491,10 +2648,10 @@
         }
         nameInp.value = "";
         checkEls.forEach((c) => { c.checked = false; });
-        await loadGroupRoom(true);
-        renderGroupAdminsPanel();
+        await renderGroupAdminsPanel();
       };
-      panel.appendChild(saveBtn);
+      addCard.appendChild(saveBtn);
+      panel.appendChild(addCard);
     }
 
 

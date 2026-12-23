@@ -2670,6 +2670,26 @@ function muteRemainingText(group, username) {
   return Math.ceil(sec / 3600) + " ساعت";
 }
 
+function isGroupClosed(group) {
+  if (!group || !group.closedUntil) return false;
+  const until = Number(group.closedUntil);
+  if (!Number.isFinite(until) || until <= 0) return false;
+  if (Date.now() >= until) {
+    group.closedUntil = 0;
+    return false;
+  }
+  return true;
+}
+
+function groupClosedRemainingText(group) {
+  if (!isGroupClosed(group)) return "";
+  const sec = Math.max(0, Math.ceil((Number(group.closedUntil) - Date.now()) / 1000));
+  if (sec < 60) return sec + " ثانیه";
+  if (sec < 3600) return Math.ceil(sec / 60) + " دقیقه";
+  if (sec < 24 * 3600) return Math.ceil(sec / 3600) + " ساعت";
+  return Math.ceil(sec / (24 * 3600)) + " روز";
+}
+
 
 function deliverLogToGroupOwner(store, group, reporter, note) {
   const owner = String(group.owner || "").trim();
@@ -2755,7 +2775,7 @@ function runGroupBotCommands(store, groupId, me, text) {
   if (!raw.startsWith("/")) return [];
 
   // parse: /cmd or /cmd@BotName args
-  const m = raw.match(/^\/([a-zA-Z0-9_]+)(?:@([a-zA-Z0-9_]+))?(?:\s+([\s\S]*))?$/);
+  const m = raw.match(/^\/([a-zA-Z0-9_\u0600-\u06FF]+)(?:@([a-zA-Z0-9_\u0600-\u06FF]+))?(?:\s+([\s\S]*))?$/);
   if (!m) return [];
   const cmd = String(m[1] || "").toLowerCase();
   const targetBot = m[2] ? String(m[2]) : null;
