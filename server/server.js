@@ -65,7 +65,10 @@ function appendAppErrorLog(source, errOrMsg, extra = {}) {
   } catch (_) {}
 }
 
+// Console mirroring of every [PERF] line is off unless explicitly requested;
+// the lines still go to DATA_DIR/perf_diag.log (batched async writes).
 const perfDiag = createPerfDiag({
+  mirrorToConsole: process.env.HOKM_DIAG_CONSOLE === "1",
   dataDir: DATA_DIR,
   getActive: () => ({
     rooms: typeof rooms !== "undefined" && rooms ? rooms.size : 0,
@@ -1821,7 +1824,12 @@ function touchSessionsForUser(username, now = Date.now()) {
 }
 
 function sendJson(res, statusCode, payload) {
-  res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+  // JSON APIs must never be cached by the browser/proxy: every poll returns
+  // fresh presence, chat and friend data.
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
   res.end(JSON.stringify(payload));
 }
 
@@ -2008,11 +2016,25 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
   // --- profile badge leveling: read the isolated profile_levels.json store ---
   if (req.method === "GET" && urlPath === "/api/admin/profile-level") {
     const raw = profileLevels.allUsers() || {};
-    const rows = Object.keys(raw).map((key) => {
+    // every real account, even those with no entry in profile_levels.json yet
+    const store = loadUsersStore();
+    const accountKeys = new Set();
+    const accountNames = {};
+    for (const u of Object.values(store.users || {})) {
+      const name = u && u.username ? String(u.username) : "";
+      const key = normalizeUserKey(name);
+      if (!key) continue;
+      accountKeys.add(key);
+      accountNames[key] = name;
+    }
+    for (const key of Object.keys(raw)) accountKeys.add(key);
+    const rows = Array.from(accountKeys).map((key) => {
       const rec = raw[key] || {};
       const info = profileLevels.getProfileLevel(key);
       return {
         key,
+        username: accountNames[key] || key,
+        hasEntry: Object.prototype.hasOwnProperty.call(raw, key),
         xp: Number(rec.xp || 0),
         updatedAt: Number(rec.updatedAt || 0),
         level: info.level,
@@ -2507,11 +2529,17 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
 const socialStorePath = path.join(DATA_DIR, "social_store.json");
 const socialPresence = new Map();
 
+// social_store.json is read on every friends/presence/chat call: keep it in
+// memory (this process is its only writer) and persist debounced+async instead
+// of blocking readFileSync/writeFileSync(pretty JSON) on every poll tick.
+let socialStoreCache = null;
+
 function loadSocialStore() {
+  if (socialStoreCache) return socialStoreCache;
   try {
     const raw = fs.readFileSync(socialStorePath, "utf8");
     const parsed = JSON.parse(raw);
-    return {
+    socialStoreCache = {
       friends: parsed && typeof parsed.friends === "object" ? parsed.friends : {},
       requests: parsed && typeof parsed.requests === "object" ? parsed.requests : {},
       chats: parsed && typeof parsed.chats === "object" ? parsed.chats : {},
@@ -2524,14 +2552,16 @@ function loadSocialStore() {
       groupInvites: parsed && typeof parsed.groupInvites === "object" ? parsed.groupInvites : {},
       groupChats: parsed && typeof parsed.groupChats === "object" ? parsed.groupChats : {},
     };
+    return socialStoreCache;
   } catch {
-    return { friends: {}, requests: {}, chats: {}, presence: {}, statusText: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {}, groupInvites: {}, groupChats: {} };
+    socialStoreCache = { friends: {}, requests: {}, chats: {}, presence: {}, statusText: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {}, groupInvites: {}, groupChats: {} };
+    return socialStoreCache;
   }
 }
 
 function saveSocialStore(store) {
-  fs.mkdirSync(path.dirname(socialStorePath), { recursive: true });
-  fs.writeFileSync(socialStorePath, JSON.stringify(store, null, 2), "utf8");
+  socialStoreCache = store || socialStoreCache;
+  writeJsonAtomic(socialStorePath, socialStoreCache, 150);
 }
 
 // --- Support bot (user messages to bot -> admin inbox) ---
@@ -2577,7 +2607,7 @@ function isUserCurrentlyOnline(username) {
   return false;
 }
 
-const STATUS_TEXT_MAX = 40;
+const STATUS_TEXT_MAX = 27;
 
 function getUserStatusText(username, store) {
   try {
@@ -3944,7 +3974,6 @@ async function handleApiRoute(req, res, urlPath) {
   }
 }
 async function _handleApiRouteInner(req, res, urlPath) {
-  if (urlPath === "/api/friends" || urlPath === "/api/users/search") { console.log("[SOCIAL_API]", req.method, urlPath); }
   if (req.method === "HEAD" && (urlPath === "/api/friends" || urlPath === "/api/users/search")) {
     return sendJson(res, 200, { ok: true });
   }
@@ -4205,9 +4234,11 @@ async function _handleApiRouteInner(req, res, urlPath) {
       const messages = Array.isArray(threads[key]) ? threads[key] : [];
       store.supportMeta = store.supportMeta || {};
       const meta = store.supportMeta[key] || { user: me, lastAt: 0, unreadAdmin: 0, unreadUser: 0 };
-      meta.unreadUser = 0;
-      store.supportMeta[key] = meta;
-      saveSocialStore(store);
+      if (meta.unreadUser !== 0) {
+        meta.unreadUser = 0;
+        store.supportMeta[key] = meta;
+        saveSocialStore(store);
+      }
       const view = messages.slice(-150).map((m) => ({
         id: m.id,
         from: m.fromRole === "admin" ? SUPPORT_BOT_NAME : (m.user || me),
@@ -4234,10 +4265,12 @@ async function _handleApiRouteInner(req, res, urlPath) {
       const messages = Array.isArray(threads[key]) ? threads[key] : [];
       store.supportMeta = store.supportMeta || {};
       const meta = store.supportMeta[key] || { user: userName, lastAt: 0, unreadAdmin: 0, unreadUser: 0 };
-      meta.unreadAdmin = 0;
-      meta.user = userName;
-      store.supportMeta[key] = meta;
-      saveSocialStore(store);
+      if (meta.unreadAdmin !== 0 || meta.user !== userName) {
+        meta.unreadAdmin = 0;
+        meta.user = userName;
+        store.supportMeta[key] = meta;
+        saveSocialStore(store);
+      }
       const view = messages.slice(-150).map((m) => ({
         id: m.id,
         from: m.fromRole === "admin" ? me : (m.user || userName),
@@ -4264,8 +4297,10 @@ async function _handleApiRouteInner(req, res, urlPath) {
     const peerKey = normalizeUserKey(withUser);
     store.readCursors[myKey] = store.readCursors[myKey] || {};
     const lastAt = messages.length ? Number(messages[messages.length - 1].at || Date.now()) : Date.now();
-    store.readCursors[myKey][peerKey] = lastAt;
-    saveSocialStore(store);
+    if (Number(store.readCursors[myKey][peerKey] || 0) !== lastAt) {
+      store.readCursors[myKey][peerKey] = lastAt;
+      saveSocialStore(store);
+    }
     const peerRead = Number((store.readCursors[peerKey] || {})[myKey] || 0);
     const peerStatus = resolveFriendStatus(withUser, me);
     return sendJson(res, 200, {
@@ -4470,8 +4505,11 @@ if (req.method === "POST" && urlPath === "/api/presence") {
   socialPresence.set(key, { status, lastSeenAt: Date.now() });
   const store = loadSocialStore();
   store.presence = store.presence || {};
-  store.presence[key] = status;
-  saveSocialStore(store);
+  // the client re-sends its presence every 1.5s: only persist real changes
+  if (store.presence[key] !== status) {
+    store.presence[key] = status;
+    saveSocialStore(store);
+  }
   return sendJson(res, 200, { ok: true, status });
 }
 
@@ -4792,7 +4830,10 @@ async function trySendFiles(candidates, res, index = 0, reqHeaders = {}) {
   if (acceptsGzip && STATIC_COMPRESSIBLE_EXT.has(ext) && found.size >= 1024) {
     try {
       if (!cacheEntry.gz) {
-        cacheEntry.gz = zlib.gzipSync(await fsp.readFile(filePath), { level: 6 });
+        const raw = await fsp.readFile(filePath);
+        cacheEntry.gz = await new Promise((resolve, reject) => {
+          zlib.gzip(raw, { level: 6 }, (err, buf) => (err ? reject(err) : resolve(buf)));
+        });
       }
       res.writeHead(200, Object.assign({}, baseHeaders, {
         "Content-Type": contentType,
@@ -4856,8 +4897,10 @@ const server = http.createServer(async (req, res) => {
     urlPath === "/api/friends/add" ||
     urlPath === "/api/friends/respond"
   ) {
-    const hasAuth = Boolean(req.headers?.authorization);
-    console.log(`[ADVIN_DIAG] req method=${req.method} path=${urlPath} auth=${hasAuth} reqId=${req.headers?.["x-railway-request-id"] || "-"}`);
+    if (process.env.ADVIN_DIAG_REQ === "1") {
+      const hasAuth = Boolean(req.headers?.authorization);
+      console.log(`[ADVIN_DIAG] req method=${req.method} path=${urlPath} auth=${hasAuth} reqId=${req.headers?.["x-railway-request-id"] || "-"}`);
+    }
   }
 
   res.setHeader("Access-Control-Allow-Origin", "*");

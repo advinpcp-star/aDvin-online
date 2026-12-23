@@ -190,10 +190,18 @@
     .status-dot.away { background: #8b5cf6; }
     .status-dot.busy { background: #ef4444; }
     .status-dot.offline { background: #94a3b8; }
+    .status-text-row { display: flex; align-items: center; gap: 5px; margin-top: 3px; }
+    .status-text-label {
+      flex: 0 0 auto;
+      font-size: 10px;
+      font-weight: 700;
+      color: #bae6fd;
+      white-space: nowrap;
+      letter-spacing: .2px;
+    }
     .status-text-input {
       width: 100%;
       max-width: 190px;
-      margin-top: 3px;
       height: 20px;
       padding: 0 6px;
       border-radius: 6px;
@@ -1578,8 +1586,11 @@
               </select>
             </div>
             <div id="statusSub" class="sub-status">آماده در شبکه محلی</div>
-            <input id="statusTextInput" class="status-text-input" type="text" maxlength="40"
-                   placeholder="استاتوس کوتاه…" aria-label="استاتوس کوتاه" autocomplete="off">
+            <div class="status-text-row">
+              <label class="status-text-label" for="statusTextInput">دلنوشته</label>
+              <input id="statusTextInput" class="status-text-input" type="text" maxlength="27"
+                     placeholder="دلنوشته‌ات را بنویس…" aria-label="دلنوشته" autocomplete="off">
+            </div>
           </div>
         </div>
         <div class="profile-right">

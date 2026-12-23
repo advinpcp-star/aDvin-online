@@ -688,49 +688,26 @@
         <div class="panel">
           <h3>سطح و XP پروفایل</h3>
           <p class="desc">
-            مدیریت لِوِل مستقل پروفایل (فایل <code>profile_levels.json</code>). این مقادیر جدا از امتیاز لدر و سطح بازی‌ها هستند و
-            روی آن‌ها اثری ندارند. حداکثر سطح ۱۰۰ و هر دقیقه حضور آنلاین ۵۰ XP است.
+            فهرست همهٔ حساب‌های واقعی. لِوِل پروفایل در فایل جداگانهٔ <code>profile_levels.json</code> نگهداری می‌شود و
+            هیچ ارتباطی با امتیاز لدر یا سطح بازی‌ها ندارد. هر دقیقه حضور آنلاین ۵۰ XP اضافه می‌کند (سقف LV 100).
           </p>
           <div class="alert alert-err hidden" id="plMsg"></div>
-
-          <div class="field">
-            <label for="plUsername">نام کاربری</label>
-            <input id="plUsername" type="text" placeholder="مثلاً ali" autocomplete="off" />
-          </div>
-          <div class="field">
-            <label for="plMode">نوع تغییر</label>
-            <select id="plMode">
-              <option value="xp">تعیین XP کل</option>
-              <option value="level">تعیین سطح (۱ تا ۱۰۰)</option>
-              <option value="addxp">افزودن / کاهش XP</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="plValue">مقدار</label>
-            <input id="plValue" type="number" placeholder="مثلاً 12000" autocomplete="off" />
-          </div>
-          <div class="modal-actions">
-            <button class="btn btn-primary" type="button" id="plApplyBtn">اعمال</button>
+          <div class="modal-actions" style="justify-content:flex-start;">
             <button class="btn" type="button" id="plReloadBtn">به‌روزرسانی لیست</button>
           </div>
-        </div>
-
-        <div class="panel">
-          <h3>کاربران دارای XP پروفایل</h3>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>کاربر</th>
+                  <th>XP</th>
                   <th>سطح</th>
-                  <th>XP کل</th>
                   <th>پیشرفت تا سطح بعد</th>
-                  <th>آخرین تغییر</th>
                   <th>عملیات</th>
                 </tr>
               </thead>
               <tbody id="plBody">
-                <tr><td colspan="6" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
+                <tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>
               </tbody>
             </table>
           </div>
@@ -738,6 +715,30 @@
       </div>
     </main>
   </section>
+
+  <div id="plEditModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="plEditTitle">
+    <div class="modal">
+      <h3 id="plEditTitle">ویرایش XP پروفایل</h3>
+      <p class="desc" id="plEditWho" style="margin-top:0;"></p>
+      <div class="field">
+        <label for="plEditXp">XP کل</label>
+        <input id="plEditXp" type="number" min="0" step="1" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="plEditAdd">افزودن / کاهش XP (اختیاری)</label>
+        <input id="plEditAdd" type="number" step="1" placeholder="مثلاً 500 یا ‎-200" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="plEditLevel">یا تعیین سطح (۱ تا ۱۰۰)</label>
+        <input id="plEditLevel" type="number" min="1" max="100" step="1" placeholder="خالی = بدون تغییر" autocomplete="off" />
+      </div>
+      <div class="alert alert-err hidden" id="plEditMsg"></div>
+      <div class="modal-actions">
+        <button class="btn btn-primary" type="button" id="plEditSave">ذخیره</button>
+        <button class="btn" type="button" id="plEditCancel">انصراف</button>
+      </div>
+    </div>
+  </div>
 
   <div id="resetModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal">
@@ -1035,91 +1036,125 @@
     function fmtXp(n) {
       return Number(n || 0).toLocaleString("en-US");
     }
+    let plUsers = [];
+    let plEditing = "";
 
     async function loadProfileLevels() {
       const body = document.getElementById("plBody");
       if (!body) return;
-      body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>';
+      body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>';
       try {
         const res = await adminFetch("/api/admin/profile-level", { method: "GET" });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">' +
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">' +
             (data.error || "بارگذاری انجام نشد.") + '</td></tr>';
           return;
         }
-        const users = Array.isArray(data.users) ? data.users : [];
-        if (!users.length) {
-          body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">هنوز هیچ کاربری XP پروفایل ندارد.</td></tr>';
+        plUsers = Array.isArray(data.users) ? data.users : [];
+        if (!plUsers.length) {
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">هیچ حسابی ثبت نشده است.</td></tr>';
           return;
         }
         body.replaceChildren();
-        for (const u of users) {
+        for (const u of plUsers) {
           const tr = document.createElement("tr");
+          const name = u.username || u.key;
           tr.dataset.plUser = u.key;
           tr.dataset.plXp = String(u.xp || 0);
           const prog = u.isMax ? "حداکثر سطح" : `${fmtXp(u.xpIntoLevel)} / ${fmtXp(u.xpForNext)}`;
-          const when = u.updatedAt ? new Date(u.updatedAt).toLocaleString("fa-IR") : "-";
-          tr.innerHTML =
-            `<td>${u.key}</td>` +
-            `<td><strong>LV ${Number(u.level || 1)}</strong></td>` +
-            `<td>${fmtXp(u.xp)}</td>` +
-            `<td>${prog}</td>` +
-            `<td>${when}</td>` +
-            `<td><button class="btn btn-sm" type="button" data-pl-action="edit">تنظیم</button></td>`;
-          tr.querySelector('[data-pl-action="edit"]').addEventListener("click", () => {
-            document.getElementById("plUsername").value = u.key;
-            document.getElementById("plValue").value = String(u.xp || 0);
-            document.getElementById("plMode").value = "xp";
-            document.getElementById("plValue").focus();
-          });
+          const tdName = document.createElement("td");
+          tdName.textContent = name;
+          const tdXp = document.createElement("td");
+          tdXp.textContent = fmtXp(u.xp);
+          const tdLvl = document.createElement("td");
+          const strong = document.createElement("strong");
+          strong.textContent = "LV " + Number(u.level || 1);
+          tdLvl.appendChild(strong);
+          const tdProg = document.createElement("td");
+          tdProg.textContent = prog;
+          const tdAct = document.createElement("td");
+          const btn = document.createElement("button");
+          btn.className = "btn btn-sm";
+          btn.type = "button";
+          btn.textContent = "ویرایش";
+          btn.addEventListener("click", () => openPlEditor(u));
+          tdAct.appendChild(btn);
+          tr.append(tdName, tdXp, tdLvl, tdProg, tdAct);
           body.appendChild(tr);
         }
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") {
-          body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);">خطا در بارگذاری.</td></tr>';
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">خطا در بارگذاری.</td></tr>';
         }
       }
     }
 
-    document.getElementById("plReloadBtn").addEventListener("click", loadProfileLevels);
-    document.getElementById("plApplyBtn").addEventListener("click", async () => {
-      const msg = document.getElementById("plMsg");
+    function openPlEditor(u) {
+      plEditing = u.username || u.key;
+      document.getElementById("plEditWho").textContent =
+        `${plEditing} — LV ${Number(u.level || 1)} · ${fmtXp(u.xp)} XP`;
+      document.getElementById("plEditXp").value = String(u.xp || 0);
+      document.getElementById("plEditAdd").value = "";
+      document.getElementById("plEditLevel").value = "";
+      clearAlert(document.getElementById("plEditMsg"));
+      document.getElementById("plEditModal").classList.remove("hidden");
+      document.getElementById("plEditXp").focus();
+    }
+
+    function closePlEditor() {
+      document.getElementById("plEditModal").classList.add("hidden");
+      plEditing = "";
+    }
+
+    document.getElementById("plEditCancel").addEventListener("click", closePlEditor);
+    document.getElementById("plEditModal").addEventListener("click", (ev) => {
+      if (ev.target === document.getElementById("plEditModal")) closePlEditor();
+    });
+    document.getElementById("plEditSave").addEventListener("click", async () => {
+      const msg = document.getElementById("plEditMsg");
       clearAlert(msg);
-      const username = document.getElementById("plUsername").value.trim();
-      const mode = document.getElementById("plMode").value;
-      const value = Number(document.getElementById("plValue").value);
-      if (!username) return setAlert(msg, "err", "نام کاربری الزامی است.");
-      if (!Number.isFinite(value) || (mode !== "addxp" && value < 0) || (mode === "addxp" && value === 0)) {
-        return setAlert(msg, "err", "مقدار وارد‌شده نامعتبر است.");
+      const username = plEditing;
+      if (!username) return closePlEditor();
+      const xpRaw = document.getElementById("plEditXp").value.trim();
+      const addRaw = document.getElementById("plEditAdd").value.trim();
+      const lvlRaw = document.getElementById("plEditLevel").value.trim();
+      let payload = null;
+      if (lvlRaw !== "") {
+        const lvl = Math.floor(Number(lvlRaw));
+        if (!Number.isFinite(lvl) || lvl < 1 || lvl > 100) {
+          return setAlert(msg, "err", "سطح باید بین ۱ تا ۱۰۰ باشد.");
+        }
+        payload = { username, mode: "level", level: lvl };
+      } else {
+        let base = Number(xpRaw || 0);
+        if (!Number.isFinite(base) || base < 0) {
+          return setAlert(msg, "err", "مقدار XP نامعتبر است.");
+        }
+        if (addRaw !== "") {
+          const delta = Number(addRaw);
+          if (!Number.isFinite(delta)) return setAlert(msg, "err", "مقدار افزودن/کاهش نامعتبر است.");
+          base = Math.max(0, Math.floor(base + delta));
+        }
+        payload = { username, mode: "xp", xp: Math.max(0, Math.floor(base)) };
       }
       try {
-        let payload;
-        if (mode === "level") {
-          payload = { username, mode: "level", level: Math.floor(value) };
-        } else if (mode === "addxp") {
-          // read current XP from the store, then set the new total
-          const cur = await adminFetch("/api/admin/profile-level", { method: "GET" });
-          const curData = await cur.json().catch(() => ({}));
-          const row = (curData.users || []).find((x) => String(x.key).toLowerCase() === username.toLowerCase());
-          const base = row ? Number(row.xp || 0) : 0;
-          payload = { username, mode: "xp", xp: Math.max(0, Math.floor(base + value)) };
-        } else {
-          payload = { username, mode: "xp", xp: Math.floor(value) };
-        }
         const res = await adminFetch("/api/admin/profile-level", {
           method: "POST",
           body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) return setAlert(msg, "err", data.error || "تنظیم لِوِل پروفایل انجام نشد.");
-        setAlert(msg, "ok", `لِوِل پروفایل ${data.username} شد LV ${data.profileLevel} (${fmtXp(data.profileXp)} XP).`);
+        if (!res.ok) return setAlert(msg, "err", data.error || "تنظیم XP انجام نشد.");
+        closePlEditor();
+        setAlert(document.getElementById("plMsg"), "ok",
+          `پروفایل ${data.username}: LV ${data.profileLevel} · ${fmtXp(data.profileXp)} XP ذخیره شد.`);
         await loadProfileLevels();
-        await loadUsers();
       } catch (err) {
-        if (err.message !== "UNAUTHORIZED") setAlert(msg, "err", "خطا در اعمال تغییر.");
+        if (err.message !== "UNAUTHORIZED") setAlert(msg, "err", "خطا در ذخیره تغییر.");
       }
     });
+
+    document.getElementById("plReloadBtn").addEventListener("click", loadProfileLevels);
 
     async function loadUsers() {
       const res = await adminFetch("/api/admin/users");
