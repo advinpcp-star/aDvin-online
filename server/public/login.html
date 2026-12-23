@@ -1760,9 +1760,14 @@
       setAuthMsg(logoutFailed ? "از این دستگاه خارج شدید؛ ارتباط با سرور برقرار نشد." : "");
     };
 
-    window.addEventListener("pagehide", () => {
+    // When the tab/window closes, release the account so it can be logged in
+    // again straight away (server revokes the session on "offline" presence).
+    let sessionReleased = false;
+    function releaseSessionOnClose() {
+      if (sessionReleased) return;
       const tok = localStorage.getItem(TOKEN_KEY);
       if (!tok) return;
+      sessionReleased = true;
       try {
         fetch("/api/presence", {
           method: "POST",
@@ -1775,7 +1780,9 @@
           cache: "no-store"
         }).catch(() => {});
       } catch {}
-    });
+    }
+    window.addEventListener("pagehide", releaseSessionOnClose);
+    window.addEventListener("beforeunload", releaseSessionOnClose);
 
     $("railFriends").onclick = () => {
       $("railFriends").classList.add("active");

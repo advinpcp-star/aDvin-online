@@ -1804,6 +1804,17 @@ function issueToken(username) {
   return token;
 }
 
+// Bump lastSeenAt for every live session of this user. Called when a session
+// closes so the account does not look "still online" for the few seconds it
+// takes isUserCurrentlyOnline to time out, and the user can sign straight back in.
+function touchSessionsForUser(username, now = Date.now()) {
+  const userKey = normalizeUserKey(username);
+  if (!userKey) return;
+  for (const session of sessions.values()) {
+    if (session && normalizeUserKey(session.username) === userKey) session.lastSeenAt = now;
+  }
+}
+
 function sendJson(res, statusCode, payload) {
   res.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
   res.end(JSON.stringify(payload));
@@ -4200,6 +4211,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
       if (sess && sess.username) {
         const k = normalizeUserKey(sess.username);
         revokeUserSessions(sess.username);
+        touchSessionsForUser(sess.username, 0);
         socialPresence.delete(k);
         try {
           const store = loadSocialStore();
@@ -4353,6 +4365,7 @@ if (req.method === "POST" && urlPath === "/api/presence") {
   const status = body?.status === "away" ? "away" :
                  body?.status === "offline" ? "offline" : "online";
   const key = normalizeUserKey(me);
+  if (status === "offline") touchSessionsForUser(me, 0);
   socialPresence.set(key, { status, lastSeenAt: Date.now() });
   const store = loadSocialStore();
   store.presence = store.presence || {};
@@ -4470,14 +4483,39 @@ if (req.method === "POST" && urlPath === "/api/presence") {
     if (ban) {
       return sendJson(res, 403, { error: formatBanMessageFa(ban) });
     }
+    // A session only counts as "still open" if it has been seen within the
+    // presence window. A closed tab stops its 1.5s presence poll, so after a
+    // few seconds the account is treated as closed and login is allowed.
+    const SESSION_OPEN_WINDOW_MS = 15000;
+    const loginNow = Date.now();
     const alreadyOnline = Array.from(sessions.values()).some(
-      (session) => normalizeUserKey(session.username) === key
+      (session) =>
+        normalizeUserKey(session.username) === key &&
+        (session.lastSeenAt || session.createdAt || 0) >= loginNow - SESSION_OPEN_WINDOW_MS
     );
     if (alreadyOnline) {
-      return sendJson(res, 409, {
-        error: "این حساب هم‌اکنون آنلاین است. برای ورود، ابتدا از دستگاه قبلی خارج شوید.",
-        code: "ACCOUNT_ALREADY_ONLINE",
-      });
+      // Tab/window was closed or lost its connection: the old session stops
+      // polling within ~2 seconds, so reclaim it instead of blocking login.
+      // If the account is still being used in another window (fresh presence),
+      // it stays blocked so one account cannot be used from two places at once.
+      const freshPresence = socialPresence.get(key);
+      const presenceFresh =
+        freshPresence &&
+        typeof freshPresence === "object" &&
+        freshPresence.status !== "offline" &&
+        Date.now() - Number(freshPresence.lastSeenAt || 0) <= 15000;
+      const recentlyActive = Array.from(sessions.values()).some(
+        (session) =>
+          normalizeUserKey(session.username) === key &&
+          (session.lastSeenAt || session.createdAt || 0) >= loginNow - 4000
+      );
+      if (presenceFresh && recentlyActive) {
+        return sendJson(res, 409, {
+          error: "این حساب هم‌اکنون آنلاین است. برای ورود، ابتدا از دستگاه قبلی خارج شوید.",
+          code: "ACCOUNT_ALREADY_ONLINE",
+        });
+      }
+      revokeUserSessions(user.username);
     }
 
     const token = issueToken(user.username);
