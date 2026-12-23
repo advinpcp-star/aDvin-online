@@ -1,4 +1,0 @@
-node_modules/
-server/data/users.json
-server/data/*.tmp
-*.log

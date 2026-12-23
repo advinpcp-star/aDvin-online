@@ -650,16 +650,18 @@
     /* Game LANs view */
     .lan-area {
       flex: 1;
-      padding: 14px;
+      padding: 0;
       background: linear-gradient(180deg, #0b224b, #050f24);
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      min-height: 0;
+      overflow: hidden;
     }
     .lan-box {
       border: 1px solid #38bdf8;
       border-radius: 5px;
       padding: 14px;
+      margin: 14px;
       background: rgba(15, 44, 99, 0.42);
     }
     .lan-box h3 { margin: 0 0 6px; font-size: 15px; color: #dbeafe; }
@@ -675,6 +677,53 @@
       font-weight: 900;
       cursor: pointer;
     }
+    .mini-client-tab {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      min-height: 0;
+      margin: 8px;
+      border: 1px solid rgba(56,189,248,.45);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #020617;
+      box-shadow: 0 10px 28px rgba(0,0,0,.35);
+    }
+    .mini-client-tab.open { display: flex; }
+    .mini-client-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      background: linear-gradient(135deg, #0f2a5c, #1d4ed8);
+      border-bottom: 1px solid rgba(147,197,253,.3);
+      color: #e0f2fe;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .mini-client-bar .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #4ade80; box-shadow: 0 0 8px #4ade80;
+    }
+    .mini-client-bar .spacer { flex: 1; }
+    .mini-client-bar button {
+      border: 1px solid rgba(186,230,253,.4);
+      background: rgba(15,23,42,.45);
+      color: #e0f2fe;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mini-client-frame {
+      flex: 1;
+      width: 100%;
+      border: 0;
+      background: #030812;
+      min-height: 0;
+    }
+    .lan-box.hidden-soft { display: none; }
 
     .client-window {
       box-shadow: 0 24px 70px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(125, 211, 252, 0.14);
@@ -1247,12 +1296,22 @@
           </div>
 
           <div id="lanPane" class="lan-area hidden">
-            <div class="lan-box">
+            <div id="lanStartBox" class="lan-box">
               <h3>Game LANs</h3>
-              <p>با زدن دکمه زیر وارد کلاینت بازی می‌شوید.</p>
-              <button type="button" id="openClientBtn" class="open-client-btn">اتصال و باز کردن کلاینت</button>
+              <p>کلاینت در یک مینی‌تب همین‌جا باز می‌شود (نه صفحه کامل جدا).</p>
+              <button type="button" id="openClientBtn" class="open-client-btn">اتصال و باز کردن مینی‌تب کلاینت</button>
+              <div id="lanMsg" class="msg" style="margin-top:8px;"></div>
             </div>
-            <div id="lanMsg" class="msg"></div>
+            <div id="miniClientTab" class="mini-client-tab">
+              <div class="mini-client-bar">
+                <span class="dot"></span>
+                <span>کلاینت بازی</span>
+                <span class="spacer"></span>
+                <button type="button" id="miniClientReload" title="بارگذاری مجدد">↻</button>
+                <button type="button" id="miniClientClose" title="بستن">✕</button>
+              </div>
+              <iframe id="miniClientFrame" class="mini-client-frame" title="aDvin Client"></iframe>
+            </div>
           </div>
         </section>
       </div>
@@ -2452,12 +2511,10 @@
         $("lanMsg").classList.add("err");
         return;
       }
-      // sync keys expected by game client (index.html)
       localStorage.setItem("mode_token", tok);
       localStorage.setItem("advin_username", user);
       $("lanMsg").classList.remove("err");
-      $("lanMsg").textContent = "در حال اتصال به کلاینت...";
-      // verify session then open client
+      $("lanMsg").textContent = "در حال اتصال...";
       api("/api/me", null, "GET").then(({ ok, data }) => {
         if (!ok) {
           $("lanMsg").textContent = (data && data.error) || "نشست معتبر نیست.";
@@ -2471,14 +2528,41 @@
         if (data.nextLevelXp != null) localStorage.setItem("advin_next_xp", String(data.nextLevelXp));
         if (data.xpPct != null) localStorage.setItem("advin_xp_pct", String(data.xpPct));
         if (data.onlinePoints != null) localStorage.setItem("advin_online_pts", String(data.onlinePoints));
-        $("lanMsg").textContent = "متصل شد — ورود به کلاینت...";
-        window.open("/index.html", "_blank", "noopener,noreferrer");
-        $("lanMsg").textContent = "کلاینت در صفحه جدا باز شد.";
+        // open mini tab (iframe) — not a full separate page
+        const frame = $("miniClientFrame");
+        const tab = $("miniClientTab");
+        const start = $("lanStartBox");
+        if (frame && tab) {
+          frame.src = "/index.html";
+          tab.classList.add("open");
+          if (start) start.classList.add("hidden-soft");
+          $("lanMsg").textContent = "مینی‌تب کلاینت باز شد.";
+        }
       }).catch(() => {
         $("lanMsg").textContent = "خطا در اتصال.";
         $("lanMsg").classList.add("err");
       });
     };
+
+    if ($("miniClientClose")) {
+      $("miniClientClose").onclick = () => {
+        const frame = $("miniClientFrame");
+        const tab = $("miniClientTab");
+        const start = $("lanStartBox");
+        if (frame) frame.src = "about:blank";
+        if (tab) tab.classList.remove("open");
+        if (start) start.classList.remove("hidden-soft");
+        if ($("lanMsg")) $("lanMsg").textContent = "";
+      };
+    }
+    if ($("miniClientReload")) {
+      $("miniClientReload").onclick = () => {
+        const frame = $("miniClientFrame");
+        if (frame && frame.src && frame.src !== "about:blank") {
+          frame.src = "/index.html";
+        }
+      };
+    }
 
     if (localStorage.getItem(TOKEN_KEY) && localStorage.getItem(USER_KEY)) {
       openClient(localStorage.getItem(USER_KEY));
