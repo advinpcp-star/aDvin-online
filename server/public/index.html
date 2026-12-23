@@ -1679,11 +1679,18 @@
           }
           if(msg.type === "ERROR"){ userRequestedRoom = false; pendingJoinHost = ""; if(msg.message && !authFailed) alert(msg.message); }
         };
-        ws.onclose = function(){
+        ws.onclose = function(ev){
           byId("wsChip").className = "pill off"; byId("wsChip").textContent = "✕ قطع";
           setPing(null); renderMembers(lastMembers);
           clearTimeout(leaveWaitTimer); leaveWaitTimer = null;
           pendingGameSwitch = ""; leaveSwitchInFlight = false;
+          if(ev && ev.code === 4001){
+            authFailed = true;
+            leavingPage = true;
+            alert("این حساب در دستگاه دیگری وارد شده است؛ نشست فعلی بسته شد.");
+            redirectLogin();
+            return;
+          }
           if(!leavingPage) reconnectTimer = setTimeout(connect, 3000);
         };
       }

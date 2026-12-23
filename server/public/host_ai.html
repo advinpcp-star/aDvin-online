@@ -943,9 +943,15 @@
           }
           if(msg.type === "ERROR" && msg.message) alert(msg.message);
         };
-        ws.onclose = function(){
+        ws.onclose = function(ev){
           byId("wsChip").className = "pill";
           byId("wsChip").textContent = "✕ قطع";
+          if(ev && ev.code === 4001){
+            leavingPage = true;
+            alert("این حساب در دستگاه دیگری وارد شده است؛ نشست فعلی بسته شد.");
+            location.replace("/login.html");
+            return;
+          }
           if(!leavingPage) reconnectTimer = setTimeout(connect, 2500);
         };
       }

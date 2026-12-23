@@ -1331,8 +1331,8 @@
         </div>
 
         <form id="loginForm" autocomplete="off">
-          <div class="field"><input id="loginUser" class="launcher-input" placeholder="نام کاربری" autocomplete="username" required /></div>
-          <div class="field"><input id="loginPass" class="launcher-input" type="password" placeholder="رمز عبور" value="" autocomplete="new-password" required /></div>
+          <div class="field"><input id="loginUser" class="launcher-input" placeholder="نام کاربری" autocomplete="off" required /></div>
+          <div class="field"><input id="loginPass" class="launcher-input" type="password" placeholder="رمز عبور" value="" autocomplete="off" required /></div>
           <div class="launcher-row-link"><button type="button" id="toRecover" class="launcher-link">فراموشی رمز؟</button></div>
           <div class="launcher-checks">
             <label class="launcher-check"><span id="lblRemember">به خاطر سپردن نام کاربری</span><input type="checkbox" id="rememberUserChk" checked /></label>
@@ -1567,6 +1567,7 @@
     let pendingReg = null;
     let allFriends = [];
     let pollTimer = null;
+    let lanGameWindow = null;
 
     function setAuthMsg(txt, isErr = false) {
       $("authMsg").textContent = txt || "";
@@ -1575,6 +1576,29 @@
 
     function showAuthForm(id) {
       ["loginForm", "regForm", "backupBox", "recForm"].forEach((k) => $(k).classList.toggle("hidden", k !== id));
+    }
+
+    function clearLoginCredentials() {
+      clearStoredSession();
+      localStorage.removeItem("advin_last_user");
+      localStorage.setItem("advin_remember_user", "0");
+      localStorage.setItem("advin_auto_login", "0");
+      if ($("rememberUserChk")) $("rememberUserChk").checked = false;
+      if ($("autoLoginChk")) $("autoLoginChk").checked = false;
+      ["loginUser", "loginPass", "regUser", "regPass", "regPass2", "recUser", "recPass"].forEach((id) => {
+        const input = $(id);
+        if (!input) return;
+        input.value = "";
+        input.setAttribute("value", "");
+      });
+    }
+
+    function clearStoredSession() {
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      localStorage.removeItem("mode_token");
+      localStorage.removeItem("advin_username");
+      localStorage.removeItem("advin_uid");
     }
 
     async function api(url, body, method = "POST") {
@@ -1590,7 +1614,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && !url.endsWith("/api/login") && !url.endsWith("/api/register") && !url.endsWith("/api/recover")) {
-        localStorage.removeItem(TOKEN_KEY);
+        clearStoredSession();
         if (pollTimer) clearInterval(pollTimer);
         $("clientStage").classList.add("hidden");
         $("authStage").classList.remove("hidden");
@@ -1636,10 +1660,22 @@
     $("loginForm").onsubmit = async (e) => {
       e.preventDefault();
       const u = $("loginUser").value.trim();
-      const { ok, data } = await api("/api/login", { username: u, password: $("loginPass").value });
-      if (!ok || !data.token) return setAuthMsg(data.error || "ورود ناموفق", true);
-      localStorage.setItem(TOKEN_KEY, data.token);
-      openClient(data.username || u);
+      const submit = $("loginSubmitBtn");
+      if (submit) submit.disabled = true;
+      setAuthMsg("");
+      try {
+        const { ok, data } = await api("/api/login", { username: u, password: $("loginPass").value });
+        if (!ok || !data.token) return setAuthMsg(data.error || "ورود ناموفق", true);
+        localStorage.setItem(TOKEN_KEY, data.token);
+        if ($("rememberUserChk")?.checked) localStorage.setItem("advin_last_user", data.username || u);
+        $("loginPass").value = "";
+        $("loginPass").setAttribute("value", "");
+        openClient(data.username || u);
+      } catch {
+        setAuthMsg("اتصال به سرور برقرار نشد؛ دوباره تلاش کنید.", true);
+      } finally {
+        if (submit) submit.disabled = false;
+      }
     };
 
     $("regForm").onsubmit = async (e) => {
@@ -1647,31 +1683,56 @@
       if ($("regPass").value !== $("regPass2").value) return setAuthMsg("رمزها یکسان نیستند.", true);
       const u = $("regUser").value.trim();
       const answers = [$("q1").value.trim(), $("q2").value.trim(), $("q3").value.trim()];
-      const { ok, data } = await api("/api/register", { username: u, password: $("regPass").value, answers });
-      if (!ok || !data.token) return setAuthMsg(data.error || "ثبت‌نام ناموفق", true);
-      pendingReg = { token: data.token, username: data.username || u };
-      $("backupText").innerHTML = `<b>نام کاربری:</b> ${u}<br>۱: ${answers[0]}<br>۲: ${answers[1]}<br>۳: ${answers[2]}`;
-      showAuthForm("backupBox");
+      const submit = $("regForm").querySelector('[type="submit"]');
+      if (submit) submit.disabled = true;
+      setAuthMsg("");
+      try {
+        const { ok, data } = await api("/api/register", { username: u, password: $("regPass").value, answers });
+        if (!ok || !data.token) return setAuthMsg(data.error || "ثبت‌نام ناموفق", true);
+        pendingReg = { token: data.token, username: data.username || u };
+        $("backupText").innerHTML = `<b>نام کاربری:</b> ${u}<br>۱: ${answers[0]}<br>۲: ${answers[1]}<br>۳: ${answers[2]}`;
+        ["regPass", "regPass2"].forEach((id) => {
+          $(id).value = "";
+          $(id).setAttribute("value", "");
+        });
+        showAuthForm("backupBox");
+      } catch {
+        setAuthMsg("اتصال به سرور برقرار نشد؛ دوباره تلاش کنید.", true);
+      } finally {
+        if (submit) submit.disabled = false;
+      }
     };
 
     $("backupOk").onclick = () => {
       if (!pendingReg) return;
       localStorage.setItem(TOKEN_KEY, pendingReg.token);
       const name = pendingReg.username;
+      if ($("rememberUserChk")?.checked) localStorage.setItem("advin_last_user", name);
       pendingReg = null;
       openClient(name);
     };
 
     $("recForm").onsubmit = async (e) => {
       e.preventDefault();
-      const { ok, data } = await api("/api/recover", {
-        username: $("recUser").value.trim(),
-        answers: [$("rq1").value.trim(), $("rq2").value.trim(), $("rq3").value.trim()],
-        newPassword: $("recPass").value,
-      });
-      if (!ok) return setAuthMsg(data.error || "بازیابی ناموفق", true);
-      showAuthForm("loginForm");
-      setAuthMsg("رمز تغییر کرد؛ وارد شوید.", false);
+      const submit = $("recForm").querySelector('[type="submit"]');
+      if (submit) submit.disabled = true;
+      setAuthMsg("");
+      try {
+        const { ok, data } = await api("/api/recover", {
+          username: $("recUser").value.trim(),
+          answers: [$("rq1").value.trim(), $("rq2").value.trim(), $("rq3").value.trim()],
+          newPassword: $("recPass").value,
+        });
+        if (!ok) return setAuthMsg(data.error || "بازیابی ناموفق", true);
+        $("recPass").value = "";
+        $("recPass").setAttribute("value", "");
+        showAuthForm("loginForm");
+        setAuthMsg("رمز تغییر کرد؛ وارد شوید.", false);
+      } catch {
+        setAuthMsg("اتصال به سرور برقرار نشد؛ دوباره تلاش کنید.", true);
+      } finally {
+        if (submit) submit.disabled = false;
+      }
     };
 
     $("statusSel").onchange = async () => {
@@ -1685,20 +1746,22 @@
     };
 
     $("logoutBtn").onclick = async () => {
-      await api("/api/logout", {});
-      localStorage.removeItem(TOKEN_KEY);
+      let logoutFailed = false;
+      try {
+        const result = await api("/api/logout", {});
+        logoutFailed = !result.ok;
+      } catch {
+        logoutFailed = true;
+      } finally {
+        clearLoginCredentials();
+      }
       activeFriend = null;
       groupBotMode = false;
       if (pollTimer) clearInterval(pollTimer);
-      if ($("loginPass")) $("loginPass").value = "";
-      if ($("regPass")) $("regPass").value = "";
-      if ($("regPass2")) $("regPass2").value = "";
-      if ($("recPass")) $("recPass").value = "";
       $("clientStage").classList.add("hidden");
-      if ($("loginPass")) { $("loginPass").value = ""; $("loginPass").setAttribute("value", ""); }
-      if ($("loginUser")) { $("loginUser").value = ""; }
       $("authStage").classList.remove("hidden");
       showAuthForm("loginForm");
+      setAuthMsg(logoutFailed ? "از این دستگاه خارج شدید؛ ارتباط با سرور برقرار نشد." : "");
     };
 
     window.addEventListener("pagehide", () => {
@@ -3427,6 +3490,11 @@
     }
 
     $("openClientBtn").onclick = () => {
+      if (lanGameWindow && !lanGameWindow.closed) {
+        $("lanMsg").classList.remove("err");
+        $("lanMsg").textContent = "پنجره LAN Games از قبل باز است.";
+        return;
+      }
       const tok = localStorage.getItem(TOKEN_KEY) || "";
       const user = localStorage.getItem(USER_KEY) || "";
       if (!tok || !user) {
@@ -3450,6 +3518,7 @@
         $("lanMsg").classList.add("err");
         return;
       }
+      lanGameWindow = lanWindow;
       lanWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>در حال اتصال...</title></head><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#091426;color:#fff;font-family:tahoma"><div>در حال اتصال به کلاینت بازی...</div></body></html>');
       lanWindow.document.close();
       localStorage.setItem("mode_token", tok);
@@ -3461,6 +3530,7 @@
           $("lanMsg").textContent = (data && data.error) || "نشست معتبر نیست.";
           $("lanMsg").classList.add("err");
           if (!lanWindow.closed) lanWindow.close();
+          lanGameWindow = null;
           return;
         }
         if (data.username) localStorage.setItem("advin_username", data.username);
@@ -3477,12 +3547,9 @@
         $("lanMsg").textContent = "خطا در اتصال.";
         $("lanMsg").classList.add("err");
         if (!lanWindow.closed) lanWindow.close();
+        lanGameWindow = null;
       });
     };
-
-    if (localStorage.getItem(TOKEN_KEY) && localStorage.getItem(USER_KEY)) {
-      openClient(localStorage.getItem(USER_KEY));
-    }
 
     (function initLauncherControls() {
       const remKey = "advin_remember_user";
@@ -3545,6 +3612,26 @@
             }
           });
         });
+      }
+    })();
+
+    (async function restoreSession() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      const username = localStorage.getItem(USER_KEY);
+      if (!token || !username) return;
+      if (localStorage.getItem("advin_auto_login") !== "1") {
+        clearStoredSession();
+        return;
+      }
+      try {
+        const { ok, data } = await api("/api/me", null, "GET");
+        if (!ok) {
+          clearStoredSession();
+          return;
+        }
+        openClient(data.username || username);
+      } catch {
+        setAuthMsg("برای بررسی نشست، اتصال به سرور برقرار نشد.", true);
       }
     })();
 

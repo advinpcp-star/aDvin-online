@@ -1084,7 +1084,19 @@
               setTimeout(function(){ if(!leavingToRoom && !serverMatch) sendWs({ type: "SYNC_MATCH", hostCode: hostCode, name: playerName }); }, 700);
             }
           };
-          ws.onclose = function(){ clearInterval(pingTimer); Diag.log("ws_close"); wsStatus = "offline"; updateModeHud(); if(!leavingToRoom) reconnectTimer = setTimeout(connectSocket, 3000); };
+          ws.onclose = function(ev){
+            clearInterval(pingTimer);
+            Diag.log("ws_close");
+            wsStatus = "offline";
+            updateModeHud();
+            if(ev && ev.code === 4001){
+              leavingToRoom = true;
+              alert("این حساب در دستگاه دیگری وارد شده است؛ نشست فعلی بسته شد.");
+              location.replace("/login.html");
+              return;
+            }
+            if(!leavingToRoom) reconnectTimer = setTimeout(connectSocket, 3000);
+          };
           ws.onerror = function(){ wsStatus = "offline"; updateModeHud(); };
         }catch(e){ wsStatus = "offline"; updateModeHud(); }
       }

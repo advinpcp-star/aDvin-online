@@ -1165,7 +1165,14 @@
         return;
       }
     };
-    ws.onclose = function () {
+    ws.onclose = function (ev) {
+      if (ev && ev.code === 4001) {
+        leavingPage = true;
+        clearTimeout(reconnectTimer);
+        alert("این حساب در دستگاه دیگری وارد شده است؛ نشست فعلی بسته شد.");
+        location.replace("/login.html");
+        return;
+      }
       if (leavingPage) return;
       setWsChip("✕ قطع — اتصال مجدد...", "warn");
       scheduleReconnect();

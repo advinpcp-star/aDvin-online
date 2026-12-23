@@ -860,9 +860,15 @@
           });
         }
       };
-      ws.onclose = function () {
+      ws.onclose = function (ev) {
         wsStatus = "offline";
         updateModeHud();
+        if (ev && ev.code === 4001) {
+          leavingToRoom = true;
+          alert("این حساب در دستگاه دیگری وارد شده است؛ نشست فعلی بسته شد.");
+          location.replace("/login.html");
+          return;
+        }
         Diag.log("ws_close", { reconnect: !leavingToRoom });
         if (!leavingToRoom) reconnectTimer = setTimeout(connectSocket, 3000);
       };

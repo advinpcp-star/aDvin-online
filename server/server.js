@@ -1785,7 +1785,21 @@ async function verifySecret(secret, stored) {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
+function revokeUserSessions(username) {
+  const userKey = normalizeUserKey(username);
+  if (!userKey) return;
+  for (const [token, session] of sessions.entries()) {
+    if (normalizeUserKey(session.username) === userKey) sessions.delete(token);
+  }
+  if (!wss) return;
+  for (const client of wss.clients) {
+    if (!client.meta?.isAuthed || normalizeUserKey(client.meta.username) !== userKey) continue;
+    try { client.close(4001, "Session replaced"); } catch {}
+  }
+}
+
 function issueToken(username) {
+  revokeUserSessions(username);
   const token = crypto.randomBytes(32).toString("hex");
   sessions.set(token, { username, createdAt: Date.now(), lastSeenAt: Date.now() });
   return token;
@@ -4186,6 +4200,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
       const sess = sessions.get(token);
       if (sess && sess.username) {
         const k = normalizeUserKey(sess.username);
+        revokeUserSessions(sess.username);
         socialPresence.delete(k);
         try {
           const store = loadSocialStore();
@@ -4535,9 +4550,7 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       saveUsersStore(s);
     });
 
-    for (const [tok, sess] of sessions.entries()) {
-      if (normalizeUserKey(sess.username) === key) sessions.delete(tok);
-    }
+    revokeUserSessions(usernameInput);
 
     return sendJson(res, 200, { ok: true });
   }
@@ -6716,12 +6729,15 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
 
 wss.on("connection", (ws, req) => {
   let authedUsername = "";
+  let invalidSessionToken = false;
   try {
     const reqUrl = new URL(req?.url || "/", "http://localhost");
     const token = String(reqUrl.searchParams.get("token") || "").trim();
     const sess = token ? sessions.get(token) : null;
     if (sess && sess.username) {
       authedUsername = sess.username;
+    } else if (token) {
+      invalidSessionToken = true;
     }
   } catch {}
 
@@ -6737,6 +6753,10 @@ wss.on("connection", (ws, req) => {
     onlinePoints: 0,
     ladderPoints: 1000,
   };
+  if (invalidSessionToken) {
+    try { ws.close(4001, "Session replaced"); } catch {}
+    return;
+  }
   send(ws, lobbyConfigMessage());
   send(ws, { type: "LOBBY_ROOMS", rooms: getLobbyRoomsSummary() });
 
