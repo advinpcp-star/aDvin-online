@@ -117,7 +117,15 @@
     .hand-head .muted-dark{font-weight:700;font-size:11px;color:#274d6e}
     .last-draft{display:none;align-items:center;gap:7px;background:#e8f5e9;border:1px solid #2e9e58;color:#14532d;border-radius:12px;padding:5px 10px;font-size:11px;font-weight:800;width:fit-content}
     .last-draft.show{display:inline-flex}
+    .last-draft .p-card{width:42px;height:60px;padding:3px 4px;border-radius:8px;box-shadow:none}
+    .last-draft .p-card .belly{height:36px;font-size:15px}
+    .last-draft-label{white-space:nowrap}
     .hand-scroll{display:flex;justify-content:center;align-items:center;overflow-x:auto;padding:10px 10px 6px;min-height:112px}
+    .hand-scroll.round-reveal{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;overflow-y:auto;max-height:190px}
+    .revealed-hand-row{display:flex;flex-direction:column;gap:4px;background:rgba(11,40,71,.08);border:1px solid rgba(11,40,71,.16);border-radius:10px;padding:5px 8px;color:#0b2847;font-size:11px;font-weight:900}
+    .revealed-cards{display:flex;justify-content:center;flex-wrap:wrap;gap:4px}
+    .revealed-cards .p-card{width:42px;height:60px;padding:3px 4px;border-radius:8px}
+    .revealed-cards .p-card .belly{height:36px;font-size:15px}
     .hand-scroll .p-card{flex-shrink:0;margin-left:-22px;width:66px;height:98px}
     .hand-scroll .p-card:first-child{margin-left:0}
     .hand-scroll .p-card.playable{cursor:pointer;transform:translateY(-6px);box-shadow:0 0 0 2px #0b2847,0 10px 18px rgba(0,0,0,.35)}
@@ -139,6 +147,15 @@
     .modal.open{display:flex}
     .modal-box{background:linear-gradient(165deg,#10395c,#0a2036);border:1.5px solid var(--gold);border-radius:18px;padding:20px;max-width:460px;width:100%;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.55)}
     .modal-box.end-box{max-width:680px}
+    #draftModal{align-items:flex-start;padding:8px 12px}
+    #draftModal .modal-box{max-height:calc(100vh - 16px);overflow-y:auto;padding:12px}
+    #draftModal .modal-sub{margin-top:4px;line-height:1.5;font-size:11px}
+    #draftModal .modal-timer-wrap{margin:6px auto 0}
+    #draftModal .big-card-wrap{margin:6px 0}
+    #draftModal .big-card-wrap .p-card{width:64px;height:92px}
+    #draftModal .big-card-wrap .p-card .belly{height:56px;font-size:19px}
+    #draftModal .modal-actions{margin-top:8px}
+    #draftModal .modal-actions button{padding:7px 8px;font-size:12px}
     .modal-box h3{margin:0;color:#fbe5a6;font-size:17px}
     .modal-sub{margin:6px 0 0;font-size:12px;color:#cde4ea;line-height:1.8}
     button{border:0;border-radius:11px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer;background:linear-gradient(180deg,#f5cf74,#dca93f);color:#102030}
@@ -363,7 +380,7 @@
   </div>
 
   <script src="/hokm-diag.js?v=107"></script>
-  <script src="/hokm2-core.js?v=107"></script>
+  <script src="/hokm2-core.js?v=108"></script>
   <script>
     (function(){
       var Diag = window.HokmDiag || { enabled: false, log: function(){}, measureFrame: function(){}, now: function(){ return Date.now(); }, round2: function(n){ return n; } };
@@ -692,6 +709,24 @@
         var lastBox = byId("lastDraftBox");
         var d = s.draft || {};
 
+        if(s.pendingKind === "round_wait" && Array.isArray(s.roundEndReveal)){
+          handRow.classList.add("round-reveal");
+          handRow.style.display = "flex";
+          handRow.innerHTML = s.roundEndReveal.map(function(cards, seat){
+            var seatInfo = Array.isArray(s.seats) ? s.seats[seat] : null;
+            var name = seatInfo && seatInfo.name ? seatInfo.name : ("بازیکن " + (seat + 1));
+            return '<div class="revealed-hand-row"><span>' + esc(name) + ' · برگ‌های باقی‌مانده</span><div class="revealed-cards">' +
+              (Array.isArray(cards) ? cards.map(function(c){ return cardHtml(c); }).join("") : "") +
+              '</div></div>';
+          }).join("");
+          handTitle.textContent = "نمایش برگ‌های باقی‌مانده";
+          handHint.textContent = "راند بعدی تا چند لحظهٔ دیگر شروع می‌شود";
+          obsNote.style.display = "none";
+          lastBox.classList.remove("show");
+          return;
+        }
+        handRow.classList.remove("round-reveal");
+
         if(isObserver() || s.phase === "lobby" || s.phase === "ended"){
           lastHandSig = "";
           handRow.innerHTML = "";
@@ -737,9 +772,13 @@
         }
 
         var lastCard = d.myLastDraftCard;
+        var discardedCard = d.myLastDraftDiscardedCard;
         var lastEv = d.lastEvent;
         if(s.phase === "draft" && lastCard && lastEv && Number(lastEv.seat) === Number(mySeat)){
-          lastBox.innerHTML = 'آخرین برداشت شما: ' + cardHtml(lastCard) + ' <span>' + esc(cardLabel(lastCard)) + (lastEv.mode === "keep" ? " (کارت اول را نگه داشتی)" : " (کارت دوم کور را برداشتی)") + '</span>';
+          lastBox.innerHTML = '<span class="last-draft-label">برداشتی:</span>' + cardHtml(lastCard) +
+            '<span class="last-draft-label">' + esc(cardLabel(lastCard)) + '</span>' +
+            (discardedCard ? '<span class="last-draft-label">کنار گذاشتی:</span>' + cardHtml(discardedCard) +
+              '<span class="last-draft-label">' + esc(cardLabel(discardedCard)) + '</span>' : "");
           lastBox.classList.add("show");
         } else {
           lastBox.classList.remove("show");

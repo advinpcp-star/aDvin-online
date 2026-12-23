@@ -5836,7 +5836,7 @@ function startHokm2Round(room, host, match) {
   match.tricksP = [0, 0];
   match.roundWinner = null;
   match.turnDeadline = 0;
-  match.draft = { step: null, pendingSeat: null, pendingFirst: null, turnsDone: 0, lastResult: null };
+  match.draft = { step: null, pendingSeat: null, pendingFirst: null, turnsDone: 0, lastResult: null, lastResults: [null, null] };
   setHokm2Pending(match, "trump", match.hakem);
   const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
   if (match.roundNumber === 1 && Array.isArray(match.firstHakemDraw) && match.firstHakemDraw.length === 2) {
@@ -5895,7 +5895,7 @@ function applyHokm2Discard(room, host, seat, cardIds) {
     return;
   }
   match.phase = "draft";
-  match.draft = { step: null, pendingSeat: null, pendingFirst: null, turnsDone: 0, lastResult: null };
+  match.draft = { step: null, pendingSeat: null, pendingFirst: null, turnsDone: 0, lastResult: null, lastResults: [null, null] };
   beginHokm2DraftTurn(room, host, match);
 }
 
@@ -5911,7 +5911,6 @@ function beginHokm2DraftTurn(room, host, match) {
     match.draft.step = "last_two";
     match.draft.pendingFirst = null;
     match.draft.pendingSeat = match.hakem;
-    match.draft.lastResult = null;
     setHokm2Pending(match, "draft_last", match.hakem);
     const hakemName = (match.seats[match.hakem] && match.seats[match.hakem].name) || "حاکم";
     match.statusText = `دو کارت آخر بانک: ${hakemName} (حاکم) هر دو را می‌بیند و هر دو را کنار می‌گذارد`;
@@ -5922,7 +5921,6 @@ function beginHokm2DraftTurn(room, host, match) {
   match.draft.pendingFirst = bank.shift();
   match.draft.step = "choose";
   match.draft.pendingSeat = turnSeat;
-  match.draft.lastResult = null;
   setHokm2Pending(match, "draft_choose", turnSeat);
   const turnName = (match.seats[turnSeat] && match.seats[turnSeat].name) || "بازیکن";
   match.statusText = `نوبت انتخاب ${turnName}: کارت اول بانک را ببیند (بانک: ${bank.length + 1} برگ · برداشت‌شده: ${match.draftedCount[0] || 0} و ${match.draftedCount[1] || 0})`;
@@ -5944,11 +5942,11 @@ function applyHokm2DraftChoice(room, host, seat, choice) {
   if (choice === "keep") {
     match.hands[seat] = hokm2Core.sortHand((match.hands[seat] || []).concat([first]));
     match.discards[seat] = (match.discards[seat] || []).concat([second]);
-    result = { seat, mode: "keep", taken: first };
+    result = { seat, mode: "keep", taken: first, discarded: second };
   } else {
     match.hands[seat] = hokm2Core.sortHand((match.hands[seat] || []).concat([second]));
     match.discards[seat] = (match.discards[seat] || []).concat([first]);
-    result = { seat, mode: "pass", taken: second };
+    result = { seat, mode: "pass", taken: second, discarded: first };
   }
   match.draftedCount = Array.isArray(match.draftedCount) ? match.draftedCount : [0, 0];
   match.draftedCount[seat] = (Number(match.draftedCount[seat]) || 0) + 1;
@@ -5957,6 +5955,8 @@ function applyHokm2DraftChoice(room, host, seat, choice) {
   d.pendingSeat = null;
   d.turnsDone = (Number(d.turnsDone) || 0) + 1;
   d.lastResult = result;
+  d.lastResults = Array.isArray(d.lastResults) ? d.lastResults : [null, null];
+  d.lastResults[seat] = result;
   const seatName = (match.seats[seat] && match.seats[seat].name) || "بازیکن";
   const base = choice === "keep"
     ? `${seatName} کارت اول را نگه داشت و کارت دوم را کنار گذاشت`
@@ -6184,9 +6184,13 @@ function buildHokm2PublicPayload(room, host, seatIndex, role = "player") {
     if (d.step === "choose" && d.pendingFirst) draftPeek = { step: "choose", card: d.pendingFirst };
     else if (d.step === "last_two" && Array.isArray(match.bank) && match.bank.length >= 2) draftPeek = { step: "last_two", cards: match.bank.slice(0, 2) };
   }
-  const lastRes = d.lastResult || null;
+  const lastRes = !isObserver && Array.isArray(d.lastResults)
+    ? (d.lastResults[viewerSeat] || null)
+    : null;
   let myLastDraftCard = null;
-  if (!isObserver && lastRes && lastRes.seat === viewerSeat && lastRes.taken) myLastDraftCard = lastRes.taken;
+  let myLastDraftDiscardedCard = null;
+  if (lastRes && lastRes.taken) myLastDraftCard = lastRes.taken;
+  if (lastRes && lastRes.discarded) myLastDraftDiscardedCard = lastRes.discarded;
   return {
     type: "MATCH_STATE",
     roomId: room.id,
@@ -6219,6 +6223,9 @@ function buildHokm2PublicPayload(room, host, seatIndex, role = "player") {
       totalTricksP: Array.isArray(match.totalTricksP) ? match.totalTricksP.slice() : [0, 0],
       roundWinner: match.roundWinner == null ? null : match.roundWinner,
       roundHistory: Array.isArray(match.roundHistory) ? match.roundHistory.slice(-8) : [],
+      roundEndReveal: match.pendingKind === "round_wait"
+        ? (Array.isArray(match.hands) ? match.hands.map((hand) => (Array.isArray(hand) ? hand.slice() : [])) : [])
+        : null,
       discard: {
         pendingSeat: match.phase === "discard" && typeof match.pendingSeat === "number" ? match.pendingSeat : -1,
         submitted: Array.isArray(match.discardsSubmitted) ? match.discardsSubmitted.slice() : [false, false],
@@ -6232,6 +6239,7 @@ function buildHokm2PublicPayload(room, host, seatIndex, role = "player") {
         peek: draftPeek,
         lastEvent: lastRes ? { seat: lastRes.seat, mode: lastRes.mode } : null,
         myLastDraftCard,
+        myLastDraftDiscardedCard,
       },
       winnerTeam: match.winnerTeam,
       isKot: false,
@@ -6893,37 +6901,11 @@ wss.on("connection", (ws, req) => {
       return;
     }
 
-    if (msg.type === "SET_ROOM_CAPACITY") {
-      if (!adminFlag) {
-        return send(ws, { type: "ERROR", message: "فقط ادمین می‌تواند ظرفیت روم را تغییر دهد." });
-      }
-      const targetId = String(msg.roomId || ws.meta.roomId || "").trim();
-      const room = rooms.get(targetId);
-      if (!room) {
-        return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
-      }
-      const nextCap = clampRoomCapacity(msg.maxPlayers, 12);
-      room.maxPlayers = Math.max(nextCap, room.members.size);
-      saveLobbyConfig();
-      broadcastRoomState(room);
-      broadcastLobbyRooms();
-      return;
-    }
-
-    if (msg.type === "SET_ROOM_LEVEL") {
-      if (!adminFlag) {
-        return send(ws, { type: "ERROR", message: "فقط ادمین می‌تواند لول روم را تغییر دهد." });
-      }
-      const targetId = String(msg.roomId || ws.meta.roomId || "").trim();
-      const room = rooms.get(targetId);
-      if (!room) {
-        return send(ws, { type: "ERROR", message: "روم پیدا نشد." });
-      }
-      room.minLevel = clampRoomLevel(msg.minLevel, 1);
-      saveLobbyConfig();
-      broadcastRoomState(room);
-      broadcastLobbyRooms();
-      return;
+    if (msg.type === "SET_ROOM_CAPACITY" || msg.type === "SET_ROOM_LEVEL") {
+      return send(ws, {
+        type: "ERROR",
+        message: "تغییر لول و ظرفیت روم فقط از پنل ادمین امکان‌پذیر است.",
+      });
     }
 
     if (msg.type === "ENTER_ROOM" || msg.type === "JOIN_ROOM") {

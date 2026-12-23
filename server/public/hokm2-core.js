@@ -15,7 +15,7 @@
   var TRICKS_TO_WIN_ROUND = 7;
   var DRAFT_TURNS_TOTAL = 20;
   var TRICK_RESOLVE_MS = 1150;
-  var ROUND_END_PAUSE_MS = 2200;
+  var ROUND_END_PAUSE_MS = 2000;
 
   function rankLabel(rank) {
     return RANK_LABEL[rank] || String(rank);

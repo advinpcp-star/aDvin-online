@@ -188,12 +188,6 @@
       background:linear-gradient(180deg,#0b3247,#071d2c);border:1px solid #38bdf8;border-radius:4px;padding:10px 12px;font-size:12px;
     }
     .ai-room-box.show{display:flex}
-    .cap-ctrl{
-      display:inline-flex;align-items:center;gap:4px;
-      background:#061226;border:1px solid #3c6fb5;padding:2px 6px;border-radius:3px;
-    }
-    .cap-ctrl.locked button{display:none}
-    .cap-num{min-width:26px;text-align:center;font-weight:900;color:var(--gold-soft)}
     .host-create-bar{
       display:flex;gap:6px;flex-wrap:wrap;align-items:center;
       background:#0b1f3d;border:1px solid #264f8a;border-radius:4px;padding:7px 8px;
@@ -494,18 +488,6 @@
             <div id="roomMeta" style="font-size:11px;color:#c5daf7"></div>
           </div>
           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
-            <div class="cap-ctrl locked" id="roomLvlCtrl" title="تغییر حداقل لول روم فقط برای ادمین">
-              <span>لول روم:</span>
-              <button type="button" class="dark" id="roomLvlMinus">−</button>
-              <span class="cap-num" id="roomLvlVal">1</span>
-              <button type="button" class="dark" id="roomLvlPlus">+</button>
-            </div>
-            <div class="cap-ctrl locked" id="roomCapCtrl" title="تغییر ظرفیت روم فقط برای ادمین">
-              <span>ظرفیت روم:</span>
-              <button type="button" class="dark" id="roomCapMinus">−</button>
-              <span class="cap-num" id="roomCapVal">12</span>
-              <button type="button" class="dark" id="roomCapPlus">+</button>
-            </div>
             <button type="button" class="warn" id="leaveRoomBtn">خروج از روم</button>
           </div>
         </div>
@@ -1183,14 +1165,6 @@
       function applyAdminUI(){
         var badge = byId("adminBadge");
         if(badge) badge.classList.toggle("show", isAdmin);
-        byId("roomCapCtrl").classList.toggle("locked", !isAdmin);
-        byId("roomLvlCtrl").classList.toggle("locked", !isAdmin);
-        byId("roomCapVal").textContent = String(currentRoomCap);
-        byId("roomLvlVal").textContent = String(currentRoomMinLevel);
-        byId("roomCapMinus").disabled = !isAdmin || currentRoomCap <= 4;
-        byId("roomCapPlus").disabled = !isAdmin || currentRoomCap >= 48;
-        byId("roomLvlMinus").disabled = !isAdmin || currentRoomMinLevel <= 1;
-        byId("roomLvlPlus").disabled = !isAdmin || currentRoomMinLevel >= 50;
       }
 
       function showLobby(){
@@ -1867,10 +1841,6 @@
           botCount: bots
         });
       });
-      byId("roomCapMinus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap > 4) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap - 1, name: username }); });
-      byId("roomCapPlus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomCap < 48) sendWs({ type: "SET_ROOM_CAPACITY", roomId: currentRoomId, maxPlayers: currentRoomCap + 1, name: username }); });
-      byId("roomLvlMinus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomMinLevel > 1) sendWs({ type: "SET_ROOM_LEVEL", roomId: currentRoomId, minLevel: currentRoomMinLevel - 1, name: username }); });
-      byId("roomLvlPlus").addEventListener("click", function(){ if(isAdmin && currentRoomId && currentRoomMinLevel < 50) sendWs({ type: "SET_ROOM_LEVEL", roomId: currentRoomId, minLevel: currentRoomMinLevel + 1, name: username }); });
       byId("createHostBtn").addEventListener("click", function(){
         if(!currentRoomId || currentIsAiRoom) return;
         // The room decides the game; PvP hosts never carry bots.
