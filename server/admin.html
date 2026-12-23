@@ -1043,10 +1043,12 @@
     async function loadProfileLevels() {
       const body = document.getElementById("plBody");
       if (!body) return;
+      console.log("[PL] loadProfileLevels start");
       body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">در حال بارگذاری...</td></tr>';
       try {
         const res = await adminFetch("/api/admin/profile-level", { method: "GET" });
         const data = await res.json().catch(() => ({}));
+        console.log("[PL] GET status", res.status, data);
         if (!res.ok) {
           body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">' +
             (data.error || "بارگذاری انجام نشد.") + '</td></tr>';
@@ -1085,6 +1087,7 @@
           body.appendChild(tr);
         }
       } catch (err) {
+        console.error("[PL] loadProfileLevels error", err);
         if (err.message !== "UNAUTHORIZED") {
           body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">خطا در بارگذاری.</td></tr>';
         }
@@ -1143,11 +1146,13 @@
         payload = { username, mode: "xp", xp: Math.max(0, Math.floor(base)) };
       }
       try {
+        console.log("[PL] POST payload", payload);
         const res = await adminFetch("/api/admin/profile-level", {
           method: "POST",
           body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
+        console.log("[PL] POST status", res.status, data);
         if (!res.ok) return setAlert(msg, "err", data.error || "تنظیم XP انجام نشد.");
         // confirmation line under the form, then refresh the admin table
         setAlert(okMsg, "ok", `به‌روزرسانی شد ✓  (LV ${data.profileLevel} · ${fmtXp(data.profileXp)} XP)`);
