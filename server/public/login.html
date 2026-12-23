@@ -1453,108 +1453,117 @@
       }
     };
 
-    const rosterConnect = {
-      pickedUser: "",
-      debounceTimer: null,
-      async query(raw) {
-        const q = String(raw || "").trim();
-        const box = $("modalResults");
-        box.replaceChildren();
-        this.pickedUser = "";
-        $("modalSendReqBtn").disabled = true;
-        $("modalMsg").textContent = "";
-        if (!q) {
-          box.classList.add("hidden");
-          return;
-        }
-        const res = await api(`/api/roster/directory?q=${encodeURIComponent(q)}`, null, "GET");
-        box.classList.remove("hidden");
-        if (!res.ok) {
-          const errRow = document.createElement("div");
-          errRow.className = "add-res-item";
-          errRow.textContent = res.data?.error || `خطای ${res.status} در دریافت فهرست.`;
-          box.appendChild(errRow);
-          return;
-        }
-        const users = Array.isArray(res.data?.users) ? res.data.users : [];
-        if (!users.length) {
-          const empty = document.createElement("div");
-          empty.className = "add-res-item";
-          empty.textContent = "هیچ بازیکنی با این نام پیدا نشد.";
-          box.appendChild(empty);
-          return;
-        }
-        for (const name of users) {
-          const card = document.createElement("div");
-          card.className = "add-res-item";
-          card.style.cssText = "display:flex;align-items:center;justify-content:space-between;cursor:pointer;border-radius:6px;";
-          const label = document.createElement("span");
-          label.textContent = name;
-          const tag = document.createElement("span");
-          tag.textContent = "انتخاب";
-          tag.style.cssText = "font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(59,130,246,0.22);color:#93c5fd;";
-          card.append(label, tag);
-          card.onclick = () => {
-            this.pickedUser = name;
-            $("modalFriendInput").value = name;
-            $("modalSendReqBtn").disabled = false;
-            $("modalMsg").textContent = `آماده ارسال دعوت به ${name}`;
-            box.querySelectorAll(".add-res-item").forEach((el) => el.classList.remove("selected"));
-            card.classList.add("selected");
-          };
-          box.appendChild(card);
-        }
-        if (users.length === 1) {
-          this.pickedUser = users[0];
-          $("modalSendReqBtn").disabled = false;
-          $("modalMsg").textContent = `آماده ارسال دعوت به ${users[0]}`;
-        }
-      },
-      open(prefill) {
-        this.pickedUser = "";
-        $("addFriendModal").classList.remove("hidden");
-        $("modalMsg").textContent = "";
-        $("modalResults").replaceChildren();
-        $("modalResults").classList.add("hidden");
-        $("modalSendReqBtn").disabled = true;
-        $("modalFriendInput").value = prefill || "";
-        $("modalFriendInput").focus();
-        if (prefill) this.query(prefill);
-      },
-      async sendInvite() {
-        const target = (this.pickedUser || $("modalFriendInput").value || "").trim();
-        if (!target) return;
-        const res = await api("/api/roster/invite", { username: target }, "POST");
-        if (res.ok) {
-          this.pickedUser = "";
-          $("modalResults").replaceChildren();
-          $("modalResults").classList.add("hidden");
-          $("modalSendReqBtn").disabled = true;
-          $("modalMsg").textContent = `دعوت به ${res.data?.invited || target} ارسال شد.`;
-          $("friendSearch").value = "";
-          await loadFriends();
-        } else {
-          $("modalMsg").textContent = res.data?.error || "ارسال دعوت انجام نشد.";
-        }
+    let addFriendTarget = "";
+    let addFriendTimer = null;
+
+    function closeAddFriendModal() {
+      addFriendTarget = "";
+      $("modalMsg").textContent = "";
+      $("modalResults").replaceChildren();
+      $("modalResults").classList.add("hidden");
+      $("modalSendReqBtn").disabled = true;
+      $("addFriendModal").classList.add("hidden");
+    }
+
+    async function runAddFriendSearch(rawQuery) {
+      const q = String(rawQuery || "").trim();
+      const box = $("modalResults");
+      box.replaceChildren();
+      addFriendTarget = "";
+      $("modalSendReqBtn").disabled = true;
+      $("modalMsg").textContent = "";
+
+      if (!q) {
+        box.classList.add("hidden");
+        return;
       }
+
+      const res = await api(`/api/users/search?q=${encodeURIComponent(q)}`, null, "GET");
+      box.classList.remove("hidden");
+      if (!res.ok) {
+        const row = document.createElement("div");
+        row.className = "add-res-item";
+        row.textContent = res.data?.error || "خطا در جست‌وجو.";
+        box.appendChild(row);
+        return;
+      }
+
+      const users = Array.isArray(res.data?.users) ? res.data.users : [];
+      if (!users.length) {
+        const row = document.createElement("div");
+        row.className = "add-res-item";
+        row.textContent = "کاربری پیدا نشد.";
+        box.appendChild(row);
+        return;
+      }
+
+      for (const name of users) {
+        const row = document.createElement("div");
+        row.className = "add-res-item";
+        row.style.cursor = "pointer";
+        row.textContent = name;
+        row.onclick = () => {
+          addFriendTarget = name;
+          $("modalFriendInput").value = name;
+          $("modalSendReqBtn").disabled = false;
+          $("modalMsg").textContent = `انتخاب شد: ${name}`;
+          box.querySelectorAll(".add-res-item").forEach((el) => el.classList.remove("selected"));
+          row.classList.add("selected");
+        };
+        box.appendChild(row);
+      }
+
+      if (users.length === 1) {
+        addFriendTarget = users[0];
+        $("modalSendReqBtn").disabled = false;
+        $("modalMsg").textContent = `انتخاب شد: ${users[0]}`;
+      }
+    }
+
+    $("addFriendBtn").onclick = () => {
+      const seed = ($("friendSearch").value || "").trim();
+      addFriendTarget = "";
+      $("addFriendModal").classList.remove("hidden");
+      $("modalMsg").textContent = "";
+      $("modalResults").replaceChildren();
+      $("modalResults").classList.add("hidden");
+      $("modalSendReqBtn").disabled = true;
+      $("modalFriendInput").value = seed;
+      $("modalFriendInput").focus();
+      if (seed) runAddFriendSearch(seed);
     };
 
-    $("addFriendBtn").onclick = () => rosterConnect.open(($("friendSearch").value || "").trim());
-    $("closeAddModal").onclick = () => $("addFriendModal").classList.add("hidden");
-    $("modalSearchBtn").onclick = () => rosterConnect.query($("modalFriendInput").value.trim());
+    $("closeAddModal").onclick = closeAddFriendModal;
+
+    $("modalSearchBtn").onclick = () => {
+      runAddFriendSearch($("modalFriendInput").value);
+    };
+
     $("modalFriendInput").oninput = () => {
-      rosterConnect.pickedUser = "";
+      addFriendTarget = "";
       $("modalSendReqBtn").disabled = true;
-      clearTimeout(rosterConnect.debounceTimer);
+      clearTimeout(addFriendTimer);
       const val = $("modalFriendInput").value.trim();
       if (!val) {
         $("modalResults").replaceChildren();
         $("modalResults").classList.add("hidden");
         return;
       }
-      rosterConnect.debounceTimer = setTimeout(() => rosterConnect.query(val), 180);
+      addFriendTimer = setTimeout(() => runAddFriendSearch(val), 180);
     };
-    $("modalSendReqBtn").onclick = () => rosterConnect.sendInvite();
+
+    $("modalSendReqBtn").onclick = async () => {
+      const target = (addFriendTarget || $("modalFriendInput").value || "").trim();
+      if (!target) return;
+      const res = await api("/api/friends/request", { username: target }, "POST");
+      if (res.ok) {
+        closeAddFriendModal();
+        $("friendSearch").value = "";
+        await loadFriends();
+      } else {
+        $("modalMsg").textContent = res.data?.error || "ارسال درخواست انجام نشد.";
+      }
+    };
 
     async function selectFriend(name) {
       activeFriend = name;
