@@ -374,74 +374,92 @@
       flex-shrink: 0;
     }
 
-    /* Inline chat drawer inside Friends tab (no popup) */
-    .inline-chat {
-      height: 215px;
-      border-top: 2px solid #2563eb;
-      background: #081836;
-      color: #f0f7ff;
+    /* Telegram-style chat view inside Friends tab (opens on friend click) */
+    .chat-drawer {
+      position: relative;
+      flex: 1;
       display: flex;
       flex-direction: column;
+      background: #081836;
+      color: #f0f7ff;
+      min-height: 0;
     }
-    .inline-chat-head {
-      padding: 5px 9px;
-      background: #0d2654;
-      font-size: 11.5px;
-      font-weight: 700;
+    .chat-drawer-head {
+      padding: 8px 10px;
+      background: linear-gradient(90deg, #0d2654, #1d4ed8);
+      border-bottom: 1px solid rgba(125, 211, 252, 0.35);
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .chat-back-btn {
+      background: rgba(6, 18, 41, 0.65);
+      border: 1px solid rgba(186, 230, 253, 0.5);
+      color: #fff;
+      border-radius: 3px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
     }
     .inline-chat-log {
       flex: 1;
       overflow-y: auto;
-      padding: 7px 9px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      font-size: 12px;
+      gap: 7px;
+      font-size: 12.5px;
+      background: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.16), #061229 75%);
     }
     .msg-bubble {
       max-width: 82%;
-      padding: 5px 8px;
-      border-radius: 4px;
+      padding: 7px 10px;
+      border-radius: 10px;
       background: #13316b;
-      color: #fff;
+      color: #f0f7ff;
       align-self: flex-start;
       word-break: break-word;
+      border: 1px solid rgba(125, 211, 252, 0.22);
     }
     .msg-bubble.me {
       background: #1d4ed8;
       align-self: flex-end;
+      border-color: rgba(186, 230, 253, 0.45);
     }
     .inline-chat-form {
       display: flex;
-      gap: 5px;
-      padding: 6px;
+      gap: 6px;
+      padding: 8px;
       background: #061229;
+      border-top: 1px solid #1e3a8a;
+      align-items: center;
     }
     .inline-chat-input {
       flex: 1;
-      height: 28px;
+      height: 32px;
       border: 1px solid #1e3a8a;
-      border-radius: 3px;
+      border-radius: 16px;
       background: #eef6ff;
       color: #0b1930;
-      padding: 0 8px;
-      font-size: 12px;
+      padding: 0 12px;
+      font-size: 12.5px;
+      outline: none;
     }
     .send-btn {
-      height: 28px;
-      padding: 0 12px;
+      height: 32px;
+      padding: 0 14px;
       border: 1px solid #7dd3fc;
-      border-radius: 3px;
+      border-radius: 16px;
       background: #1d4ed8;
       color: #fff;
       font-weight: 700;
-      font-size: 11.5px;
+      font-size: 12px;
       cursor: pointer;
     }
-
     /* Game LANs view */
     .lan-area {
       flex: 1;
@@ -499,14 +517,14 @@
       transition: background 0.12s ease;
     }
     .friends-list::-webkit-scrollbar,
-    .inline-chat-log::-webkit-scrollbar {
+    .chat-drawer .inline-chat-log::-webkit-scrollbar {
       width: 6px;
     }
     .friends-list::-webkit-scrollbar-thumb {
       background: rgba(15, 44, 99, 0.45);
       border-radius: 3px;
     }
-    .inline-chat-log::-webkit-scrollbar-thumb {
+    .chat-drawer .inline-chat-log::-webkit-scrollbar-thumb {
       background: rgba(125, 211, 252, 0.35);
       border-radius: 3px;
     }
@@ -574,6 +592,89 @@
       color: #fff;
       font-size: 15px;
       cursor: pointer;
+    }
+
+
+    .add-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 9, 22, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 12px;
+    }
+    .add-modal {
+      width: 340px;
+      max-width: 100%;
+      background: #091a38;
+      border: 1px solid #38bdf8;
+      border-radius: 6px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.85);
+      overflow: hidden;
+      color: #f0f7ff;
+    }
+    .add-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: #0f2c63;
+      border-bottom: 1px solid #1e3a8a;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .add-modal-close {
+      background: transparent;
+      border: 1px solid rgba(186, 230, 253, 0.4);
+      color: #fff;
+      border-radius: 3px;
+      width: 22px;
+      height: 22px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .add-modal-body {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .add-modal-row {
+      display: flex;
+      gap: 6px;
+    }
+    .add-modal-results {
+      max-height: 170px;
+      overflow-y: auto;
+      border: 1px solid #1e3a8a;
+      border-radius: 4px;
+      background: #061229;
+    }
+    .add-res-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-bottom: 1px solid rgba(125, 211, 252, 0.12);
+      font-size: 12px;
+    }
+    .add-res-btn {
+      background: #1d4ed8;
+      border: 1px solid #7dd3fc;
+      color: #fff;
+      border-radius: 3px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .add-modal-msg {
+      min-height: 16px;
+      font-size: 11.5px;
+      color: #7dd3fc;
+      text-align: center;
     }
 
   </style>
@@ -692,10 +793,11 @@
               لیست گروه‌های دوستان در همین بخش نمایش داده می‌شود.
             </div>
 
-            <div class="inline-chat">
-              <div class="inline-chat-head">
-                <span id="chatTitle">یک دوست انتخاب کن</span>
-                <span id="chatState" style="color:#fde047;font-size:10.5px;">آماده</span>
+            <div id="chatDrawer" class="chat-drawer hidden">
+              <div class="chat-drawer-head">
+                <button type="button" id="chatBackBtn" class="chat-back-btn">← لیست دوستان</button>
+                <span id="chatTitle">-</span>
+                <span id="chatState" style="color:#fde047;font-size:10.5px;">آنلاین</span>
               </div>
               <div id="chatLog" class="inline-chat-log"></div>
               <div id="emojiPicker" class="emoji-picker hidden"></div>
@@ -716,6 +818,24 @@
             <div id="lanMsg" class="msg"></div>
           </div>
         </section>
+      </div>
+    </div>
+  </div>
+
+
+  <div id="addFriendModal" class="add-modal-backdrop hidden">
+    <div class="add-modal">
+      <div class="add-modal-head">
+        <span>افزودن دوست</span>
+        <button type="button" id="closeAddModal" class="add-modal-close">×</button>
+      </div>
+      <div class="add-modal-body">
+        <div class="add-modal-row">
+          <input id="modalFriendInput" class="search-input" placeholder="نام کاربری را بنویس..." />
+          <button type="button" id="modalSendReqBtn" class="add-res-btn">ارسال درخواست</button>
+        </div>
+        <div id="modalResults" class="add-modal-results"></div>
+        <div id="modalMsg" class="add-modal-msg"></div>
       </div>
     </div>
   </div>
@@ -843,13 +963,21 @@
     };
 
     $("subFriends").onclick = () => {
+      activeFriend = null;
+      $("emojiPicker").classList.add("hidden");
+      $("chatDrawer").classList.add("hidden");
       $("subFriends").classList.add("active");
       $("subGroups").classList.remove("active");
       $("friendsList").classList.remove("hidden");
       $("groupsPlaceholder").classList.add("hidden");
+      loadFriends();
     };
 
     $("subGroups").onclick = () => {
+      activeFriend = null;
+      $("emojiPicker").classList.add("hidden");
+      $("chatDrawer").classList.add("hidden");
+      $("reqBox").classList.add("hidden");
       $("subGroups").classList.add("active");
       $("subFriends").classList.remove("active");
       $("groupsPlaceholder").classList.remove("hidden");
@@ -987,27 +1115,101 @@
       }
     };
 
-    $("addFriendBtn").onclick = async () => {
-      const target = ($("friendSearch").value || "").trim();
+    async function searchServerUsers(q) {
+      const { ok, data } = await api(`/api/users/search?q=${encodeURIComponent(q || "")}`, null, "GET");
+      const box = $("modalResults");
+      box.replaceChildren();
+      const list = ok && Array.isArray(data.users) ? data.users : [];
+      if (!list.length) {
+        const empty = document.createElement("div");
+        empty.className = "add-res-item";
+        empty.textContent = "کاربری پیدا نشد.";
+        box.appendChild(empty);
+        return;
+      }
+      for (const uname of list) {
+        const row = document.createElement("div");
+        row.className = "add-res-item";
+        const span = document.createElement("span");
+        span.textContent = uname;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "add-res-btn";
+        btn.textContent = "درخواست";
+        btn.onclick = async () => {
+          const res = await api("/api/friends/request", { username: uname });
+          if (res.ok) {
+            $("modalMsg").textContent = `درخواست برای ${uname} ارسال شد.`;
+            await loadFriends();
+          } else {
+            $("modalMsg").textContent = res.data.error || "خطا در ارسال درخواست";
+          }
+        };
+        row.appendChild(span);
+        row.appendChild(btn);
+        box.appendChild(row);
+      }
+    }
+
+    function openAddFriendModal(prefill) {
+      $("addFriendModal").classList.remove("hidden");
+      $("modalMsg").textContent = "";
+      $("modalFriendInput").value = prefill || "";
+      $("modalFriendInput").focus();
+      searchServerUsers(prefill || "");
+    }
+
+    $("addFriendBtn").onclick = () => {
+      openAddFriendModal(($("friendSearch").value || "").trim());
+    };
+
+    $("closeAddModal").onclick = () => {
+      $("addFriendModal").classList.add("hidden");
+    };
+
+    $("modalFriendInput").oninput = () => {
+      searchServerUsers($("modalFriendInput").value.trim());
+    };
+
+    $("modalSendReqBtn").onclick = async () => {
+      const target = ($("modalFriendInput").value || "").trim();
       if (!target) return;
       const { ok, data } = await api("/api/friends/request", { username: target });
       if (ok) {
+        $("modalMsg").textContent = `درخواست برای ${target} ارسال شد.`;
         $("friendSearch").value = "";
-        $("chatState").textContent = "درخواست ارسال شد";
         await loadFriends();
       } else {
-        $("chatState").textContent = data.error || "خطا در ارسال درخواست";
+        $("modalMsg").textContent = data.error || "خطا در ارسال درخواست";
       }
     };
 
     async function selectFriend(name) {
       activeFriend = name;
       renderFriends();
+      $("reqBox").classList.add("hidden");
+      $("friendsList").classList.add("hidden");
+      $("groupsPlaceholder").classList.add("hidden");
+      $("chatDrawer").classList.remove("hidden");
       $("chatTitle").textContent = name;
       $("chatInput").disabled = false;
       $("chatSend").disabled = false;
       await loadChat();
     }
+
+    $("chatBackBtn").onclick = () => {
+      activeFriend = null;
+      $("emojiPicker").classList.add("hidden");
+      $("chatDrawer").classList.add("hidden");
+      $("chatInput").disabled = true;
+      $("chatSend").disabled = true;
+      if ($("subGroups").classList.contains("active")) {
+        $("groupsPlaceholder").classList.remove("hidden");
+      } else {
+        $("friendsList").classList.remove("hidden");
+        loadFriends();
+      }
+    };
 
     async function loadChat() {
       if (!activeFriend) return;

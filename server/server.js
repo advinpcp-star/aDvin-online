@@ -2901,6 +2901,23 @@ function findUserRecord(usernameInput) {
   ) || null;
 }
 
+if (req.method === "GET" && urlPath === "/api/users/search") {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const reqUrlObj = new URL(req.url || "/", "http://localhost");
+  const q = String(reqUrlObj.searchParams.get("q") || "").trim();
+  const qKey = normalizeUserKey(q);
+  const myKey = normalizeUserKey(me);
+  const usersStore = loadUsersStore();
+  const allUsers = Object.values(usersStore.users || {})
+    .filter((u) => u && u.username && normalizeUserKey(u.username) !== myKey)
+    .map((u) => u.username);
+  const filtered = qKey
+    ? allUsers.filter((u) => normalizeUserKey(u).includes(qKey) || u.toLowerCase().includes(q.toLowerCase()))
+    : allUsers;
+  return sendJson(res, 200, { users: filtered.slice(0, 15) });
+}
+
 if (req.method === "GET" && urlPath === "/api/friends") {
   const me = requireSessionUser(req, res);
   if (!me) return;
