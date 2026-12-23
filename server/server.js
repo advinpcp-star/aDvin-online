@@ -3199,7 +3199,7 @@ function runGroupBotCommands(store, groupId, me, text) {
       g.closedUntil = Date.now() + Math.floor(hours * 3600 * 1000);
       store.groups[groupId] = g;
       replies.push(pushGroupBotMessage(store, groupId, responder,
-        "🔒 گروه بسته شد تا " + hours + " ساعت دیگر.\nدر این مدت کسی نمی‌تواند در گروه حرف بزند.\nتوسط: " + me + "\nبرای باز کردن زودتر: /opengp"));
+        "🔒 گروه بسته شد تا " + hours + " ساعت دیگر.\nدر این مدت کسی نمی‌تواند در گروه حرف بزند.\nتوسط: " + me));
       if (!targetBot) break;
       continue;
     }
