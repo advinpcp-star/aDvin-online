@@ -2435,9 +2435,12 @@ function loadSocialStore() {
       requests: parsed && typeof parsed.requests === "object" ? parsed.requests : {},
       chats: parsed && typeof parsed.chats === "object" ? parsed.chats : {},
       presence: parsed && typeof parsed.presence === "object" ? parsed.presence : {},
+      readCursors: parsed && typeof parsed.readCursors === "object" ? parsed.readCursors : {},
+      supportThreads: parsed && typeof parsed.supportThreads === "object" ? parsed.supportThreads : {},
+      supportMeta: parsed && typeof parsed.supportMeta === "object" ? parsed.supportMeta : {},
     };
   } catch {
-    return { friends: {}, requests: {}, chats: {}, presence: {} };
+    return { friends: {}, requests: {}, chats: {}, presence: {}, readCursors: {}, supportThreads: {}, supportMeta: {} };
   }
 }
 
@@ -2445,6 +2448,54 @@ function saveSocialStore(store) {
   fs.mkdirSync(path.dirname(socialStorePath), { recursive: true });
   fs.writeFileSync(socialStorePath, JSON.stringify(store, null, 2), "utf8");
 }
+
+// --- Support bot (user messages to bot -> admin inbox) ---
+const SUPPORT_BOT_NAME = "پشتیبانی";
+
+function isSupportBotName(name) {
+  const k = normalizeUserKey(name);
+  return k === normalizeUserKey(SUPPORT_BOT_NAME) || k === "support" || k === "supportbot";
+}
+
+function isSupportAdmin(username) {
+  return isAdminUser(username) || normalizeUserKey(username) === "admin";
+}
+
+function supportThreadKey(userName) {
+  return normalizeUserKey(userName);
+}
+
+function loadSupportThreads(store) {
+  store.supportThreads = store.supportThreads && typeof store.supportThreads === "object" ? store.supportThreads : {};
+  return store.supportThreads;
+}
+
+function appendSupportMessage(store, userName, fromRole, text) {
+  const key = supportThreadKey(userName);
+  const threads = loadSupportThreads(store);
+  threads[key] = Array.isArray(threads[key]) ? threads[key] : [];
+  const msg = {
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    user: userName,
+    fromRole,
+    from: fromRole === "admin" ? SUPPORT_BOT_NAME : userName,
+    to: fromRole === "admin" ? userName : SUPPORT_BOT_NAME,
+    text: String(text || "").slice(0, 2000),
+    at: Date.now(),
+  };
+  threads[key].push(msg);
+  if (threads[key].length > 500) threads[key] = threads[key].slice(-500);
+  store.supportThreads = threads;
+  store.supportMeta = store.supportMeta && typeof store.supportMeta === "object" ? store.supportMeta : {};
+  const meta = store.supportMeta[key] || { user: userName, lastAt: 0, unreadAdmin: 0, unreadUser: 0 };
+  meta.user = userName;
+  meta.lastAt = msg.at;
+  if (fromRole === "user") meta.unreadAdmin = (Number(meta.unreadAdmin) || 0) + 1;
+  else meta.unreadUser = (Number(meta.unreadUser) || 0) + 1;
+  store.supportMeta[key] = meta;
+  return msg;
+}
+
 
 function pairChatKey(a, b) {
   return [normalizeUserKey(a), normalizeUserKey(b)].sort().join("__");
@@ -2627,13 +2678,68 @@ function handleRosterSnapshot(res, me) {
     }
   }
 
-  return sendJson(res, 200, {
-    friends: friendNamesUnique.map((username) => ({
+  const myKeyN = myKey;
+  let friendsOut = friendNamesUnique.map((username) => {
+    const fKey = normalizeUserKey(username);
+    const pair = pairBucketKey(me, username);
+    const msgs = Array.isArray(store.chats?.[pair]) ? store.chats[pair] : [];
+    store.readCursors = store.readCursors || {};
+    const myCursors = store.readCursors[myKeyN] || {};
+    const lastRead = Number(myCursors[fKey] || 0);
+    let unread = 0;
+    for (const m of msgs) {
+      if (!m) continue;
+      if (normalizeUserKey(m.from) === myKeyN) continue;
+      if (Number(m.at || 0) > lastRead) unread += 1;
+    }
+    return {
       username,
-      status: store.presence?.[normalizeUserKey(username)] || socialPresence.get(normalizeUserKey(username)) || "online",
-    })),
+      status: store.presence?.[fKey] || socialPresence.get(fKey) || "online",
+      unread,
+    };
+  });
+  let supportUnread = 0;
+  const storeMeta = store.supportMeta || {};
+  if (!isSupportAdmin(me)) {
+    const myMeta = storeMeta[myKeyN] || {};
+    supportUnread = Number(myMeta.unreadUser || 0) || 0;
+    const hasBot = friendsOut.some((f) => isSupportBotName(f.username));
+    if (!hasBot) {
+      friendsOut.unshift({
+        username: SUPPORT_BOT_NAME,
+        status: "online",
+        unread: supportUnread,
+        isSupportBot: true,
+      });
+    } else {
+      friendsOut = friendsOut.map((f) => {
+        if (isSupportBotName(f.username)) return Object.assign({}, f, { unread: supportUnread, isSupportBot: true, status: "online" });
+        return f;
+      });
+    }
+  }
+
+  let supportInbox = [];
+  let supportInboxUnread = 0;
+  if (isSupportAdmin(me)) {
+    supportInbox = Object.entries(storeMeta)
+      .map(([k, meta]) => ({
+        username: (meta && meta.user) || k,
+        lastAt: Number((meta && meta.lastAt) || 0),
+        unread: Number((meta && meta.unreadAdmin) || 0) || 0,
+      }))
+      .sort((a, b) => b.lastAt - a.lastAt);
+    supportInboxUnread = supportInbox.reduce((s, x) => s + (x.unread || 0), 0);
+  }
+
+  return sendJson(res, 200, {
+    friends: friendsOut,
     incomingRequests,
     outgoingRequests,
+    isAdmin: isSupportAdmin(me),
+    supportBot: SUPPORT_BOT_NAME,
+    supportInbox,
+    supportInboxUnread,
   });
 }
 
@@ -2720,6 +2826,46 @@ function handleRosterDecision(res, me, body) {
   console.log("[SOCIAL] decision ok", { me, sender, action, friendsMe: store.friends[myKey]?.length });
   return sendJson(res, 200, { ok: true, action, friend: action === "accept" ? sender : null });
 }
+
+function handleRosterRemove(res, me, body) {
+  const targetName = String(body?.username || body?.target || "").trim();
+  const targetKey = normalizeUserKey(targetName);
+  const myKey = normalizeUserKey(me);
+  if (!targetKey || targetKey === myKey) {
+    return sendJson(res, 400, { error: "کاربر نامعتبر است." });
+  }
+  const store = loadSocialStore();
+  store.friends = store.friends || {};
+  const filterOut = (arr, key) => (Array.isArray(arr) ? arr : []).filter((u) => {
+    const name = typeof u === "string" ? u : (u && u.username) ? String(u.username) : "";
+    return normalizeUserKey(name) !== key;
+  });
+  store.friends[myKey] = filterOut(store.friends[myKey], targetKey);
+  store.friends[targetKey] = filterOut(store.friends[targetKey], myKey);
+  // also drop pending requests both ways
+  store.requests = store.requests || {};
+  if (Array.isArray(store.requests[myKey])) {
+    store.requests[myKey] = store.requests[myKey].filter((r) => normalizeUserKey(typeof r === "string" ? r : (r?.from || "")) !== targetKey);
+  }
+  if (Array.isArray(store.requests[targetKey])) {
+    store.requests[targetKey] = store.requests[targetKey].filter((r) => normalizeUserKey(typeof r === "string" ? r : (r?.from || "")) !== myKey);
+  }
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, removed: targetName });
+}
+
+function handleRosterClearChat(res, me, body) {
+  const withUser = String(body?.with || body?.username || body?.to || "").trim();
+  if (!withUser) return sendJson(res, 400, { error: "طرف گفتگو مشخص نیست." });
+  const key = pairBucketKey(me, withUser);
+  const store = loadSocialStore();
+  store.chats = store.chats || {};
+  store.chats[key] = [];
+  saveSocialStore(store);
+  return sendJson(res, 200, { ok: true, cleared: true });
+}
+
+
 
 
 
@@ -2983,10 +3129,83 @@ async function _handleApiRouteInner(req, res, urlPath) {
     if (!me) return;
     const urlObj = new URL(req.url || "/", "http://localhost");
     const withUser = String(urlObj.searchParams.get("with") || "").trim();
-    const key = pairBucketKey(me, withUser);
+    const supportFlag = urlObj.searchParams.get("support") === "1" || urlObj.searchParams.get("channel") === "support";
     const store = loadSocialStore();
+
+    if (isSupportBotName(withUser) && !isSupportAdmin(me)) {
+      const key = supportThreadKey(me);
+      const threads = loadSupportThreads(store);
+      const messages = Array.isArray(threads[key]) ? threads[key] : [];
+      store.supportMeta = store.supportMeta || {};
+      const meta = store.supportMeta[key] || { user: me, lastAt: 0, unreadAdmin: 0, unreadUser: 0 };
+      meta.unreadUser = 0;
+      store.supportMeta[key] = meta;
+      saveSocialStore(store);
+      const view = messages.slice(-150).map((m) => ({
+        id: m.id,
+        from: m.fromRole === "admin" ? SUPPORT_BOT_NAME : (m.user || me),
+        to: m.fromRole === "admin" ? (m.user || me) : SUPPORT_BOT_NAME,
+        text: m.text,
+        at: m.at,
+        type: "text",
+        support: true,
+      }));
+      return sendJson(res, 200, {
+        messages: view,
+        peerReadAt: Date.now(),
+        peerStatus: "online",
+        with: SUPPORT_BOT_NAME,
+        support: true,
+      });
+    }
+
+    if (isSupportAdmin(me) && supportFlag) {
+      const userName = withUser;
+      const key = supportThreadKey(userName);
+      const threads = loadSupportThreads(store);
+      const messages = Array.isArray(threads[key]) ? threads[key] : [];
+      store.supportMeta = store.supportMeta || {};
+      const meta = store.supportMeta[key] || { user: userName, lastAt: 0, unreadAdmin: 0, unreadUser: 0 };
+      meta.unreadAdmin = 0;
+      meta.user = userName;
+      store.supportMeta[key] = meta;
+      saveSocialStore(store);
+      const view = messages.slice(-150).map((m) => ({
+        id: m.id,
+        from: m.fromRole === "admin" ? me : (m.user || userName),
+        to: m.fromRole === "admin" ? (m.user || userName) : me,
+        text: m.text,
+        at: m.at,
+        type: "text",
+        support: true,
+        fromRole: m.fromRole,
+      }));
+      return sendJson(res, 200, {
+        messages: view,
+        peerReadAt: Date.now(),
+        peerStatus: (store.presence && store.presence[key]) || (typeof socialPresence !== "undefined" && socialPresence.get(key)) || "online",
+        with: userName,
+        support: true,
+      });
+    }
+
+    const key = pairBucketKey(me, withUser);
     const messages = Array.isArray(store.chats?.[key]) ? store.chats[key] : [];
-    return sendJson(res, 200, { messages: messages.slice(-100) });
+    store.readCursors = store.readCursors || {};
+    const myKey = normalizeUserKey(me);
+    const peerKey = normalizeUserKey(withUser);
+    store.readCursors[myKey] = store.readCursors[myKey] || {};
+    const lastAt = messages.length ? Number(messages[messages.length - 1].at || Date.now()) : Date.now();
+    store.readCursors[myKey][peerKey] = lastAt;
+    saveSocialStore(store);
+    const peerRead = Number((store.readCursors[peerKey] || {})[myKey] || 0);
+    const peerStatus = (store.presence && store.presence[peerKey]) || (typeof socialPresence !== "undefined" && socialPresence.get(peerKey)) || "online";
+    return sendJson(res, 200, {
+      messages: messages.slice(-150),
+      peerReadAt: peerRead,
+      peerStatus,
+      with: withUser,
+    });
   }
 
   if (req.method !== "POST") {
@@ -3022,18 +3241,55 @@ if (req.method === "POST" && (urlPath === "/api/roster/decision" || urlPath === 
   return handleRosterDecision(res, me, body);
 }
 
+if (req.method === "POST" && (urlPath === "/api/roster/remove" || urlPath === "/api/friends/remove" || urlPath === "/api/friends/delete")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleRosterRemove(res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/roster/clear-chat" || urlPath === "/api/friends/chat/clear" || urlPath === "/api/friends/clear")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleRosterClearChat(res, me, body);
+}
+
 if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
   const me = requireSessionUser(req, res);
   if (!me) return;
   const to = String(body?.to || "").trim();
   const text = String(body?.text || "").trim();
   if (!to || !text) return sendJson(res, 400, { error: "پیام خالی است." });
-  const key = pairBucketKey(me, to);
   const store = loadSocialStore();
+
+  if (isSupportBotName(to) && !isSupportAdmin(me)) {
+    const message = appendSupportMessage(store, me, "user", text);
+    saveSocialStore(store);
+    return sendJson(res, 200, { ok: true, message, support: true });
+  }
+
+  if (isSupportAdmin(me) && (body?.support === true || body?.viaSupport === true || body?.channel === "support")) {
+    const targetUser = to;
+    if (isSupportBotName(targetUser) || isSupportAdmin(targetUser)) {
+      return sendJson(res, 400, { error: "گیرنده نامعتبر است." });
+    }
+    const message = appendSupportMessage(store, targetUser, "admin", text);
+    saveSocialStore(store);
+    return sendJson(res, 200, { ok: true, message, support: true });
+  }
+
+  const key = pairBucketKey(me, to);
   store.chats = store.chats || {};
   store.chats[key] = Array.isArray(store.chats[key]) ? store.chats[key] : [];
-  const message = { from: me, to, text: text.slice(0, 1000), at: Date.now() };
+  const message = {
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    from: me,
+    to,
+    text: text.slice(0, 2000),
+    at: Date.now(),
+    type: "text",
+  };
   store.chats[key].push(message);
+  if (store.chats[key].length > 500) store.chats[key] = store.chats[key].slice(-500);
   saveSocialStore(store);
   return sendJson(res, 200, { ok: true, message });
 }

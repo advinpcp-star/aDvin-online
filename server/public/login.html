@@ -374,91 +374,278 @@
       flex-shrink: 0;
     }
 
-    /* Telegram-style chat view inside Friends tab (opens on friend click) */
+    /* Modern private chat (messenger-style) */
     .chat-drawer {
       position: relative;
       flex: 1;
       display: flex;
       flex-direction: column;
-      background: #081836;
-      color: #f0f7ff;
+      background: #0a1628;
+      color: #e8f1ff;
       min-height: 0;
+      animation: chatIn .18s ease-out;
+    }
+    @keyframes chatIn {
+      from { opacity: 0; transform: translateX(8px); }
+      to { opacity: 1; transform: none; }
     }
     .chat-drawer-head {
-      padding: 8px 10px;
-      background: linear-gradient(90deg, #0d2654, #1d4ed8);
-      border-bottom: 1px solid rgba(125, 211, 252, 0.35);
+      padding: 10px 12px;
+      background: linear-gradient(135deg, #0f2a5c 0%, #1e40af 55%, #2563eb 100%);
+      border-bottom: 1px solid rgba(147, 197, 253, 0.25);
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 12.5px;
-      font-weight: 700;
+      gap: 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.25);
+    }
+    .chat-head-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .chat-head-name {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chat-head-sub {
+      font-size: 10.5px;
+      color: #93c5fd;
+      font-weight: 600;
+    }
+    .chat-head-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #38bdf8, #1d4ed8);
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 14px;
+      color: #fff;
+      border: 2px solid rgba(255,255,255,.35);
+      flex-shrink: 0;
     }
     .chat-back-btn {
-      background: rgba(6, 18, 41, 0.65);
-      border: 1px solid rgba(186, 230, 253, 0.5);
-      color: #fff;
-      border-radius: 3px;
-      padding: 3px 9px;
-      font-size: 11px;
+      background: rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(186, 230, 253, 0.4);
+      color: #e0f2fe;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
       font-weight: 700;
       cursor: pointer;
+      transition: background .15s;
     }
+    .chat-back-btn:hover { background: rgba(15, 23, 42, 0.75); }
     .inline-chat-log {
       flex: 1;
       overflow-y: auto;
-      padding: 10px;
+      padding: 14px 12px;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
+      font-size: 13px;
+      background:
+        radial-gradient(ellipse at 20% 0%, rgba(37,99,235,.18), transparent 50%),
+        radial-gradient(ellipse at 80% 100%, rgba(14,165,233,.1), transparent 45%),
+        #0a1628;
+    }
+    .chat-empty {
+      margin: auto;
+      text-align: center;
+      color: #64748b;
       font-size: 12.5px;
-      background: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.16), #061229 75%);
+      padding: 24px;
+      line-height: 1.6;
+    }
+    .chat-empty b { color: #94a3b8; display: block; margin-bottom: 4px; font-size: 13.5px; }
+    .msg-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 7px;
+      max-width: 88%;
+    }
+    .msg-row.me { align-self: flex-end; flex-direction: row-reverse; }
+    .msg-row.them { align-self: flex-start; }
+    .msg-av {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #475569, #1e293b);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #e2e8f0;
+      flex-shrink: 0;
+    }
+    .msg-row.me .msg-av {
+      background: linear-gradient(145deg, #3b82f6, #1d4ed8);
     }
     .msg-bubble {
-      max-width: 82%;
-      padding: 7px 10px;
-      border-radius: 10px;
-      background: #13316b;
-      color: #f0f7ff;
-      align-self: flex-start;
+      padding: 8px 12px 6px;
+      border-radius: 14px;
+      background: #1e293b;
+      color: #f1f5f9;
       word-break: break-word;
-      border: 1px solid rgba(125, 211, 252, 0.22);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      box-shadow: 0 2px 8px rgba(0,0,0,.15);
+      position: relative;
     }
-    .msg-bubble.me {
-      background: #1d4ed8;
-      align-self: flex-end;
-      border-color: rgba(186, 230, 253, 0.45);
+    .msg-row.them .msg-bubble {
+      border-bottom-left-radius: 4px;
+      background: #1e293b;
+    }
+    .msg-row.me .msg-bubble {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      border-color: rgba(147, 197, 253, 0.35);
+      border-bottom-right-radius: 4px;
+    }
+    .msg-text { line-height: 1.45; white-space: pre-wrap; }
+    .msg-meta {
+      display: flex;
+      justify-content: flex-end;
+      gap: 5px;
+      margin-top: 3px;
+      font-size: 9.5px;
+      opacity: .7;
+      font-weight: 600;
     }
     .inline-chat-form {
       display: flex;
-      gap: 6px;
-      padding: 8px;
-      background: #061229;
-      border-top: 1px solid #1e3a8a;
+      gap: 8px;
+      padding: 10px 12px;
+      background: rgba(15, 23, 42, 0.95);
+      border-top: 1px solid rgba(59, 130, 246, 0.25);
       align-items: center;
+      backdrop-filter: blur(8px);
     }
     .inline-chat-input {
       flex: 1;
-      height: 32px;
-      border: 1px solid #1e3a8a;
-      border-radius: 16px;
-      background: #eef6ff;
-      color: #0b1930;
-      padding: 0 12px;
-      font-size: 12.5px;
+      height: 38px;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      border-radius: 20px;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 0 16px;
+      font-size: 13px;
       outline: none;
+      transition: border-color .15s, box-shadow .15s;
     }
+    .inline-chat-input:focus {
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+    }
+    .inline-chat-input::placeholder { color: #64748b; }
     .send-btn {
-      height: 32px;
-      padding: 0 14px;
-      border: 1px solid #7dd3fc;
-      border-radius: 16px;
-      background: #1d4ed8;
+      height: 38px;
+      min-width: 38px;
+      padding: 0 16px;
+      border: none;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
       color: #fff;
-      font-weight: 700;
-      font-size: 12px;
+      font-weight: 800;
+      font-size: 13px;
       cursor: pointer;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+      transition: transform .12s, box-shadow .12s;
+    }
+    .send-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(37, 99, 235, 0.45); }
+    .send-btn:disabled { opacity: .45; cursor: not-allowed; transform: none; box-shadow: none; }
+    .emoji-toggle {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(148,163,184,.25);
+      background: #1e293b;
+      font-size: 16px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    
+    .msg-meta .ticks { letter-spacing: -1px; margin-right: 4px; }
+    .msg-meta .ticks.sent { opacity: .65; }
+    .msg-meta .ticks.read { color: #7dd3fc; opacity: 1; }
+    .msg-text a { color: #7dd3fc; text-decoration: underline; word-break: break-all; }
+    .msg-row.me .msg-text a { color: #e0f2fe; }
+    .chat-day-sep {
+      align-self: center;
+      font-size: 10.5px;
+      color: #64748b;
+      background: rgba(30,41,59,.8);
+      border: 1px solid rgba(100,116,139,.3);
+      border-radius: 999px;
+      padding: 3px 12px;
+      margin: 6px 0;
+      font-weight: 700;
+    }
+
+    .friend-ctx {
+      position: fixed;
+      z-index: 9999;
+      min-width: 150px;
+      background: #0f172a;
+      border: 1px solid rgba(96,165,250,.35);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.45);
+      padding: 6px;
+      display: none;
+    }
+    .friend-ctx button {
+      display: block;
+      width: 100%;
+      text-align: right;
+      background: transparent;
+      border: none;
+      color: #e2e8f0;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .friend-ctx button:hover { background: rgba(59,130,246,.2); }
+    .friend-ctx button.danger { color: #fca5a5; }
+    .friend-ctx button.danger:hover { background: rgba(239,68,68,.18); }
+    .rail-badge {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
+      line-height: 1;
+      box-shadow: 0 0 0 2px #0b1930;
+    }
+    .rail-icon { position: relative; }
+    .friend-row .f-unread {
+      margin-right: auto;
+      margin-left: 6px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
     }
     /* Game LANs view */
     .lan-area {
@@ -1007,6 +1194,7 @@
             <div class="subtabs">
               <button type="button" id="subFriends" class="subtab active">دوستان</button>
               <button type="button" id="subGroups" class="subtab">گروه‌ها</button>
+              <button type="button" id="subSupport" class="subtab hidden">پشتیبانی <span id="supportTabBadge" class="rail-badge hidden" style="position:static;display:inline-grid;margin-right:4px;">0</span></button>
             </div>
 
             <div id="reqBox" class="req-box hidden"></div>
@@ -1015,21 +1203,33 @@
             <div id="groupsPlaceholder" class="friends-list hidden" style="padding:14px;color:#0c2450;font-size:12px;">
               لیست گروه‌های دوستان در همین بخش نمایش داده می‌شود.
             </div>
+            <div id="supportList" class="friends-list hidden"></div>
 
             <div id="chatDrawer" class="chat-drawer hidden">
               <div class="chat-drawer-head">
-                <button type="button" id="chatBackBtn" class="chat-back-btn">← لیست دوستان</button>
-                <span id="chatTitle">-</span>
-                <span id="chatState" style="color:#fde047;font-size:10.5px;">آنلاین</span>
+                <button type="button" id="chatBackBtn" class="chat-back-btn" title="بازگشت">←</button>
+                <div id="chatHeadAvatar" class="chat-head-avatar">A</div>
+                <div class="chat-head-info">
+                  <div id="chatTitle" class="chat-head-name">-</div>
+                  <div id="chatState" class="chat-head-sub">آنلاین</div>
+                </div>
               </div>
               <div id="chatLog" class="inline-chat-log"></div>
               <div id="emojiPicker" class="emoji-picker hidden"></div>
               <form id="chatForm" class="inline-chat-form">
                 <button type="button" id="emojiBtn" class="emoji-toggle" title="شکلک">😊</button>
-                <input id="chatInput" class="inline-chat-input" placeholder="پیام..." disabled />
+                <input id="chatInput" class="inline-chat-input" placeholder="پیام بنویس..." disabled autocomplete="off" />
                 <button id="chatSend" class="send-btn" type="submit" disabled>ارسال</button>
               </form>
             </div>
+            <div id="friendCtx" class="friend-ctx">
+              <button type="button" id="ctxOpenChat">باز کردن چت</button>
+              <button type="button" id="ctxClearChat">پاک کردن پیام‌ها</button>
+              <button type="button" id="ctxRemoveFriend" class="danger">حذف از دوستان</button>
+            </div>
+            <audio id="msgNotifySound" preload="auto">
+              <source src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBTGH0fPTgjMGHm7A7+OZURAJR6Hh8sFuJAUuhM/z1YU2Bx1rvO/nn1EQC1Gl4/C2YxwGOJLX8sx5LAUkd8fw3ZBACg==" type="audio/wav">
+            </audio>
           </div>
 
           <div id="lanPane" class="lan-area hidden">
@@ -1078,6 +1278,11 @@
     const TOKEN_KEY = "advin_token";
     const USER_KEY = "advin_user";
     let activeFriend = null;
+    let supportMode = false;
+    let isSupportAdminClient = false;
+    let supportInbox = [];
+    let supportBotName = "پشتیبانی";
+
     let pendingReg = null;
     let allFriends = [];
     let pollTimer = null;
@@ -1124,8 +1329,8 @@
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(() => {
         loadFriends();
-        if (activeFriend) loadChat();
-      }, 4000);
+        if (activeFriend) loadChat(false);
+      }, 1500);
     }
 
     $("toReg").onclick = () => { setAuthMsg(""); showAuthForm("regForm"); };
@@ -1213,29 +1418,35 @@
 
     $("subFriends").onclick = () => {
       activeFriend = null;
+      supportMode = false;
       $("emojiPicker").classList.add("hidden");
       $("chatDrawer").classList.add("hidden");
       $("subFriends").classList.add("active");
       $("subGroups").classList.remove("active");
+      if ($("subSupport")) $("subSupport").classList.remove("active");
       $("friendsList").classList.remove("hidden");
       $("groupsPlaceholder").classList.add("hidden");
+      if ($("supportList")) $("supportList").classList.add("hidden");
       loadFriends();
     };
 
     $("subGroups").onclick = () => {
       activeFriend = null;
+      supportMode = false;
       $("emojiPicker").classList.add("hidden");
       $("chatDrawer").classList.add("hidden");
-      $("reqBox").classList.add("hidden");
       $("subGroups").classList.add("active");
       $("subFriends").classList.remove("active");
-      $("groupsPlaceholder").classList.remove("hidden");
+      if ($("subSupport")) $("subSupport").classList.remove("active");
       $("friendsList").classList.add("hidden");
+      $("groupsPlaceholder").classList.remove("hidden");
+      if ($("supportList")) $("supportList").classList.add("hidden");
     };
 
     function renderFriends() {
       const list = $("friendsList");
       list.replaceChildren();
+      let totalUnread = 0;
       const filtered = (allFriends || []).filter((f) => {
         const name = typeof f === "string" ? f : (f && f.username);
         return Boolean(name);
@@ -1243,6 +1454,8 @@
       for (const f of filtered) {
         const name = typeof f === "string" ? f : (f && f.username);
         const st = typeof f === "object" && f && f.status === "away" ? "away" : "online";
+        const unread = (typeof f === "object" && f && Number(f.unread || 0)) || 0;
+        totalUnread += unread;
         const row = document.createElement("div");
         row.className = "friend-row" + (activeFriend === name ? " active" : "");
 
@@ -1260,16 +1473,91 @@
         info.appendChild(nDiv);
         info.appendChild(sDiv);
 
+        if (unread > 0) {
+          const ub = document.createElement("div");
+          ub.className = "f-unread";
+          ub.textContent = unread > 99 ? "99+" : String(unread);
+          row.appendChild(dot);
+          row.appendChild(info);
+          row.appendChild(ub);
+        } else {
+          row.appendChild(dot);
+          row.appendChild(info);
+        }
+
         const badge = document.createElement("div");
         badge.className = "f-badge";
-        badge.textContent = name.slice(0, 1).toUpperCase();
-
-        row.appendChild(dot);
-        row.appendChild(info);
+        badge.textContent = (name || "?").slice(0, 1).toUpperCase();
         row.appendChild(badge);
+
         row.onclick = () => selectFriend(name);
+        row.oncontextmenu = (ev) => {
+          ev.preventDefault();
+          showFriendCtx(ev.clientX, ev.clientY, name);
+        };
         list.appendChild(row);
       }
+      updateFriendsRailBadge(totalUnread);
+    }
+
+    function updateFriendsRailBadge(n) {
+      const rail = $("railFriends");
+      if (!rail) return;
+      let b = rail.querySelector(".rail-badge");
+      if (n > 0) {
+        if (!b) {
+          b = document.createElement("span");
+          b.className = "rail-badge";
+          rail.appendChild(b);
+        }
+        b.textContent = n > 99 ? "99+" : String(n);
+      } else if (b) {
+        b.remove();
+      }
+    }
+
+    let ctxTargetFriend = null;
+    function showFriendCtx(x, y, name) {
+      ctxTargetFriend = name;
+      const m = $("friendCtx");
+      if (!m) return;
+      m.style.display = "block";
+      m.style.left = Math.min(x, window.innerWidth - 170) + "px";
+      m.style.top = Math.min(y, window.innerHeight - 90) + "px";
+    }
+    function hideFriendCtx() {
+      const m = $("friendCtx");
+      if (m) m.style.display = "none";
+      ctxTargetFriend = null;
+    }
+    document.addEventListener("click", (e) => {
+      if ($("friendCtx") && !$("friendCtx").contains(e.target)) hideFriendCtx();
+    });
+    if ($("ctxOpenChat")) {
+      $("ctxOpenChat").onclick = () => {
+        const n = ctxTargetFriend;
+        hideFriendCtx();
+        if (n) selectFriend(n);
+      };
+    }
+    if ($("ctxRemoveFriend")) {
+      $("ctxRemoveFriend").onclick = async () => {
+        const n = ctxTargetFriend;
+        hideFriendCtx();
+        if (!n) return;
+        if (!confirm("«" + n + "» از دوستان حذف شود؟")) return;
+        const res = await api("/api/friends/remove", { username: n }, "POST");
+        if (!res.ok) {
+          alert(res.data?.error || "حذف انجام نشد.");
+          return;
+        }
+        if (activeFriend === n) {
+          activeFriend = null;
+          $("chatDrawer").classList.add("hidden");
+          $("friendsList").classList.remove("hidden");
+        }
+        await loadFriends();
+      };
     }
 
     async function loadFriends() {
@@ -1437,7 +1725,22 @@
         allFriends = Array.isArray(data.friends) ? data.friends : [];
         const inc = Array.isArray(data.incomingRequests) ? data.incomingRequests : [];
         const out = Array.isArray(data.outgoingRequests) ? data.outgoingRequests : [];
+        isSupportAdminClient = Boolean(data.isAdmin);
+        supportBotName = data.supportBot || "پشتیبانی";
+        supportInbox = Array.isArray(data.supportInbox) ? data.supportInbox : [];
+        if ($("subSupport")) {
+          $("subSupport").classList.toggle("hidden", !isSupportAdminClient);
+          const badge = $("supportTabBadge");
+          const u = Number(data.supportInboxUnread || 0);
+          if (badge) {
+            if (u > 0) {
+              badge.textContent = u > 99 ? "99+" : String(u);
+              badge.classList.remove("hidden");
+            } else badge.classList.add("hidden");
+          }
+        }
         renderFriends();
+        renderSupportInbox();
         renderRequests(inc, out);
         if ($("notifBtn")) {
           $("notifBtn").dataset.count = String(inc.length);
@@ -1445,6 +1748,85 @@
         }
       }
     };
+
+    function renderSupportInbox() {
+      const list = $("supportList");
+      if (!list) return;
+      list.replaceChildren();
+      if (!isSupportAdminClient) return;
+      if (!supportInbox.length) {
+        const empty = document.createElement("div");
+        empty.style.cssText = "padding:16px;color:#64748b;font-size:12.5px;text-align:center;";
+        empty.textContent = "هنوز پیامی به پشتیبانی نرسیده است.";
+        list.appendChild(empty);
+        return;
+      }
+      for (const item of supportInbox) {
+        const name = item.username;
+        const row = document.createElement("div");
+        row.className = "friend-row" + (supportMode && activeFriend === name ? " active" : "");
+        const dot = document.createElement("span");
+        dot.className = "f-dot";
+        const info = document.createElement("div");
+        info.className = "f-info";
+        const nDiv = document.createElement("div");
+        nDiv.className = "f-name";
+        nDiv.textContent = name;
+        const sDiv = document.createElement("div");
+        sDiv.className = "f-sub";
+        sDiv.textContent = "پیام پشتیبانی";
+        info.appendChild(nDiv);
+        info.appendChild(sDiv);
+        row.appendChild(dot);
+        row.appendChild(info);
+        if (item.unread > 0) {
+          const ub = document.createElement("div");
+          ub.className = "f-unread";
+          ub.textContent = item.unread > 99 ? "99+" : String(item.unread);
+          row.appendChild(ub);
+        }
+        const badge = document.createElement("div");
+        badge.className = "f-badge";
+        badge.textContent = (name || "?").slice(0, 1).toUpperCase();
+        row.appendChild(badge);
+        row.onclick = () => selectSupportUser(name);
+        list.appendChild(row);
+      }
+    }
+
+    async function selectSupportUser(name) {
+      supportMode = true;
+      activeFriend = name;
+      renderSupportInbox();
+      $("friendsList").classList.add("hidden");
+      $("groupsPlaceholder").classList.add("hidden");
+      $("supportList").classList.add("hidden");
+      $("chatDrawer").classList.remove("hidden");
+      $("chatTitle").textContent = name + " (پشتیبانی)";
+      if ($("chatHeadAvatar")) $("chatHeadAvatar").textContent = (name || "?").slice(0, 1).toUpperCase();
+      if ($("chatState")) $("chatState").textContent = "گفتگوی پشتیبانی";
+      $("chatInput").disabled = false;
+      $("chatSend").disabled = false;
+      $("chatInput").focus();
+      lastChatMsgSig = "";
+      await loadChat(true);
+    }
+
+    if ($("subSupport")) {
+      $("subSupport").onclick = () => {
+        supportMode = true;
+        activeFriend = null;
+        $("subSupport").classList.add("active");
+        $("subFriends").classList.remove("active");
+        $("subGroups").classList.remove("active");
+        $("friendsList").classList.add("hidden");
+        $("groupsPlaceholder").classList.add("hidden");
+        $("chatDrawer").classList.add("hidden");
+        $("supportList").classList.remove("hidden");
+        renderSupportInbox();
+      };
+    }
+
 
     let addFriendTarget = "";
     let addFriendTimer = null;
@@ -1593,47 +1975,189 @@
       }
     };
 
+    let lastChatMsgSig = "";
+    let chatPollBusy = false;
+
+    function formatMsgTime(ts) {
+      if (!ts) return "";
+      const d = new Date(Number(ts));
+      if (isNaN(d.getTime())) return "";
+      const now = Date.now();
+      const diff = Math.max(0, now - d.getTime());
+      if (diff < 45 * 1000) return "همین الان";
+      if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + " دقیقه پیش";
+      if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + " ساعت پیش";
+      return d.toLocaleString("fa-IR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
+    function formatDayLabel(ts) {
+      const d = new Date(Number(ts));
+      if (isNaN(d.getTime())) return "";
+      const today = new Date();
+      const yday = new Date(Date.now() - 86400000);
+      const same = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+      if (same(d, today)) return "امروز";
+      if (same(d, yday)) return "دیروز";
+      return d.toLocaleDateString("fa-IR", { year: "numeric", month: "long", day: "numeric" });
+    }
+
+    function linkifyText(text) {
+      const div = document.createElement("div");
+      const raw = String(text || "");
+      const re = /(https?:\/\/[^\s<]+)/g;
+      let last = 0;
+      let m;
+      while ((m = re.exec(raw)) !== null) {
+        if (m.index > last) div.appendChild(document.createTextNode(raw.slice(last, m.index)));
+        const a = document.createElement("a");
+        a.href = m[1];
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = m[1];
+        div.appendChild(a);
+        last = m.index + m[1].length;
+      }
+      if (last < raw.length) div.appendChild(document.createTextNode(raw.slice(last)));
+      return div;
+    }
+
+    function playMsgSound() {
+      try {
+        const a = $("msgNotifySound");
+        if (!a) return;
+        a.currentTime = 0;
+        a.play().catch(() => {});
+      } catch {}
+    }
+
     async function selectFriend(name) {
+      const isBot = String(name) === supportBotName || String(name).toLowerCase() === "support";
+      supportMode = false;
       activeFriend = name;
+      lastChatMsgSig = "";
       renderFriends();
       $("reqBox").classList.add("hidden");
       $("friendsList").classList.add("hidden");
       $("groupsPlaceholder").classList.add("hidden");
+      if ($("supportList")) $("supportList").classList.add("hidden");
       $("chatDrawer").classList.remove("hidden");
-      $("chatTitle").textContent = name;
+      $("chatTitle").textContent = isBot ? (supportBotName + " 🤖") : name;
+      if ($("chatHeadAvatar")) $("chatHeadAvatar").textContent = (name || "?").slice(0, 1).toUpperCase();
+      if ($("chatState")) $("chatState").textContent = isBot ? "پشتیبانی آنلاین" : "در حال بارگذاری...";
       $("chatInput").disabled = false;
       $("chatSend").disabled = false;
-      await loadChat();
+      $("chatInput").focus();
+      await loadChat(true);
     }
 
-    $("chatBackBtn").onclick = () => {
-      activeFriend = null;
-      $("emojiPicker").classList.add("hidden");
-      $("chatDrawer").classList.add("hidden");
-      $("chatInput").disabled = true;
-      $("chatSend").disabled = true;
-      if ($("subGroups").classList.contains("active")) {
-        $("groupsPlaceholder").classList.remove("hidden");
-      } else {
-        $("friendsList").classList.remove("hidden");
-        loadFriends();
-      }
-    };
+    if ($("chatBackBtn")) {
+      $("chatBackBtn").onclick = () => {
+        activeFriend = null;
+        if ($("emojiPicker")) $("emojiPicker").classList.add("hidden");
+        $("chatDrawer").classList.add("hidden");
+        $("chatInput").disabled = true;
+        $("chatSend").disabled = true;
+        if ($("subSupport") && $("subSupport").classList.contains("active")) {
+          supportMode = true;
+          $("supportList").classList.remove("hidden");
+          loadFriends();
+        } else if ($("subGroups") && $("subGroups").classList.contains("active")) {
+          supportMode = false;
+          $("groupsPlaceholder").classList.remove("hidden");
+        } else {
+          supportMode = false;
+          $("friendsList").classList.remove("hidden");
+          loadFriends();
+        }
+      };
+    }
 
-    async function loadChat() {
-      if (!activeFriend) return;
-      const { ok, data } = await api(`/api/friends/chat?with=${encodeURIComponent(activeFriend)}`, null, "GET");
-      if (!ok) return;
-      const log = $("chatLog");
-      log.replaceChildren();
-      const me = (localStorage.getItem(USER_KEY) || "").toLowerCase();
-      for (const m of (Array.isArray(data.messages) ? data.messages : [])) {
-        const div = document.createElement("div");
-        div.className = "msg-bubble" + (String(m.from || "").toLowerCase() === me ? " me" : "");
-        div.textContent = m.text;
-        log.appendChild(div);
+    function isNearBottom(el) {
+      if (!el) return true;
+      return el.scrollHeight - el.clientHeight - el.scrollTop <= 40;
+    }
+
+    async function loadChat(forceScroll) {
+      if (!activeFriend || chatPollBusy) return;
+      chatPollBusy = true;
+      try {
+        const supportQ = (isSupportAdminClient && supportMode) ? "&support=1" : "";
+        const { ok, data } = await api(`/api/friends/chat?with=${encodeURIComponent(activeFriend)}${supportQ}`, null, "GET");
+        if (!ok) return;
+        const log = $("chatLog");
+        const stick = forceScroll || isNearBottom(log);
+        const msgs = Array.isArray(data.messages) ? data.messages : [];
+        const peerReadAt = Number(data.peerReadAt || 0);
+        const sig = msgs.map((m) => m.id || (m.at + ":" + m.from + ":" + (m.text || "").length)).join("|");
+        const isNew = sig !== lastChatMsgSig && lastChatMsgSig !== "";
+        if (sig === lastChatMsgSig && !forceScroll) {
+          if ($("chatState") && data.peerStatus) {
+            $("chatState").textContent = data.peerStatus === "away" ? "غایب" : "آنلاین";
+          }
+          return;
+        }
+        // sound if new incoming while viewing
+        if (isNew) {
+          const me = (localStorage.getItem(USER_KEY) || "").toLowerCase();
+          const last = msgs[msgs.length - 1];
+          if (last && String(last.from || "").toLowerCase() !== me) playMsgSound();
+        }
+        lastChatMsgSig = sig;
+        log.replaceChildren();
+        const me = (localStorage.getItem(USER_KEY) || "").toLowerCase();
+        if ($("chatState")) {
+          $("chatState").textContent = (data.peerStatus === "away") ? "غایب" : "آنلاین";
+        }
+        if (!msgs.length) {
+          const empty = document.createElement("div");
+          empty.className = "chat-empty";
+          empty.innerHTML = "<b>هنوز پیامی نیست</b>اولین پیام را بفرستید 👋";
+          log.appendChild(empty);
+          return;
+        }
+        let lastDay = "";
+        for (const m of msgs) {
+          const day = formatDayLabel(m.at);
+          if (day && day !== lastDay) {
+            lastDay = day;
+            const sep = document.createElement("div");
+            sep.className = "chat-day-sep";
+            sep.textContent = day;
+            log.appendChild(sep);
+          }
+          const from = String(m.from || "");
+          const isMe = from.toLowerCase() === me;
+          const row = document.createElement("div");
+          row.className = "msg-row " + (isMe ? "me" : "them");
+          const av = document.createElement("div");
+          av.className = "msg-av";
+          av.textContent = (from || "?").slice(0, 1).toUpperCase();
+          const bubble = document.createElement("div");
+          bubble.className = "msg-bubble";
+          const txt = document.createElement("div");
+          txt.className = "msg-text";
+          txt.appendChild(linkifyText(m.text || ""));
+          const meta = document.createElement("div");
+          meta.className = "msg-meta";
+          if (isMe) {
+            const ticks = document.createElement("span");
+            ticks.className = "ticks " + (Number(m.at || 0) <= peerReadAt ? "read" : "sent");
+            ticks.textContent = Number(m.at || 0) <= peerReadAt ? "✓✓" : "✓";
+            meta.appendChild(ticks);
+          }
+          const timeSpan = document.createElement("span");
+          timeSpan.textContent = formatMsgTime(m.at);
+          meta.appendChild(timeSpan);
+          bubble.appendChild(txt);
+          bubble.appendChild(meta);
+          row.appendChild(av);
+          row.appendChild(bubble);
+          log.appendChild(row);
+        }
+        if (stick) log.scrollTop = log.scrollHeight;
+      } finally {
+        chatPollBusy = false;
       }
-      log.scrollTop = log.scrollHeight;
     }
 
     $("chatForm").onsubmit = async (e) => {
@@ -1641,12 +2165,41 @@
       if (!activeFriend) return;
       const text = $("chatInput").value.trim();
       if (!text) return;
-      const { ok } = await api("/api/friends/chat", { to: activeFriend, text });
+      $("chatSend").disabled = true;
+      const payload = { to: activeFriend, text };
+      if (isSupportAdminClient && supportMode) {
+        payload.support = true;
+        payload.channel = "support";
+      }
+      const { ok, data } = await api("/api/friends/chat", payload, "POST");
+      $("chatSend").disabled = false;
       if (ok) {
         $("chatInput").value = "";
-        await loadChat();
+        $("chatInput").focus();
+        await loadChat(true);
+      } else {
+        alert((data && data.error) || "ارسال پیام ناموفق بود.");
       }
     };
+
+    if ($("ctxClearChat")) {
+      $("ctxClearChat").onclick = async () => {
+        const n = ctxTargetFriend || activeFriend;
+        hideFriendCtx();
+        if (!n) return;
+        if (!confirm("همه پیام‌های گفتگو با «" + n + "» پاک شود؟")) return;
+        const res = await api("/api/friends/chat/clear", { with: n }, "POST");
+        if (!res.ok) {
+          alert(res.data?.error || "پاک‌سازی انجام نشد.");
+          return;
+        }
+        if (activeFriend === n) {
+          lastChatMsgSig = "";
+          await loadChat(true);
+        }
+        await loadFriends();
+      };
+    }
 
     $("openClientBtn").onclick = () => {
       $("lanMsg").textContent = "دکمه باز کردن کلاینت آماده است.";
