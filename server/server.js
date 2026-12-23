@@ -1799,7 +1799,6 @@ function revokeUserSessions(username) {
 }
 
 function issueToken(username) {
-  revokeUserSessions(username);
   const token = crypto.randomBytes(32).toString("hex");
   sessions.set(token, { username, createdAt: Date.now(), lastSeenAt: Date.now() });
   return token;
@@ -4470,6 +4469,15 @@ if (req.method === "POST" && urlPath === "/api/presence") {
     const ban = getActiveBan(user.username);
     if (ban) {
       return sendJson(res, 403, { error: formatBanMessageFa(ban) });
+    }
+    const alreadyOnline = Array.from(sessions.values()).some(
+      (session) => normalizeUserKey(session.username) === key
+    );
+    if (alreadyOnline) {
+      return sendJson(res, 409, {
+        error: "این حساب هم‌اکنون آنلاین است. برای ورود، ابتدا از دستگاه قبلی خارج شوید.",
+        code: "ACCOUNT_ALREADY_ONLINE",
+      });
     }
 
     const token = issueToken(user.username);

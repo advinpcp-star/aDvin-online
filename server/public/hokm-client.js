@@ -865,7 +865,7 @@
         updateModeHud();
         if (ev && ev.code === 4001) {
           leavingToRoom = true;
-          alert("این حساب در دستگاه دیگری وارد شده است؛ نشست فعلی بسته شد.");
+          alert("نشست این حساب پایان یافته است؛ دوباره وارد شوید.");
           location.replace("/login.html");
           return;
         }

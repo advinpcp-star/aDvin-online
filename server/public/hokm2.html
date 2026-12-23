@@ -60,6 +60,9 @@
     .mode-chip.net-off{background:rgba(244,63,94,.2);color:#fecdd3;border-color:rgba(251,113,133,.6)}
 
     .arena{flex:1;max-width:820px;width:100%;margin:0 auto;padding:56px 12px 12px;display:flex;flex-direction:column;gap:8px;align-items:center}
+    .match-tricks-panel{width:100%;display:flex;justify-content:flex-start;gap:6px;flex-wrap:wrap;direction:ltr}
+    .match-tricks-item{display:inline-flex;align-items:center;gap:5px;direction:rtl;background:rgba(6,22,39,.9);border:1px solid rgba(232,190,90,.5);border-radius:11px;padding:5px 9px;color:#f8f3e6;font-size:11px;font-weight:800;box-shadow:0 5px 14px rgba(0,0,0,.3)}
+    .match-tricks-item strong{color:#fbe5a6;font-size:13px}
     .seat-row{width:100%;display:flex;justify-content:center}
     .player-node{display:flex;flex-direction:column;align-items:center;gap:5px;position:relative}
     .avatar-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:center}
@@ -240,6 +243,7 @@
   <div class="mode-hud" id="modeHud"></div>
 
   <main class="arena">
+    <div class="match-tricks-panel" id="matchTricksPanel" style="display:none"></div>
     <div class="seat-row">
       <div class="player-node top-seat" id="nodeOpp">
         <div class="avatar-row">
@@ -635,6 +639,16 @@
 
         var rounds = Array.isArray(s.rounds) ? s.rounds : [0, 0];
         var totalTricks = Array.isArray(s.totalTricksP) ? s.totalTricksP : [0, 0];
+        var matchTricksPanel = byId("matchTricksPanel");
+        var showMatchTricks = s.phase !== "lobby" && s.phase !== "ended";
+        matchTricksPanel.style.display = showMatchTricks ? "flex" : "none";
+        if(showMatchTricks){
+          matchTricksPanel.innerHTML = [0, 1].map(function(seat){
+            var seatName = seats[seat] && seats[seat].name ? seats[seat].name : ("بازیکن " + (seat + 1));
+            return '<span class="match-tricks-item"><span>' + esc(seatName) + '</span><strong>' +
+              (Number(totalTricks[seat]) || 0) + '</strong><span>دست</span></span>';
+          }).join("");
+        }
         var myRounds = Number(rounds[myVisSeat]) || 0;
         var oppRounds = Number(rounds[oppVisSeat]) || 0;
         var inGame = Boolean(s.phase && s.phase !== "lobby");
@@ -654,9 +668,7 @@
         byId("meCancelBadge").classList.toggle("show", Boolean(cancelVotedSeats[myVisSeat]));
         byId("oppCancelBadge").classList.toggle("show", Boolean(cancelVotedSeats[oppVisSeat]));
 
-        var subParts = [];
-        if(s.phase !== "lobby" && s.phase !== "ended") subParts.push("کل دست‌های مسابقه: " + (Number(totalTricks[myVisSeat]) || 0) + " - " + (Number(totalTricks[oppVisSeat]) || 0));
-        return { subParts: subParts, myVisSeat: myVisSeat, oppVisSeat: oppVisSeat, mySeatObj: mySeatObj, oppSeatObj: oppSeatObj };
+        return { myVisSeat: myVisSeat, oppVisSeat: oppVisSeat, mySeatObj: mySeatObj, oppSeatObj: oppSeatObj };
       }
 
       function setSlotCard(key, slotEl, card){
@@ -696,9 +708,19 @@
         setSlotCard("opp", byId("slotOpp"), oppEntry ? oppEntry.card : null);
 
         var statusEl = byId("boardStatus");
-        var text = s.statusText || "";
-        if(s.phase === "lobby") text = "در انتظار شروع بازی توسط میزبان...";
-        statusEl.innerHTML = esc(text) + (info.subParts.length ? ('<div class="board-sub">' + esc(info.subParts.join(" · ")) + '</div>') : "");
+        var text;
+        if(s.phase === "lobby"){
+          text = "در انتظار شروع بازی توسط میزبان...";
+        } else if(s.phase === "ended"){
+          text = s.statusText || "بازی پایان یافت";
+        } else if(s.pendingKind === "round_wait"){
+          text = "پایان دست · نمایش برگ‌های باقی‌مانده";
+        } else {
+          var turnSeat = Number(s.pendingSeat);
+          var turnPlayer = Array.isArray(s.seats) ? s.seats[turnSeat] : null;
+          text = "نوبت: " + (turnPlayer && turnPlayer.name ? turnPlayer.name : "بازیکن");
+        }
+        statusEl.textContent = text;
       }
 
       function renderHand(s, info){
@@ -1130,7 +1152,7 @@
             updateModeHud();
             if(ev && ev.code === 4001){
               leavingToRoom = true;
-              alert("این حساب در دستگاه دیگری وارد شده است؛ نشست فعلی بسته شد.");
+              alert("نشست این حساب پایان یافته است؛ دوباره وارد شوید.");
               location.replace("/login.html");
               return;
             }
