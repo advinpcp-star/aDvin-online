@@ -740,57 +740,218 @@
       border-bottom: 1px solid #1e3a8a;
     }
 
+
+    /* Launcher-style auth stage matching screenshot */
+    .stage.launcher-mode {
+      background:
+        radial-gradient(circle at 78% 18%, rgba(56, 189, 248, 0.16), transparent 45%),
+        radial-gradient(circle at 18% 85%, rgba(37, 99, 235, 0.22), transparent 50%),
+        linear-gradient(145deg, #061833 0%, #092247 52%, #051328 100%);
+    }
+    .launcher-window {
+      width: min(560px, 95vw);
+      background: linear-gradient(180deg, rgba(9, 34, 72, 0.96) 0%, rgba(5, 20, 44, 0.98) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 10px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      color: #e6f0ff;
+    }
+    .launcher-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(4, 15, 34, 0.85);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+      gap: 10px;
+    }
+    .lang-switch { display: flex; gap: 6px; align-items: center; }
+    .lang-btn {
+      background: rgba(15, 39, 77, 0.9);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lang-btn.active {
+      background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+      color: #fff;
+      border-color: #60a5fa;
+    }
+    .launcher-title-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .launcher-badge-a {
+      width: 24px; height: 24px; border-radius: 4px;
+      background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+      color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 13px;
+    }
+    .launcher-body { padding: 26px 34px 30px; }
+    .launcher-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 22px;
+      padding: 14px 16px;
+      border-radius: 8px;
+      background: radial-gradient(circle at 15% 50%, rgba(37, 99, 235, 0.34), rgba(7, 25, 54, 0.45) 70%);
+    }
+    .launcher-hero-text { text-align: right; }
+    .launcher-hero-title {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1.05;
+      color: #60a5fa;
+      letter-spacing: -0.5px;
+      text-shadow: 0 2px 18px rgba(37, 99, 235, 0.45);
+    }
+    .launcher-hero-sub { font-size: 15px; font-weight: 800; color: #f8fafc; margin-top: 6px; }
+    .launcher-hero-desc { font-size: 12px; color: #93c5fd; margin-top: 2px; }
+    .launcher-shield {
+      width: 78px; height: 84px; flex: 0 0 auto;
+      filter: drop-shadow(0 0 16px rgba(59, 130, 246, 0.55));
+    }
+    .launcher-input {
+      width: 100%;
+      height: 44px;
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 0 14px;
+      font-size: 14px;
+      font-weight: 600;
+      outline: none;
+    }
+    .launcher-input::placeholder { color: #64748b; }
+    .launcher-row-link { display: flex; justify-content: flex-end; margin: 6px 0 12px; }
+    .launcher-link {
+      background: none; border: none; color: #60a5fa;
+      font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: underline;
+    }
+    .launcher-checks { display: flex; flex-direction: column; gap: 9px; margin: 8px 0 14px; }
+    .launcher-check {
+      display: flex; align-items: center; justify-content: flex-end; gap: 9px;
+      font-size: 13px; color: #e2e8f0; cursor: pointer; user-select: none;
+    }
+    .launcher-check input { width: 16px; height: 16px; accent-color: #2563eb; cursor: pointer; }
+    .launcher-status-row {
+      display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+      margin: 10px 0 18px; font-size: 13px; color: #e2e8f0;
+    }
+    .launcher-select {
+      background: #f8fafc; color: #0f172a; border: 1px solid #94a3b8;
+      border-radius: 5px; padding: 6px 12px; font-size: 13px; font-weight: 700; min-width: 165px;
+    }
+    .launcher-btn-primary {
+      width: 100%; height: 48px; border-radius: 6px;
+      border: 1px solid #60a5fa;
+      background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 55%, #1e40af 100%);
+      color: #ffffff; font-size: 16px; font-weight: 900; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(29, 78, 216, 0.45);
+    }
+    .launcher-btn-secondary {
+      width: 100%; height: 44px; margin-top: 10px; border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 35, 68, 0.72);
+      color: #cbd5e1; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+
   </style>
 </head>
 <body>
-  <div id="authStage" class="stage">
-    <div class="client-window">
-      <div class="titlebar">
-        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+</span></div>
-        <div class="win-btns">
-          <button type="button" class="win-btn">-</button>
-          <button type="button" class="win-btn">x</button>
+  <div id="authStage" class="stage launcher-mode">
+    <div class="launcher-window">
+      <div class="launcher-topbar">
+        <div class="lang-switch" id="langSwitch">
+          <button type="button" class="lang-btn" data-lang="ar">AR</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+          <button type="button" class="lang-btn active" data-lang="fa">FA</button>
+        </div>
+        <div class="launcher-title-right">
+          <span>aDvin Game (Beta)</span>
+          <span class="launcher-badge-a">A</span>
         </div>
       </div>
 
-      <div class="auth-panel">
-        <div class="auth-logo">
-          <div class="big">aDvin Game+</div>
-          <div class="sub">ورود به کلاینت دوستان و شبکه محلی</div>
+      <div class="launcher-body">
+        <div class="launcher-hero">
+          <svg class="launcher-shield" viewBox="0 0 96 104" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M48 4L86 19V48C86 73 70 91 48 100C26 91 10 73 10 48V19L48 4Z" fill="url(#shGrad)" stroke="#60a5fa" stroke-width="3"/>
+            <rect x="24" y="40" width="48" height="26" rx="13" fill="#e2e8f0"/>
+            <circle cx="36" cy="53" r="4.5" fill="#0f172a"/>
+            <circle cx="60" cy="51" r="2.5" fill="#2563eb"/>
+            <circle cx="65" cy="56" r="2.5" fill="#2563eb"/>
+            <defs>
+              <linearGradient id="shGrad" x1="10" y1="4" x2="86" y2="100" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38bdf8"/>
+                <stop offset="0.55" stop-color="#2563eb"/>
+                <stop offset="1" stop-color="#1e3a8a"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <div class="launcher-hero-text">
+            <div class="launcher-hero-title">aDvin Game</div>
+            <div class="launcher-hero-sub" id="heroSub">کلاینت بازی</div>
+            <div class="launcher-hero-desc" id="heroDesc">اتصال بازیکنان</div>
+          </div>
         </div>
 
-        <form id="loginForm">
-          <div class="field"><input id="loginUser" class="input" placeholder="نام کاربری" required /></div>
-          <div class="field"><input id="loginPass" class="input" type="password" placeholder="رمز عبور" required / autocomplete="new-password"></div>
-          <div class="field"><button type="button" id="toRecover" class="link-btn">فراموشی رمز؟</button></div>
-          <button class="btn" type="submit">ورود</button>
-          <button type="button" id="toReg" class="btn btn-ghost">ساخت اکانت جدید</button>
+        <form id="loginForm" autocomplete="off">
+          <div class="field"><input id="loginUser" class="launcher-input" placeholder="نام کاربری" autocomplete="username" required /></div>
+          <div class="field"><input id="loginPass" class="launcher-input" type="password" placeholder="رمز عبور" value="" autocomplete="new-password" required /></div>
+          <div class="launcher-row-link"><button type="button" id="toRecover" class="launcher-link">فراموشی رمز؟</button></div>
+          <div class="launcher-checks">
+            <label class="launcher-check"><span id="lblRemember">به خاطر سپردن نام کاربری</span><input type="checkbox" id="rememberUserChk" checked /></label>
+            <label class="launcher-check"><span id="lblAutoLogin">ورود خودکار (نشست فعال)</span><input type="checkbox" id="autoLoginChk" /></label>
+          </div>
+          <div class="launcher-status-row">
+            <select id="loginPresenceSelect" class="launcher-select">
+              <option value="online" selected>آنلاین</option>
+              <option value="busy">مشغول</option>
+              <option value="away">غایب</option>
+              <option value="offline">نامرئی</option>
+            </select>
+            <span id="lblLoginAs">ورود به عنوان</span>
+          </div>
+          <button class="launcher-btn-primary" id="loginSubmitBtn" type="submit">ورود به aDvin Game</button>
+          <button type="button" id="toReg" class="launcher-btn-secondary">ساخت اکانت جدید</button>
         </form>
 
-        <form id="regForm" class="hidden">
-          <div class="field"><input id="regUser" class="input" placeholder="نام کاربری" required /></div>
-          <div class="field"><input id="regPass" class="input" type="password" placeholder="رمز عبور" required / autocomplete="new-password"></div>
-          <div class="field"><input id="regPass2" class="input" type="password" placeholder="تکرار رمز عبور" required / autocomplete="new-password"></div>
-          <div class="field"><input id="q1" class="input" placeholder="سوال ۱: اسم دوست صمیمی‌ات؟" required /></div>
-          <div class="field"><input id="q2" class="input" placeholder="سوال ۲: شهر مورد علاقه‌ات؟" required /></div>
-          <div class="field"><input id="q3" class="input" placeholder="سوال ۳: عدد یا کلمه رمزی؟" required /></div>
-          <button class="btn" type="submit">ثبت‌نام</button>
-          <button type="button" id="backFromReg" class="btn btn-ghost">بازگشت</button>
+        <form id="regForm" class="hidden" autocomplete="off">
+          <div class="field"><input id="regUser" class="launcher-input" placeholder="نام کاربری" required /></div>
+          <div class="field"><input id="regPass" class="launcher-input" type="password" placeholder="رمز عبور" value="" autocomplete="new-password" required /></div>
+          <div class="field"><input id="regPass2" class="launcher-input" type="password" placeholder="تکرار رمز عبور" value="" autocomplete="new-password" required /></div>
+          <div class="field"><input id="q1" class="launcher-input" placeholder="سوال ۱: اسم دوست صمیمی‌ات؟" required /></div>
+          <div class="field"><input id="q2" class="launcher-input" placeholder="سوال ۲: شهر مورد علاقه‌ات؟" required /></div>
+          <div class="field"><input id="q3" class="launcher-input" placeholder="سوال ۳: عدد یا کلمه رمزی؟" required /></div>
+          <button class="launcher-btn-primary" type="submit">ثبت‌نام</button>
+          <button type="button" id="backFromReg" class="launcher-btn-secondary">بازگشت</button>
         </form>
 
         <div id="backupBox" class="hidden">
           <div id="backupText" class="backup-box"></div>
-          <button type="button" id="backupOk" class="btn">عکس گرفتم، ورود به کلاینت</button>
+          <button type="button" id="backupOk" class="launcher-btn-primary">عکس گرفتم، ورود به کلاینت</button>
         </div>
 
-        <form id="recForm" class="hidden">
-          <div class="field"><input id="recUser" class="input" placeholder="نام کاربری" required /></div>
-          <div class="field"><input id="rq1" class="input" placeholder="جواب سوال ۱" required /></div>
-          <div class="field"><input id="rq2" class="input" placeholder="جواب سوال ۲" required /></div>
-          <div class="field"><input id="rq3" class="input" placeholder="جواب سوال ۳" required /></div>
-          <div class="field"><input id="recPass" class="input" type="password" placeholder="رمز جدید" required / autocomplete="new-password"></div>
-          <button class="btn" type="submit">تغییر رمز</button>
-          <button type="button" id="backFromRec" class="btn btn-ghost">بازگشت</button>
+        <form id="recForm" class="hidden" autocomplete="off">
+          <div class="field"><input id="recUser" class="launcher-input" placeholder="نام کاربری" required /></div>
+          <div class="field"><input id="rq1" class="launcher-input" placeholder="جواب سوال ۱" required /></div>
+          <div class="field"><input id="rq2" class="launcher-input" placeholder="جواب سوال ۲" required /></div>
+          <div class="field"><input id="rq3" class="launcher-input" placeholder="جواب سوال ۳" required /></div>
+          <div class="field"><input id="recPass" class="launcher-input" type="password" placeholder="رمز جدید" value="" autocomplete="new-password" required /></div>
+          <button class="launcher-btn-primary" type="submit">تغییر رمز عبور</button>
+          <button type="button" id="backFromRec" class="launcher-btn-secondary">بازگشت</button>
         </form>
 
         <div id="authMsg" class="msg"></div>
@@ -932,13 +1093,14 @@
     }
 
     async function api(url, body, method = "POST") {
+      const resolvedMethod = String(method || (body == null ? "GET" : "POST")).toUpperCase();
       const headers = { "Content-Type": "application/json" };
       const tok = localStorage.getItem(TOKEN_KEY);
       if (tok) headers["Authorization"] = "Bearer " + tok;
       const res = await fetch(url, {
-        method,
+        method: resolvedMethod,
         headers,
-        body: method === "GET" ? undefined : JSON.stringify(body),
+        body: resolvedMethod === "GET" || resolvedMethod === "HEAD" ? undefined : JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && !url.endsWith("/api/login") && !url.endsWith("/api/register") && !url.endsWith("/api/recover")) {
@@ -1454,6 +1616,67 @@
     if (localStorage.getItem(TOKEN_KEY) && localStorage.getItem(USER_KEY)) {
       openClient(localStorage.getItem(USER_KEY));
     }
+
+    (function initLauncherControls() {
+      const remKey = "advin_remember_user";
+      const remChk = $("rememberUserChk");
+      const autoChk = $("autoLoginChk");
+      const userInp = $("loginUser");
+      const passInp = $("loginPass");
+      if (passInp) { passInp.value = ""; passInp.setAttribute("value", ""); }
+      if (remChk && userInp) {
+        const savedRem = localStorage.getItem(remKey);
+        if (savedRem !== null) remChk.checked = savedRem === "1";
+        const savedUser = localStorage.getItem("advin_last_user");
+        if (remChk.checked && savedUser && !userInp.value) userInp.value = savedUser;
+        remChk.addEventListener("change", () => {
+          localStorage.setItem(remKey, remChk.checked ? "1" : "0");
+          if (!remChk.checked) localStorage.removeItem("advin_last_user");
+        });
+      }
+      if (autoChk) {
+        autoChk.checked = localStorage.getItem("advin_auto_login") === "1";
+        autoChk.addEventListener("change", () => {
+          localStorage.setItem("advin_auto_login", autoChk.checked ? "1" : "0");
+        });
+      }
+      const presSel = $("loginPresenceSelect");
+      if (presSel && $("presenceSelect")) {
+        presSel.addEventListener("change", () => {
+          $("presenceSelect").value = presSel.value;
+        });
+      }
+      const langSwitch = $("langSwitch");
+      if (langSwitch) {
+        langSwitch.querySelectorAll(".lang-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            langSwitch.querySelectorAll(".lang-btn").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            const lang = btn.dataset.lang;
+            if (lang === "en") {
+              document.documentElement.dir = "ltr";
+              if ($("heroSub")) $("heroSub").textContent = "Game Client";
+              if ($("heroDesc")) $("heroDesc").textContent = "Connecting Players";
+              if ($("loginSubmitBtn")) $("loginSubmitBtn").textContent = "Sign in to aDvin Game";
+              if ($("toReg")) $("toReg").textContent = "Create New Account";
+            } else if (lang === "ar") {
+              document.documentElement.dir = "rtl";
+              if ($("heroSub")) $("heroSub").textContent = "عميل الألعاب";
+              if ($("heroDesc")) $("heroDesc").textContent = "ربط اللاعبين";
+              if ($("loginSubmitBtn")) $("loginSubmitBtn").textContent = "الدخول إلى aDvin Game";
+              if ($("toReg")) $("toReg").textContent = "إنشاء حساب جديد";
+            } else {
+              document.documentElement.dir = "rtl";
+              if ($("heroSub")) $("heroSub").textContent = "کلاینت بازی";
+              if ($("heroDesc")) $("heroDesc").textContent = "اتصال بازیکنان";
+              if ($("loginSubmitBtn")) $("loginSubmitBtn").textContent = "ورود به aDvin Game";
+              if ($("toReg")) $("toReg").textContent = "ساخت اکانت جدید";
+            }
+          });
+        });
+      }
+    })();
+
   </script>
 </body>
 </html>

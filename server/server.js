@@ -3013,7 +3013,7 @@ async function findUserRecord(usernameInput) {
   return null;
 }
 
-if (req.method === "GET" && urlPath === "/api/users/search") {
+if (req.method === "GET" && (urlPath === "/api/users/search" || urlPath === "/api/users/search/")) {
   const me = requireSessionUser(req, res);
   if (!me) return;
   const reqUrlObj = new URL(req.url || "/", "http://localhost");
