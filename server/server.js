@@ -2420,464 +2420,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
   return null;
 }
 
-async function handleApiRoute(req, res, urlPath) {
-  try {
-    return await _handleApiRouteInner(req, res, urlPath);
-  } catch (err) {
-    console.error("[ADVIN_ERR] handleApiRoute:", urlPath, err && (err.stack || err.message || err));
-    if (!res.headersSent) {
-      return sendJson(res, 500, { error: "خطای داخلی سرور در پردازش درخواست." });
-    }
-  }
-}
-async function _handleApiRouteInner(req, res, urlPath) {
-  if (urlPath === "/api/friends" || urlPath === "/api/users/search") { console.log("[SOCIAL_API]", req.method, urlPath); }
-  if (req.method === "HEAD" && (urlPath === "/api/friends" || urlPath === "/api/users/search")) {
-    return sendJson(res, 200, { ok: true });
-  }
 
-  if (req.method === "POST" && urlPath === "/api/client-error") {
-    try {
-      const body = await readJsonBody(req, 32 * 1024);
-      appendAppErrorLog(body?.source || "client", body?.message || "client error", {
-        page: String(body?.page || ""),
-        line: body?.line || 0,
-        col: body?.col || 0,
-        stack: String(body?.stack || "").slice(0, 1500),
-        roomId: String(body?.roomId || ""),
-        hostCode: String(body?.hostCode || ""),
-        username: String(body?.username || ""),
-      });
-      return sendJson(res, 200, { ok: true });
-    } catch {
-      return sendJson(res, 400, { ok: false });
-    }
-  }
 
-  const historyMatch = urlPath.match(/^\/api\/players\/([^/]+)\/history$/);
-  if (req.method === "GET" && historyMatch) {
-    const rawName = decodeURIComponent(historyMatch[1] || "").trim();
-    const key = normalizeUserKey(rawName);
-    const limit = Math.max(
-      1,
-      Math.min(50, Number(new URL(req.url, "http://localhost").searchParams.get("limit")) || 30)
-    );
-
-    const store = loadUsersStore();
-    const user = store.users?.[key] || null;
-    if (!user) {
-      return sendJson(res, 404, { error: "کاربر پیدا نشد یا مهمان است." });
-    }
-
-    const profile = buildUserProfile(user);
-    const userLadders = ensureUserGameLadders(user);
-    const playerLadder = {
-      hokm: {
-        points: Number(userLadders.hokm.points) || 1000,
-        wins: Number(userLadders.hokm.wins) || 0,
-        losses: Number(userLadders.hokm.losses) || 0,
-        season: Math.max(1, Number(userLadders.hokm.season) || 1),
-      },
-      hokm2: {
-        points: Number(userLadders.hokm2.points) || 1000,
-        wins: Number(userLadders.hokm2.wins) || 0,
-        losses: Number(userLadders.hokm2.losses) || 0,
-        season: Math.max(1, Number(userLadders.hokm2.season) || 1),
-      },
-      quiz: {
-        points: Number(userLadders.quiz.points) || 1000,
-        wins: Number(userLadders.quiz.wins) || 0,
-        losses: Number(userLadders.quiz.losses) || 0,
-        season: Math.max(1, Number(userLadders.quiz.season) || 1),
-      },
-      backgammon: {
-        points: Number(userLadders.backgammon.points) || 1000,
-        wins: Number(userLadders.backgammon.wins) || 0,
-        losses: Number(userLadders.backgammon.losses) || 0,
-        season: Math.max(1, Number(userLadders.backgammon.season) || 1),
-      },
-    };
-    let matches = [];
-
-    if (dbReady && process.env.DATABASE_URL) {
-      try {
-        const q = await pool.query(
-          `
-          SELECT summary_json, won, total_tricks, match_earned_score, delta_xp, ladder_delta, ladder_points_after, created_at
-          FROM match_history
-          WHERE username_key = $1
-          ORDER BY created_at DESC, id DESC
-          LIMIT $2
-          `,
-          [key, limit]
-        );
-        matches = q.rows.map((r) => ({
-          ...(r.summary_json || {}),
-          won: Boolean(r.won),
-          totalTricks: Number(r.total_tricks || 0),
-          matchEarnedScore: Number(r.match_earned_score || 0),
-          deltaXp: Number(r.delta_xp || 0),
-          ladderDelta: Number(r.ladder_delta || 0),
-          ladderPointsAfter: Number(r.ladder_points_after || profile.ladderPoints),
-          createdAt: Number(r.created_at || 0),
-        }));
-      } catch (err) {
-        console.error("GET /api/players/:username/history Postgres error:", err.message);
-      }
-    }
-
-    if (!matches.length && Array.isArray(user.matchHistory)) {
-      matches = user.matchHistory.slice(0, limit);
-    }
-
-    return sendJson(res, 200, {
-      player: {
-        username: user.username,
-        uid: user.uid ?? null,
-        isAdmin: isAdminUser(user.username),
-        wins: playerLadder.hokm.wins,
-        losses: playerLadder.hokm.losses,
-        winsHokm2: playerLadder.hokm2.wins,
-        lossesHokm2: playerLadder.hokm2.losses,
-        ladderPointsHokm2: playerLadder.hokm2.points,
-        winsQuiz: playerLadder.quiz.wins,
-        lossesQuiz: playerLadder.quiz.losses,
-        ladderPointsQuiz: playerLadder.quiz.points,
-        winsBackgammon: playerLadder.backgammon.wins,
-        lossesBackgammon: playerLadder.backgammon.losses,
-        ladderPointsBackgammon: playerLadder.backgammon.points,
-        ladders: playerLadder,
-        ...profile,
-      },
-      matches,
-    });
-  }
-
-  if (req.method === "GET" && urlPath === "/api/ladder") {
-    const reqUrl = new URL(req.url, "http://localhost");
-    const game = normalizeLadderGame(reqUrl.searchParams.get("game"));
-    const sort = normalizeLadderSort(reqUrl.searchParams.get("sort"));
-
-    const store = loadUsersStore();
-    const localMap = new Map();
-    for (const u of Object.values(store.users || {})) {
-      if (u && u.username) {
-        localMap.set(normalizeUserKey(u.username), u);
-      }
-    }
-
-    let rows = [];
-    if (dbReady && process.env.DATABASE_URL && game === "hokm" && sort === "ladder") {
-      try {
-        const result = await pool.query(`
-          SELECT username, uid, level, xp, ladder_points, wins, losses, updated_at
-          FROM players
-          ORDER BY ladder_points DESC, wins DESC, xp DESC
-          LIMIT 100
-        `);
-        rows = result.rows.map((r) => {
-          const localUser = localMap.get(normalizeUserKey(r.username));
-          const computed = computeUserScores(
-            localUser || {
-              username: r.username,
-              level: r.level,
-              xp: r.xp,
-              onlinePoints: 0,
-              ladderPoints: r.ladder_points,
-              wins: r.wins,
-              losses: r.losses,
-            },
-            game
-          );
-          return {
-            username: r.username,
-            uid: r.uid ?? localUser?.uid ?? null,
-            ...computed,
-            updated_at: Number(r.updated_at || 0),
-          };
-        });
-      } catch (err) {
-        console.error("GET /api/ladder Postgres error:", err.message);
-      }
-    }
-
-    if (!rows.length) {
-      rows = Object.values(store.users || {}).map((u) => {
-        const computed = computeUserScores(u, game);
-        return {
-          username: u.username,
-          uid: u.uid ?? null,
-          ...computed,
-          updated_at: parseCreatedAtMs(u.createdAt),
-        };
-      });
-    }
-
-    rows.sort((a, b) => {
-      const sa = Number(a.scores?.[sort] ?? a.ladderPoints ?? 0);
-      const sb = Number(b.scores?.[sort] ?? b.ladderPoints ?? 0);
-      if (sb !== sa) return sb - sa;
-      if (sort === "online") return b.onlineSeconds - a.onlineSeconds || b.xp - a.xp;
-      if (sort === "xp") return b.level - a.level || b.ladderPoints - a.ladderPoints;
-      if (sort === "level") return b.xp - a.xp || b.ladderPoints - a.ladderPoints;
-      return b.wins - a.wins || b.xp - a.xp;
-    });
-
-    return sendJson(res, 200, {
-      game,
-      sort,
-      games: LADDER_GAMES,
-      players: rows.slice(0, 100),
-    });
-  }
-
-  if (req.method === "GET" && urlPath === "/api/me") {
-    const token = getBearerToken(req);
-    const sess = sessions.get(token);
-    if (!sess) {
-      return sendJson(res, 401, { error: "نشست معتبر نیست." });
-    }
-    const ban = getActiveBan(sess.username);
-    if (ban) {
-      return sendJson(res, 403, { error: formatBanMessageFa(ban) });
-    }
-    flushOnlinePoints(wss, Date.now());
-    const store = loadUsersStore();
-    const user = store.users?.[normalizeUserKey(sess.username)];
-    const profile = buildUserProfile(user);
-    return sendJson(res, 200, {
-      username: sess.username,
-      uid: user?.uid ?? null,
-      level: profile.level,
-      xp: profile.xp,
-      nextLevelXp: profile.nextLevelXp,
-      xpPct: profile.xpPct,
-      onlinePoints: profile.onlinePoints,
-      ladderPoints: profile.ladderPoints,
-      ladderPointsHokm2: profile.ladderPointsHokm2,
-      ladderPointsQuiz: profile.ladderPointsQuiz,
-      ladderPointsBackgammon: profile.ladderPointsBackgammon,
-      ladders: profile.ladderByGame,
-      isAdmin: isAdminUser(sess.username),
-    });
-  }
-
-  if (req.method !== "POST") {
-    return sendJson(res, 405, { error: "متد مجاز نیست." });
-  }
-
-  if (urlPath === "/api/logout") {
-    const token = getBearerToken(req);
-    if (token) sessions.delete(token);
-    return sendJson(res, 200, { ok: true });
-  }
-
-  let body;
-  try {
-    body = await readJsonBody(req);
-  } catch (err) {
-    if (err.message === "BODY_TOO_LARGE") {
-      return sendJson(res, 413, { error: "حجم درخواست بیش از حد مجاز است." });
-    }
-    return sendJson(res, 400, { error: "فرمت JSON نامعتبر است." });
-  }
-
-  if (urlPath === "/api/register") {
-    const username = String(body?.username || "").trim();
-    const password = String(body?.password || "");
-    const answers = Array.isArray(body?.answers) ? body.answers : [];
-
-    if (username.length < 2 || username.length > 20) {
-      return sendJson(res, 400, { error: "نام کاربری باید بین ۲ تا ۲۰ کاراکتر باشد." });
-    }
-    if (password.length < 4) {
-      return sendJson(res, 400, { error: "رمز عبور باید حداقل ۴ کاراکتر باشد." });
-    }
-
-    const normAnswers = answers.slice(0, 3).map(normalizeAnswer);
-    if (normAnswers.length < 3 || normAnswers.some((a) => a.length < 1)) {
-      return sendJson(res, 400, { error: "هر ۳ سوال امنیتی را باید جواب بدهید." });
-    }
-
-    const key = normalizeUserKey(username);
-    const regResult = await withUsersLock(async () => {
-      const store = loadUsersStore();
-      if (store.users[key]) {
-        return { conflict: true };
-      }
-      const passwordHash = await hashSecret(password);
-      const answerHashes = [];
-      for (const a of normAnswers) answerHashes.push(await hashSecret(a));
-      if (store.users[key]) {
-        return { conflict: true };
-      }
-      const uid = store.nextUid;
-      store.nextUid = uid + 1;
-      store.users[key] = {
-        uid,
-        level: 1,
-        xp: 0,
-        onlinePoints: 0,
-        ladderPoints: 1000,
-        wins: 0,
-        losses: 0,
-        gameLadders: {
-          hokm: { points: 1000, wins: 0, losses: 0, season: 1 },
-          hokm2: { points: 1000, wins: 0, losses: 0, season: 1 },
-          quiz: { points: 1000, wins: 0, losses: 0, season: 1 },
-          backgammon: { points: 1000, wins: 0, losses: 0, season: 1 },
-        },
-        matchHistory: [],
-        username,
-        passwordHash,
-        answerHashes,
-        failedRecoveries: 0,
-        lockUntil: 0,
-        createdAt: new Date().toISOString(),
-      };
-      saveUsersStore(store);
-      return { conflict: false, uid, user: store.users[key] };
-    });
-
-    if (regResult.conflict) {
-      return sendJson(res, 409, { error: "این نام کاربری قبلاً ثبت شده است." });
-    }
-
-    upsertPlayerToPostgres({
-      username,
-      uid: regResult.uid,
-      level: 1,
-      xp: 0,
-      ladderPoints: 1000,
-      wins: 0,
-      losses: 0,
-    }).catch(() => {});
-
-    const token = issueToken(username);
-    const profile = buildUserProfile(regResult.user);
-    return sendJson(res, 201, {
-      username,
-      uid: regResult.uid,
-      level: profile.level,
-      xp: profile.xp,
-      nextLevelXp: profile.nextLevelXp,
-      xpPct: profile.xpPct,
-      onlinePoints: profile.onlinePoints,
-      ladderPoints: profile.ladderPoints,
-      ladderPointsHokm2: profile.ladderPointsHokm2,
-      ladderPointsQuiz: profile.ladderPointsQuiz,
-      ladderPointsBackgammon: profile.ladderPointsBackgammon,
-      ladders: profile.ladderByGame,
-      token,
-      isAdmin: isAdminUser(username),
-    });
-  }
-
-  if (urlPath === "/api/login") {
-    console.log("[ADVIN_DIAG] login attempt user=" + String(body?.username || "").trim());
-    const usernameInput = String(body?.username || "").trim();
-    const password = String(body?.password || "");
-    const key = normalizeUserKey(usernameInput);
-
-    const store = loadUsersStore();
-    const user = store.users[key];
-    if (!user) {
-      console.warn("[ADVIN_DIAG] login user not found key=" + key + " usersCount=" + Object.keys(store.users || {}).length);
-    }
-    if (!user || !(await verifySecret(password, user.passwordHash))) {
-      return sendJson(res, 401, { error: "نام کاربری یا رمز عبور اشتباه است." });
-    }
-    const ban = getActiveBan(user.username);
-    if (ban) {
-      return sendJson(res, 403, { error: formatBanMessageFa(ban) });
-    }
-
-    const token = issueToken(user.username);
-    const profile = buildUserProfile(user);
-    return sendJson(res, 200, {
-      username: user.username,
-      uid: user.uid ?? null,
-      level: profile.level,
-      xp: profile.xp,
-      nextLevelXp: profile.nextLevelXp,
-      xpPct: profile.xpPct,
-      onlinePoints: profile.onlinePoints,
-      ladderPoints: profile.ladderPoints,
-      ladderPointsHokm2: profile.ladderPointsHokm2,
-      ladderPointsQuiz: profile.ladderPointsQuiz,
-      ladderPointsBackgammon: profile.ladderPointsBackgammon,
-      ladders: profile.ladderByGame,
-      token,
-      isAdmin: isAdminUser(user.username),
-    });
-  }
-
-  if (urlPath === "/api/recover") {
-    const usernameInput = String(body?.username || "").trim();
-    const answers = Array.isArray(body?.answers) ? body.answers : [];
-    const newPassword = String(body?.newPassword || "");
-    const key = normalizeUserKey(usernameInput);
-
-    if (newPassword.length < 4) {
-      return sendJson(res, 400, { error: "رمز عبور جدید باید حداقل ۴ کاراکتر باشد." });
-    }
-
-    const store = loadUsersStore();
-    const user = store.users[key];
-    if (!user || !Array.isArray(user.answerHashes) || user.answerHashes.length < 3) {
-      return sendJson(res, 404, { error: "اکانت یا سوال‌های امنیتی یافت نشد." });
-    }
-
-    const now = Date.now();
-    if (user.lockUntil && now < user.lockUntil) {
-      return sendJson(res, 429, { error: "تلاش‌های ناموفق زیاد بود؛ چند دقیقه دیگر امتحان کنید." });
-    }
-
-    const normAnswers = answers.slice(0, 3).map(normalizeAnswer);
-    let allMatch = normAnswers.length === 3;
-    if (allMatch) {
-      for (let i = 0; i < 3; i++) {
-        if (!(await verifySecret(normAnswers[i], user.answerHashes[i]))) {
-          allMatch = false;
-          break;
-        }
-      }
-    }
-
-    if (!allMatch) {
-      await withUsersLock(() => {
-        const s = loadUsersStore();
-        const u = s.users[key];
-        if (!u) return;
-        u.failedRecoveries = (u.failedRecoveries || 0) + 1;
-        if (u.failedRecoveries >= 5) {
-          u.lockUntil = now + 10 * 60 * 1000;
-          u.failedRecoveries = 0;
-        }
-        saveUsersStore(s);
-      });
-      return sendJson(res, 401, { error: "جواب یک یا چند سوال امنیتی اشتباه است." });
-    }
-
-    const newPasswordHash = await hashSecret(newPassword);
-    await withUsersLock(() => {
-      const s = loadUsersStore();
-      const u = s.users[key];
-      if (!u) return;
-      u.passwordHash = newPasswordHash;
-      u.failedRecoveries = 0;
-      u.lockUntil = 0;
-      saveUsersStore(s);
-    });
-
-    for (const [tok, sess] of sessions.entries()) {
-      if (normalizeUserKey(sess.username) === key) sessions.delete(tok);
-    }
-
-    return sendJson(res, 200, { ok: true });
-  }
-
-  
 // --- aDvin Game Social (Friend Requests, Friends, Private Chat, Presence) ---
 const socialStorePath = path.join(DATA_DIR, "social_store.json");
 const socialPresence = new Map();
@@ -3139,18 +2683,490 @@ function handleRosterDecision(res, me, body) {
   return sendJson(res, 200, { ok: true, action });
 }
 
-if (req.method === "GET" && (urlPath === "/api/roster/directory" || urlPath === "/api/users/search")) {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
-  return await handleRosterDirectory(req, res, me);
-}
 
-if (req.method === "GET" && (urlPath === "/api/roster" || urlPath === "/api/friends")) {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
-  return handleRosterSnapshot(res, me);
-}
 
+async function handleApiRoute(req, res, urlPath) {
+  try {
+    return await _handleApiRouteInner(req, res, urlPath);
+  } catch (err) {
+    console.error("[ADVIN_ERR] handleApiRoute:", urlPath, err && (err.stack || err.message || err));
+    if (!res.headersSent) {
+      return sendJson(res, 500, { error: "خطای داخلی سرور در پردازش درخواست." });
+    }
+  }
+}
+async function _handleApiRouteInner(req, res, urlPath) {
+  if (urlPath === "/api/friends" || urlPath === "/api/users/search") { console.log("[SOCIAL_API]", req.method, urlPath); }
+  if (req.method === "HEAD" && (urlPath === "/api/friends" || urlPath === "/api/users/search")) {
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (req.method === "POST" && urlPath === "/api/client-error") {
+    try {
+      const body = await readJsonBody(req, 32 * 1024);
+      appendAppErrorLog(body?.source || "client", body?.message || "client error", {
+        page: String(body?.page || ""),
+        line: body?.line || 0,
+        col: body?.col || 0,
+        stack: String(body?.stack || "").slice(0, 1500),
+        roomId: String(body?.roomId || ""),
+        hostCode: String(body?.hostCode || ""),
+        username: String(body?.username || ""),
+      });
+      return sendJson(res, 200, { ok: true });
+    } catch {
+      return sendJson(res, 400, { ok: false });
+    }
+  }
+
+  const historyMatch = urlPath.match(/^\/api\/players\/([^/]+)\/history$/);
+  if (req.method === "GET" && historyMatch) {
+    const rawName = decodeURIComponent(historyMatch[1] || "").trim();
+    const key = normalizeUserKey(rawName);
+    const limit = Math.max(
+      1,
+      Math.min(50, Number(new URL(req.url, "http://localhost").searchParams.get("limit")) || 30)
+    );
+
+    const store = loadUsersStore();
+    const user = store.users?.[key] || null;
+    if (!user) {
+      return sendJson(res, 404, { error: "کاربر پیدا نشد یا مهمان است." });
+    }
+
+    const profile = buildUserProfile(user);
+    const userLadders = ensureUserGameLadders(user);
+    const playerLadder = {
+      hokm: {
+        points: Number(userLadders.hokm.points) || 1000,
+        wins: Number(userLadders.hokm.wins) || 0,
+        losses: Number(userLadders.hokm.losses) || 0,
+        season: Math.max(1, Number(userLadders.hokm.season) || 1),
+      },
+      hokm2: {
+        points: Number(userLadders.hokm2.points) || 1000,
+        wins: Number(userLadders.hokm2.wins) || 0,
+        losses: Number(userLadders.hokm2.losses) || 0,
+        season: Math.max(1, Number(userLadders.hokm2.season) || 1),
+      },
+      quiz: {
+        points: Number(userLadders.quiz.points) || 1000,
+        wins: Number(userLadders.quiz.wins) || 0,
+        losses: Number(userLadders.quiz.losses) || 0,
+        season: Math.max(1, Number(userLadders.quiz.season) || 1),
+      },
+      backgammon: {
+        points: Number(userLadders.backgammon.points) || 1000,
+        wins: Number(userLadders.backgammon.wins) || 0,
+        losses: Number(userLadders.backgammon.losses) || 0,
+        season: Math.max(1, Number(userLadders.backgammon.season) || 1),
+      },
+    };
+    let matches = [];
+
+    if (dbReady && process.env.DATABASE_URL) {
+      try {
+        const q = await pool.query(
+          `
+          SELECT summary_json, won, total_tricks, match_earned_score, delta_xp, ladder_delta, ladder_points_after, created_at
+          FROM match_history
+          WHERE username_key = $1
+          ORDER BY created_at DESC, id DESC
+          LIMIT $2
+          `,
+          [key, limit]
+        );
+        matches = q.rows.map((r) => ({
+          ...(r.summary_json || {}),
+          won: Boolean(r.won),
+          totalTricks: Number(r.total_tricks || 0),
+          matchEarnedScore: Number(r.match_earned_score || 0),
+          deltaXp: Number(r.delta_xp || 0),
+          ladderDelta: Number(r.ladder_delta || 0),
+          ladderPointsAfter: Number(r.ladder_points_after || profile.ladderPoints),
+          createdAt: Number(r.created_at || 0),
+        }));
+      } catch (err) {
+        console.error("GET /api/players/:username/history Postgres error:", err.message);
+      }
+    }
+
+    if (!matches.length && Array.isArray(user.matchHistory)) {
+      matches = user.matchHistory.slice(0, limit);
+    }
+
+    return sendJson(res, 200, {
+      player: {
+        username: user.username,
+        uid: user.uid ?? null,
+        isAdmin: isAdminUser(user.username),
+        wins: playerLadder.hokm.wins,
+        losses: playerLadder.hokm.losses,
+        winsHokm2: playerLadder.hokm2.wins,
+        lossesHokm2: playerLadder.hokm2.losses,
+        ladderPointsHokm2: playerLadder.hokm2.points,
+        winsQuiz: playerLadder.quiz.wins,
+        lossesQuiz: playerLadder.quiz.losses,
+        ladderPointsQuiz: playerLadder.quiz.points,
+        winsBackgammon: playerLadder.backgammon.wins,
+        lossesBackgammon: playerLadder.backgammon.losses,
+        ladderPointsBackgammon: playerLadder.backgammon.points,
+        ladders: playerLadder,
+        ...profile,
+      },
+      matches,
+    });
+  }
+
+  if (req.method === "GET" && urlPath === "/api/ladder") {
+    const reqUrl = new URL(req.url, "http://localhost");
+    const game = normalizeLadderGame(reqUrl.searchParams.get("game"));
+    const sort = normalizeLadderSort(reqUrl.searchParams.get("sort"));
+
+    const store = loadUsersStore();
+    const localMap = new Map();
+    for (const u of Object.values(store.users || {})) {
+      if (u && u.username) {
+        localMap.set(normalizeUserKey(u.username), u);
+      }
+    }
+
+    let rows = [];
+    if (dbReady && process.env.DATABASE_URL && game === "hokm" && sort === "ladder") {
+      try {
+        const result = await pool.query(`
+          SELECT username, uid, level, xp, ladder_points, wins, losses, updated_at
+          FROM players
+          ORDER BY ladder_points DESC, wins DESC, xp DESC
+          LIMIT 100
+        `);
+        rows = result.rows.map((r) => {
+          const localUser = localMap.get(normalizeUserKey(r.username));
+          const computed = computeUserScores(
+            localUser || {
+              username: r.username,
+              level: r.level,
+              xp: r.xp,
+              onlinePoints: 0,
+              ladderPoints: r.ladder_points,
+              wins: r.wins,
+              losses: r.losses,
+            },
+            game
+          );
+          return {
+            username: r.username,
+            uid: r.uid ?? localUser?.uid ?? null,
+            ...computed,
+            updated_at: Number(r.updated_at || 0),
+          };
+        });
+      } catch (err) {
+        console.error("GET /api/ladder Postgres error:", err.message);
+      }
+    }
+
+    if (!rows.length) {
+      rows = Object.values(store.users || {}).map((u) => {
+        const computed = computeUserScores(u, game);
+        return {
+          username: u.username,
+          uid: u.uid ?? null,
+          ...computed,
+          updated_at: parseCreatedAtMs(u.createdAt),
+        };
+      });
+    }
+
+    rows.sort((a, b) => {
+      const sa = Number(a.scores?.[sort] ?? a.ladderPoints ?? 0);
+      const sb = Number(b.scores?.[sort] ?? b.ladderPoints ?? 0);
+      if (sb !== sa) return sb - sa;
+      if (sort === "online") return b.onlineSeconds - a.onlineSeconds || b.xp - a.xp;
+      if (sort === "xp") return b.level - a.level || b.ladderPoints - a.ladderPoints;
+      if (sort === "level") return b.xp - a.xp || b.ladderPoints - a.ladderPoints;
+      return b.wins - a.wins || b.xp - a.xp;
+    });
+
+    return sendJson(res, 200, {
+      game,
+      sort,
+      games: LADDER_GAMES,
+      players: rows.slice(0, 100),
+    });
+  }
+
+  if (req.method === "GET" && urlPath === "/api/me") {
+    const token = getBearerToken(req);
+    const sess = sessions.get(token);
+    if (!sess) {
+      return sendJson(res, 401, { error: "نشست معتبر نیست." });
+    }
+    const ban = getActiveBan(sess.username);
+    if (ban) {
+      return sendJson(res, 403, { error: formatBanMessageFa(ban) });
+    }
+    flushOnlinePoints(wss, Date.now());
+    const store = loadUsersStore();
+    const user = store.users?.[normalizeUserKey(sess.username)];
+    const profile = buildUserProfile(user);
+    return sendJson(res, 200, {
+      username: sess.username,
+      uid: user?.uid ?? null,
+      level: profile.level,
+      xp: profile.xp,
+      nextLevelXp: profile.nextLevelXp,
+      xpPct: profile.xpPct,
+      onlinePoints: profile.onlinePoints,
+      ladderPoints: profile.ladderPoints,
+      ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladderPointsQuiz: profile.ladderPointsQuiz,
+      ladderPointsBackgammon: profile.ladderPointsBackgammon,
+      ladders: profile.ladderByGame,
+      isAdmin: isAdminUser(sess.username),
+    });
+  }
+
+  // --- Social GET endpoints (must be before non-POST 405 guard) ---
+  if (req.method === "GET" && (urlPath === "/api/roster/directory" || urlPath === "/api/users/search")) {
+    const me = requireSessionUser(req, res);
+    if (!me) return;
+    return await handleRosterDirectory(req, res, me);
+  }
+
+  if (req.method === "GET" && (urlPath === "/api/roster" || urlPath === "/api/friends")) {
+    const me = requireSessionUser(req, res);
+    if (!me) return;
+    return handleRosterSnapshot(res, me);
+  }
+
+  if (req.method === "GET" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
+    const me = requireSessionUser(req, res);
+    if (!me) return;
+    const urlObj = new URL(req.url || "/", "http://localhost");
+    const withUser = String(urlObj.searchParams.get("with") || "").trim();
+    const key = pairBucketKey(me, withUser);
+    const store = loadSocialStore();
+    const messages = Array.isArray(store.chats?.[key]) ? store.chats[key] : [];
+    return sendJson(res, 200, { messages: messages.slice(-100) });
+  }
+
+  if (req.method !== "POST") {
+    return sendJson(res, 405, { error: "متد مجاز نیست." });
+  }
+
+  if (urlPath === "/api/logout") {
+    const token = getBearerToken(req);
+    if (token) sessions.delete(token);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    if (err.message === "BODY_TOO_LARGE") {
+      return sendJson(res, 413, { error: "حجم درخواست بیش از حد مجاز است." });
+    }
+    return sendJson(res, 400, { error: "فرمت JSON نامعتبر است." });
+  }
+
+  if (urlPath === "/api/register") {
+    const username = String(body?.username || "").trim();
+    const password = String(body?.password || "");
+    const answers = Array.isArray(body?.answers) ? body.answers : [];
+
+    if (username.length < 2 || username.length > 20) {
+      return sendJson(res, 400, { error: "نام کاربری باید بین ۲ تا ۲۰ کاراکتر باشد." });
+    }
+    if (password.length < 4) {
+      return sendJson(res, 400, { error: "رمز عبور باید حداقل ۴ کاراکتر باشد." });
+    }
+
+    const normAnswers = answers.slice(0, 3).map(normalizeAnswer);
+    if (normAnswers.length < 3 || normAnswers.some((a) => a.length < 1)) {
+      return sendJson(res, 400, { error: "هر ۳ سوال امنیتی را باید جواب بدهید." });
+    }
+
+    const key = normalizeUserKey(username);
+    const regResult = await withUsersLock(async () => {
+      const store = loadUsersStore();
+      if (store.users[key]) {
+        return { conflict: true };
+      }
+      const passwordHash = await hashSecret(password);
+      const answerHashes = [];
+      for (const a of normAnswers) answerHashes.push(await hashSecret(a));
+      if (store.users[key]) {
+        return { conflict: true };
+      }
+      const uid = store.nextUid;
+      store.nextUid = uid + 1;
+      store.users[key] = {
+        uid,
+        level: 1,
+        xp: 0,
+        onlinePoints: 0,
+        ladderPoints: 1000,
+        wins: 0,
+        losses: 0,
+        gameLadders: {
+          hokm: { points: 1000, wins: 0, losses: 0, season: 1 },
+          hokm2: { points: 1000, wins: 0, losses: 0, season: 1 },
+          quiz: { points: 1000, wins: 0, losses: 0, season: 1 },
+          backgammon: { points: 1000, wins: 0, losses: 0, season: 1 },
+        },
+        matchHistory: [],
+        username,
+        passwordHash,
+        answerHashes,
+        failedRecoveries: 0,
+        lockUntil: 0,
+        createdAt: new Date().toISOString(),
+      };
+      saveUsersStore(store);
+      return { conflict: false, uid, user: store.users[key] };
+    });
+
+    if (regResult.conflict) {
+      return sendJson(res, 409, { error: "این نام کاربری قبلاً ثبت شده است." });
+    }
+
+    upsertPlayerToPostgres({
+      username,
+      uid: regResult.uid,
+      level: 1,
+      xp: 0,
+      ladderPoints: 1000,
+      wins: 0,
+      losses: 0,
+    }).catch(() => {});
+
+    const token = issueToken(username);
+    const profile = buildUserProfile(regResult.user);
+    return sendJson(res, 201, {
+      username,
+      uid: regResult.uid,
+      level: profile.level,
+      xp: profile.xp,
+      nextLevelXp: profile.nextLevelXp,
+      xpPct: profile.xpPct,
+      onlinePoints: profile.onlinePoints,
+      ladderPoints: profile.ladderPoints,
+      ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladderPointsQuiz: profile.ladderPointsQuiz,
+      ladderPointsBackgammon: profile.ladderPointsBackgammon,
+      ladders: profile.ladderByGame,
+      token,
+      isAdmin: isAdminUser(username),
+    });
+  }
+
+  if (urlPath === "/api/login") {
+    console.log("[ADVIN_DIAG] login attempt user=" + String(body?.username || "").trim());
+    const usernameInput = String(body?.username || "").trim();
+    const password = String(body?.password || "");
+    const key = normalizeUserKey(usernameInput);
+
+    const store = loadUsersStore();
+    const user = store.users[key];
+    if (!user) {
+      console.warn("[ADVIN_DIAG] login user not found key=" + key + " usersCount=" + Object.keys(store.users || {}).length);
+    }
+    if (!user || !(await verifySecret(password, user.passwordHash))) {
+      return sendJson(res, 401, { error: "نام کاربری یا رمز عبور اشتباه است." });
+    }
+    const ban = getActiveBan(user.username);
+    if (ban) {
+      return sendJson(res, 403, { error: formatBanMessageFa(ban) });
+    }
+
+    const token = issueToken(user.username);
+    const profile = buildUserProfile(user);
+    return sendJson(res, 200, {
+      username: user.username,
+      uid: user.uid ?? null,
+      level: profile.level,
+      xp: profile.xp,
+      nextLevelXp: profile.nextLevelXp,
+      xpPct: profile.xpPct,
+      onlinePoints: profile.onlinePoints,
+      ladderPoints: profile.ladderPoints,
+      ladderPointsHokm2: profile.ladderPointsHokm2,
+      ladderPointsQuiz: profile.ladderPointsQuiz,
+      ladderPointsBackgammon: profile.ladderPointsBackgammon,
+      ladders: profile.ladderByGame,
+      token,
+      isAdmin: isAdminUser(user.username),
+    });
+  }
+
+  if (urlPath === "/api/recover") {
+    const usernameInput = String(body?.username || "").trim();
+    const answers = Array.isArray(body?.answers) ? body.answers : [];
+    const newPassword = String(body?.newPassword || "");
+    const key = normalizeUserKey(usernameInput);
+
+    if (newPassword.length < 4) {
+      return sendJson(res, 400, { error: "رمز عبور جدید باید حداقل ۴ کاراکتر باشد." });
+    }
+
+    const store = loadUsersStore();
+    const user = store.users[key];
+    if (!user || !Array.isArray(user.answerHashes) || user.answerHashes.length < 3) {
+      return sendJson(res, 404, { error: "اکانت یا سوال‌های امنیتی یافت نشد." });
+    }
+
+    const now = Date.now();
+    if (user.lockUntil && now < user.lockUntil) {
+      return sendJson(res, 429, { error: "تلاش‌های ناموفق زیاد بود؛ چند دقیقه دیگر امتحان کنید." });
+    }
+
+    const normAnswers = answers.slice(0, 3).map(normalizeAnswer);
+    let allMatch = normAnswers.length === 3;
+    if (allMatch) {
+      for (let i = 0; i < 3; i++) {
+        if (!(await verifySecret(normAnswers[i], user.answerHashes[i]))) {
+          allMatch = false;
+          break;
+        }
+      }
+    }
+
+    if (!allMatch) {
+      await withUsersLock(() => {
+        const s = loadUsersStore();
+        const u = s.users[key];
+        if (!u) return;
+        u.failedRecoveries = (u.failedRecoveries || 0) + 1;
+        if (u.failedRecoveries >= 5) {
+          u.lockUntil = now + 10 * 60 * 1000;
+          u.failedRecoveries = 0;
+        }
+        saveUsersStore(s);
+      });
+      return sendJson(res, 401, { error: "جواب یک یا چند سوال امنیتی اشتباه است." });
+    }
+
+    const newPasswordHash = await hashSecret(newPassword);
+    await withUsersLock(() => {
+      const s = loadUsersStore();
+      const u = s.users[key];
+      if (!u) return;
+      u.passwordHash = newPasswordHash;
+      u.failedRecoveries = 0;
+      u.lockUntil = 0;
+      saveUsersStore(s);
+    });
+
+    for (const [tok, sess] of sessions.entries()) {
+      if (normalizeUserKey(sess.username) === key) sessions.delete(tok);
+    }
+
+    return sendJson(res, 200, { ok: true });
+  }
+
+  
 if (req.method === "POST" && (urlPath === "/api/roster/invite" || urlPath === "/api/friends/request" || urlPath === "/api/friends/add")) {
   const me = requireSessionUser(req, res);
   if (!me) return;
@@ -3161,17 +3177,6 @@ if (req.method === "POST" && (urlPath === "/api/roster/decision" || urlPath === 
   const me = requireSessionUser(req, res);
   if (!me) return;
   return handleRosterDecision(res, me, body);
-}
-
-if (req.method === "GET" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
-  const urlObj = new URL(req.url || "/", "http://localhost");
-  const withUser = String(urlObj.searchParams.get("with") || "").trim();
-  const key = pairBucketKey(me, withUser);
-  const store = loadSocialStore();
-  const messages = Array.isArray(store.chats?.[key]) ? store.chats[key] : [];
-  return sendJson(res, 200, { messages: messages.slice(-100) });
 }
 
 if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
