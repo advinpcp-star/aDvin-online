@@ -2972,136 +2972,108 @@ async function collectAllKnownUsernames() {
   return out;
 }
 
-async function findUserRecord(usernameInput) {
-  const raw = String(usernameInput || "").trim();
-  const targetKey = normalizeUserKey(raw);
-  const targetNorm = normalizeSearchText(raw);
-  if (!targetKey && !targetNorm) return null;
+async function resolveRosterUser(queryText) {
+  const raw = String(queryText || "").trim();
+  const key = normalizeUserKey(raw);
+  const norm = normalizeSearchText(raw);
+  if (!key && !norm) return null;
 
   const usersStore = loadUsersStore();
   const usersMap = usersStore.users || {};
 
-  if (targetKey && usersMap[targetKey] && usersMap[targetKey].username) {
-    return usersMap[targetKey];
-  }
+  if (key && usersMap[key]?.username) return usersMap[key];
   for (const [k, v] of Object.entries(usersMap)) {
-    const uname = (v && v.username) || k;
-    if ((targetKey && normalizeUserKey(uname) === targetKey) ||
-        (targetNorm && normalizeSearchText(uname) === targetNorm)) {
-      return v && v.username ? v : { username: uname };
+    const uname = v?.username || k;
+    if ((key && normalizeUserKey(uname) === key) || (norm && normalizeSearchText(uname) === norm)) {
+      return v?.username ? v : { username: uname };
     }
   }
   for (const sess of sessions.values()) {
     if (!sess?.username) continue;
-    if ((targetKey && normalizeUserKey(sess.username) === targetKey) ||
-        (targetNorm && normalizeSearchText(sess.username) === targetNorm)) {
+    if ((key && normalizeUserKey(sess.username) === key) || (norm && normalizeSearchText(sess.username) === norm)) {
       return { username: sess.username };
     }
   }
   if (process.env.DATABASE_URL && typeof pool !== "undefined" && pool) {
     try {
-      const res = await pool.query(
+      const r = await pool.query(
         `SELECT username FROM players WHERE LOWER(TRIM(username)) = $1 LIMIT 1`,
-        [targetKey || targetNorm]
+        [key || norm]
       );
-      if (res.rows?.[0]?.username) {
-        return { username: res.rows[0].username };
-      }
+      if (r.rows?.[0]?.username) return { username: r.rows[0].username };
     } catch {}
   }
   return null;
 }
 
-function getFriendPairKey(a, b) {
-  const ka = normalizeUserKey(a);
-  const kb = normalizeUserKey(b);
-  return [ka, kb].sort().join("::");
+function pairBucketKey(a, b) {
+  return [normalizeUserKey(a), normalizeUserKey(b)].sort().join("::");
 }
 
-if (req.method === "GET" && urlPath === "/api/users/search") {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
-  const reqUrlObj = new URL(req.url || "/", "http://localhost");
-  const q = String(reqUrlObj.searchParams.get("q") || "").trim();
+async function handleRosterDirectory(req, res, me) {
+  const urlObj = new URL(req.url || "/", "http://localhost");
+  const q = String(urlObj.searchParams.get("q") || "").trim();
   const qKey = normalizeUserKey(q);
   const qNorm = normalizeSearchText(q);
   const myKey = normalizeUserKey(me);
-
-  const allUsers = (await collectAllKnownUsernames()).filter((u) => normalizeUserKey(u) !== myKey);
-  const filtered = (qKey || qNorm)
-    ? allUsers.filter((u) => {
+  const poolNames = (await collectAllKnownUsernames()).filter((u) => normalizeUserKey(u) !== myKey);
+  const users = (qKey || qNorm)
+    ? poolNames.filter((u) => {
         const uKey = normalizeUserKey(u);
         const uNorm = normalizeSearchText(u);
         return (qKey && uKey.includes(qKey)) ||
                (qNorm && uNorm.includes(qNorm)) ||
                u.toLowerCase().includes(q.toLowerCase());
       })
-    : allUsers;
-
-  return sendJson(res, 200, { users: filtered.slice(0, 25) });
+    : poolNames;
+  return sendJson(res, 200, { users: users.slice(0, 30) });
 }
 
-if (req.method === "GET" && urlPath === "/api/friends") {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
+function handleRosterSnapshot(res, me) {
   const store = loadSocialStore();
   store.friends = store.friends || {};
   store.requests = store.requests || {};
   const myKey = normalizeUserKey(me);
-
   const friendNames = Array.isArray(store.friends[myKey]) ? store.friends[myKey] : [];
   const incomingRequests = [];
   const outgoingRequests = [];
 
-  for (const [toKey, reqList] of Object.entries(store.requests)) {
-    if (!Array.isArray(reqList)) continue;
+  for (const [toKey, list] of Object.entries(store.requests)) {
+    if (!Array.isArray(list)) continue;
     if (normalizeUserKey(toKey) === myKey) {
-      for (const item of reqList) {
-        const fromName = typeof item === "string" ? item : item?.from;
-        if (!fromName) continue;
-        incomingRequests.push({
-          from: fromName,
-          status: item?.status || "pending",
-          at: item?.at || Date.now(),
-        });
+      for (const item of list) {
+        const from = typeof item === "string" ? item : item?.from;
+        if (from) incomingRequests.push({ from, status: item?.status || "pending", at: item?.at || Date.now() });
       }
     } else {
-      for (const item of reqList) {
-        const fromName = typeof item === "string" ? item : item?.from;
-        if (fromName && normalizeUserKey(fromName) === myKey) {
-          outgoingRequests.push({
-            to: toKey,
-            status: item?.status || "pending",
-            at: item?.at || Date.now(),
-          });
+      for (const item of list) {
+        const from = typeof item === "string" ? item : item?.from;
+        if (from && normalizeUserKey(from) === myKey) {
+          outgoingRequests.push({ to: toKey, status: item?.status || "pending", at: item?.at || Date.now() });
         }
       }
     }
   }
 
   return sendJson(res, 200, {
-    friends: friendNames.map((u) => ({
-      username: u,
-      status: (store.presence && store.presence[normalizeUserKey(u)]) ||
-              socialPresence.get(normalizeUserKey(u)) ||
-              "online",
+    friends: friendNames.map((username) => ({
+      username,
+      status: store.presence?.[normalizeUserKey(username)] || socialPresence.get(normalizeUserKey(username)) || "online",
     })),
     incomingRequests,
     outgoingRequests,
   });
 }
 
-if (req.method === "POST" && (urlPath === "/api/friends/request" || urlPath === "/api/friends/add")) {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
-  const targetInput = String(body?.username || "").trim();
-  const targetUser = await findUserRecord(targetInput);
-  if (!targetUser) return sendJson(res, 404, { error: "کاربر پیدا نشد." });
+async function handleRosterInvite(req, res, me, body) {
+  const targetName = String(body?.username || body?.target || "").trim();
+  const target = await resolveRosterUser(targetName);
+  if (!target) return sendJson(res, 404, { error: "کاربر پیدا نشد." });
 
   const myKey = normalizeUserKey(me);
-  const targetKey = normalizeUserKey(targetUser.username);
+  const targetKey = normalizeUserKey(target.username);
   if (!targetKey || myKey === targetKey) {
-    return sendJson(res, 400, { error: "نمی‌توانید به خودتان درخواست بدهید." });
+    return sendJson(res, 400, { error: "امکان ارسال دعوت به خودتان وجود ندارد." });
   }
 
   const store = loadSocialStore();
@@ -3109,23 +3081,20 @@ if (req.method === "POST" && (urlPath === "/api/friends/request" || urlPath === 
   store.requests = store.requests || {};
   store.friends[myKey] = Array.isArray(store.friends[myKey]) ? store.friends[myKey] : [];
   if (store.friends[myKey].some((u) => normalizeUserKey(u) === targetKey)) {
-    return sendJson(res, 409, { error: "این کاربر در لیست دوستان شماست." });
+    return sendJson(res, 409, { error: "این کاربر در لیست شماست." });
   }
 
   store.requests[targetKey] = Array.isArray(store.requests[targetKey]) ? store.requests[targetKey] : [];
-  const exists = store.requests[targetKey].some((r) => normalizeUserKey(r?.from || r) === myKey);
-  if (exists) {
-    return sendJson(res, 409, { error: "قبلاً درخواست دوستی فرستاده‌اید." });
+  if (store.requests[targetKey].some((r) => normalizeUserKey(r?.from || r) === myKey)) {
+    return sendJson(res, 409, { error: "دعوت قبلاً ثبت شده است." });
   }
 
   store.requests[targetKey].push({ from: me, status: "pending", at: Date.now() });
   saveSocialStore(store);
-  return sendJson(res, 200, { ok: true, sentRequest: true, to: targetUser.username });
+  return sendJson(res, 200, { ok: true, invited: target.username });
 }
 
-if (req.method === "POST" && urlPath === "/api/friends/respond") {
-  const me = requireSessionUser(req, res);
-  if (!me) return;
+function handleRosterDecision(res, me, body) {
   const fromInput = String(body?.from || "").trim();
   const action = body?.action === "accept" ? "accept" : (body?.action === "decline" ? "decline" : "");
   const fromKey = normalizeUserKey(fromInput);
@@ -3137,52 +3106,72 @@ if (req.method === "POST" && urlPath === "/api/friends/respond") {
   const myKey = normalizeUserKey(me);
   const list = Array.isArray(store.requests[myKey]) ? store.requests[myKey] : [];
   const idx = list.findIndex((r) => normalizeUserKey(r?.from || r) === fromKey);
-  if (idx === -1) return sendJson(res, 404, { error: "درخواستی پیدا نشد." });
+  if (idx === -1) return sendJson(res, 404, { error: "دعوتی پیدا نشد." });
 
-  const reqObj = list[idx];
-  const senderName = (typeof reqObj === "object" && reqObj?.from) || fromInput;
+  const entry = list[idx];
+  const sender = (typeof entry === "object" && entry?.from) || fromInput;
   list.splice(idx, 1);
   store.requests[myKey] = list;
 
   if (action === "accept") {
     store.friends[myKey] = Array.isArray(store.friends[myKey]) ? store.friends[myKey] : [];
-    if (!store.friends[myKey].some((u) => normalizeUserKey(u) === fromKey)) {
-      store.friends[myKey].push(senderName);
-    }
+    if (!store.friends[myKey].some((u) => normalizeUserKey(u) === fromKey)) store.friends[myKey].push(sender);
     store.friends[fromKey] = Array.isArray(store.friends[fromKey]) ? store.friends[fromKey] : [];
-    if (!store.friends[fromKey].some((u) => normalizeUserKey(u) === myKey)) {
-      store.friends[fromKey].push(me);
-    }
+    if (!store.friends[fromKey].some((u) => normalizeUserKey(u) === myKey)) store.friends[fromKey].push(me);
   }
   saveSocialStore(store);
   return sendJson(res, 200, { ok: true, action });
 }
 
-if (req.method === "GET" && urlPath === "/api/friends/chat") {
+if (req.method === "GET" && (urlPath === "/api/roster/directory" || urlPath === "/api/users/search")) {
   const me = requireSessionUser(req, res);
   if (!me) return;
-  const reqUrlObj = new URL(req.url || "/", "http://localhost");
-  const withUser = String(reqUrlObj.searchParams.get("with") || "").trim();
-  const pairKey = getFriendPairKey(me, withUser);
-  const store = loadSocialStore();
-  const msgs = (store.chats && Array.isArray(store.chats[pairKey])) ? store.chats[pairKey] : [];
-  return sendJson(res, 200, { messages: msgs.slice(-100) });
+  return await handleRosterDirectory(req, res, me);
 }
 
-if (req.method === "POST" && urlPath === "/api/friends/chat") {
+if (req.method === "GET" && (urlPath === "/api/roster" || urlPath === "/api/friends")) {
   const me = requireSessionUser(req, res);
   if (!me) return;
-  const toUser = String(body?.to || "").trim();
+  return handleRosterSnapshot(res, me);
+}
+
+if (req.method === "POST" && (urlPath === "/api/roster/invite" || urlPath === "/api/friends/request" || urlPath === "/api/friends/add")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return await handleRosterInvite(req, res, me, body);
+}
+
+if (req.method === "POST" && (urlPath === "/api/roster/decision" || urlPath === "/api/friends/respond")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  return handleRosterDecision(res, me, body);
+}
+
+if (req.method === "GET" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const urlObj = new URL(req.url || "/", "http://localhost");
+  const withUser = String(urlObj.searchParams.get("with") || "").trim();
+  const key = pairBucketKey(me, withUser);
+  const store = loadSocialStore();
+  const messages = Array.isArray(store.chats?.[key]) ? store.chats[key] : [];
+  return sendJson(res, 200, { messages: messages.slice(-100) });
+}
+
+if (req.method === "POST" && (urlPath === "/api/roster/dm" || urlPath === "/api/friends/chat")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const to = String(body?.to || "").trim();
   const text = String(body?.text || "").trim();
-  if (!toUser || !text) return sendJson(res, 400, { error: "پیام خالی است." });
-  const pairKey = getFriendPairKey(me, toUser);
+  if (!to || !text) return sendJson(res, 400, { error: "پیام خالی است." });
+  const key = pairBucketKey(me, to);
   const store = loadSocialStore();
   store.chats = store.chats || {};
-  store.chats[pairKey] = Array.isArray(store.chats[pairKey]) ? store.chats[pairKey] : [];
-  const msg = { from: me, to: toUser, text: text.slice(0, 1000), at: Date.now() };
-  store.chats[pairKey].push(msg);
+  store.chats[key] = Array.isArray(store.chats[key]) ? store.chats[key] : [];
+  const message = { from: me, to, text: text.slice(0, 1000), at: Date.now() };
+  store.chats[key].push(message);
   saveSocialStore(store);
-  return sendJson(res, 200, { ok: true, message: msg });
+  return sendJson(res, 200, { ok: true, message });
 }
 
 if (req.method === "POST" && urlPath === "/api/presence") {
@@ -3341,7 +3330,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  res.setHeader("x-advin-build", "v10");
+  res.setHeader("x-advin-build", "v11");
   if (req.method === "OPTIONS") {
     res.writeHead(204);
     res.end();
@@ -3360,7 +3349,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (urlPath === "/api/friends" || urlPath === "/api/users/search" || urlPath.startsWith("/api/friends/")) {
+  if (urlPath === "/api/friends" || urlPath === "/api/users/search" || urlPath.startsWith("/api/friends/") || urlPath === "/api/roster" || urlPath.startsWith("/api/roster/")) {
     if (req.method === "HEAD") {
       return sendJson(res, 200, { ok: true });
     }
