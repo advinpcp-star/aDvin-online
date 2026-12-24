@@ -12,7 +12,6 @@
     body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#380d12,#120607 65%);color:var(--ink);display:flex;flex-direction:column}
     header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;background:rgba(20,5,7,.92);border-bottom:1px solid #6e2228}
     .brand{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .logo{background:linear-gradient(180deg,#e0252f,#7a0c12);border:1px solid #ff979d;border-radius:3px;padding:4px 12px;font-weight:900}
     .pill{background:#190608;border:1px solid #6e2b30;padding:4px 9px;border-radius:3px;font-size:11px;font-weight:800}
     .pill.ok{border-color:#2c9e57;color:#7ef5a8}
     button{cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e}
@@ -61,6 +60,25 @@
     .xp-lose{color:#fca5a5;font-weight:800}
     input,select{background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:3px;padding:6px 8px;font-size:11px}
     @media (max-width:900px){.wrap{grid-template-columns:1fr}.teams-grid{grid-template-columns:1fr}}
+    @media (max-width:640px){
+      header{padding:8px 10px;gap:6px}
+      .wrap{padding:8px;gap:8px}
+      .card,.obs-box,.invite-box{padding:9px;border-radius:12px}
+      .seat-top{flex-wrap:wrap}
+      .seat-actions button{flex:1 1 auto}
+      .invite-row select{min-width:0;width:100%}
+      .invite-row button{flex:1 1 auto}
+      .chat-box{max-height:190px;min-height:120px}
+      .settings-modal{padding:12px;width:min(540px,96vw)}
+      .hokm-row{flex-direction:column;align-items:stretch}
+      .hokm-checks-inline{flex-wrap:wrap;overflow:visible}
+      .ctx-menu{min-width:200px;max-width:calc(100vw - 16px)}
+      .xp-table th,.xp-table td{padding:5px 6px}
+    }
+    @media (max-width:420px){
+      .seat-top{font-size:11px}
+      .obs-chip{width:100%;justify-content:space-between}
+    }
   
     .ctx-menu{
       position:fixed;z-index:9999;min-width:228px;
@@ -225,7 +243,6 @@
 <body>
   <header>
     <div class="brand">
-      <div class="logo">aDvin</div>
       <span class="pill" id="hostTitleChip">اتاق هاست</span>
       <span class="pill" id="hostCodeChip">کد: ---</span>
       <span class="pill" id="roomChip">روم: ---</span>
@@ -309,8 +326,9 @@
       var params = new URLSearchParams(location.search);
       var roomId = (params.get("room") || "").trim();
       var hostCode = (params.get("host") || "").trim();
-      var token = localStorage.getItem("mode_token") || "";
-      var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
+      var token = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
+      if(token && !localStorage.getItem("mode_token")) localStorage.setItem("mode_token", token);
+      var username = localStorage.getItem("advin_username") || localStorage.getItem("advin_user") || params.get("name") || "بازیکن";
       var isAdmin = false, isReady = false, currentHost = null, roomMembers = [], currentRoomIsAi = false;
       var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
 
@@ -345,12 +363,7 @@
       }
       function isCreator(){
         var owner = getRealHostOwner();
-        if(owner && norm(owner) === norm(username)) return true;
-        if(currentHost && Array.isArray(currentHost.players)){
-          var seat0 = currentHost.players.find(function(p){ return Number(p.seat) === 0; });
-          if(seat0 && norm(seat0.name) === norm(username)) return true;
-        }
-        return false;
+        return Boolean(owner && norm(owner) === norm(username));
       }
 
       function getHostSettings(){
@@ -641,9 +654,9 @@
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></div><div class="seat-actions"><span style="font-size:10px;color:' + (isReadySeat ? '#f3e8ff' : '#d9bfc2') + '">' + (isReadySeat ? 'آماده بازی' : 'صندلی پر است') + '</span></div>';
           } else if(isBot){
             var bName = botNames[botIdx++] || ("بات " + (s + 1));
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' + (creator && currentRoomIsAi ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
           } else {
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">خالی</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">خالی</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
           }
         }
 
@@ -961,7 +974,7 @@
         }
         var allReady = players.length >= 1 && players.every(function(p){ return Boolean(p.ready); });
         if(!allReady){ alert("همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند."); return; }
-        if(!creator){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
+        if(!isCreator()){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
         var cfg = getHostSettings();
         sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
       });
@@ -970,7 +983,8 @@
         if(!targetName) return;
         var players = (currentHost && currentHost.players) || [];
         var me = players.find(function(p){ return norm(p.name) === norm(username); });
-        var mySeat = me ? Number(me.seat) : 0;
+        if(!me){ alert("ابتدا روی یکی از صندلی‌ها بنشینید، سپس دعوت را بفرستید."); return; }
+        var mySeat = Number(me.seat);
         var partnerSeat = (mySeat === 0 || mySeat === 2) ? (mySeat === 0 ? 2 : 0) : (mySeat === 1 ? 3 : 1);
         sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: "دعوت به یاری: " + targetName + " بیا روی صندلی " + partnerSeat });
         alert("دعوت در چت روم فرستاده شد؛ از " + targetName + " بخواه روی صندلی " + partnerSeat + " بنشیند.");

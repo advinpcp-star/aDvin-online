@@ -1471,6 +1471,31 @@
       color: #cbd5e1; font-size: 14px; font-weight: 700; cursor: pointer;
     }
 
+    /* Mobile responsiveness */
+    @media (max-width: 760px) {
+      html, body { overflow: auto; }
+      .stage { padding: 8px; height: auto; min-height: 100vh; }
+      .launcher-window, .client-window { width: 100% !important; max-width: 100%; height: auto; min-height: 100vh; max-height: none; border-radius: 0; }
+      .launcher-body { padding: 16px 14px 22px; }
+      .launcher-hero { flex-direction: column-reverse; gap: 10px; text-align: center; padding: 12px; margin-bottom: 14px; }
+      .launcher-hero-text { text-align: center; }
+      .launcher-hero-title { font-size: 26px; }
+      .launcher-shield { width: 56px; height: 62px; }
+      .launcher-topbar { flex-wrap: wrap; gap: 6px; padding: 8px 10px; }
+      .status-text-row { flex-wrap: wrap; }
+      .status-text-input { width: 100%; min-width: 0; }
+      .profile-banner { flex-wrap: wrap; gap: 8px; }
+      .rail { overflow-x: auto; }
+      .sidebar, .friends-pane, .lan-pane { width: 100% !important; max-width: 100%; }
+    }
+    @media (max-width: 420px) {
+      .launcher-hero-title { font-size: 22px; }
+      .launcher-input { height: 42px; font-size: 13px; }
+      .launcher-status-row { flex-wrap: wrap; }
+      .launcher-select { min-width: 0; width: 100%; }
+      .title-brand > span { flex-wrap: wrap; }
+      .win-btns { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -1777,12 +1802,21 @@
       });
     }
 
+    function persistSession(token, username) {
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      if (username) localStorage.setItem(USER_KEY, username);
+      // Mirror the token for the lobby/game/host pages so a refresh never logs out.
+      if (token) localStorage.setItem("mode_token", token);
+      if (username) localStorage.setItem("advin_username", username);
+    }
+
     function clearStoredSession() {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
       localStorage.removeItem("mode_token");
       localStorage.removeItem("advin_username");
       localStorage.removeItem("advin_uid");
+      try { localStorage.setItem("advin_logout_signal", String(Date.now())); } catch (_) {}
     }
 
     async function api(url, body, method = "POST") {
@@ -1809,7 +1843,7 @@
     }
 
     function openClient(username) {
-      localStorage.setItem(USER_KEY, username);
+      persistSession(localStorage.getItem(TOKEN_KEY) || "", username);
       $("authStage").classList.add("hidden");
       $("clientStage").classList.remove("hidden");
       $("meName").textContent = username;
@@ -1853,7 +1887,7 @@
       try {
         const { ok, data } = await api("/api/login", { username: u, password: $("loginPass").value });
         if (!ok || !data.token) return setAuthMsg(data.error || "ورود ناموفق", true);
-        localStorage.setItem(TOKEN_KEY, data.token);
+        persistSession(data.token, data.username || u);
         if ($("rememberUserChk")?.checked) localStorage.setItem("advin_last_user", data.username || u);
         $("loginPass").value = "";
         $("loginPass").setAttribute("value", "");
@@ -1892,7 +1926,7 @@
 
     $("backupOk").onclick = () => {
       if (!pendingReg) return;
-      localStorage.setItem(TOKEN_KEY, pendingReg.token);
+      persistSession(pendingReg.token, pendingReg.username);
       const name = pendingReg.username;
       if ($("rememberUserChk")?.checked) localStorage.setItem("advin_last_user", name);
       pendingReg = null;
@@ -2025,6 +2059,13 @@
     }
 
     async function doLogout() {
+      // Close the LAN client window first; the platform logout below signs the
+      // account out everywhere.
+      try {
+        if (lanGameWindow && !lanGameWindow.closed) lanGameWindow.close();
+      } catch (_) {}
+      lanGameWindow = null;
+      try { localStorage.setItem("advin_logout_signal", String(Date.now())); } catch (_) {}
       let logoutFailed = false;
       try {
         const result = await api("/api/logout", {});
@@ -2037,6 +2078,7 @@
       activeFriend = null;
       groupBotMode = false;
       if (pollTimer) clearInterval(pollTimer);
+      if (profileLevelTimer) clearInterval(profileLevelTimer);
       $("clientStage").classList.add("hidden");
       $("authStage").classList.remove("hidden");
       showAuthForm("loginForm");
@@ -2051,29 +2093,9 @@
       };
     }
 
-    // When the tab/window closes, release the account so it can be logged in
-    // again straight away (server revokes the session on "offline" presence).
-    let sessionReleased = false;
-    function releaseSessionOnClose() {
-      if (sessionReleased) return;
-      const tok = localStorage.getItem(TOKEN_KEY);
-      if (!tok) return;
-      sessionReleased = true;
-      try {
-        fetch("/api/presence", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + tok
-          },
-          body: JSON.stringify({ status: "offline" }),
-          keepalive: true,
-          cache: "no-store"
-        }).catch(() => {});
-      } catch {}
-    }
-    window.addEventListener("pagehide", releaseSessionOnClose);
-    window.addEventListener("beforeunload", releaseSessionOnClose);
+    // Refresh / tab close must NOT log the account out. The server treats a
+    // closed tab as offline once the presence poll stops, so no unload call is
+    // needed here (and none that could race with a page refresh).
 
     $("railFriends").onclick = () => {
       $("railFriends").classList.add("active");
@@ -3826,8 +3848,13 @@
       }
       const screenWidth = Number(window.screen && window.screen.width || 1280);
       const screenHeight = Number(window.screen && window.screen.height || 800);
-      const popupWidth = Math.max(960, Math.min(screenWidth, 1280));
-      const popupHeight = Math.max(600, Math.min(screenHeight, 800));
+      const isNarrowScreen = screenWidth <= 900;
+      const popupWidth = isNarrowScreen
+        ? Math.min(screenWidth, 520)
+        : Math.max(960, Math.min(screenWidth, 1280));
+      const popupHeight = isNarrowScreen
+        ? Math.min(screenHeight, 920)
+        : Math.max(600, Math.min(screenHeight, 800));
       const popupLeft = Math.max(0, Math.round((screenWidth - popupWidth) / 2));
       const popupTop = Math.max(0, Math.round((screenHeight - popupHeight) / 2));
       const lanWindow = window.open(
@@ -3943,19 +3970,20 @@
     })();
 
     (async function restoreSession() {
-      const token = localStorage.getItem(TOKEN_KEY);
-      const username = localStorage.getItem(USER_KEY);
+      const token = localStorage.getItem(TOKEN_KEY) || localStorage.getItem("mode_token") || "";
+      const username = localStorage.getItem(USER_KEY) || localStorage.getItem("advin_username") || "";
       if (!token || !username) return;
-      if (localStorage.getItem("advin_auto_login") !== "1") {
-        clearStoredSession();
-        return;
-      }
+      // Always keep a valid session across page refresh, regardless of the
+      // "auto login" checkbox.
+      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(USER_KEY, username);
       try {
         const { ok, data } = await api("/api/me", null, "GET");
         if (!ok) {
           clearStoredSession();
           return;
         }
+        persistSession(token, data.username || username);
         openClient(data.username || username);
       } catch {
         setAuthMsg("برای بررسی نشست، اتصال به سرور برقرار نشد.", true);

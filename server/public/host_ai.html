@@ -12,7 +12,6 @@
     body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#380d12,#120607 65%);color:var(--ink);display:flex;flex-direction:column}
     header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;background:rgba(20,5,7,.92);border-bottom:1px solid #6e2228}
     .brand{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .logo{background:linear-gradient(180deg,#e0252f,#7a0c12);border:1px solid #ff979d;border-radius:3px;padding:4px 12px;font-weight:900}
     .pill{background:#190608;border:1px solid #6e2b30;padding:4px 9px;border-radius:3px;font-size:11px;font-weight:800}
     .pill.ok{border-color:#2c9e57;color:#7ef5a8}
     button{cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e}
@@ -219,6 +218,25 @@
       border-color:#7dd3fc !important;
       box-shadow:0 0 18px rgba(14,165,233,.45);
     }
+    @media (max-width:640px){
+      header{padding:8px 10px;gap:6px}
+      .wrap{padding:8px;gap:8px}
+      .card,.obs-box,.invite-box{padding:9px;border-radius:12px}
+      .seat-top{flex-wrap:wrap}
+      .seat-actions button{flex:1 1 auto}
+      .invite-row select{min-width:0;width:100%}
+      .invite-row button{flex:1 1 auto}
+      .chat-box{max-height:190px;min-height:120px}
+      .settings-modal{padding:12px;width:min(540px,96vw)}
+      .hokm-row{flex-direction:column;align-items:stretch}
+      .hokm-checks-inline{flex-wrap:wrap;overflow:visible}
+      .ctx-menu{min-width:200px;max-width:calc(100vw - 16px)}
+      .xp-table th,.xp-table td{padding:5px 6px}
+    }
+    @media (max-width:420px){
+      .seat-top{font-size:11px}
+      .obs-chip{width:100%;justify-content:space-between}
+    }
 
   </style>
 
@@ -260,7 +278,6 @@
 <body class="ai-host-theme">
   <header>
     <div class="brand">
-      <div class="logo">aDvin</div>
       <span class="pill" id="hostTitleChip">اتاق هاست</span>
       <span class="pill" id="hostCodeChip">کد: ---</span>
       <span class="pill" id="roomChip">روم: ---</span>
@@ -344,8 +361,9 @@
       var params = new URLSearchParams(location.search);
       var roomId = (params.get("room") || "").trim();
       var hostCode = (params.get("host") || "").trim();
-      var token = localStorage.getItem("mode_token") || "";
-      var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
+      var token = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
+      if(token && !localStorage.getItem("mode_token")) localStorage.setItem("mode_token", token);
+      var username = localStorage.getItem("advin_username") || localStorage.getItem("advin_user") || params.get("name") || "بازیکن";
       var isAdmin = false, isReady = false, currentHost = null, roomMembers = [], currentRoomIsAi = false;
       var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
 
@@ -380,12 +398,7 @@
       }
       function isCreator(){
         var owner = getRealHostOwner();
-        if(owner && norm(owner) === norm(username)) return true;
-        if(currentHost && Array.isArray(currentHost.players)){
-          var seat0 = currentHost.players.find(function(p){ return Number(p.seat) === 0; });
-          if(seat0 && norm(seat0.name) === norm(username)) return true;
-        }
-        return false;
+        return Boolean(owner && norm(owner) === norm(username));
       }
 
       function getHostSettings(){
@@ -675,9 +688,9 @@
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></div><div class="seat-actions"><span style="font-size:10px;color:' + (isReadySeat ? '#f3e8ff' : '#d9bfc2') + '">' + (isReadySeat ? 'آماده بازی' : 'صندلی پر است') + '</span></div>';
           } else if(isBot){
             var bName = (Array.isArray(botNames) && botNames[botIdx] ? botNames[botIdx] : ("بات " + (s + 1))); botIdx++;
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + (s !== 0 ? '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' : '') + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): ' + esc(bName) + '</span><span class="tag bot">بات</span></div><div class="seat-actions">' + '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' + (creator && currentRoomIsAi ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') + '</div>';
           } else {
-            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">خالی</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
+            el.innerHTML = '<div class="seat-top"><span>صندلی ' + s + ' (' + label + '): خالی</span><span class="tag">خالی</span></div><div class="seat-actions"><button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' + (creator && currentRoomIsAi ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') + '</div>';
           }
         }
 
@@ -713,7 +726,7 @@
 
         var totalHumans = players.length;
         var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
-        var allHumansReady = (totalHumans >= 1 && readyHumans === totalHumans) || (currentRoomIsAi && isReady);
+        var allHumansReady = (totalHumans >= 1 && readyHumans === totalHumans);
         var readyChip = byId("readyCountChip"); if(readyChip){ readyChip.textContent = "آماده: " + readyHumans + " / " + totalHumans; readyChip.className = "pill" + (allHumansReady ? " ok" : ""); }
 
         var partnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
@@ -721,9 +734,8 @@
         var partnerIsBot = !partnerPlayer && botSeats.indexOf(partnerSeat) !== -1;
         byId("statusNote").textContent = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? mySeat : "-") + " | ") + "یار فعلی شما: " + (partnerPlayer ? partnerPlayer.name : (partnerIsBot ? "بات" : "خالی")) + " | ناظرها: " + observers.length + " | بازیکنان آماده: " + readyHumans + " از " + totalHumans + (allHumansReady ? " (همه آماده‌اند؛ هاست می‌تواند شروع کند)" : " (منتظر آماده‌شدن بقیهٔ بازیکنان)");
         var hasAnyPlayer = players.length >= 1;
-        var allReadyAi = (hasAnyPlayer && players.every(function(p){ return Boolean(p.ready); })) || (Boolean(myPlayer) && isReady);
-        var isHostByName = currentHost && norm(currentHost.hostName || currentHost.hostOwner || currentHost.ownerKey || "") === norm(username);
-        var aiCanStart = Boolean(creator || isHostByName || (myPlayer && Number(myPlayer.seat) === 0) || (myPlayer && isReady));
+        var allReadyAi = (hasAnyPlayer && players.every(function(p){ return Boolean(p.ready); }));
+        var aiCanStart = Boolean(creator);
         var startBtnEl = byId("startBtn");
         var shouldEnableStart = Boolean(aiCanStart && allReadyAi);
         startBtnEl.disabled = !shouldEnableStart;
@@ -941,7 +953,6 @@
               "&ai=1&aiMode=1&mode=ai";
             location.href = "/hokm_ai.html" + q;
           }
-          if(msg.type === "ERROR" && msg.message) alert(msg.message);
         };
         ws.onclose = function(ev){
           byId("wsChip").className = "pill";
@@ -976,48 +987,22 @@
       });
       byId("startBtn").addEventListener("click", function(){
         var players = (currentHost && currentHost.players) || [];
-        var allReady = players.length === 0 ? isReady : players.every(function(p){ return Boolean(p.ready); });
-        if(!allReady && !isReady){ alert("ابتدا «آماده‌ام» را بزنید."); return; }
-        var isHostByNameClick = currentHost && norm(currentHost.hostName || currentHost.hostOwner || currentHost.ownerKey || "") === norm(username);
-        var myPlayerClick = players.find(function(p){ return norm(p.name) === norm(username); });
-        var creatorClick = Boolean(currentHost && (norm(currentHost.hostName || currentHost.hostOwner || currentHost.ownerKey || "") === norm(username) || (currentHost.code && fixedHostOwnerByCode[currentHost.code] && norm(fixedHostOwnerByCode[currentHost.code]) === norm(username))));
-        var canStartClick = Boolean(creatorClick || isHostByNameClick || (myPlayerClick && Number(myPlayerClick.seat) === 0) || (myPlayerClick && isReady));
-        if(!canStartClick){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
+        var allReady = players.length >= 1 && players.every(function(p){ return Boolean(p.ready); });
+        if(!players.length){ alert("برای شروع بازی ابتدا روی یکی از صندلی‌ها بنشینید و «آماده‌ام» را بزنید."); return; }
+        if(!allReady){ alert("همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند."); return; }
+        if(!isCreator()){ alert("فقط سازندهٔ هاست می‌تواند بازی را شروع کند."); return; }
         var cfg = getHostSettings();
-        var syncedBots = Array.isArray(currentHost && currentHost.botSeats) ? currentHost.botSeats.length : Number((currentHost && currentHost.botCount) || 0);
         startBtnEl = byId("startBtn");
         if(startBtnEl){ startBtnEl.disabled = true; startBtnEl.textContent = "در حال شروع بازی..."; }
-        var startPayload = { type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, bots: syncedBots, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials };
-        sendWs(startPayload);
-        setTimeout(function(){
-          if(leavingPage) return;
-          var sp = cfg.specials || {};
-          var mySeatClick = myPlayerClick ? Number(myPlayerClick.seat ?? 0) : 0;
-          var q = "?name=" + encodeURIComponent(username) +
-            "&admin=" + (isAdmin ? "1" : "0") +
-            "&role=player&seat=" + encodeURIComponent(mySeatClick) +
-            "&room=" + encodeURIComponent(roomId) +
-            "&host=" + encodeURIComponent(hostCode) +
-            "&bots=" + encodeURIComponent(syncedBots) +
-            "&targetScore=" + encodeURIComponent(cfg.targetScore) +
-            "&turnSec=" + encodeURIComponent(cfg.turnSec) +
-            "&ai=1&aiMode=1" +
-            "&normal=" + (sp.normal !== false ? "1" : "0") +
-            "&nars=" + (sp.nars !== false ? "1" : "0") +
-            "&tak_nars=" + (sp.tak_nars !== false ? "1" : "0") +
-            "&saras=" + (sp.saras !== false ? "1" : "0") +
-            "&mode=ai";
-          leavingPage = true;
-          cleanupTimers();
-          location.replace("/hokm_ai.html" + q);
-        }, 1200);
+        sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, targetScore: cfg.targetScore, turnSec: cfg.turnSec, specials: cfg.specials });
       });
       byId("invitePartnerBtn").addEventListener("click", function(){
         var targetName = byId("memberSelect").value;
         if(!targetName) return;
         var players = (currentHost && currentHost.players) || [];
         var me = players.find(function(p){ return norm(p.name) === norm(username); });
-        var mySeat = me ? Number(me.seat) : 0;
+        if(!me){ alert("ابتدا روی یکی از صندلی‌ها بنشینید، سپس دعوت را بفرستید."); return; }
+        var mySeat = Number(me.seat);
         var partnerSeat = (mySeat === 0 || mySeat === 2) ? (mySeat === 0 ? 2 : 0) : (mySeat === 1 ? 3 : 1);
         sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: "دعوت به یاری: " + targetName + " بیا روی صندلی " + partnerSeat });
         alert("دعوت در چت روم فرستاده شد؛ از " + targetName + " بخواه روی صندلی " + partnerSeat + " بنشیند.");

@@ -1892,7 +1892,7 @@ function isObserverOnHost(host, ws, name) {
 }
 
 function isHostCreator(host, ws, name) {
-  if (!host || !host.players || !host.players.length) return false;
+  if (!host) return false;
   const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostOwner || host.hostName || "");
   if (!ownerKey) return false;
   return Boolean(name && normalizeUserKey(name) === ownerKey);
@@ -5277,33 +5277,27 @@ function hokm4NormalizeSpecials(spRaw) {
 
 function buildAiSeatsForHost(host, creatorName, creatorWs) {
   const seats = [null, null, null, null];
-  const ownerName = String(creatorName || host.owner || host.hostName || "بازیکن").trim() || "بازیکن";
+  const botNames = Array.isArray(host.botNames) ? host.botNames : [];
+  const usedHumanSeats = new Set();
   for (const p of host.players || []) {
     if (!p) continue;
     const s = Number(p.seat);
-    if (!Number.isInteger(s) || s < 0 || s > 3 || seats[s]) continue;
+    if (!Number.isInteger(s) || s < 0 || s > 3 || usedHumanSeats.has(s)) continue;
+    usedHumanSeats.add(s);
     seats[s] = {
       seat: s,
-      name: String(p.name || ownerName || `بازیکن ${s + 1}`).trim(),
+      name: String(p.name || `بازیکن ${s + 1}`).trim() || `بازیکن ${s + 1}`,
       isBot: false,
-      isAdmin: isAdminUser(p.name || ownerName),
+      isAdmin: isAdminUser(p.name),
       ws: p.ws || null,
     };
   }
-  if (!seats[0]) {
-    seats[0] = { seat: 0, name: ownerName, isBot: false, isAdmin: isAdminUser(ownerName), ws: creatorWs || null };
-  }
-  const botSet = new Set(Array.isArray(host.botSeats) && host.botSeats.length ? host.botSeats : [1, 2, 3]);
-  const botNames = Array.isArray(host.botNames) ? host.botNames : [];
+  // Every seat without a real human is filled with a bot — no empty seats.
   let bi = 0;
-  for (let s = 1; s < 4; s++) {
+  for (let s = 0; s < 4; s++) {
     if (seats[s]) continue;
-    if (botSet.has(s)) {
-      seats[s] = { seat: s, name: botNames[bi] || `بات ${s + 1}`, isBot: true, isAdmin: false, ws: null };
-      bi++;
-    } else {
-      seats[s] = { seat: s, name: `صندلی ${s + 1}`, isBot: true, isAdmin: false, ws: null };
-    }
+    seats[s] = { seat: s, name: botNames[bi] || `بات ${s + 1}`, isBot: true, isAdmin: false, ws: null };
+    bi++;
   }
   return seats;
 }
@@ -5311,33 +5305,36 @@ function buildAiSeatsForHost(host, creatorName, creatorWs) {
 function startAiHostMatch(room, host, ws, name, msg = {}) {
   if (!room || !host) return null;
   cancelHostCleanup(room, host.code);
+  const playersIn = [];
+  const usedSeats = new Set();
+  for (const p of host.players || []) {
+    if (!p) continue;
+    const s = Number(p.seat);
+    if (!Number.isInteger(s) || s < 0 || s > 3 || usedSeats.has(s)) continue;
+    usedSeats.add(s);
+    playersIn.push(p);
+  }
+  host.players = playersIn;
+  if (!host.players.length) {
+    if (ws) send(ws, { type: "ERROR", code: "HOKM_SEAT_REQUIRED", message: "برای شروع بازی ابتدا روی یکی از صندلی‌ها بنشینید و «آماده‌ام» را بزنید." });
+    return null;
+  }
+  if (!host.players.every((p) => Boolean(p.ready))) {
+    if (ws) send(ws, { type: "ERROR", code: "HOKM_NOT_READY", message: "همهٔ بازیکنان داخل هاست باید ابتدا «آماده‌ام» را بزنند." });
+    return null;
+  }
   host.isAiHost = true;
 
-  const botCount = Math.max(1, Math.min(3, Number(msg.bots || host.botCount || 3)));
-  host.botSeats = Array.isArray(host.botSeats) && host.botSeats.length
-    ? Array.from(new Set(host.botSeats.map((s) => Number(s)).filter((s) => s >= 1 && s <= 3))).sort((a, b) => a - b)
-    : defaultBotSeatsForCount(botCount);
-  host.botCount = host.botSeats.length;
-
-  if (!Array.isArray(host.botNames) || host.botNames.length < host.botSeats.length) {
-    const cur = Array.isArray(host.botNames) ? host.botNames.slice() : [];
-    const extra = pickRandomBotNames(host.botSeats.length - cur.length, host.hostName || name);
-    host.botNames = cur.concat(extra);
-  }
+  // AI match: humans keep their chosen seats; all remaining seats become bots.
+  const botSeats = [];
+  for (let s = 0; s < 4; s++) if (!usedSeats.has(s)) botSeats.push(s);
+  host.botSeats = botSeats;
+  host.botCount = botSeats.length;
+  host.humanSlots = Math.max(1, 4 - botSeats.length);
+  host.botNames = botSeats.length ? pickRandomBotNames(botSeats.length, host.hostName || name || host.owner) : [];
+  while (host.botNames.length < botSeats.length) host.botNames.push(`بات ${host.botNames.length + 1}`);
 
   const ownerName = String(host.owner || host.creator || name || host.hostName || "بازیکن").trim() || "بازیکن";
-  if (!Array.isArray(host.players)) host.players = [];
-  const existingCreator = host.players.find((p) => Number(p.seat) === 0);
-  if (existingCreator) {
-    if (ws) existingCreator.ws = ws;
-    if (!existingCreator.name) existingCreator.name = ownerName;
-    existingCreator.ready = true;
-  } else if (ws) {
-    host.players.unshift({ seat: 0, name: ownerName, ready: true, ws });
-  } else if (!host.players.length) {
-    host.players = [{ seat: 0, name: ownerName, ready: true, ws: null }];
-  }
-
   const seats = buildAiSeatsForHost(host, ownerName, ws);
   Object.assign(host, { botSeats: host.botSeats, botCount: host.botSeats.length, isAiHost: true });
   const match = createHokm4Match(room, host, {
@@ -7096,6 +7093,7 @@ function removeFromHost(room, ws) {
   if (!host) return;
 
   const wasPlayer = host.players.some((p) => p.ws === ws);
+  const wasObserver = (host.observers || []).some((o) => o.ws === ws);
   const matchActive = Boolean(host.match && host.match.phase !== "ended");
 
   if (wasPlayer && matchActive) {
@@ -7135,6 +7133,13 @@ function removeFromHost(room, ws) {
     }
   } else if (host.match) {
     broadcastMatchState(room, host);
+  }
+  if (!wasPlayer && (wasObserver || host.players.length === 0)) {
+    const hasConnectedHuman = host.players.some((p) => p && p.ws && p.ws.readyState === 1);
+    const hasConnectedObserver = (host.observers || []).some((o) => o && o.ws && o.ws.readyState === 1);
+    if (!hasConnectedHuman && !hasConnectedObserver) {
+      scheduleHostCleanup(room, host, matchActive ? 12000 : 3000);
+    }
   }
 }
 
@@ -7752,7 +7757,7 @@ wss.on("connection", (ws, req) => {
           isAiHost: roomAiMode,
           botNames: [],
           quizConfig: qCfg,
-          players: [{ seat: 0, name, ready: true, ws }],
+          players: [],
           observers: [],
           kicked: new Set(),
           match: null,
@@ -7760,7 +7765,7 @@ wss.on("connection", (ws, req) => {
         getHostStore(room, host.isAiHost).set(code, host);
         cancelHostCleanup(room, code);
         member.hostCode = code;
-        member.ready = true;
+        member.ready = false;
         send(ws, {
           type: "HOST_CREATED",
           roomId: room.id,
@@ -7796,7 +7801,7 @@ wss.on("connection", (ws, req) => {
           isAiHost: roomAiMode,
           botNames: [],
           backgammonConfig: bgCfg,
-          players: [{ seat: 0, name, ready: true, ws }],
+          players: [],
           observers: [],
           kicked: new Set(),
           match: null,
@@ -7804,7 +7809,7 @@ wss.on("connection", (ws, req) => {
         getHostStore(room, host.isAiHost).set(code, host);
         cancelHostCleanup(room, code);
         member.hostCode = code;
-        member.ready = true;
+        member.ready = false;
         send(ws, {
           type: "HOST_CREATED",
           roomId: room.id,
@@ -7843,7 +7848,7 @@ wss.on("connection", (ws, req) => {
           isAiHost: roomAiMode,
           botNames: [],
           tttConfig: tttCfg,
-          players: [{ seat: 0, name, ready: true, ws }],
+          players: [],
           observers: [],
           kicked: new Set(),
           match: null,
@@ -7851,7 +7856,7 @@ wss.on("connection", (ws, req) => {
         getHostStore(room, tttHost.isAiHost).set(code, tttHost);
         cancelHostCleanup(room, code);
         member.hostCode = code;
-        member.ready = true;
+        member.ready = false;
         send(ws, {
           type: "HOST_CREATED",
           roomId: room.id,
@@ -7894,7 +7899,7 @@ wss.on("connection", (ws, req) => {
           botNames: [],
           msMode,
           minesweeperConfig: msCfg,
-          players: [{ seat: 0, name, ready: true, ws }],
+          players: [],
           observers: [],
           kicked: new Set(),
           match: null,
@@ -7902,7 +7907,7 @@ wss.on("connection", (ws, req) => {
         getHostStore(room, msHost.isAiHost).set(code, msHost);
         cancelHostCleanup(room, code);
         member.hostCode = code;
-        member.ready = true;
+        member.ready = false;
         send(ws, {
           type: "HOST_CREATED",
           roomId: room.id,
@@ -7952,7 +7957,7 @@ wss.on("connection", (ws, req) => {
         botSeats,
         isAiHost: botCount > 0,
         botNames,
-        players: [{ seat: 0, name, ready: true, ws }],
+        players: [],
         observers: [],
         kicked: new Set(),
         match: null,
@@ -7960,7 +7965,7 @@ wss.on("connection", (ws, req) => {
       getHostStore(room, host.isAiHost).set(code, host);
       cancelHostCleanup(room, code);
       member.hostCode = code;
-      member.ready = true;
+      member.ready = false;
 
       send(ws, {
         type: "HOST_CREATED",
@@ -8037,53 +8042,23 @@ wss.on("connection", (ws, req) => {
         });
       }
 
-      const botSet = new Set(host.botSeats || []);
-      const taken = new Set((host.players || []).map((p) => Number(p.seat)));
-      let seat = -1;
-
-      const ownerKey = normalizeUserKey(host.owner || host.creator || host.hostName || "");
-      const bgAiReserved =
-        host.game === GAME_MODE_BACKGAMMON && isRoomAiMode(room) && normalizeUserKey(name) !== ownerKey;
-      if (bgAiReserved) {
-        seat = -1;
-      } else if (normalizeUserKey(name) === ownerKey && !taken.has(0) && !botSet.has(0)) {
-        seat = 0;
-      } else {
-        host.players = host.players || [];
-        const humanSlots = Number(host.humanSlots) || Math.max(1, 4 - botSet.size);
-        const seatLimit = maxSeatsForHost(host);
-        if (host.players.length < humanSlots) {
-          for (let s = 0; s < seatLimit; s++) {
-            if (taken.has(s) || botSet.has(s)) continue;
-            seat = s;
-            break;
-          }
-        }
-      }
-
-      if (seat < 0) {
-        host.observers = Array.isArray(host.observers) ? host.observers : [];
-        removeFromHost(room, ws);
-        host.observers.push({ name, ws });
-        member.hostCode = code;
-        member.ready = false;
-
-        if (host.match) {
-          send(ws, buildMatchPayloadFor(room, host, -1, "observer"));
-        }
-        broadcastRoomState(room);
-        return;
-      }
-
+      // No auto-seating: every joiner (including the host creator) enters the
+      // host as a standing member first and chooses a seat via SET_SEAT.
       removeFromHost(room, ws);
-      host.players = host.players || [];
-      host.players.push({ seat, name, ready: false, ws });
+      host.observers = Array.isArray(host.observers) ? host.observers : [];
+      const dupObserver = host.observers.find(
+        (o) => o.ws === ws || normalizeUserKey(o.name) === normalizeUserKey(name)
+      );
+      if (dupObserver) {
+        dupObserver.ws = ws;
+      } else {
+        host.observers.push({ name, ws });
+      }
       member.hostCode = code;
       member.ready = false;
 
       if (host.match) {
-        refreshMatchSeatsForHost(host);
-        broadcastMatchState(room, host);
+        send(ws, buildMatchPayloadFor(room, host, -1, "observer"));
       }
       broadcastRoomState(room);
       return;
@@ -8277,8 +8252,10 @@ wss.on("connection", (ws, req) => {
       } else {
         me.seat = targetSeat;
         me.ws = ws;
+        me.ready = false;
       }
       member.hostCode = code;
+      member.ready = false;
 
       if (host.match) {
         refreshMatchSeatsForHost(host);
@@ -8312,8 +8289,7 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "قرار دادن یا حذف بات فقط در اتاق‌های AI مجاز است." });
       }
       const maxSeats = Math.max(2, Math.min(isHokm2 ? 2 : 4, Number(host.maxPlayers) || (isHokm2 ? 2 : 4)));
-      const minBotSeat = 1;
-      const targetSeat = Math.max(minBotSeat, Math.min(maxSeats - 1, Number(msg.seat)));
+      const targetSeat = Math.max(0, Math.min(maxSeats - 1, Number(msg.seat)));
       const occupant = host.players.find((p) => p.seat === targetSeat);
       if (occupant) {
         return send(ws, { type: "ERROR", message: "این صندلی دست بازیکن واقعی است." });
@@ -8490,6 +8466,9 @@ wss.on("connection", (ws, req) => {
           message: "بازی با هوش مصنوعی فقط در روم‌های AI مجاز است.",
         });
       }
+      if (!Array.isArray(host.players) || !host.players.length) {
+        return send(ws, { type: "ERROR", code: "HOST_SEAT_REQUIRED", message: "برای شروع بازی ابتدا روی یکی از صندلی‌ها بنشینید و «آماده‌ام» را بزنید." });
+      }
       if (host.game === GAME_MODE_QUIZ) {
         if (!isHostCreator(host, ws, name)) {
           return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
@@ -8562,9 +8541,6 @@ wss.on("connection", (ws, req) => {
         if (creatorSeat0) {
           creatorSeat0.ws = ws;
           creatorSeat0.ready = true;
-        } else if (ws) {
-          host.players = Array.isArray(host.players) ? host.players : [];
-          host.players.unshift({ seat: 0, name: name || host.owner || host.hostName, ready: true, ws });
         }
         startHokm2HostMatch(room, host, msg, { aiRoom: true });
         return;
@@ -8581,10 +8557,12 @@ wss.on("connection", (ws, req) => {
       }
       cancelHostCleanup(room, code);
       const isAiRoomHost = Boolean(room.isAiRoom) || /\bai\b/i.test(String(room.id || "") + " " + String(room.name || ""));
-      const creatorBySeat0 = Array.isArray(host.players) && host.players.some((p) => Number(p.seat) === 0 && normalizeUserKey(p.name) === normalizeUserKey(name));
       const seatedInAi = isAiRoomHost && Array.isArray(host.players) && host.players.some((p) => normalizeUserKey(p.name) === normalizeUserKey(name));
-      if (!isHostCreator(host, ws, name) && !creatorBySeat0 && !seatedInAi) {
+      if (!isHostCreator(host, ws, name) && !seatedInAi) {
         return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
+      }
+      if (isAiRoomHost && !(Array.isArray(host.players) && host.players.length)) {
+        return send(ws, { type: "ERROR", code: "HOST_SEAT_REQUIRED", message: "برای شروع بازی ابتدا روی یکی از صندلی‌ها بنشینید و «آماده‌ام» را بزنید." });
       }
 
       if (host.game === GAME_MODE_QUIZ) {
@@ -8750,9 +8728,6 @@ wss.on("connection", (ws, req) => {
       } else if (hp) {
         hp.ws = ws;
         member.hostCode = code;
-      }
-      if (!host.match && isRoomAiMode(room) && !isHokm2Host(host) && host.game !== GAME_MODE_QUIZ && host.game !== GAME_MODE_BACKGAMMON && host.game !== GAME_MODE_TTT && host.game !== GAME_MODE_MINESWEEPER) {
-        startAiHostMatch(room, host, ws, name, { bots: host.botCount || 3 });
       }
       if (!host.match) {
         if (host.game === GAME_MODE_MINESWEEPER) {
@@ -8999,10 +8974,6 @@ wss.on("connection", (ws, req) => {
       }
 
       let hp = host.players.find((p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name));
-      if (!hp && (isRoomAiMode(room) || host.isAiHost)) {
-        hp = { seat: 0, name: name || host.owner || "بازیکن", ready: true, ws };
-        host.players.unshift(hp);
-      }
       if (!hp) return;
       hp.ws = ws;
 

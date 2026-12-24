@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>aDvin — لابی و روم‌های حکم</title>
+  <title>Advin Game — Lobby</title>
   <style>
     :root{
       --bg-void:#030812;
@@ -356,6 +356,32 @@
     @media (max-width:1100px){
       .shell{grid-template-columns:1fr;min-height:auto}
     }
+    @media (max-width:760px){
+      .top-bar{padding:5px 6px;gap:5px}
+      .status-pack{width:100%;justify-content:flex-start}
+      .shell{padding:3px;gap:4px}
+      .games-list{flex-direction:row;overflow-x:auto;padding:5px;-webkit-overflow-scrolling:touch}
+      .game-item{flex:0 0 auto;min-width:118px}
+      .regions-pane{max-height:32vh}
+      .region-tree{max-height:24vh}
+      .center-pane{min-height:58vh}
+      .room-stage{min-height:58vh}
+      .rooms-wrap{padding:5px;overflow-x:auto}
+      .rooms-wrap table{min-width:620px}
+      .hosts-list{grid-template-columns:1fr;max-height:32vh}
+      .host-create-bar > *{max-width:100%}
+      .host-create-bar input,.host-create-bar select{flex:1 1 120px;min-width:0}
+      .modal-card{padding:10px;max-height:90vh}
+      .members-pane{max-height:42vh}
+      .chat-box{max-height:150px}
+      .top-bar .logo{font-size:13px;padding:3px 9px}
+    }
+    @media (max-width:480px){
+      .status-pack button{padding:4px 7px;font-size:10px}
+      .center-head{flex-direction:column;align-items:stretch}
+      .room-hdr{flex-direction:column;align-items:stretch}
+      .game-item{min-width:104px}
+    }
   </style>
 
 <script>
@@ -395,13 +421,12 @@
 </head>
 <body>
   <header class="top-bar">
-    <div class="brand-pack"></div>
+    <div class="brand-pack"><div class="logo">Advin Game</div></div>
     <div class="status-pack">
       <span class="pill off" id="wsChip">در حال اتصال...</span>
       <span class="pill" id="pingChip">پینگ: -- ms</span>
       <button type="button" class="ladder-hot" id="ladderBtn" style="background:linear-gradient(180deg,#ef4444 0%,#b91c1c 65%,#7f1d1d 100%);color:#fff;border-color:#fca5a5">امتیاز کاربران (لدر)</button>
       <button type="button" class="dark" id="pingBtn">تست پینگ</button>
-      <button type="button" class="warn" id="logoutBtn">خروج از برنامه</button>
     </div>
   </header>
 
@@ -780,8 +805,9 @@
       var WS_BASE_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
 
       var ws = null, reconnectTimer = null, leavingPage = false;
-      var token = localStorage.getItem("mode_token") || "";
-      var username = localStorage.getItem("advin_username") || "";
+      var token = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
+      if(token && !localStorage.getItem("mode_token")) localStorage.setItem("mode_token", token);
+      var username = localStorage.getItem("advin_username") || localStorage.getItem("advin_user") || "";
       var myUid = localStorage.getItem("advin_uid") || "";
       var myLevel = Math.max(1, Math.min(50, Number(localStorage.getItem("advin_level") || 1) || 1));
       var myXp = Math.max(0, Number(localStorage.getItem("advin_xp") || 0) || 0);
@@ -832,6 +858,8 @@
       }
       function redirectLogin(){
         localStorage.removeItem("mode_token");
+        localStorage.removeItem("advin_token");
+        localStorage.removeItem("advin_username");
         localStorage.removeItem("advin_uid");
         location.replace("/login.html");
       }
@@ -1728,6 +1756,9 @@
       var authFailed = false;
       function applyMeProfile(data){
         username = String(data.username || username || "بازیکن").trim();
+        localStorage.setItem("advin_username", username);
+        localStorage.setItem("advin_user", username);
+        if(token) localStorage.setItem("mode_token", token);
           myUid = data.uid != null ? String(data.uid) : "";
           myLevel = Math.max(1, Math.min(50, Number(data.level || myLevel || 1) || 1));
           myXp = Math.max(0, Number(data.xp ?? myXp ?? 0) || 0);
@@ -1752,12 +1783,19 @@
         // parallel: the lobby room list arrives over the socket without
         // waiting for /api/me to finish first.
         connect();
-        fetch("/api/me", { headers: { Authorization: "Bearer " + token } }).then(function(res){
-          if(!res.ok) throw new Error("unauthorized");
+        fetch("/api/me", { headers: { Authorization: "Bearer " + token }, cache: "no-store" }).then(function(res){
+          if(res.status === 401 || res.status === 403){
+            var authErr = new Error("unauthorized");
+            authErr.authFailed = true;
+            throw authErr;
+          }
+          if(!res.ok) throw new Error("network");
           return res.json();
         }).then(function(data){
           applyMeProfile(data);
-        }).catch(function(){
+        }).catch(function(err){
+          // A transient network error must not log the account out.
+          if(!(err && err.authFailed)) return;
           authFailed = true;
           clearTimeout(reconnectTimer);
           try{ if(ws) ws.close(); }catch(e){}
@@ -2122,19 +2160,16 @@
       byId("ladderGameSelect").addEventListener("change", loadLadderModal);
       byId("ladderSortSelect").addEventListener("change", loadLadderModal);
 
-      byId("logoutBtn").addEventListener("click", function(){
-        openConfirmModal(
-          "خروج از برنامه",
-          "مطمئنید از برنامه می‌خواهید خارج شوید؟",
-          async function(){
-            leavingPage = true;
-            clearTimeout(reconnectTimer);
-            try{ if(token) await fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + token } }); }catch(e){}
-            localStorage.removeItem("mode_token");
-            localStorage.removeItem("advin_uid");
-            location.replace("/login.html");
-          }
-        );
+      // Platform logout (from the login window) closes this client window too.
+      window.addEventListener("storage", function(e){
+        if(e && e.key === "advin_logout_signal"){
+          leavingPage = true;
+          clearTimeout(reconnectTimer);
+          authFailed = true;
+          try{ if(ws) ws.close(); }catch(_){}
+          try{ window.close(); }catch(_){}
+          setTimeout(function(){ location.replace("/login.html"); }, 150);
+        }
       });
       window.addEventListener("beforeunload", function(){
         leavingPage = true;

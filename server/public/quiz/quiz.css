@@ -140,3 +140,9 @@ body{min-height:100vh;color:var(--text);display:flex;flex-direction:column;
   .qz-header{padding:8px 10px}
   .qz-pill{font-size:10px;padding:3px 7px}
 }
+@media (max-width:480px){
+  .qz-wrap{padding:6px}
+  .qz-qtext{font-size:15px;padding:10px}
+  .qz-header{flex-wrap:wrap}
+  .qz-toast{font-size:12px;padding:8px 12px}
+}

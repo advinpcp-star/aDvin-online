@@ -16,7 +16,6 @@
                  linear-gradient(155deg, var(--bg-a), var(--bg-b));}
     header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;background:rgba(22,10,6,.92);border-bottom:1px solid #6e4a22}
     .brand{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .logo{background:linear-gradient(180deg,#e0a02f,#7a4a0c);border:1px solid #ffd79d;border-radius:3px;padding:4px 12px;font-weight:900;color:#1b1004}
     .pill{background:#190d07;border:1px solid #6e4a30;padding:4px 9px;border-radius:3px;font-size:11px;font-weight:800}
     .pill.ok{border-color:#2c9e57;color:#7ef5a8}
     button{cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e}
@@ -82,7 +81,6 @@
 <body>
   <header>
     <div class="brand">
-      <div class="logo">aDvin</div>
       <span class="pill" id="hostTitleChip">💣 مین‌روب — Minesweeper</span>
       <span class="pill" id="hostCodeChip">کد: ---</span>
       <span class="pill" id="roomChip">روم: ---</span>
@@ -185,13 +183,15 @@
   </div>
 
   <script>window.__MS_HOST_AI__ = true;</script>
+  <script src="/host-mod.js"></script>
   <script>
     (function(){
       var params = new URLSearchParams(location.search);
       var roomId = (params.get("room") || "").trim();
       var hostCode = (params.get("host") || "").trim();
-      var token = localStorage.getItem("mode_token") || "";
-      var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
+      var token = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
+      if(token && !localStorage.getItem("mode_token")) localStorage.setItem("mode_token", token);
+      var username = localStorage.getItem("advin_username") || localStorage.getItem("advin_user") || params.get("name") || "بازیکن";
       var isAdmin = false, isReady = false, currentHost = null, roomMembers = [], currentRoomIsAi = false;
       var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
       var PAGE_IS_AI = false; // set by host_minesweeper_ai.html via window.__MS_HOST_AI__
@@ -201,6 +201,16 @@
       function byId(id){ return document.getElementById(id); }
       function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
+      window.__hostBridge = {
+        getHost: function(){ return currentHost; },
+        getRoomId: function(){ return roomId; },
+        getHostCode: function(){ return hostCode; },
+        getUser: function(){ return username; },
+        isAdmin: function(){ return isAdmin; },
+        send: function(o){ return sendWs(o); },
+        getOwner: function(){ return (typeof getRealHostOwner === "function" ? getRealHostOwner() : ""); },
+        getRoomMembers: function(){ return roomMembers; }
+      };
       function norm(s){ return String(s||"").trim().toLowerCase(); }
       function fa(v){ return String(v == null ? "" : v).replace(/[0-9]/g, function(d){ return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; }); }
       function cleanupTimers(){ clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer); reconnectTimer = null; hostMissingTimer = null; }
@@ -217,14 +227,8 @@
       }
       function isCreator(){
         var owner = getRealHostOwner();
-        if(owner && norm(owner) === norm(username)) return true;
-        if(currentHost && Array.isArray(currentHost.players)){
-          var seat0 = currentHost.players.find(function(p){ return Number(p.seat) === 0; });
-          if(seat0 && norm(seat0.name) === norm(username)) return true;
-        }
-        return false;
-      }
-      function isObserverMe(){
+        return Boolean(owner && norm(owner) === norm(username));
+      }      function isObserverMe(){
         var obs = (currentHost && currentHost.observers) || [];
         return obs.some(function(o){ return norm(o.name) === norm(username); });
       }
@@ -306,20 +310,7 @@
         m.style.display = "none";
       };
 
-      function appendChat(from, text){
-        var box = byId("chatBox");
-        if(!box) return;
-        var d = document.createElement("div");
-        d.className = "chat-msg-row";
-        var nowT = new Date();
-        var pad2 = function(n){ return n < 10 ? "0" + n : "" + n; };
-        var ts = pad2(nowT.getHours()) + ":" + pad2(nowT.getMinutes()) + ":" + pad2(nowT.getSeconds());
-        d.innerHTML = '<span style="font-family:monospace;font-size:10px;color:#cbd5e1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:5px;padding:1px 5px;margin-left:4px" dir="ltr">' + ts + '</span> ' +
-          '<strong style="color:#f3c44b">' + esc(from) + '</strong>: ' + esc(text);
-        box.appendChild(d);
-        box.scrollTop = box.scrollHeight;
-      }
-
+      function appendChat(from, text, msgId){ window.__hostMod.appendChat(from, text, msgId); }
       function renderMembersList(players, observers){
         var merged = [], seen = {};
         function add(name, role, seat, ready){
@@ -404,7 +395,7 @@
               '<div class="seat-top"><span>صندلی ' + fa(s + 1) + ' — ' + label + ': ' + esc(p.name) + '</span>' +
               '<span>' + symTag + ' <span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></span></div>' +
               '<div class="seat-actions">' +
-              (creator && s !== 0 ? '<button type="button" class="red" data-kick-user="' + esc(p.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">برگرداندن به ناظرها</button>' : '') +
+              (creator && norm(p.name) !== norm(username) ? '<button type="button" class="red" data-kick-user="' + esc(p.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">برگرداندن به ناظرها</button>' : '') +
               (p.ready ? '<span style="font-size:10px;color:#f3e8ff">آمادهٔ بازی</span>' : '<span style="font-size:10px;color:#dcc7b8">در انتظار آماده‌شدن</span>') +
               '</div></div>';
           } else if(currentRoomIsAi && s > 0){
@@ -443,8 +434,7 @@
 
         var totalHumans = players.filter(function(p){ return Number(p.seat) < N; }).length;
         var readyHumans = players.filter(function(p){ return Number(p.seat) < N && Boolean(p.ready); }).length;
-        var seat0Filled = players.some(function(p){ return Number(p.seat) === 0; });
-        var allReady = readyHumans === totalHumans && totalHumans > 0 && seat0Filled;
+        var allReady = readyHumans === totalHumans && totalHumans > 0;
         var filled = totalHumans >= N;
         var canStart;
         if(currentRoomIsAi) canStart = creator && allReady;
@@ -505,6 +495,7 @@
         };
         ws.onmessage = function(ev){
           var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+          try{ if(window.__hostMod) window.__hostMod.onMessage(msg); }catch(e){}
           if(!msg || !msg.type) return;
           if(msg.type === "ROOM_STATE"){
             if(roomId && msg.roomId && msg.roomId !== roomId) return;
@@ -552,7 +543,7 @@
             }
             renderSeats();
           }
-          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text);
+          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text, msg.msgId);
           if(msg.type === "MATCH_START"){
             if(msg.hostCode && msg.hostCode !== hostCode) return;
             if(msg.game && msg.game !== "minesweeper") return;
@@ -569,6 +560,7 @@
             location.replace(lobbyUrl(roomId));
           }
           if(msg.type === "ERROR" && msg.message) alert(msg.message);
+          try{ if(window.__hostMod) window.__hostMod.afterMessage(msg); }catch(e){}
         };
         ws.onclose = function(ev){
           byId("wsChip").className = "pill";
@@ -620,8 +612,7 @@
         var N = seatCount();
         var players = ((currentHost && currentHost.players) || []).filter(function(p){ return Number(p.seat) < N; });
         var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
-        var seat0Filled = players.some(function(p){ return Number(p.seat) === 0; });
-        var allReady = players.length > 0 && readyHumans === players.length && seat0Filled;
+        var allReady = players.length > 0 && readyHumans === players.length;
         if(!allReady){
           alert("همهٔ بازیکنان داخل میز باید ابتدا «آماده‌ام» را بزنند.");
           return;
@@ -641,6 +632,9 @@
       byId("invitePartnerBtn").addEventListener("click", function(){
         var targetName = byId("memberSelect").value;
         if(!targetName) return;
+        var _invPlayers = (currentHost && currentHost.players) || [];
+        var _invMe = _invPlayers.find(function(p){ return norm(p.name) === norm(username); });
+        if(!_invMe){ alert("ابتدا روی یکی از صندلی‌ها بنشینید، سپس دعوت را بفرستید."); return; }
         sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: "دعوت به میز مین‌روب: " + targetName + " بیا به میز مین‌روب بپیوند" });
         alert("دعوت در چت روم فرستاده شد؛ از " + targetName + " بخواه از لیست میزهای روم وارد میز مین‌روب شود.");
       });

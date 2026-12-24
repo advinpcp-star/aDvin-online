@@ -16,7 +16,6 @@
                  linear-gradient(155deg, var(--bg-a), var(--bg-b));}
     header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;background:rgba(20,5,7,.92);border-bottom:1px solid #6e2228}
     .brand{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .logo{background:linear-gradient(180deg,#e0252f,#7a0c12);border:1px solid #ff979d;border-radius:3px;padding:4px 12px;font-weight:900}
     .pill{background:#190608;border:1px solid #6e2b30;padding:4px 9px;border-radius:3px;font-size:11px;font-weight:800}
     .pill.ok{border-color:#2c9e57;color:#7ef5a8}
     button{cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e}
@@ -86,7 +85,6 @@
 <body>
   <header>
     <div class="brand">
-      <div class="logo">aDvin</div>
       <span class="pill" id="hostTitleChip">میز حکم دو نفره</span>
       <span class="pill" id="hostCodeChip">کد: ---</span>
       <span class="pill" id="roomChip">روم: ---</span>
@@ -189,13 +187,15 @@
     </div>
   </div>
 
+  <script src="/host-mod.js"></script>
   <script>
     (function(){
       var params = new URLSearchParams(location.search);
       var roomId = (params.get("room") || "").trim();
       var hostCode = (params.get("host") || "").trim();
-      var token = localStorage.getItem("mode_token") || "";
-      var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
+      var token = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
+      if(token && !localStorage.getItem("mode_token")) localStorage.setItem("mode_token", token);
+      var username = localStorage.getItem("advin_username") || localStorage.getItem("advin_user") || params.get("name") || "بازیکن";
       var isAdmin = false, isReady = false, currentHost = null, roomMembers = [], currentRoomIsAi = false;
       var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
 
@@ -204,6 +204,16 @@
       function byId(id){ return document.getElementById(id); }
       function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
       function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
+      window.__hostBridge = {
+        getHost: function(){ return currentHost; },
+        getRoomId: function(){ return roomId; },
+        getHostCode: function(){ return hostCode; },
+        getUser: function(){ return username; },
+        isAdmin: function(){ return isAdmin; },
+        send: function(o){ return sendWs(o); },
+        getOwner: function(){ return (typeof getRealHostOwner === "function" ? getRealHostOwner() : ""); },
+        getRoomMembers: function(){ return roomMembers; }
+      };
       function norm(s){ return String(s||"").trim().toLowerCase(); }
       function fmtSigned(n){ var v = Number(n) || 0; return v > 0 ? ("+" + v) : String(v); }
       function cleanupTimers(){ clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer); reconnectTimer = null; hostMissingTimer = null; }
@@ -220,14 +230,8 @@
       }
       function isCreator(){
         var owner = getRealHostOwner();
-        if(owner && norm(owner) === norm(username)) return true;
-        if(currentHost && Array.isArray(currentHost.players)){
-          var seat0 = currentHost.players.find(function(p){ return Number(p.seat) === 0; });
-          if(seat0 && norm(seat0.name) === norm(username)) return true;
-        }
-        return false;
+        return Boolean(owner && norm(owner) === norm(username));
       }
-
       function getHostSettings(){
         var targetScore = Number(byId("targetScoreSel").value) || 7;
         if([3,5,7].indexOf(targetScore) === -1) targetScore = 7;
@@ -263,21 +267,7 @@
         return obs.some(function(o){ return norm(o.name) === norm(username); });
       }
 
-      function appendChat(from, text){
-        var box = byId("chatBox");
-        if(!box) return;
-        var d = document.createElement("div");
-        d.className = "chat-msg-row";
-        var isSystem = norm(from) === norm("سیستم");
-        var nowT = new Date();
-        var pad2 = function(n){ return n < 10 ? "0" + n : "" + n; };
-        var ts = pad2(nowT.getHours()) + ":" + pad2(nowT.getMinutes()) + ":" + pad2(nowT.getSeconds());
-        d.innerHTML = '<span style="font-family:monospace;font-size:10px;color:#cbd5e1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:5px;padding:1px 5px;margin-left:4px" dir="ltr">' + ts + '</span> ' +
-          (isSystem ? '<strong style="color:#f3c44b">' : '<strong style="color:#f3c44b">') + esc(from) + '</strong>: ' + esc(text);
-        box.appendChild(d);
-        box.scrollTop = box.scrollHeight;
-      }
-
+      function appendChat(from, text, msgId){ window.__hostMod.appendChat(from, text, msgId); }
       function renderXpSummary(state, myName){
         var box = byId("xpSummaryBox");
         var summary = state && state.xpSummary;
@@ -389,20 +379,20 @@
             var badgeLabel = isHostSeat ? (p.ready ? "هاست · آماده بازی" : "هاست · در انتظار") : stateText;
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + (s + 1) + ' — ' + labels[s] + ': ' + esc(p.name) + '</span><span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></div>' +
               '<div class="seat-actions"><span style="font-size:10px;color:' + (isReadySeat ? '#f3e8ff' : '#d9bfc2') + '">' + (isReadySeat ? 'آماده بازی' : 'صندلی پر است') + '</span>' +
-              (creator && s !== 0 ? '<button type="button" class="red" data-kick-user="' + esc(p.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">برگرداندن به ناظرها</button>' : '') +
+              (creator && norm(p.name) !== norm(username) ? '<button type="button" class="red" data-kick-user="' + esc(p.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">برگرداندن به ناظرها</button>' : '') +
               '</div>';
           } else if(isBot){
             var bName = botNames[botIdx] || "بات حریف";
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + (s + 1) + ' — ' + labels[s] + ': ' + esc(bName) + '</span><span class="tag bot">بات</span></div>' +
               '<div class="seat-actions">' +
               '<button type="button" class="dark" onclick="window.pickSeat(' + s + ')">نشستن به‌جای بات</button>' +
-              (currentRoomIsAi && creator && s !== 0 ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') +
+              (currentRoomIsAi && creator ? '<button type="button" class="red" onclick="window.toggleBot(' + s + ')">حذف بات</button>' : '') +
               '</div>';
           } else {
             el.innerHTML = '<div class="seat-top"><span>صندلی ' + (s + 1) + ' — ' + labels[s] + ': خالی</span><span class="tag">خالی</span></div>' +
               '<div class="seat-actions">' +
               '<button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' +
-              (currentRoomIsAi && creator && s !== 0 ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') +
+              (currentRoomIsAi && creator ? '<button type="button" class="ai" onclick="window.toggleBot(' + s + ')">قرار دادن بات</button>' : '') +
               '</div>';
           }
         }
@@ -427,12 +417,11 @@
         var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
         var botCount = botSeats.length;
         var hasBot = currentRoomIsAi && botCount > 0;
-        var seat0Filled = players.some(function(p){ return Number(p.seat) === 0; });
         var seat1Taken = players.some(function(p){ return Number(p.seat) === 1; }) || botSeats.indexOf(1) !== -1;
         // AI table: one human (+ bot) is enough. Normal PvP table: both seats must
         // hold real humans (never bots).
-        var neededHumans = hasBot ? 1 : 2;
-        var allHumansReady = totalHumans >= neededHumans && readyHumans === totalHumans && seat0Filled && seat1Taken;
+        var neededHumans = currentRoomIsAi ? 1 : 2;
+        var allHumansReady = totalHumans >= neededHumans && readyHumans === totalHumans && (currentRoomIsAi || seat1Taken);
         var statusText = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? (Number(mySeat) + 1) : "-") + " | ") +
           (seat1Taken ? "" : (currentRoomIsAi
             ? "صندلی حریف خالی است (می‌توانید بات بگذارید یا منتظر بازیکن دوم بمانید) | "
@@ -470,6 +459,7 @@
         };
         ws.onmessage = function(ev){
           var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+          try{ if(window.__hostMod) window.__hostMod.onMessage(msg); }catch(e){}
           if(msg.type === "ROOM_STATE"){
             if(roomId && msg.roomId && msg.roomId !== roomId) return;
             roomMembers = msg.members || [];
@@ -519,7 +509,7 @@
           if(msg.type === "MATCH_STATE" && msg.state && msg.state.phase === "ended"){
             renderXpSummary(msg.state, username);
           }
-          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text);
+          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text, msg.msgId);
           if(msg.type === "MATCH_START"){
             if(msg.hostCode && msg.hostCode !== hostCode) return;
             leavingPage = true;
@@ -542,6 +532,7 @@
             location.replace(lobbyUrl(roomId));
           }
           if(msg.type === "ERROR" && msg.message) alert(msg.message);
+          try{ if(window.__hostMod) window.__hostMod.afterMessage(msg); }catch(e){}
         };
         ws.onclose = function(ev){
           byId("wsChip").className = "pill";
@@ -579,10 +570,9 @@
         var players = (currentHost && currentHost.players) || [];
         var botSeats = (currentHost && currentHost.botSeats) || [];
         var hasBot = currentRoomIsAi && botSeats.length > 0;
-        var neededHumans = hasBot ? 1 : 2;
-        var seat0Filled = players.some(function(p){ return Number(p.seat) === 0; });
+        var neededHumans = currentRoomIsAi ? 1 : 2;
         var seat1Filled = players.some(function(p){ return Number(p.seat) === 1; }) || (hasBot && botSeats.indexOf(1) !== -1);
-        var allReady = players.length >= neededHumans && players.every(function(p){ return Boolean(p.ready); }) && seat0Filled && seat1Filled;
+        var allReady = players.length >= neededHumans && players.every(function(p){ return Boolean(p.ready); }) && (currentRoomIsAi || seat1Filled);
         if(!allReady){
           alert(neededHumans === 2
             ? "برای شروع حکم دو نفره باید دو بازیکن واقعی روی هر دو صندلی بنشینند و «آماده‌ام» را بزنند."
@@ -597,6 +587,9 @@
       byId("invitePartnerBtn").addEventListener("click", function(){
         var targetName = byId("memberSelect").value;
         if(!targetName) return;
+        var _invPlayers = (currentHost && currentHost.players) || [];
+        var _invMe = _invPlayers.find(function(p){ return norm(p.name) === norm(username); });
+        if(!_invMe){ alert("ابتدا روی یکی از صندلی‌ها بنشینید، سپس دعوت را بفرستید."); return; }
         sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: "دعوت به میز حکم دو نفره: " + targetName + " بیا روی صندلی حریف بنشین" });
         alert("دعوت در چت روم فرستاده شد؛ از " + targetName + " بخواه از لیست میزهای روم وارد میز حکم دو نفره شود.");
       });

@@ -282,6 +282,60 @@
     .btn-yes{background:linear-gradient(180deg,#e11d48,#9f1239);color:#fff;border:1px solid #fda4af}
     .closed-banner{display:none;position:fixed;inset:0;z-index:800;background:rgba(3,10,20,.94);color:#f8f3e6;align-items:center;justify-content:center;padding:20px;text-align:center}
     .closed-banner.open{display:flex}
+    /* hand layout fix: readable, no clipped cards */
+    .hand-scroll{
+      display:flex;justify-content:center;justify-content:safe center;align-items:flex-end;
+      overflow-x:auto;overflow-y:hidden;width:100%;padding:20px 12px 10px;min-height:134px;
+      -webkit-overflow-scrolling:touch;
+    }
+    .hand-scroll .p-card{flex:0 0 auto;width:72px;height:102px;margin-left:0;margin-right:-12px;padding:5px 4px 4px}
+    .hand-scroll .p-card:first-child{margin-right:0}
+    .hand-scroll .p-card .top-rank{font-size:11px;gap:2px}
+    .hand-scroll .p-card .suit-lbl{font-size:9px}
+    @media (max-width:760px){
+      .brand-badge{top:6px;left:6px;padding:4px 8px;font-size:10px;gap:5px;max-width:calc(100vw - 12px)}
+      .brand-badge::before{display:none}
+      .mode-hud{top:38px;right:6px;left:6px;max-width:none;padding:4px 8px;gap:4px;border-radius:12px}
+      .mode-chip{font-size:10px;padding:2px 7px}
+      .arena{padding:84px 8px 10px;grid-template-columns:1fr;grid-template-rows:auto;gap:6px}
+      .top-seat{grid-column:1;grid-row:auto}
+      .mid-row{grid-column:1;grid-row:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px;height:auto;width:100%}
+      .mid-row > .player-node:first-child{grid-column:1;grid-row:1}
+      .mid-row > .player-node:last-child{grid-column:2;grid-row:1}
+      .mid-row > .table-board{grid-column:1 / -1;grid-row:2}
+      .bot-seat{grid-column:1;grid-row:auto}
+      .hand-wrap{grid-column:1;grid-row:auto;padding:8px}
+      .round-reveal-box{grid-column:1;grid-row:auto}
+      .table-board{height:auto;min-height:196px;width:100%;max-width:460px;border-radius:100px;padding:8px}
+      .table-board .p-card{width:54px;height:78px}
+      .table-board .p-card .belly{height:46px;font-size:16px}
+      .avatar-wrap{width:46px;height:46px}
+      .avatar{width:46px;height:46px;font-size:15px;border-width:2px}
+      .name-tag{font-size:11px;padding:2px 8px}
+      .round-reveal-name{min-width:70px;font-size:10px}
+      .hand-scroll{justify-content:flex-start;justify-content:safe flex-start;padding:18px 8px 8px;min-height:118px}
+      .hand-scroll .p-card{width:58px;height:88px;margin-right:-9px;padding:4px 3px 3px}
+      .hand-scroll .p-card:first-child{margin-right:0}
+      .hand-scroll .p-card .belly{height:54px;font-size:18px}
+      .hand-scroll .p-card .top-rank{font-size:10px;gap:2px}
+      .hand-scroll .p-card .suit-lbl{font-size:8px}
+      .hand-scroll .p-card.playable:hover{transform:translateY(-8px) scale(1.04)}
+      .modal-box{padding:14px;max-height:92vh;overflow-y:auto}
+      .modal-box.end-box{max-width:100%}
+      .match-tricks-panel{top:70px;width:calc(100vw - 12px);padding:5px 6px;gap:5px}
+      .chat-bubble{max-width:150px}
+      .game-chat-log{max-height:64px}
+      .obs-note{font-size:11px;padding:6px 8px}
+    }
+    @media (max-width:420px){
+      .arena{padding:80px 6px 8px}
+      .table-board{min-height:176px;border-radius:86px;padding:6px}
+      .table-board .p-card{width:48px;height:70px;padding:3px 3px}
+      .table-board .p-card .belly{height:40px;font-size:14px}
+      .table-board .p-card .top-rank{font-size:9px}
+      .hand-scroll .p-card{width:54px;height:82px;margin-right:-8px}
+      .hand-scroll .p-card .belly{height:50px;font-size:16px}
+    }
   </style>
 
 <script>

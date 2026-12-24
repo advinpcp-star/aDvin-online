@@ -257,8 +257,9 @@
   var params = new URLSearchParams(location.search);
   var roomId = (params.get("room") || "").trim();
   var hostCode = (params.get("host") || "").trim();
-  var token = localStorage.getItem("mode_token") || "";
-  var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
+  var token = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
+  if(token && !localStorage.getItem("mode_token")) localStorage.setItem("mode_token", token);
+  var username = localStorage.getItem("advin_username") || localStorage.getItem("advin_user") || params.get("name") || "بازیکن";
   var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
 
   var ws = null, reconnectTimer = null, leavingPage = false, timerLoop = null;
