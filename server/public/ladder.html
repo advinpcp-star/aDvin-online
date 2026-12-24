@@ -212,6 +212,7 @@
         <button class="tab-btn" type="button" data-game="quiz">ادوین کوییز (Advin Quiz)</button>
         <button class="tab-btn" type="button" data-game="backgammon">تخته نرد (Backgammon)</button>
         <button class="tab-btn" type="button" data-game="ttt">دوز (Tic-Tac-Toe)</button>
+        <button class="tab-btn" type="button" data-game="minesweeper">مین‌روب (Minesweeper)</button>
         <button class="tab-btn" type="button" data-game="all">همه بازی‌ها</button>
       </div>
 
@@ -230,6 +231,15 @@
     <div class="muted" id="tttModeNote" style="display:none;margin-bottom:12px;line-height:2">
       امتیاز لدر دوز فقط از بازی‌های دو نفرهٔ واقعی به دست می‌آید: برد +۲۰، باخت −۸.
       بازی از صفحهٔ ۳×۳ شروع می‌شود؛ دور مساوی صفحه را به ۵×۵ و سپس ۷×۷ بزرگ می‌کند و بازی تا برد یک نفر ادامه دارد (برد در هر صفحه = سه مهره در یک ردیف/ستون/قطر).
+      بازی‌های روم AI هیچ تغییری در لدر و تجربه ایجاد نمی‌کنند و فقط در تب «بازی با هوش مصنوعی» شمرده می‌شوند.
+    </div>
+    <div class="filters" id="msModeFilters" role="group" aria-label="فیلتر حالت مین‌روب" style="display:none;margin-bottom:12px">
+      <button class="filter-btn active" type="button" data-ms-mode="pvp">بازی واقعی (PvP)</button>
+      <button class="filter-btn" type="button" data-ms-mode="ai">بازی با هوش مصنوعی</button>
+    </div>
+    <div class="muted" id="msModeNote" style="display:none;margin-bottom:12px;line-height:2">
+      امتیاز لدر مین‌روب فقط از بازی‌های واقعی به دست می‌آید: در حالت دو نفره برد +۲۰ و باخت −۸؛ در حالت چهار نفره رتبه‌های اول تا چهارم به‌ترتیب +۲۰، +۵، −۸ و −۱۵.
+      برد = همهٔ خانه‌های امن باز شوند (+۱۰ امتیاز پاک‌سازی)، هر مین −۵ امتیاز و یک جان (از ۳ جان)، هر خانهٔ امن +۱ امتیاز.
       بازی‌های روم AI هیچ تغییری در لدر و تجربه ایجاد نمی‌کنند و فقط در تب «بازی با هوش مصنوعی» شمرده می‌شوند.
     </div>
     </div>
@@ -277,6 +287,7 @@
       quiz: "جدول رده‌بندی (لدر) ادوین کوییز (Advin Quiz)",
       backgammon: "جدول رده‌بندی (لدر) تخته نرد (Backgammon)",
       ttt: "جدول رده‌بندی (لدر) دوز (Tic-Tac-Toe)",
+      minesweeper: "جدول رده‌بندی (لدر) مین‌روب (Minesweeper)",
       all: "جدول رده‌بندی (همه بازی‌ها)",
     };
     const LADDER_HEAD_TITLES = {
@@ -285,9 +296,10 @@
       quiz: "امتیاز لدر ادوین کوییز",
       backgammon: "امتیاز لدر تخته نرد",
       ttt: "امتیاز لدر دوز",
+      minesweeper: "امتیاز لدر مین‌روب",
       all: "میانگین لدر",
     };
-    const VALID_GAMES = new Set(["hokm", "hokm2", "quiz", "backgammon", "ttt", "all"]);
+    const VALID_GAMES = new Set(["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper", "all"]);
     const VALID_SORTS = new Set(["ladder", "level", "xp", "online"]);
 
     const params = new URLSearchParams(location.search);
@@ -298,6 +310,10 @@
     const tttModeButtons = Array.from(document.querySelectorAll("[data-ttt-mode]"));
     const tttModeFilters = document.getElementById("tttModeFilters");
     const tttModeNote = document.getElementById("tttModeNote");
+    let currentMsMode = "pvp";
+    const msModeButtons = Array.from(document.querySelectorAll("[data-ms-mode]"));
+    const msModeFilters = document.getElementById("msModeFilters");
+    const msModeNote = document.getElementById("msModeNote");
     const drawsHead = document.getElementById("drawsHead");
     const winRateHead = document.getElementById("winRateHead");
     let allPlayers = [];
@@ -340,6 +356,10 @@
       if (drawsHead) drawsHead.style.display = isTtt ? "" : "none";
       if (winRateHead) winRateHead.style.display = isTtt ? "" : "none";
       tttModeButtons.forEach((b) => b.classList.toggle("active", b.dataset.tttMode === currentTttMode));
+      const isMs = currentGame === "minesweeper";
+      if (msModeFilters) msModeFilters.style.display = isMs ? "flex" : "none";
+      if (msModeNote) msModeNote.style.display = isMs ? "block" : "none";
+      msModeButtons.forEach((b) => b.classList.toggle("active", b.dataset.msMode === currentMsMode));
       const nextUrl = `${location.pathname}?game=${encodeURIComponent(currentGame)}&sort=${encodeURIComponent(currentSort)}`;
       history.replaceState(null, "", nextUrl);
     }
@@ -357,6 +377,13 @@
         ai: { wins: aiWins, losses: aiLosses, draws: aiDraws },
       };
     }
+    function msStatsOf(p) {
+      const ai = p && p.msAiStats && typeof p.msAiStats === "object" ? p.msAiStats : {};
+      return {
+        pvp: { wins: toNum(p?.msWins, 0), losses: toNum(p?.msLosses, 0), draws: 0 },
+        ai: { wins: toNum(ai.wins, 0), losses: toNum(ai.losses, 0), draws: 0 },
+      };
+    }
     function winRateText(w, l, d) {
       const total = w + l + d;
       if (!total) return "—";
@@ -365,9 +392,11 @@
 
     function renderPlayers(players) {
       if (!Array.isArray(players) || players.length === 0) {
-        const emptyGameLabel = currentGame === "hokm2" ? "حکم دو نفره" : (currentGame === "quiz" ? "ادوین کوییز" : (currentGame === "backgammon" ? "تخته نرد" : (currentGame === "ttt" ? "دوز" : (currentGame === "all" ? "همه بازی‌ها" : "حکم ۴ نفره"))));
+        const emptyGameLabel = currentGame === "hokm2" ? "حکم دو نفره" : (currentGame === "quiz" ? "ادوین کوییز" : (currentGame === "backgammon" ? "تخته نرد" : (currentGame === "ttt" ? "دوز" : (currentGame === "minesweeper" ? "مین‌روب" : (currentGame === "all" ? "همه بازی‌ها" : "حکم ۴ نفره")))));
         const emptyNote = currentGame === "ttt"
           ? (currentTttMode === "ai" ? "هنوز کسی بازی با هوش مصنوعی انجام نداده است." : "هنوز کسی بازی دو نفرهٔ دوز انجام نداده است.")
+          : currentGame === "minesweeper"
+          ? (currentMsMode === "ai" ? "هنوز کسی مین‌روب را با هوش مصنوعی بازی نکرده است." : "هنوز کسی مین‌روب واقعی بازی نکرده است.")
           : `هنوز امتیازی برای ${emptyGameLabel} ثبت نشده است.`;
         ladderBody.innerHTML = `<tr><td colspan="${currentGame === "ttt" ? 11 : 9}" class="status">${emptyNote}</td></tr>`;
         return;
@@ -390,17 +419,19 @@
         const xpScore = fmtScore(scores.xp ?? xp, 0);
         const onlineScore = fmtScore(scores.online ?? Math.floor(onlineSeconds / 60), 0);
         const isTtt = currentGame === "ttt";
+        const isMs = currentGame === "minesweeper";
         const ttt = isTtt ? tttStatsOf(p) : null;
-        const stats = isTtt ? ttt[currentTttMode] : null;
-        const wins = isTtt ? stats.wins : toNum(p?.wins, 0);
-        const losses = isTtt ? stats.losses : toNum(p?.losses, 0);
+        const msSt = isMs ? msStatsOf(p) : null;
+        const stats = isTtt ? ttt[currentTttMode] : (isMs ? msSt[currentMsMode] : null);
+        const wins = (isTtt || isMs) ? stats.wins : toNum(p?.wins, 0);
+        const losses = (isTtt || isMs) ? stats.losses : toNum(p?.losses, 0);
         const draws = isTtt ? stats.draws : 0;
 
         return `
           <tr>
             <td class="rank ${rankClass}">#${rank}</td>
             <td>${escapeHtml(name)}</td>
-            <td class="points ${currentSort === "ladder" ? "score-hi" : ""}">${isTtt && currentTttMode === "ai" ? "—" : ladderScore}</td>
+            <td class="points ${currentSort === "ladder" ? "score-hi" : ""}">${(isTtt && currentTttMode === "ai") || (isMs && currentMsMode === "ai") ? "—" : ladderScore}</td>
             <td class="${currentSort === "level" ? "score-hi" : ""}">${levelScore} <span class="muted">(Lv.${level})</span></td>
             <td class="${currentSort === "xp" ? "score-hi" : ""}">${xpScore}</td>
             <td class="muted">${fmtOnlineDuration(onlineSeconds)}</td>
@@ -464,6 +495,23 @@
             return tb - ta;
           });
         }
+        if (currentGame === "minesweeper") {
+          const mode = currentMsMode;
+          allPlayers = allPlayers.filter((p) => {
+            const st = msStatsOf(p)[mode];
+            return st.wins + st.losses > 0;
+          });
+          allPlayers.sort((a, b) => {
+            const sa = msStatsOf(a)[mode], sb = msStatsOf(b)[mode];
+            if (mode === "pvp") {
+              const pa = toNum(a?.ladderPoints ?? a?.scores?.ladder, 1000);
+              const pb = toNum(b?.ladderPoints ?? b?.scores?.ladder, 1000);
+              if (pb !== pa) return pb - pa;
+            }
+            if (sb.wins !== sa.wins) return sb.wins - sa.wins;
+            return sa.losses - sb.losses;
+          });
+        }
         applyFilter();
       } catch (err) {
         if (err?.name === "AbortError" || seq !== requestSeq) return;
@@ -490,6 +538,16 @@
         if (nextMode !== "pvp" && nextMode !== "ai") return;
         if (currentTttMode === nextMode) return;
         currentTttMode = nextMode;
+        loadLadder();
+      });
+    });
+
+    msModeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextMode = btn.dataset.msMode;
+        if (nextMode !== "pvp" && nextMode !== "ai") return;
+        if (currentMsMode === nextMode) return;
+        currentMsMode = nextMode;
         loadLadder();
       });
     });

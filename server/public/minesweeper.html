@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>aDvin — مین‌روب</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAa0lEQVR4nMWTwQrAMAhDX/b//5xdprhO2GgL81LNIXmIFWAA20RJyj70TgM4WKw0qAld1dTWYJrAtq6ERKg9oOG9aft20KSMJI+5M5gj6G7g611s38GagaTxWt7mPQThWt2zD6pKV7X/P9MJnF8yHBDMc9sAAAAASUVORK5CYII=">
+<style>
+  :root{
+    --bg:#140b07; --bg2:#23130c; --panel:#2a1710; --panel2:#3a2015;
+    --gold:#e0b040; --gold-soft:rgba(224,176,64,.35); --text:#f6efe2; --muted:#d8c3b4;
+    --cyan:#57e6ff; --yellow:#ffd54f; --green:#6ee7a0; --red:#ff7b7b;
+    --board-bg:#23140b; --tile-a:#9a6433; --tile-b:#5f3a1a; --tile-edge:#6b4a30; --open-bg:#2b1b10;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100vh; color:var(--text); font-family:Tahoma,Arial,sans-serif; direction:rtl;
+    background:radial-gradient(900px 420px at 50% -5%, #33201a 0%, var(--bg) 58%) fixed;
+  }
+  .hidden{display:none!important}
+
+  /* ---------- header ---------- */
+  #topbar{
+    position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+    padding:8px 12px; background:rgba(18,9,6,.94); border-bottom:1px solid #5a3a22; backdrop-filter:blur(6px);
+  }
+  .brand{display:flex; align-items:center; gap:7px; flex-wrap:wrap}
+  .logo{background:linear-gradient(180deg,#e8aa36,#7a4a0c); border:1px solid #ffd79d; border-radius:4px; padding:3px 11px; font-weight:900; color:#1b1004; font-size:13px}
+  .pill{background:#1d0f08; border:1px solid #6b4a30; padding:4px 9px; border-radius:4px; font-size:11px; font-weight:800; white-space:nowrap}
+  .pill.ok{border-color:#2c9e57; color:#7ef5a8}
+  .pill.warn{border-color:#d99b1c; color:#ffd88a}
+  .pill.goldish{border-color:#b98a2a; color:#ffe1a0}
+  .pill.bgm{border-color:#7a5cc4; color:#d9c6ff}
+  .top-actions{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+  button{cursor:pointer; font-family:inherit; font-weight:800; font-size:12px; border-radius:8px; padding:7px 12px; color:#1a1206; background:linear-gradient(180deg,#f9df86,#c6901f); border:1px solid #ffe99e; transition:filter .12s ease, transform .08s ease}
+  button:hover{filter:brightness(1.07)}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.45; cursor:not-allowed; filter:none}
+  button.dark{color:#fff; background:linear-gradient(180deg,#4a2d22,#24130d); border:1px solid #7d5a4a}
+  button.red{color:#fff; background:linear-gradient(180deg,#c4212c,#640a10); border:1px solid #f2838a}
+  button.gold{color:#1a1206; background:linear-gradient(180deg,#ffe08a,#d09a20); border:1px solid #fff0b8}
+
+  /* ---------- layout ---------- */
+  #stage{max-width:1120px; margin:0 auto; padding:10px 12px 16px; display:flex; gap:14px; align-items:flex-start; justify-content:center; flex-wrap:wrap}
+  #boardCol{flex:1 1 600px; min-width:0; max-width:780px}
+  #playersBar{display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap}
+  .pchip{flex:1 1 200px; border-radius:12px; padding:7px 10px; border:1px solid #5c3d28; background:linear-gradient(160deg,rgba(52,28,18,.9),rgba(24,12,8,.95)); transition:box-shadow .2s ease,border-color .2s ease}
+  .pchip.unit-a{border-right:4px solid #7dd3fc}
+  .pchip.unit-b{border-right:4px solid #fdba74}
+  .pchip.active{border-color:var(--gold); box-shadow:0 0 0 2px rgba(224,176,64,.35), 0 6px 18px rgba(0,0,0,.45)}
+  .pchip.dead{opacity:.72}
+  .pc-main{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px; font-weight:900}
+  .pc-sym{font-size:12px; font-weight:900; padding:1px 8px; border-radius:5px; background:#120905; border:1px solid #5a3d2a; color:#ffe1a0}
+  .pc-score{margin-inline-start:auto; font-size:13px; color:#ffe08a; direction:ltr}
+  .pc-tag{font-size:10px; padding:1px 6px; border-radius:4px; background:#2f1c11; border:1px solid #8c6a22; color:#ffe494; font-weight:800}
+  .pc-tag.me{background:#0f3b22; border-color:#2c9e57; color:#7ef5a8}
+  .pc-tag.bot{background:#0d3b3e; border-color:#2dd4bf; color:#5eead4}
+  .pc-tag.off{background:#3a1a1a; border-color:#b45353; color:#ffb4b4}
+  .pc-tag.left{background:#3a2a1a; border-color:#c08a3a; color:#ffd88a}
+  .pc-tag.done{background:#0f3b22; border-color:#2c9e57; color:#7ef5a8}
+  .pc-stats{font-size:11px; color:var(--muted); margin-top:3px; line-height:1.7}
+  .team-badge{font-size:10px; padding:1px 6px; border-radius:4px; font-weight:900; border:1px solid #6b4a30; background:#1d0f08; color:#ffe1a0}
+  .team-badge.ta{background:#0d2f3b; border-color:#38bdf8; color:#bae6fd}
+  .team-badge.tb{background:#3b230d; border-color:#fb923c; color:#fed7aa}
+
+  /* ---------- board ---------- */
+  #boardWrap{position:relative; border-radius:20px; padding:12px; background:linear-gradient(160deg,rgba(160,110,60,.16),rgba(60,34,16,.5)); border:1px solid rgba(224,176,64,.35)}
+  #gameboard{
+    width:100%; margin:0 auto; padding:8px; border-radius:14px; background:var(--board-bg);
+    display:grid; gap:2px; direction:ltr; user-select:none; -webkit-user-select:none;
+    border:1px solid #4f321c;
+    grid-template-columns:repeat(9,minmax(0,1fr));
+  }
+  #gameboard[data-cols="9"]{max-width:460px}
+  #gameboard[data-cols="12"]{max-width:560px; grid-template-columns:repeat(12,minmax(0,1fr))}
+  #gameboard[data-cols="16"]{max-width:690px; grid-template-columns:repeat(16,minmax(0,1fr))}
+  .mscell{
+    aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; min-width:0; min-height:0;
+    border-radius:4px; font-weight:900; line-height:1; font-size:clamp(.5rem,2.3vw,1.1rem);
+    border:1px solid #3f2816; background:var(--open-bg); color:#d8c3b4; cursor:default; overflow:hidden;
+  }
+  #gameboard[data-cols="16"] .mscell{font-size:clamp(.42rem,1.7vw,.95rem); border-radius:3px}
+  #gameboard[data-cols="12"] .mscell{font-size:clamp(.46rem,2vw,1rem)}
+  .mscell.hidden{background:linear-gradient(160deg,var(--tile-a),var(--tile-b)); border-color:var(--tile-edge); box-shadow:inset 0 1px 0 rgba(255,255,255,.18); color:#ffe9c9}
+  .mscell.hidden.play{cursor:pointer}
+  .mscell.hidden.play:hover{filter:brightness(1.16)}
+  .mscell.hidden.play:active{transform:scale(.96)}
+  .mscell.open{background:var(--open-bg); border-color:#3a2515; cursor:default}
+  .mscell.flag{background:linear-gradient(160deg,#8a5a2e,#4d2c12); font-size:clamp(.6rem,2.5vw,1.15rem)}
+  .mscell.boom{background:#7f1d1d; border-color:#ef4444; box-shadow:0 0 0 1px rgba(239,68,68,.5)}
+  .mscell.mine{background:#3a1717; border-color:#7f1d1d; opacity:.9}
+  .mscell.flag-ok{background:#1f3a1f; border-color:#2c9e57}
+  .mscell.wrong{background:#3a1a1a; border-color:#b45353; color:#ffb4b4}
+  .mscell.end-rev{background:#22150d; border-color:#33200f; opacity:.72; color:#bda98f}
+  .mscell.n0{color:transparent}
+  .mscell.n1{color:#7dd3fc}
+  .mscell.n2{color:#86efac}
+  .mscell.n3{color:#fca5a5}
+  .mscell.n4{color:#c4b5fd}
+  .mscell.n5{color:#fcd34d}
+  .mscell.n6{color:#5eead4}
+  .mscell.n7{color:#f9a8d4}
+  .mscell.n8{color:#e5e7eb}
+  .mscell.pop{animation:pop .16s ease}
+  @keyframes pop{0%{transform:scale(.78)}100%{transform:scale(1)}}
+  #statusBar{margin-top:8px; font-size:12px; color:var(--muted); text-align:center; min-height:18px}
+
+  /* ---------- side ---------- */
+  #side{flex:0 1 320px; min-width:260px; display:flex; flex-direction:column; gap:10px}
+  .panel{background:linear-gradient(160deg,rgba(46,25,15,.92),rgba(22,11,7,.96)); border:1px solid rgba(224,176,64,.3); border-radius:14px; padding:10px; display:flex; flex-direction:column; gap:8px}
+  .panel h3{margin:0; font-size:12px; color:#ffe494; font-weight:900}
+  #turn-indicator-wrap{display:flex; align-items:center; justify-content:space-between; gap:8px}
+  #turn-indicator{flex:1; text-align:center; font-size:13px; font-weight:900; padding:6px 8px; border-radius:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .turn-live{background:linear-gradient(180deg,#2f4b2a,#1c2e19); color:#d9f7d0; border:1px solid #5c8f4a}
+  .turn-none{background:#2b1a12; color:var(--muted); border:1px solid #5a3a22}
+  .turn-dead{background:linear-gradient(180deg,#4a1f1f,#2b1010); color:#ffc9c9; border:1px solid #a14a4a}
+  #timerChip{font-size:12px; font-weight:900; padding:6px 9px; border-radius:10px; background:#1d0f08; border:1px solid #6b4a30; white-space:nowrap; min-width:82px; text-align:center; direction:ltr}
+  #timerChip.urgent{color:#ff9a9a; border-color:#c0392b; animation:pulse .9s infinite}
+  @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.04)}100%{transform:scale(1)}}
+  #btn-resign{color:#fff; background:linear-gradient(180deg,#8a3a1a,#4a1c0c); border-color:#e08a4a}
+  #btn-vote-cancel{font-size:11px; padding:6px 9px; color:#fff; background:linear-gradient(180deg,#5a2a2a,#341515); border:1px solid #8a4a4a}
+  #btn-vote-cancel.voted{background:linear-gradient(180deg,#8a3a1a,#4a1c0c); border-color:#e08a4a; color:#ffe1c4}
+  #btn-flag-mode.on{background:linear-gradient(180deg,#ffe08a,#d09a20); color:#1a1206; border-color:#fff0b8}
+  .timeout-line{font-size:11px; color:#ffd88a; line-height:1.9}
+  #lockLine{color:#ff9a9a; font-weight:800}
+  #lockLine:empty{display:none}
+
+  /* ---------- toast ---------- */
+  #toast{position:fixed; top:64px; left:50%; transform:translateX(-50%) translateY(-8px); background:rgba(12,7,4,.92); color:#fff; border:1px solid #7a5630; padding:8px 15px; border-radius:10px; font-weight:800; font-size:13px; opacity:0; transition:opacity .22s ease, transform .22s ease; pointer-events:none; z-index:60; max-width:92vw; text-align:center}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+  /* ---------- overlay ---------- */
+  .overlay{position:absolute; inset:0; z-index:30; display:none; align-items:center; justify-content:center; padding:14px; border-radius:20px; background:rgba(8,4,2,.82); backdrop-filter:blur(4px); overflow:auto}
+  .overlay.open{display:flex}
+  .ov-card{width:min(660px,96%); max-height:100%; overflow:auto; background:linear-gradient(165deg,#2c170d,#150a05); border:1px solid rgba(224,176,64,.55); border-radius:18px; padding:16px; box-shadow:0 24px 60px rgba(0,0,0,.7); direction:rtl}
+  .ov-title{font-size:19px; font-weight:900; color:#ffe08a; margin:0 0 6px}
+  .ov-sub{font-size:12px; color:var(--muted); line-height:1.9; margin-bottom:10px}
+  .res-chips{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px}
+  .res-chip{font-size:11px; font-weight:800; padding:4px 9px; border-radius:6px; background:#1d0f08; border:1px solid #6b4a30; color:#ffe1a0}
+  table.res-table{width:100%; border-collapse:collapse; margin:8px 0 12px; font-size:12px}
+  table.res-table th{color:var(--muted); font-size:11px; text-align:right; padding:6px 5px; border-bottom:1px solid rgba(224,176,64,.3); white-space:nowrap}
+  table.res-table td{padding:7px 5px; border-bottom:1px solid rgba(255,255,255,.07); vertical-align:middle}
+  table.res-table tr.win td{background:rgba(110,231,160,.06)}
+  table.res-table tr.me td{font-weight:900}
+  .delta{font-weight:900; font-size:13px}
+  .delta.pos{color:var(--green)}
+  .delta.neg{color:var(--red)}
+  .delta.zero{color:var(--muted)}
+  .sub{font-size:10px; color:var(--muted); margin-top:2px}
+  .ov-actions{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px}
+  .ov-note{font-size:11px; color:#ffe1a0; background:rgba(224,176,64,.09); border:1px solid rgba(224,176,64,.3); border-radius:10px; padding:7px 10px; line-height:1.9; margin:8px 0}
+  .ov-wait{font-size:12px; color:var(--muted); text-align:center; margin-top:8px}
+
+  @media (max-width:860px){
+    #stage{flex-direction:column; align-items:center; padding:8px}
+    #boardCol{flex:none; width:100%}
+    #side{flex-direction:row; flex-wrap:wrap; width:100%; min-width:0; justify-content:center}
+    #side .panel{flex:1 1 240px}
+  }
+  @media (max-width:480px){ .ov-title{font-size:16px} #gameboard{padding:5px; gap:1px} }
+</style>
+<script>
+(function(){
+  if(window.__advinErrHooked) return;
+  window.__advinErrHooked = true;
+  window.addEventListener("error", function(e){
+    try{
+      var payload = JSON.stringify({ source: "window.error", message: String(e && e.message || ""), page: location.pathname + location.search });
+      if(navigator.sendBeacon) navigator.sendBeacon("/api/client-error", new Blob([payload], { type: "application/json" }));
+    }catch(_){}
+  });
+})();
+</script>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">
+      <div class="logo">aDvin</div>
+      <span class="pill goldish">💣 مین‌روب</span>
+      <span class="pill" id="roomChip">روم: ---</span>
+      <span class="pill" id="hostCodeChip">کد میز: ---</span>
+      <span class="pill" id="modeChip">حالت: ---</span>
+      <span class="pill" id="boardChip">صفحه: ---</span>
+      <span class="pill bgm hidden" id="aiChip">🤖 روم AI — بدون لدر و تجربه</span>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="wsChip">در حال اتصال...</span>
+      <button type="button" class="red" onclick="window.__msExit()">خروج از بازی</button>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div id="boardCol">
+      <div id="playersBar"></div>
+      <div id="boardWrap">
+        <div id="gameboard" role="grid" aria-label="صفحهٔ مین‌روب"></div>
+        <div id="overlay" class="overlay"></div>
+      </div>
+      <div id="statusBar"><span id="statusText">در حال اتصال به سرور...</span></div>
+    </div>
+
+    <aside id="side">
+      <div class="panel">
+        <div id="turn-indicator-wrap">
+          <div id="turn-indicator" class="turn-none">در انتظار...</div>
+          <div id="timerChip">⏱ —</div>
+        </div>
+        <div class="timeout-line" id="myStatsLine"></div>
+        <div class="timeout-line" id="lockLine"></div>
+      </div>
+
+      <div class="panel">
+        <h3>ابزارهای بازی</h3>
+        <button type="button" id="btn-flag-mode" class="dark" onclick="window.__msToggleFlagMode()">🚩 حالت پرچم: خاموش</button>
+        <button type="button" id="btn-resign" onclick="window.__msResign()">🏳️ واگذاری بازی</button>
+        <button type="button" id="btn-vote-cancel" class="hidden" onclick="window.__msVoteCancel()">لغو بازی (۰/۲)</button>
+      </div>
+
+      <div class="panel">
+        <h3>راهنما</h3>
+        <div class="timeout-line">
+          همهٔ بازیکنان تختهٔ هم‌شکل (seed یکسان) دارند؛ هر کس تختهٔ خودش را باز می‌کند.
+          <br>کلیک: باز کردن خانه · راست‌کلیک / Shift+کلیک یا «حالت پرچم»: گذاشتن/برداشتن پرچم 🚩 (حداکثر به تعداد مین‌ها) · دابل‌کلیک روی عدد بازشده: پردازش (اگر تعداد پرچم‌های اطراف با عدد برابر باشد، بقیهٔ خانه‌های اطراف باز می‌شوند).
+          <br>هر خانهٔ امن +۱ امتیاز، هر مین −۵ امتیاز و یک جان از ۳ جان (قفل ۵ ثانیه‌ای)، پاک‌سازی کامل تخته +۱۰ امتیاز.
+          <br>۲ نفره: برد +۲۰ / باخت −۸ لدر و تجربه +۱۰۰/+۲۵ · ۴ نفره آزاد: +۲۰/+۵/−۸/−۱۵ · تیمی ۲×۲: تخته و پرچم مشترک، تیم برنده +۲۰ و بازنده −۸. در روم AI لدر و تجربهٔ PvP تغییری نمی‌کند.
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toast" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ================= helpers & globals ================= */
+  var params = new URLSearchParams(location.search);
+  var roomId = (params.get("room") || "").trim();
+  var hostCode = (params.get("host") || "").trim();
+  var token = localStorage.getItem("mode_token") || "";
+  var username = localStorage.getItem("advin_username") || params.get("name") || "بازیکن";
+  var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
+
+  var ws = null, reconnectTimer = null, leavingPage = false, timerLoop = null;
+  var state = null, mySeat = -1, myRole = "player";
+  var hostOwner = "", roomName = "";
+  var serverOffset = 0;
+  var flagMode = false;
+  var fatalMessage = "", cancelledMessage = "";
+  var builtGridKey = "";
+  var lastViewKey = "";
+  var lastLocked = false;
+
+  function byId(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]; }); }
+  function fa(v) { return String(v == null ? "" : v).replace(/[0-9]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; }); }
+  function faSigned(n) { var v = Number(n) || 0; return fa(v < 0 ? "−" + Math.abs(v) : "+" + v); }
+  function norm(s) { return String(s == null ? "" : s).trim().toLowerCase(); }
+  function pad2(n) { return n < 10 ? ("0" + n) : ("" + n); }
+  function fmtClock(sec) { sec = Math.max(0, Math.floor(sec)); return pad2(Math.floor(sec / 60)) + ":" + pad2(sec % 60); }
+  function nowMs() { return Date.now() + serverOffset; }
+  function sendWs(o) {
+    if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(o)); return true; }
+    return false;
+  }
+  function cleanupTimers() {
+    clearTimeout(reconnectTimer); reconnectTimer = null;
+    if (timerLoop) { clearInterval(timerLoop); timerLoop = null; }
+  }
+  function lobbyUrl() { return "/?game=minesweeper" + (roomId ? ("&room=" + encodeURIComponent(roomId)) : ""); }
+  function hostUrl() {
+    var isAi = Boolean(state && state.aiRoom);
+    return (isAi ? "/host_minesweeper_ai.html" : "/host_minesweeper.html") + "?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode) + "&game=minesweeper";
+  }
+  function navigateAfterSend(payload, targetUrl) {
+    var done = false;
+    function go() { if (done) return; done = true; try { if (ws) ws.close(); } catch (e) {} location.replace(targetUrl); }
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify(payload)); } catch (e) {}
+      setTimeout(go, 160);
+    } else go();
+  }
+  var toastTimer = null;
+  function toast(text) {
+    var el = byId("toast");
+    if (!el || !text) return;
+    el.textContent = String(text);
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2400);
+  }
+  function setWsChip(text, cls) {
+    var chip = byId("wsChip");
+    if (!chip) return;
+    chip.textContent = text;
+    chip.className = "pill" + (cls ? " " + cls : "");
+  }
+  function isCreator() {
+    if (hostOwner) return norm(hostOwner) === norm(username);
+    return myRole === "player" && mySeat === 0;
+  }
+  function sendAction(action) {
+    if (!state) return false;
+    var ok = sendWs({ type: "MATCH_ACTION", roomId: roomId, hostCode: hostCode, name: username, action: action });
+    if (!ok) toast("اتصال به سرور برقرار نیست؛ چند لحظه بعد دوباره تلاش کن.");
+    return ok;
+  }
+  function modeLabel(m) { return m === "ffa4" ? "۴ نفره آزاد (FFA)" : (m === "team2v2" ? "تیمی ۲×۲" : "۲ نفره (PvP)"); }
+  function diffLabel(d) { return d === "easy" ? "آسان" : (d === "hard" ? "سخت" : "متوسط"); }
+
+  /* ================= board rendering ================= */
+  function gridDims() {
+    var b = (state && state.board) || {};
+    var rows = Number(b.rows) || 0, cols = Number(b.cols) || 0;
+    if (!rows || !cols) { var n = Number(state && state.config && state.config.difficulty === "easy" ? 9 : (state && state.config && state.config.difficulty === "hard" ? 16 : 12)); rows = n; cols = n; }
+    return { rows: rows, cols: cols, total: rows * cols };
+  }
+  function cellEls() {
+    var board = byId("gameboard");
+    return board ? board.querySelectorAll(".mscell") : [];
+  }
+  function ensureBoardGrid(rows, cols) {
+    var el = byId("gameboard");
+    if (!el) return;
+    var key = rows + "x" + cols;
+    if (builtGridKey === key) return;
+    builtGridKey = key;
+    el.setAttribute("data-cols", String(cols));
+    el.style.gridTemplateColumns = "repeat(" + cols + ",minmax(0,1fr))";
+    var total = rows * cols;
+    var html = "";
+    for (var i = 0; i < total; i++) {
+      html += '<div class="mscell" data-idx="' + i + '" role="gridcell"></div>';
+    }
+    el.innerHTML = html;
+    var cells = el.querySelectorAll(".mscell");
+    for (var k = 0; k < cells.length; k++) {
+      cells[k].addEventListener("click", onCellClick);
+      cells[k].addEventListener("contextmenu", onCellContext);
+      cells[k].addEventListener("dblclick", onCellDbl);
+    }
+    lastViewKey = "";
+  }
+  function myUnitAlive() {
+    return Boolean(state && state.phase === "playing" && myRole === "player" && mySeat >= 0 && state.myUnit && !state.myUnit.finished && !state.myUnit.eliminated);
+  }
+  function renderGrid() {
+    var st = state;
+    if (!st) { builtGridKey = ""; var emptyBoard = byId("gameboard"); if (emptyBoard) emptyBoard.innerHTML = ""; return; }
+    var dims = gridDims();
+    ensureBoardGrid(dims.rows, dims.cols);
+    var cells = cellEls();
+    var view = (st.myUnit && typeof st.myUnit.view === "string") ? st.myUnit.view : "";
+    var sol = (st.phase === "ended" && typeof st.solution === "string") ? st.solution : "";
+    var canPlay = myUnitAlive();
+    var locked = Boolean(canPlay && st.myUnit.lockUntil && nowMs() < st.myUnit.lockUntil);
+    lastLocked = locked;
+    var key = st.phase + "|" + dims.rows + "x" + dims.cols + "|" + view + "|" + sol + "|" + (canPlay ? "1" : "0") + "|" + (locked ? "1" : "0") + "|" + (flagMode ? "1" : "0");
+    var changed = key !== lastViewKey;
+    lastViewKey = key;
+    for (var i = 0; i < cells.length; i++) {
+      var el = cells[i];
+      var v = view.charAt(i) || "?";
+      var cls = "mscell", txt = "";
+      if (st.phase === "ended" && sol) {
+        var sc = sol.charAt(i) || "";
+        if (v === "X") { cls += " boom"; txt = "💥"; }
+        else if ("012345678".indexOf(v) !== -1) { cls += " open n" + v; txt = fa(v); }
+        else if (v === "F") {
+          if (sc === "B") { cls += " flag-ok"; txt = "🚩"; }
+          else { cls += " wrong"; txt = "❌"; }
+        } else {
+          if (sc === "B") { cls += " mine"; txt = "💣"; }
+          else if (sc === "") { cls += " open"; txt = ""; }
+          else { cls += " end-rev n" + sc; txt = fa(sc); }
+        }
+      } else {
+        if (v === "?") { cls += " hidden" + (canPlay ? " play" : ""); txt = ""; }
+        else if (v === "F") { cls += " hidden flag" + (canPlay ? " play" : ""); txt = "🚩"; }
+        else if (v === "X") { cls += " boom"; txt = "💥"; }
+        else if ("012345678".indexOf(v) !== -1) { cls += " open n" + v; txt = fa(v); }
+        else { cls += " hidden" + (canPlay ? " play" : ""); txt = ""; }
+      }
+      if (el.className !== cls) el.className = cls;
+      if (el.textContent !== txt) el.textContent = txt;
+      el.setAttribute("aria-label", "خانهٔ " + fa(i + 1) + (txt ? (" — " + txt) : ""));
+      if (changed && txt && txt !== "🚩" && txt !== "💣" && txt !== "❌") {
+        el.classList.remove("pop");
+        void el.offsetWidth;
+        el.classList.add("pop");
+      }
+    }
+  }
+
+  function unitStatusText(u) {
+    if (!u) return "";
+    if (u.forfeited) return "ترک/واگذاری";
+    if (u.eliminated) return "حذف شده";
+    if (u.cleared) return "پاک‌سازی کامل ✅";
+    if (u.finished) return "تمام شده";
+    return "در حال بازی";
+  }
+  function hearts(lives, maxLives) {
+    var l = Math.max(0, Number(lives) || 0), m = Math.max(1, Number(maxLives) || 3);
+    var out = "";
+    for (var i = 0; i < m; i++) out += (i < l ? "❤️" : "🤍");
+    return out;
+  }
+  function seatOf(seatIdx) {
+    var seats = (state && state.seats) || [];
+    for (var i = 0; i < seats.length; i++) if (seats[i] && Number(seats[i].seat) === seatIdx) return seats[i];
+    return null;
+  }
+  function renderPlayers() {
+    var box = byId("playersBar");
+    if (!box) return;
+    var st = state;
+    if (!st) { box.innerHTML = ""; return; }
+    var html = "";
+    if (st.phase === "lobby") {
+      var seats = st.seats || [];
+      for (var s = 0; s < seats.length; s++) {
+        var so = seats[s] || {};
+        var isMeL = myRole === "player" && mySeat === Number(so.seat);
+        var teamTxt = so.team ? (' <span class="team-badge ' + (so.team === "A" ? "ta" : "tb") + '">تیم ' + esc(so.team) + '</span>') : "";
+        html += '<div class="pchip' + (isMeL ? " active" : "") + '">' +
+          '<div class="pc-main"><span class="pc-sym">' + fa(Number(so.seat) + 1) + '</span><span>' + esc(so.empty ? ("صندلی " + fa(Number(so.seat) + 1) + " — خالی") : (so.name || "—")) + '</span>' + teamTxt +
+          (isMeL ? ' <span class="pc-tag me">شما</span>' : '') + '</div>' +
+          '<div class="pc-stats">' + (so.empty ? "در انتظار بازیکن" : (so.isAdmin ? "مدیر" : "نشسته")) + '</div></div>';
+      }
+      box.innerHTML = html;
+      return;
+    }
+    var units = st.units || [];
+    for (var i = 0; i < units.length; i++) {
+      var u = units[i] || {};
+      var mine = myRole === "player" && Number(u.id) === Number(st.myUnitId);
+      var cls = "pchip" + (mine ? " active" : "") + (u.id === 0 ? " unit-a" : " unit-b") + ((u.eliminated || u.forfeited) ? " dead" : "");
+      var tag = "";
+      if (mine) tag += ' <span class="pc-tag me">شما</span>';
+      if (u.forfeited) tag += ' <span class="pc-tag left">ترک/واگذاری</span>';
+      else if (u.eliminated) tag += ' <span class="pc-tag off">حذف</span>';
+      else if (u.cleared) tag += ' <span class="pc-tag done">پاک‌سازی کامل</span>';
+      var membersHtml = "";
+      if (st.unitMode === "team") {
+        var names = (u.seats || []).map(function (si) {
+          var sObj = seatOf(si);
+          var nm = (sObj && sObj.name) ? sObj.name : ("صندلی " + fa(Number(si) + 1));
+          var mt = "";
+          if (sObj && sObj.isBot) mt += ' <span class="pc-tag bot">🤖</span>';
+          if (sObj && sObj.left) mt += ' <span class="pc-tag left">ترک</span>';
+          else if (sObj && !sObj.isBot && sObj.connected === false) mt += ' <span class="pc-tag off">قطع</span>';
+          if (myRole === "player" && Number(si) === mySeat) mt += ' <span class="pc-tag me">شما</span>';
+          return esc(nm) + mt;
+        }).join(" · ");
+        membersHtml = '<div class="pc-stats">اعضا: ' + names + '</div>';
+      } else {
+        var seatsArr = u.seats || [];
+        if (seatsArr.length) {
+          var s0 = seatOf(seatsArr[0]);
+          if (s0 && s0.isBot) tag += ' <span class="pc-tag bot">🤖 بات</span>';
+          if (s0 && s0.left) tag += ' <span class="pc-tag left">ترک کرده</span>';
+          else if (s0 && !s0.isBot && s0.connected === false) tag += ' <span class="pc-tag off">قطع</span>';
+        }
+      }
+      html += '<div class="' + cls + '">' +
+        '<div class="pc-main"><span class="pc-sym">' + (st.unitMode === "team" ? (u.id === 0 ? "A" : "B") : "👤") + '</span><span>' + esc(u.label || "") + '</span>' + tag +
+        '<span class="pc-score">' + fa(Number(u.score) || 0) + '</span></div>' +
+        '<div class="pc-stats">' + hearts(u.lives, st.maxLives) + ' · 🚩 ' + fa(Number(u.flagCount) || 0) + ' / ' + fa(Number(st.flagLimit) || 0) + ' · بازشده: ' + fa(Number(u.revealedCount) || 0) + ' از ' + fa(Math.max(0, (Number(st.board && st.board.total) || 0) - (Number(st.board && st.board.mines) || 0))) + ' · ' + unitStatusText(u) + '</div>' +
+        membersHtml +
+        '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderMode() {
+    var st = state;
+    var chip = byId("modeChip");
+    var ai = Boolean(st && st.aiRoom);
+    if (!chip) return;
+    chip.textContent = "حالت: " + (st ? (modeLabel(st.mode) + (ai ? " · 🤖 AI" : "")) : "---");
+    chip.className = "pill " + (ai ? "bgm" : "goldish");
+    byId("aiChip").classList.toggle("hidden", !ai);
+    var boardChip = byId("boardChip");
+    if (boardChip) {
+      var b = (st && st.board) || {};
+      var rows = Number(b.rows) || 0, cols = Number(b.cols) || 0, mines = Number(b.mines) || 0;
+      boardChip.textContent = (rows && cols)
+        ? ("صفحه: " + fa(rows) + "×" + fa(cols) + " · " + fa(mines) + " مین · " + diffLabel(b.difficulty))
+        : "صفحه: ---";
+    }
+  }
+
+  function renderStatus() {
+    var el = byId("statusText");
+    if (!el) return;
+    if (!state) {
+      el.textContent = fatalMessage || cancelledMessage || "در حال اتصال به سرور...";
+      return;
+    }
+    var prefix = myRole === "observer" ? "👁 حالت تماشاچی | " : "";
+    el.textContent = prefix + (state.statusText || "");
+  }
+
+  function renderButtons() {
+    var st = state;
+    var playing = Boolean(st && st.phase === "playing");
+    var resignBtn = byId("btn-resign");
+    var canResign = Boolean(playing && myRole === "player" && mySeat >= 0);
+    resignBtn.classList.toggle("hidden", !canResign);
+    resignBtn.disabled = !canResign;
+    var voteBtn = byId("btn-vote-cancel");
+    var canVote = Boolean(playing && myRole === "player" && mySeat >= 0 && !st.aiRoom);
+    voteBtn.classList.toggle("hidden", !canVote);
+    if (canVote) {
+      var votes = Array.isArray(st.cancelVotesSeats) ? st.cancelVotesSeats : [];
+      var mine = votes.indexOf(mySeat) !== -1;
+      var cnt = Number(st.cancelVotesCount) || votes.length || 0;
+      var req = Number(st.cancelVotesRequired) || 2;
+      voteBtn.textContent = (mine ? "لغو رأی بازی (" : "لغو بازی (") + fa(cnt) + "/" + fa(req) + ")";
+      voteBtn.classList.toggle("voted", mine);
+    }
+    var fb = byId("btn-flag-mode");
+    if (fb) {
+      var canFlag = Boolean(playing && myRole === "player" && mySeat >= 0 && st.myUnit && !st.myUnit.finished && !st.myUnit.eliminated);
+      fb.disabled = !canFlag;
+      fb.textContent = flagMode ? "🚩 حالت پرچم: روشن" : "🚩 حالت پرچم: خاموش";
+      fb.classList.toggle("on", flagMode);
+    }
+  }
+
+  function updateClocks() {
+    var st = state;
+    var chip = byId("timerChip");
+    var ind = byId("turn-indicator");
+    var statsLine = byId("myStatsLine");
+    var lockLine = byId("lockLine");
+    if (!st) {
+      if (chip) { chip.textContent = "⏱ —"; chip.classList.remove("urgent"); }
+      if (ind) { ind.textContent = "در انتظار..."; ind.className = "turn-none"; }
+      if (statsLine) statsLine.textContent = "";
+      if (lockLine) lockLine.textContent = "";
+      return;
+    }
+    var playing = st.phase === "playing";
+    var myU = st.myUnit;
+    if (playing) {
+      var rem = Number(st.endsAt) > 0 ? Math.max(0, (Number(st.endsAt) - nowMs()) / 1000) : 0;
+      if (chip) {
+        chip.textContent = "⏱ " + fmtClock(rem);
+        chip.classList.toggle("urgent", rem <= 15);
+      }
+      if (ind) {
+        if (myRole !== "player" || mySeat < 0) { ind.textContent = "👁 تماشاچی — بازی در جریان است"; ind.className = "turn-none"; }
+        else if (myU && myU.eliminated) { ind.textContent = "💀 حذف شدید — تماشاچی"; ind.className = "turn-dead"; }
+        else if (myU && myU.finished) { ind.textContent = "✅ تختهٔ شما پاک شد — منتظر پایان بازی"; ind.className = "turn-live"; }
+        else { ind.textContent = (st.aiRoom ? "🤖 بازی با هوش مصنوعی" : "💣 بازی در جریان است"); ind.className = "turn-live"; }
+      }
+      if (statsLine) {
+        if (myU && myRole === "player" && mySeat >= 0) {
+          var safeT = Math.max(0, (Number(st.board && st.board.total) || 0) - (Number(st.board && st.board.mines) || 0));
+          statsLine.textContent = "امتیاز شما: " + fa(Number(myU.score) || 0) + " · جان: " + hearts(myU.lives, st.maxLives) +
+            " · 🚩 " + fa(Number(myU.flagCount) || 0) + " از " + fa(Number(st.flagLimit) || 0) +
+            " · بازشده: " + fa(Number(myU.revealedCount) || 0) + " از " + fa(safeT) +
+            (myU.clearBonus ? (" · پاداش پاک‌سازی: +" + fa(myU.clearBonus)) : "");
+        } else {
+          statsLine.textContent = "";
+        }
+      }
+      if (lockLine) {
+        if (myU && myRole === "player" && mySeat >= 0 && myU.lockUntil && nowMs() < myU.lockUntil) {
+          var sec = Math.max(1, Math.ceil((myU.lockUntil - nowMs()) / 1000));
+          lockLine.textContent = "🔒 قفل پس از برخورد با مین: " + fa(sec) + " ثانیه";
+        } else {
+          lockLine.textContent = "";
+        }
+      }
+      if (chip) chip.classList.toggle("urgent", rem <= 15);
+    } else if (st.phase === "ended") {
+      if (chip) { chip.textContent = "⏱ پایان"; chip.classList.remove("urgent"); }
+      if (ind) { ind.textContent = "پایان بازی"; ind.className = "turn-none"; }
+      if (statsLine && myU && myRole === "player" && mySeat >= 0) {
+        statsLine.textContent = "امتیاز نهایی شما: " + fa(Number(myU.score) || 0) + " · 🚩 " + fa(Number(myU.flagCount) || 0) + " · بازشده: " + fa(Number(myU.revealedCount) || 0);
+      } else if (statsLine) { statsLine.textContent = ""; }
+      if (lockLine) lockLine.textContent = "";
+    } else {
+      if (chip) { chip.textContent = "⏱ —"; chip.classList.remove("urgent"); }
+      if (ind) { ind.textContent = "در انتظار شروع..."; ind.className = "turn-none"; }
+      if (statsLine) statsLine.textContent = "";
+      if (lockLine) lockLine.textContent = "";
+    }
+  }
+
+  /* ================= overlay ================= */
+  function reasonLabel(reason) {
+    if (reason === "time") return "پایان زمان بازی";
+    if (reason === "resign") return "واگذاری";
+    if (reason === "left") return "ترک بازی";
+    if (reason === "eliminated") return "حذف رقبا";
+    if (reason === "finished") return "پاک‌سازی کامل";
+    return reason || "";
+  }
+  function buildResultsHtml(fr) {
+    var winners = Array.isArray(fr.winnerSeats) ? fr.winnerSeats : (fr.winnerSeat != null ? [Number(fr.winnerSeat)] : []);
+    var iWon = mySeat >= 0 && winners.indexOf(mySeat) !== -1;
+    var isTeam = fr.mode === "team2v2";
+    var title;
+    if (mySeat >= 0 && iWon) title = isTeam ? "🎉 تیم شما برنده شد!" : "🎉 شما برنده شدید!";
+    else if (mySeat >= 0) title = "🏆 " + esc(fr.winnerName) + " برنده شد";
+    else title = "🏆 برنده: " + esc(fr.winnerName);
+    var chips = '<span class="res-chip">' + esc(modeLabel(fr.mode)) + '</span>';
+    chips += '<span class="res-chip">صفحهٔ ' + esc(diffLabel(fr.difficulty)) + '</span>';
+    if (fr.durationSec) chips += '<span class="res-chip">مدت: ' + fa(fr.durationSec) + ' ثانیه</span>';
+    if (fr.reason) chips += '<span class="res-chip">' + esc(reasonLabel(fr.reason)) + '</span>';
+    if (fr.ladderApplied) chips += '<span class="res-chip">لدر اعمال شد</span>';
+    else chips += '<span class="res-chip">بدون تغییر لدر</span>';
+    if (fr.aiRoom || (state && state.aiRoom)) chips += '<span class="res-chip">بازی با هوش مصنوعی</span>';
+    var rows = (fr.rankings || []).map(function (r) {
+      var deltaCls = r.ladderDelta > 0 ? "pos" : (r.ladderDelta < 0 ? "neg" : "zero");
+      var ladderCell;
+      if (fr.ladderApplied && !r.isBot) {
+        ladderCell = '<span class="delta ' + deltaCls + '">' + faSigned(r.ladderDelta) + '</span>' +
+          (r.ladderPoints != null ? '<div class="sub">امتیاز لدر: ' + fa(r.ladderPoints) + '</div>' : '');
+      } else {
+        ladderCell = '<span class="delta zero">۰</span><div class="sub">' + (r.isBot ? "بات" : "بدون تغییر") + '</div>';
+      }
+      var xpCell;
+      if (fr.xpApplied && !r.isBot && r.xpDelta > 0) {
+        xpCell = '<span class="delta pos">+' + fa(r.xpDelta) + ' تجربه</span>';
+        if (r.level != null) {
+          var up = r.levelBefore != null && Number(r.level) > Number(r.levelBefore);
+          xpCell += '<div class="sub">سطح ' + fa(r.level) + (up ? ' · ⬆️ ارتقای سطح!' : '') + '</div>';
+        }
+      } else {
+        xpCell = '<span class="delta zero">۰</span><div class="sub">' + (r.isBot ? "بات" : "بدون تجربه") + '</div>';
+      }
+      var statusTxt = r.forfeited ? "واگذاری/ترک" : (r.cleared ? "پاک‌سازی کامل" : (r.eliminated ? "حذف" : "فعال در پایان زمان"));
+      var tags = "";
+      if (r.team) tags += ' <span class="team-badge ' + (r.team === "A" ? "ta" : "tb") + '">تیم ' + esc(r.team) + '</span>';
+      if (r.isBot) tags += ' <span class="pc-tag bot">🤖 بات</span>';
+      if (mySeat >= 0 && Number(r.seat) === mySeat) tags += ' <span class="pc-tag me">شما</span>';
+      return '<tr class="' + (r.won ? "win" : "") + (mySeat >= 0 && Number(r.seat) === mySeat ? " me" : "") + '">' +
+        '<td>#' + fa(r.rank) + '</td>' +
+        '<td>' + esc(r.name) + tags + '</td>' +
+        '<td><div>' + fa(Number(r.score) || 0) + '</div><div class="sub">' + statusTxt + ' · برخورد: ' + fa(Number(r.hits) || 0) + '</div></td>' +
+        '<td>' + ladderCell + '</td>' +
+        '<td>' + xpCell + '</td>' +
+        '</tr>';
+    }).join("");
+    var note;
+    if (!fr.ladderApplied) {
+      note = '<div class="ov-note">🤖 این بازی در روم AI بود یا دو بازیکن واقعی مجزا نداشت؛ لدر و تجربهٔ PvP تغییری نکرد. نتیجه فقط در آمار مین‌روب با هوش مصنوعی ثبت می‌شود.</div>';
+    } else if (fr.mode === "ffa4") {
+      note = '<div class="ov-note">لدر مین‌روب (۴ نفره آزاد): اول +۲۰، دوم +۵، سوم −۸، چهارم −۱۵ · تجربه: +۱۰۰/+۶۰/+۴۰/+۲۵. رتبه‌بندی: پاک‌سازی کامل، سپس امتیاز بیشتر، سپس زمان کمتر، سپس برخورد کمتر. هر خانهٔ امن +۱، هر مین −۵ و یک جان از ۳ جان، پاک‌سازی کامل +۱۰.</div>';
+    } else if (fr.mode === "team2v2") {
+      note = '<div class="ov-note">لدر مین‌روب (تیمی ۲×۲): تیم برنده +۲۰، تیم بازنده −۸ (برای هر دو عضو) · تجربه: برنده +۱۰۰، بازنده +۲۵. اعضای هر تیم تخته، پرچم‌ها و امتیاز مشترک دارند و واگذاری/ترک یک عضو، کل تیم را حذف می‌کند.</div>';
+    } else {
+      note = '<div class="ov-note">لدر مین‌روب: برنده +۲۰، بازنده −۸ · تجربه: برنده +۱۰۰، بازنده +۲۵ (فقط PvP). هر خانهٔ امن +۱، هر مین −۵ و یک جان از ۳ جان، پاک‌سازی کامل +۱۰.</div>';
+    }
+    var creator = isCreator();
+    var actions = "";
+    if (creator) actions += '<button type="button" class="gold" onclick="window.__msNewMatch()">🔁 بازی دوباره</button>';
+    actions += '<button type="button" onclick="window.__msGoHost()">بازگشت به میز</button>';
+    actions += '<button type="button" class="dark" onclick="window.__msLeaveToLobby()">بازگشت به لابی</button>';
+    var waitNote = creator ? "" : '<div class="ov-wait">برای بازی دوباره منتظر بمان تا سازندهٔ میز شروع کند.</div>';
+    return '<div class="ov-card">' +
+      '<h2 class="ov-title">' + title + '</h2>' +
+      '<div class="ov-sub">' + esc(fr.message || "") + '</div>' +
+      '<div class="res-chips">' + chips + '</div>' +
+      '<table class="res-table"><thead><tr><th>رتبه</th><th>بازیکن</th><th>امتیاز</th><th>لدر</th><th>تجربه</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      note +
+      '<div class="ov-actions">' + actions + '</div>' + waitNote +
+      '</div>';
+  }
+  var overlayKey = "";
+  function setOverlay(key, html) {
+    var ov = byId("overlay");
+    if (!html) {
+      if (overlayKey !== "") { ov.classList.remove("open"); ov.innerHTML = ""; overlayKey = ""; }
+      return;
+    }
+    if (overlayKey === key) return;
+    overlayKey = key;
+    ov.innerHTML = html;
+    ov.classList.add("open");
+  }
+  function renderOverlay() {
+    var st = state;
+    if (cancelledMessage) {
+      setOverlay("cancelled:" + cancelledMessage,
+        '<div class="ov-card">' +
+        '<h2 class="ov-title">بازی لغو شد</h2>' +
+        '<div class="ov-sub">' + esc(cancelledMessage) + '</div>' +
+        '<div class="ov-actions">' +
+        '<button type="button" onclick="window.__msGoHost()">بازگشت به میز</button>' +
+        '<button type="button" class="dark" onclick="window.__msLeaveToLobby()">بازگشت به لابی</button>' +
+        '</div></div>');
+      return;
+    }
+    if (!st) {
+      if (fatalMessage) {
+        setOverlay("fatal:" + fatalMessage,
+          '<div class="ov-card">' +
+          '<h2 class="ov-title">بازی در دسترس نیست</h2>' +
+          '<div class="ov-sub">' + esc(fatalMessage) + '</div>' +
+          '<div class="ov-actions"><button type="button" class="dark" onclick="window.__msLeaveToLobby()">بازگشت به لابی</button></div>' +
+          '</div>');
+      } else {
+        setOverlay("", null);
+      }
+      return;
+    }
+    if (st.phase === "lobby") {
+      setOverlay("lobby",
+        '<div class="ov-card" style="text-align:center">' +
+        '<h2 class="ov-title">در انتظار شروع بازی...</h2>' +
+        '<div class="ov-sub">' + esc(st.statusText || "در انتظار شروع بازی توسط سازندهٔ میز...") + '<br>حالت: ' + esc(modeLabel(st.mode)) + ' · صفحهٔ ' + esc(diffLabel(st.board && st.board.difficulty)) + ' (' + fa(Number(st.board && st.board.rows) || 0) + '×' + fa(Number(st.board && st.board.cols) || 0) + ' با ' + fa(Number(st.board && st.board.mines) || 0) + ' مین) · مدت: ' + fa(Number(st.durationSec) || 0) + ' ثانیه</div>' +
+        '<div class="ov-actions">' +
+        '<button type="button" onclick="window.__msGoHost()">بازگشت به میز</button>' +
+        '<button type="button" class="dark" onclick="window.__msLeaveToLobby()">بازگشت به لابی</button>' +
+        '</div></div>');
+      return;
+    }
+    if (st.phase === "ended") {
+      var fr = st.finalResults;
+      if (fr) {
+        setOverlay("ended:" + (fr.finishedAt || 0) + ":" + (fr.winnerUnit != null ? fr.winnerUnit : fr.winnerSeat) + ":" + (fr.reason || ""), buildResultsHtml(fr));
+      } else {
+        setOverlay("ended-generic",
+          '<div class="ov-card" style="text-align:center"><h2 class="ov-title">بازی تمام شد</h2>' +
+          '<div class="ov-actions">' +
+          '<button type="button" onclick="window.__msGoHost()">بازگشت به میز</button>' +
+          '<button type="button" class="dark" onclick="window.__msLeaveToLobby()">بازگشت به لابی</button>' +
+          '</div></div>');
+      }
+      return;
+    }
+    setOverlay("", null);
+  }
+  function renderAll() {
+    renderPlayers();
+    renderGrid();
+    renderMode();
+    renderButtons();
+    renderStatus();
+    updateClocks();
+    renderOverlay();
+  }
+
+  /* ================= cell taps ================= */
+  function guardPlayable() {
+    if (!state || state.phase !== "playing") return false;
+    if (myRole !== "player" || mySeat < 0 || !state.myUnit) { toast("تماشاچی اجازهٔ بازی ندارد."); return false; }
+    if (state.myUnit.eliminated) { toast("شما هر ۳ جان را از دست دادید و حذف شده‌اید."); return false; }
+    if (state.myUnit.finished) { toast("تختهٔ شما تمام شده است."); return false; }
+    return true;
+  }
+  function onCellClick(ev) {
+    var el = ev.currentTarget;
+    var idx = Number(el.getAttribute("data-idx"));
+    if (!guardPlayable()) return;
+    var view = (state.myUnit && state.myUnit.view) || "";
+    var v = view.charAt(idx) || "?";
+    if (ev.shiftKey && (v === "?" || v === "F")) {
+      sendAction({ type: "flag", index: idx });
+      return;
+    }
+    if (v === "?") { sendAction({ type: flagMode ? "flag" : "reveal", index: idx }); return; }
+    if (v === "F") {
+      if (flagMode) { sendAction({ type: "flag", index: idx }); }
+      else { toast("این خانه پرچم دارد؛ برای برداشتن پرچم راست‌کلیک کن، Shift+کلیک کن یا «حالت پرچم» را روشن کن."); }
+      return;
+    }
+    /* opened cell: single click does nothing (chord is on double-click) */
+  }
+  function onCellContext(ev) {
+    ev.preventDefault();
+    var el = ev.currentTarget;
+    var idx = Number(el.getAttribute("data-idx"));
+    if (!guardPlayable()) return;
+    var view = (state.myUnit && state.myUnit.view) || "";
+    var v = view.charAt(idx) || "?";
+    if (v === "?" || v === "F") sendAction({ type: "flag", index: idx });
+  }
+  function onCellDbl(ev) {
+    var el = ev.currentTarget;
+    var idx = Number(el.getAttribute("data-idx"));
+    if (!guardPlayable()) return;
+    var view = (state.myUnit && state.myUnit.view) || "";
+    var v = view.charAt(idx) || "?";
+    if ("12345678".indexOf(v) !== -1) sendAction({ type: "chord", index: idx });
+  }
+
+  /* ================= websocket ================= */
+  function scheduleReconnect() {
+    if (leavingPage) return;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, 1800);
+  }
+  function handleMatchState(msg) {
+    if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+    if (msg.roomId && roomId && msg.roomId !== roomId) return;
+    var st = msg.state;
+    if (!st || st.game !== "minesweeper") return;
+    state = st;
+    mySeat = Number(msg.mySeat);
+    if (!isFinite(mySeat)) mySeat = -1;
+    myRole = msg.role === "observer" ? "observer" : "player";
+    serverOffset = Number(st.serverTime || Date.now()) - Date.now();
+    if (st.phase === "playing" || st.phase === "ended") { cancelledMessage = ""; }
+    fatalMessage = "";
+    if (st.phase !== "playing" || myRole !== "player" || !st.myUnit || st.myUnit.finished || st.myUnit.eliminated) flagMode = false;
+    renderAll();
+  }
+  function handleRoomState(msg) {
+    if (msg.roomId && roomId && msg.roomId !== roomId) return;
+    roomName = msg.roomName || roomName;
+    byId("roomChip").textContent = "روم: " + (roomName || roomId);
+    var hosts = msg.hosts || [];
+    for (var i = 0; i < hosts.length; i++) {
+      if (hosts[i] && hosts[i].code === hostCode) {
+        hostOwner = hosts[i].owner || hosts[i].hostName || hostOwner || "";
+        break;
+      }
+    }
+    byId("hostCodeChip").textContent = "کد میز: " + (hostCode || "---");
+  }
+  function connect() {
+    if (leavingPage) return;
+    clearTimeout(reconnectTimer);
+    setWsChip("در حال اتصال...", "");
+    try { ws = new WebSocket(WS_URL + (token ? ("/?token=" + encodeURIComponent(token)) : "")); } catch (e) { scheduleReconnect(); return; }
+    ws.onopen = function () {
+      setWsChip("● متصل", "ok");
+      sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username, game: "minesweeper" });
+      sendWs({ type: "JOIN_HOST", code: hostCode, name: username });
+      sendWs({ type: "SYNC_MATCH", hostCode: hostCode, name: username });
+    };
+    ws.onmessage = function (ev) {
+      var msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (!msg || !msg.type) return;
+
+      if (msg.type === "ROOM_STATE") { handleRoomState(msg); return; }
+      if (msg.type === "MATCH_STATE") { handleMatchState(msg); return; }
+
+      if (msg.type === "MATCH_START") {
+        if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+        if (msg.game && msg.game !== "minesweeper") return;
+        cancelledMessage = "";
+        fatalMessage = "";
+        return;
+      }
+
+      if (msg.type === "MATCH_CANCELLED") {
+        if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+        cancelledMessage = msg.message || "بازی لغو شد.";
+        state = null;
+        builtGridKey = "";
+        renderAll();
+        return;
+      }
+
+      if (msg.type === "CANCEL_VOTE_UPDATE") {
+        if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+        if (state) {
+          state.cancelVotesCount = Number(msg.votesCount) || 0;
+          state.cancelVotesRequired = Number(msg.required) || state.cancelVotesRequired || 2;
+          state.cancelVotesSeats = Array.isArray(msg.cancelVotesSeats) ? msg.cancelVotesSeats : (state.cancelVotesSeats || []);
+          if (msg.voter && norm(msg.voter) !== norm(username)) {
+            toast((msg.revoked ? "لغو رأی لغو بازی: " : "درخواست لغو بازی: ") + msg.voter + " (" + fa(state.cancelVotesCount) + "/" + fa(state.cancelVotesRequired) + ")");
+          } else if (msg.voter && norm(msg.voter) === norm(username)) {
+            toast(msg.revoked ? "رأی لغو بازی پس گرفته شد." : "رأی لغو بازی ثبت شد؛ منتظر تأیید بقیه...");
+          }
+          renderButtons();
+          renderStatus();
+        }
+        return;
+      }
+
+      if (msg.type === "KICKED_FROM_HOST") {
+        toast(msg.reason || "از میز اخراج شدید.");
+        leavingPage = true;
+        cleanupTimers();
+        setTimeout(function () { location.replace(lobbyUrl()); }, 1300);
+        return;
+      }
+
+      if (msg.type === "ERROR" && msg.message) {
+        if (!state) {
+          fatalMessage = msg.message;
+          leavingPage = true;
+          clearTimeout(reconnectTimer);
+          renderAll();
+        } else {
+          toast(msg.message);
+        }
+        return;
+      }
+    };
+    ws.onclose = function (ev) {
+      if (ev && ev.code === 4001) {
+        leavingPage = true;
+        clearTimeout(reconnectTimer);
+        alert("نشست این حساب پایان یافته است؛ دوباره وارد شوید.");
+        location.replace("/login.html");
+        return;
+      }
+      if (leavingPage) return;
+      setWsChip("✕ قطع — اتصال مجدد...", "warn");
+      scheduleReconnect();
+    };
+    ws.onerror = function () {};
+  }
+
+  /* ================= global actions ================= */
+  window.__msToggleFlagMode = function () {
+    if (!state || state.phase !== "playing") return;
+    if (myRole !== "player" || mySeat < 0) { toast("تماشاچی اجازهٔ بازی ندارد."); return; }
+    flagMode = !flagMode;
+    renderButtons();
+    renderGrid();
+  };
+  window.__msResign = function () {
+    if (!state || state.phase !== "playing") return;
+    if (myRole !== "player" || mySeat < 0) return;
+    var ai = Boolean(state.aiRoom);
+    var msg;
+    if (ai) msg = "بازی با هوش مصنوعی را واگذار می‌کنی؟ لدر و تجربهٔ PvP تغییری نمی‌کند.";
+    else if (state.mode === "team2v2") msg = "با واگذاری، کل تیم شما بازی را می‌بازد و باخت ثبت می‌شود. مطمئنی؟";
+    else if (state.mode === "ffa4") msg = "اگر واگذار کنی، با رتبهٔ آخر باخت ثبت می‌شود و امتیاز لدر کم می‌شود. مطمئنی؟";
+    else msg = "اگر واگذار کنی، باخت ثبت می‌شود و ۸ امتیاز لدر کم می‌شود. مطمئنی؟";
+    if (!window.confirm(msg)) return;
+    sendAction({ type: "resign" });
+  };
+  window.__msVoteCancel = function () {
+    if (!state || state.phase !== "playing") return;
+    sendWs({ type: "VOTE_CANCEL_MATCH", roomId: roomId, hostCode: hostCode, name: username });
+  };
+  window.__msNewMatch = function () {
+    if (!isCreator()) { toast("فقط سازندهٔ میز می‌تواند بازی دوباره شروع کند."); return; }
+    sendAction({ type: "new_match" });
+  };
+  window.__msGoHost = function () {
+    leavingPage = true;
+    cleanupTimers();
+    try { if (ws) ws.close(); } catch (e) {}
+    location.replace(hostUrl());
+  };
+  window.__msLeaveToLobby = function () {
+    leavingPage = true;
+    cleanupTimers();
+    var creator = isCreator();
+    var payload = creator
+      ? { type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username }
+      : { type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username };
+    navigateAfterSend(payload, lobbyUrl());
+  };
+  window.__msExit = function () {
+    var playing = Boolean(state && state.phase === "playing");
+    var ai = Boolean(state && state.aiRoom);
+    if (playing) {
+      var msg;
+      if (ai) msg = "بازی با هوش مصنوعی را ترک می‌کنی؟ لدر و تجربهٔ PvP تغییری نمی‌کند.";
+      else if (state.mode === "team2v2") msg = "اگر بازی را ترک کنی، کل تیم شما بازی را می‌بازد و باخت ثبت می‌شود. مطمئنی؟";
+      else msg = "اگر بازی را ترک کنی، بازی را واگذار می‌کنی، باخت ثبت می‌شود و امتیاز لدر کم می‌شود. مطمئنی؟";
+      if (!window.confirm(msg)) return;
+    }
+    leavingPage = true;
+    cleanupTimers();
+    navigateAfterSend({ type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl());
+  };
+
+  /* ================= boot ================= */
+  function startTimerLoop() {
+    if (timerLoop) return;
+    timerLoop = setInterval(function () {
+      updateClocks();
+      if (state && state.phase === "playing" && state.myUnit) {
+        var locked = Boolean(myUnitAlive() && state.myUnit.lockUntil && nowMs() < state.myUnit.lockUntil);
+        if (locked !== lastLocked) { lastLocked = locked; renderGrid(); }
+      }
+    }, 250);
+  }
+  async function init() {
+    if (!token) { location.replace("/login.html"); return; }
+    if (!roomId || !hostCode) { location.replace("/?game=minesweeper"); return; }
+    byId("roomChip").textContent = "روم: " + roomId;
+    byId("hostCodeChip").textContent = "کد میز: " + hostCode;
+    try {
+      var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
+      if (res.ok) {
+        var data = await res.json();
+        username = data.username || username;
+      }
+    } catch (e) {}
+    connect();
+    startTimerLoop();
+    renderAll();
+  }
+  window.addEventListener("beforeunload", function () {
+    leavingPage = true;
+    cleanupTimers();
+  });
+  init();
+})();
+</script>
+</body>
+</html>

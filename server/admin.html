@@ -333,6 +333,7 @@
                 <option value="quiz">ادوین کوییز (quiz)</option>
                 <option value="backgammon">تخته نرد (backgammon)</option>
                 <option value="ttt">دوز (ttt)</option>
+                <option value="minesweeper">مین‌روب (minesweeper)</option>
               </select>
             </div>
 
@@ -372,6 +373,7 @@
                 <option value="quiz">ادوین کوییز (quiz)</option>
                 <option value="backgammon">تخته نرد (backgammon)</option>
                 <option value="ttt">دوز (ttt)</option>
+                <option value="minesweeper">مین‌روب (minesweeper)</option>
               </select>
             </div>
             <div class="field" style="margin:0;">
@@ -467,6 +469,10 @@
             <button class="game-tab" type="button" data-region-game="ttt">
               <span class="game-tab-name">⭕ دوز</span>
               <span class="game-tab-count" id="regionCountTtt">۰</span>
+            </button>
+            <button class="game-tab" type="button" data-region-game="minesweeper">
+              <span class="game-tab-name">💣 مین‌روب</span>
+              <span class="game-tab-count" id="regionCountMinesweeper">۰</span>
             </button>
           </div>
           <div class="region-layout">
@@ -769,8 +775,8 @@
     const TOKEN_KEY = "admin_panel_token_v1";
     let adminToken = sessionStorage.getItem(TOKEN_KEY) || "";
     let archivesCache = [];
-    const REGION_GAMES = ["hokm", "hokm2", "quiz", "backgammon", "ttt"];
-    const REGION_GAME_LABELS = { hokm: "حکم ۴ نفره", hokm2: "حکم ۲ نفره", quiz: "ادوین کوییز", backgammon: "تخته نرد", ttt: "دوز" };
+    const REGION_GAMES = ["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper"];
+    const REGION_GAME_LABELS = { hokm: "حکم ۴ نفره", hokm2: "حکم ۲ نفره", quiz: "ادوین کوییز", backgammon: "تخته نرد", ttt: "دوز", minesweeper: "مین‌روب" };
     let regionTrees = {};
     let roomsCache = [];
     let regionActiveGame = "hokm";
@@ -906,7 +912,7 @@
 
     function regionGameOfRoom(r) {
       const gm = String((r && r.gameMode) || "").toLowerCase();
-      return gm === "hokm2" || gm === "quiz" || gm === "backgammon" || gm === "ttt" ? gm : "hokm";
+      return gm === "hokm2" || gm === "quiz" || gm === "backgammon" || gm === "ttt" || gm === "minesweeper" ? gm : "hokm";
     }
 
     function countRegionCountries(tree) {
@@ -932,7 +938,7 @@
       tabsEl.querySelectorAll(".game-tab").forEach((tab) => {
         tab.classList.toggle("active", tab.dataset.regionGame === activeGame);
       });
-      const countEls = { hokm: "regionCountHokm", hokm2: "regionCountHokm2", quiz: "regionCountQuiz", backgammon: "regionCountBackgammon", ttt: "regionCountTtt" };
+      const countEls = { hokm: "regionCountHokm", hokm2: "regionCountHokm2", quiz: "regionCountQuiz", backgammon: "regionCountBackgammon", ttt: "regionCountTtt", minesweeper: "regionCountMinesweeper" };
       REGION_GAMES.forEach((gm) => {
         const el = document.getElementById(countEls[gm]);
         if (el) el.textContent = faCount(countRegionCountries(regionTrees[gm]));
@@ -940,7 +946,7 @@
       const totalEl = document.getElementById("regionTotalBadge");
       if (totalEl) {
         const total = REGION_GAMES.reduce((acc, gm) => acc + countRegionCountries(regionTrees[gm]), 0);
-        totalEl.textContent = faCount(total) + " کشور در ۴ بازی";
+        totalEl.textContent = faCount(total) + " کشور در " + faCount(REGION_GAMES.length) + " بازی";
       }
       const addNameEl = document.getElementById("regionAddGameName");
       const listNameEl = document.getElementById("regionListGameName");
@@ -999,7 +1005,7 @@
       if (data.regionTrees && typeof data.regionTrees === "object") {
         regionTrees = data.regionTrees;
       } else if (Array.isArray(data.regionTree)) {
-        regionTrees = { hokm: data.regionTree, hokm2: data.regionTree, quiz: regionTrees.quiz || [], backgammon: regionTrees.backgammon || data.regionTree, ttt: regionTrees.ttt || data.regionTree };
+        regionTrees = { hokm: data.regionTree, hokm2: data.regionTree, quiz: regionTrees.quiz || [], backgammon: regionTrees.backgammon || data.regionTree, ttt: regionTrees.ttt || data.regionTree, minesweeper: regionTrees.minesweeper || data.regionTree };
       }
       renderRegions();
       if (!rooms.length) {
@@ -1027,7 +1033,7 @@
       }
       roomsBody.innerHTML = rooms.map((r) => {
         const gm = String(r.gameMode || "").toLowerCase();
-        const modeLabel = gm === "hokm2" ? "حکم ۲ نفره" : gm === "quiz" ? "ادوین کوییز" : (gm === "backgammon" ? "تخته نرد" : (gm === "ttt" ? "دوز" : "حکم ۴ نفره"));
+        const modeLabel = gm === "hokm2" ? "حکم ۲ نفره" : gm === "quiz" ? "ادوین کوییز" : (gm === "backgammon" ? "تخته نرد" : (gm === "ttt" ? "دوز" : (gm === "minesweeper" ? "مین‌روب" : "حکم ۴ نفره")));
         return `
         <tr data-room-id="${esc(r.id)}">
           <td><strong>${esc(r.name)}</strong> <span class="badge">${modeLabel}</span> ${r.isAiRoom ? '<span class="badge">AI</span>' : ''}</td>
@@ -1242,7 +1248,7 @@
               <div style="font-size:10px;color:var(--muted);">${Number(u.profileXp || 0)} XP</div>
               <button class="btn btn-sm" type="button" data-user-action="profile-level">تنظیم XP</button>
             </td>
-            <td>${Number(u.ladderPoints ?? 1000)} / ${Number(u.ladderPointsHokm2 ?? 1000)} / ${Number(u.ladderPointsQuiz ?? 1000)} / ${Number(u.ladderPointsBackgammon ?? 1000)} / ${Number(u.ladderPointsTtt ?? 1000)}</td>
+            <td>${Number(u.ladderPoints ?? 1000)} / ${Number(u.ladderPointsHokm2 ?? 1000)} / ${Number(u.ladderPointsQuiz ?? 1000)} / ${Number(u.ladderPointsBackgammon ?? 1000)} / ${Number(u.ladderPointsTtt ?? 1000)} / ${Number(u.ladderPointsMinesweeper ?? 1000)}</td>
             <td><div class="row" style="gap:4px;">${badges.join(" ")}</div></td>
             <td><div class="row" style="gap:6px;">${actionButtons.join(" ")}</div></td>
           </tr>
@@ -1509,7 +1515,7 @@
       clearAlert(roomMsg);
       try {
         const newRoomGameVal = document.getElementById("newRoomGame").value;
-        const gameMode = newRoomGameVal === "hokm2" ? "hokm2" : newRoomGameVal === "quiz" ? "quiz" : (newRoomGameVal === "backgammon" ? "backgammon" : (newRoomGameVal === "ttt" ? "ttt" : "hokm"));
+        const gameMode = newRoomGameVal === "hokm2" ? "hokm2" : newRoomGameVal === "quiz" ? "quiz" : (newRoomGameVal === "backgammon" ? "backgammon" : (newRoomGameVal === "ttt" ? "ttt" : (newRoomGameVal === "minesweeper" ? "minesweeper" : "hokm")));
         const res = await adminFetch("/api/admin/rooms/create", {
           method: "POST",
           body: JSON.stringify({
@@ -1529,7 +1535,7 @@
         document.getElementById("newRoomName").value = "";
         document.getElementById("newRoomPass").value = "";
         const aiSuffix = document.getElementById("newRoomAi").checked ? " (AI)" : "";
-        setAlert(roomMsg, "ok", (gameMode === "hokm2" ? "روم حکم ۲ نفره" : gameMode === "quiz" ? "روم ادوین کوییز" : (gameMode === "backgammon" ? "روم تخته نرد" : (gameMode === "ttt" ? "روم دوز" : "روم حکم ۴ نفره"))) + aiSuffix + " ساخته شد.");
+        setAlert(roomMsg, "ok", (gameMode === "hokm2" ? "روم حکم ۲ نفره" : gameMode === "quiz" ? "روم ادوین کوییز" : (gameMode === "backgammon" ? "روم تخته نرد" : (gameMode === "ttt" ? "روم دوز" : (gameMode === "minesweeper" ? "روم مین‌روب" : "روم حکم ۴ نفره")))) + aiSuffix + " ساخته شد.");
         await loadRooms();
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در ساخت روم.");

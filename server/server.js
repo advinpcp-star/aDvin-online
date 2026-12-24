@@ -14,6 +14,7 @@ const { createQuizEngine } = require("./quiz_engine.js");
 const { createBackgammonEngine } = require("./backgammon_engine.js");
 const { createTttEngine } = require("./ttt_engine.js");
 const tttCore = require("./public/ttt-core.js");
+const { createMinesweeperEngine } = require("./minesweeper_engine.js");
 const { createJsonStore } = require("./json_store");
 const { createPerfDiag } = require("./perf_diag");
 const { createProfileLevelStore } = require("./profileLevel");
@@ -27,6 +28,9 @@ const {
   GAME_MODE_QUIZ,
   GAME_MODE_BACKGAMMON,
   GAME_MODE_TTT,
+  GAME_MODE_MINESWEEPER,
+  normalizeMinesweeperMode,
+  inferMinesweeperMode,
 } = require("./game_catalog");
 
 let createAdminGuard = null;
@@ -242,7 +246,7 @@ const LIVE_OBSERVER_BLOCKED_MESSAGE =
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
-const LADDER_GAMES = ["all", "hokm", "hokm2", "quiz", "backgammon", "ttt"];
+const LADDER_GAMES = ["all", "hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper"];
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -294,6 +298,13 @@ const PAGE_ROUTES = {
   "/host_ttt.html": ["host_ttt.html"],
   "/host_ttt_ai": ["host_ttt_ai.html"],
   "/host_ttt_ai.html": ["host_ttt_ai.html"],
+  "/minesweeper": ["minesweeper.html"],
+  "/minesweeper/": ["minesweeper.html"],
+  "/minesweeper.html": ["minesweeper.html"],
+  "/host_minesweeper": ["host_minesweeper.html"],
+  "/host_minesweeper.html": ["host_minesweeper.html"],
+  "/host_minesweeper_ai": ["host_minesweeper_ai.html"],
+  "/host_minesweeper_ai.html": ["host_minesweeper_ai.html"],
   "/ladder": ["ladder.html", "ladder_2.html"],
   "/ladder.html": ["ladder.html", "ladder_2.html"],
 };
@@ -340,7 +351,7 @@ const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
 // Each game mode keeps its own continent/subregion/country tree so countries
 // added or removed for one game never affect the other games' lobbies.
-const REGION_GAME_MODES = [GAME_MODE_HOKM, GAME_MODE_HOKM2, GAME_MODE_QUIZ, GAME_MODE_BACKGAMMON, GAME_MODE_TTT];
+const REGION_GAME_MODES = [GAME_MODE_HOKM, GAME_MODE_HOKM2, GAME_MODE_QUIZ, GAME_MODE_BACKGAMMON, GAME_MODE_TTT, GAME_MODE_MINESWEEPER];
 let regionTrees = buildDefaultRegionTrees();
 let bannedUsers = {};
 let mutedUsers = {};
@@ -350,6 +361,7 @@ let wss = null;
 let quizEngine = null;
 let backgammonEngine = null;
 let tttEngine = null;
+let minesweeperEngine = null;
 
 function withUsersLock(fn) {
   const next = usersWriteQueue.then(() => fn());
@@ -450,20 +462,22 @@ async function verifyRoomPasswordAsync(password, storedHash) {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-const LOBBY_CATALOG_VERSION = 5;
+const LOBBY_CATALOG_VERSION = 6;
 
 function roomGameMode(room) {
   return room ? normalizeGameMode(room.gameMode) : GAME_MODE_HOKM;
 }
 
 function makeRoomRecord(r) {
+  const gm = normalizeGameMode(r.gameMode);
   return {
     id: String(r.id),
     name: String(r.name || r.id),
     continent: String(r.continent || "Asia"),
     subregion: String(r.subregion || "Middle East"),
     country: String(r.country || "Iran"),
-    gameMode: normalizeGameMode(r.gameMode),
+    gameMode: gm,
+    msMode: gm === GAME_MODE_MINESWEEPER ? inferMinesweeperMode(r) : "",
     maxPlayers: clampRoomCapacity(r.maxPlayers, 12),
     minLevel: clampRoomLevel(r.minLevel, 1),
     isAiRoom: Boolean(r.isAiRoom),
@@ -511,6 +525,7 @@ function buildLobbyConfigPayload() {
       subregion: room.subregion,
       country: room.country,
       gameMode: roomGameMode(room),
+      msMode: roomGameMode(room) === GAME_MODE_MINESWEEPER ? inferMinesweeperMode(room) : "",
       maxPlayers: room.maxPlayers,
       minLevel: clampRoomLevel(room.minLevel, 1),
       isAiRoom: Boolean(room.isAiRoom),
@@ -551,12 +566,15 @@ function applyLobbyConfigPayload(cfg) {
       changed = true;
     } else if (savedVersion < LOBBY_CATALOG_VERSION) {
       // v3: add the new default 2P AI rooms. v4: add the default Advin Quiz rooms.
-      // v5: add the default Backgammon rooms. Admin deletions of older rooms are respected.
+      // v5: add the default Backgammon rooms. v6: add the default Minesweeper rooms
+      // (and TTT has no default rooms). Admin deletions of older rooms are respected.
       for (const d of buildDefaultRooms()) {
         const isNewHokm2Ai = savedVersion < 3 && d.isAiRoom && d.gameMode === GAME_MODE_HOKM2;
-        const isNewQuiz = d.gameMode === GAME_MODE_QUIZ;
-        const isNewBackgammon = d.gameMode === GAME_MODE_BACKGAMMON;
-        if (!isNewHokm2Ai && !isNewQuiz && !isNewBackgammon) continue;
+        const isNewQuiz = savedVersion < 4 && d.gameMode === GAME_MODE_QUIZ;
+        const isNewBackgammon = savedVersion < 5 && d.gameMode === GAME_MODE_BACKGAMMON;
+        const isNewTtt = savedVersion < 6 && d.gameMode === GAME_MODE_TTT;
+        const isNewMinesweeper = savedVersion < 6 && d.gameMode === GAME_MODE_MINESWEEPER;
+        if (!isNewHokm2Ai && !isNewQuiz && !isNewBackgammon && !isNewTtt && !isNewMinesweeper) continue;
         if (rooms.has(d.id)) continue;
         rooms.set(d.id, makeRoomRecord(d));
         changed = true;
@@ -956,6 +974,11 @@ function normalizeLadderGame(game) {
   ) {
     return "ttt";
   }
+  if (
+    ["minesweeper", "mine_sweeper", "mine-sweeper", "mines", "مین روب", "مین‌روب", "مین یاب", "مین‌یاب"].includes(g)
+  ) {
+    return "minesweeper";
+  }
   if (g === "hokm") return "hokm";
   return "hokm";
 }
@@ -978,6 +1001,7 @@ function ensureUserGameLadders(user) {
       quiz: createDefaultLadderEntry(),
       backgammon: createDefaultLadderEntry(),
       ttt: createDefaultLadderEntry(),
+      minesweeper: { points: 1000, wins: 0, losses: 0, season: 1, ai: { wins: 0, losses: 0 } },
     };
   }
   const basePoints = Number.isFinite(Number(user.ladderPoints)) ? Number(user.ladderPoints) : 1000;
@@ -1054,6 +1078,26 @@ function ensureUserGameLadders(user) {
     losses: Math.max(0, Number(aiStats.losses) || 0),
     draws: Math.max(0, Number(aiStats.draws) || 0),
   };
+  // Minesweeper ladder: independent of the other games, plus a separate AI-room
+  // record (ladders.minesweeper.ai) that never touches the PvP points/wins/losses.
+  if (!user.gameLadders.minesweeper || typeof user.gameLadders.minesweeper !== "object") {
+    user.gameLadders.minesweeper = createDefaultLadderEntry();
+  } else {
+    user.gameLadders.minesweeper.points = Number.isFinite(Number(user.gameLadders.minesweeper.points))
+      ? Number(user.gameLadders.minesweeper.points)
+      : 1000;
+    user.gameLadders.minesweeper.wins = Math.max(0, Number(user.gameLadders.minesweeper.wins) || 0);
+    user.gameLadders.minesweeper.losses = Math.max(0, Number(user.gameLadders.minesweeper.losses) || 0);
+    user.gameLadders.minesweeper.season = Math.max(1, Number(user.gameLadders.minesweeper.season) || 1);
+  }
+  const msAiStats =
+    user.gameLadders.minesweeper.ai && typeof user.gameLadders.minesweeper.ai === "object"
+      ? user.gameLadders.minesweeper.ai
+      : {};
+  user.gameLadders.minesweeper.ai = {
+    wins: Math.max(0, Number(msAiStats.wins) || 0),
+    losses: Math.max(0, Number(msAiStats.losses) || 0),
+  };
   return user.gameLadders;
 }
 
@@ -1072,7 +1116,7 @@ function computeUserScores(user, game = "hokm") {
   let season = 1;
 
   if (g === "all") {
-    const entries = [ladders.hokm, ladders.hokm2, ladders.quiz, ladders.backgammon, ladders.ttt].filter(Boolean);
+    const entries = [ladders.hokm, ladders.hokm2, ladders.quiz, ladders.backgammon, ladders.ttt, ladders.minesweeper].filter(Boolean);
     if (entries.length) {
       ladderPoints = Math.round(
         entries.reduce((acc, e) => acc + (Number.isFinite(Number(e.points)) ? Number(e.points) : 1000), 0) /
@@ -1183,6 +1227,15 @@ async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsT
           wins: Math.max(0, Number(prevAi.wins) || 0),
           losses: Math.max(0, Number(prevAi.losses) || 0),
           draws: Math.max(0, Number(prevAi.draws) || 0),
+        };
+      }
+      // Minesweeper keeps its AI-room record separate; resetting the PvP ladder
+      // preserves the AI record as-is.
+      if (targetGame === "minesweeper") {
+        const prevAi = prev && prev.ai && typeof prev.ai === "object" ? prev.ai : {};
+        ladders[targetGame].ai = {
+          wins: Math.max(0, Number(prevAi.wins) || 0),
+          losses: Math.max(0, Number(prevAi.losses) || 0),
         };
       }
       if (targetGame === "hokm") {
@@ -1342,6 +1395,7 @@ function buildUserProfile(user) {
   const quizPoints = Number.isFinite(Number(ladders.quiz.points)) ? Number(ladders.quiz.points) : 1000;
   const backgammonPoints = Number.isFinite(Number(ladders.backgammon.points)) ? Number(ladders.backgammon.points) : 1000;
   const tttPoints = Number.isFinite(Number(ladders.ttt.points)) ? Number(ladders.ttt.points) : 1000;
+  const msPoints = Number.isFinite(Number(ladders.minesweeper.points)) ? Number(ladders.minesweeper.points) : 1000;
   return {
     level,
     xp,
@@ -1353,6 +1407,7 @@ function buildUserProfile(user) {
     ladderPointsQuiz: quizPoints,
     ladderPointsBackgammon: backgammonPoints,
     ladderPointsTtt: tttPoints,
+    ladderPointsMinesweeper: msPoints,
     tttStats: {
       wins: Number(ladders.ttt.wins) || 0,
       losses: Number(ladders.ttt.losses) || 0,
@@ -1363,12 +1418,21 @@ function buildUserProfile(user) {
         draws: Number(ladders.ttt.ai && ladders.ttt.ai.draws) || 0,
       },
     },
+    minesweeperStats: {
+      wins: Number(ladders.minesweeper.wins) || 0,
+      losses: Number(ladders.minesweeper.losses) || 0,
+      ai: {
+        wins: Number(ladders.minesweeper.ai && ladders.minesweeper.ai.wins) || 0,
+        losses: Number(ladders.minesweeper.ai && ladders.minesweeper.ai.losses) || 0,
+      },
+    },
     ladderByGame: {
       hokm: hokmPoints,
       hokm2: hokm2Points,
       quiz: quizPoints,
       backgammon: backgammonPoints,
       ttt: tttPoints,
+      minesweeper: msPoints,
     },
   };
 }
@@ -2038,6 +2102,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPointsQuiz: Number(userLadders.quiz?.points ?? 1000),
         ladderPointsBackgammon: Number(userLadders.backgammon?.points ?? 1000),
         ladderPointsTtt: Number(userLadders.ttt?.points ?? 1000),
+        ladderPointsMinesweeper: Number(userLadders.minesweeper?.points ?? 1000),
         online: onlineKeys.has(key),
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -2065,6 +2130,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPointsQuiz: 1000,
         ladderPointsBackgammon: 1000,
         ladderPointsTtt: 1000,
+        ladderPointsMinesweeper: 1000,
         online: true,
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -2321,6 +2387,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       subregion,
       country,
       gameMode,
+      msMode: gameMode === GAME_MODE_MINESWEEPER ? inferMinesweeperMode({ id, name, msMode: body?.msMode }) : "",
       maxPlayers,
       minLevel,
       isAiRoom,
@@ -2349,6 +2416,15 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     }
     if (body?.gameMode !== undefined) {
       room.gameMode = normalizeGameMode(body.gameMode);
+    }
+    if (roomGameMode(room) === GAME_MODE_MINESWEEPER) {
+      if (body?.msMode !== undefined) {
+        room.msMode = normalizeMinesweeperMode(body.msMode, "");
+      } else if (!room.msMode) {
+        room.msMode = inferMinesweeperMode(room);
+      }
+    } else {
+      room.msMode = "";
     }
     if (body?.isAiRoom !== undefined) {
       const nextAi = Boolean(body.isAiRoom);
@@ -4126,6 +4202,16 @@ async function _handleApiRouteInner(req, res, urlPath) {
           draws: Number(userLadders.ttt.ai?.draws) || 0,
         },
       },
+      minesweeper: {
+        points: Number(userLadders.minesweeper.points) || 1000,
+        wins: Number(userLadders.minesweeper.wins) || 0,
+        losses: Number(userLadders.minesweeper.losses) || 0,
+        season: Math.max(1, Number(userLadders.minesweeper.season) || 1),
+        ai: {
+          wins: Number(userLadders.minesweeper.ai?.wins) || 0,
+          losses: Number(userLadders.minesweeper.ai?.losses) || 0,
+        },
+      },
     };
     let matches = [];
 
@@ -4177,6 +4263,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
         lossesBackgammon: playerLadder.backgammon.losses,
         ladderPointsBackgammon: playerLadder.backgammon.points,
         ladderPointsTtt: playerLadder.ttt.points,
+        ladderPointsMinesweeper: playerLadder.minesweeper.points,
         ladders: playerLadder,
         ...profile,
       },
@@ -4256,6 +4343,16 @@ async function _handleApiRouteInner(req, res, urlPath) {
           };
           row.ladderPoints = Number.isFinite(Number(tl.points)) ? Number(tl.points) : 1000;
         }
+        if (game === "minesweeper") {
+          const ml = ensureUserGameLadders(u).minesweeper;
+          row.msWins = Number(ml.wins) || 0;
+          row.msLosses = Number(ml.losses) || 0;
+          row.msAiStats = {
+            wins: Number(ml.ai?.wins) || 0,
+            losses: Number(ml.ai?.losses) || 0,
+          };
+          row.ladderPoints = Number.isFinite(Number(ml.points)) ? Number(ml.points) : 1000;
+        }
         return row;
       });
     }
@@ -4305,6 +4402,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
       ladderPointsQuiz: profile.ladderPointsQuiz,
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladderPointsTtt: profile.ladderPointsTtt,
+      ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladders: profile.ladderByGame,
       statusText: getUserStatusText(sess.username),
       // separate profile badge level (profile_levels.json) — not the match level above
@@ -4705,6 +4803,7 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsQuiz: profile.ladderPointsQuiz,
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladderPointsTtt: profile.ladderPointsTtt,
+      ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(username),
@@ -4780,6 +4879,7 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsQuiz: profile.ladderPointsQuiz,
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladderPointsTtt: profile.ladderPointsTtt,
+      ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(user.username),
@@ -5366,6 +5466,10 @@ function applyLeaveMatchPenalty(room, host, leaverName) {
     if (tttEngine) tttEngine.forfeitSeat(room, host, leaverName);
     return;
   }
+  if (match.game === GAME_MODE_MINESWEEPER) {
+    if (minesweeperEngine) minesweeperEngine.forfeitSeat(room, host, leaverName);
+    return;
+  }
   if (match.phase === "ended" || match.penaltyAppliedOnce) return;
   match.penaltyAppliedOnce = true;
   match.phase = "ended";
@@ -5426,6 +5530,9 @@ function clearMatchTimer(match) {
   if (match && match.game === "ttt" && tttEngine) {
     tttEngine.clearTimers(match);
   }
+  if (match && match.game === GAME_MODE_MINESWEEPER && minesweeperEngine) {
+    minesweeperEngine.clearTimers(match);
+  }
 }
 
 function closeHostNow(room, host) {
@@ -5436,10 +5543,11 @@ function closeHostNow(room, host) {
     hostCleanupTimers.delete(key);
   }
   clearMatchTimer(host.match);
-  if (host.match && (host.match.game === "quiz" || host.match.game === "backgammon" || host.match.game === "ttt")) {
+  if (host.match && (host.match.game === "quiz" || host.match.game === "backgammon" || host.match.game === "ttt" || host.match.game === GAME_MODE_MINESWEEPER)) {
     if (host.match.game === "quiz" && quizEngine) quizEngine.cancelMatch(host.match);
     if (host.match.game === "backgammon" && backgammonEngine) backgammonEngine.cancelMatch(host.match);
     if (host.match.game === "ttt" && tttEngine) tttEngine.cancelMatch(host.match);
+    if (host.match.game === GAME_MODE_MINESWEEPER && minesweeperEngine) minesweeperEngine.cancelMatch(host.match);
     const cancelPayload = {
       type: "MATCH_CANCELLED",
       roomId: room.id,
@@ -5606,7 +5714,7 @@ function broadcastMatchState(room, host) {
   const match = host && host.match;
   if (!match) return 0;
   let bytes = 0;
-  if (match.game === "hokm2" || match.game === "quiz" || match.game === "backgammon" || match.game === "ttt") {
+  if (match.game === "hokm2" || match.game === "quiz" || match.game === "backgammon" || match.game === "ttt" || match.game === GAME_MODE_MINESWEEPER) {
     for (const s of match.seats) bytes += sendMatchStateToSeat(room, host, s);
     let obsRaw = null;
     for (const obs of host.observers || []) {
@@ -5974,6 +6082,10 @@ function refreshMatchSeatsForHost(host) {
     if (tttEngine) tttEngine.refreshSeats(host);
     return;
   }
+  if (host.match.game === GAME_MODE_MINESWEEPER) {
+    if (minesweeperEngine) minesweeperEngine.refreshSeats(host);
+    return;
+  }
   if (host.match.game === "hokm2") host.match.seats = buildSeatsForHost2(host);
   else host.match.seats = buildSeatsForHost(host);
 }
@@ -5983,6 +6095,7 @@ function buildMatchPayloadFor(room, host, seatIndex, role) {
   if (match && match.game === "quiz") return quizEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "backgammon") return backgammonEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "ttt") return tttEngine.publicPayload(room, host, seatIndex, role || "player");
+  if (match && match.game === GAME_MODE_MINESWEEPER) return minesweeperEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "hokm2") return buildHokm2PublicPayload(room, host, seatIndex, role || "player");
   return buildPublicMatchPayload(room, host, seatIndex, role || "player");
 }
@@ -5993,6 +6106,7 @@ function maxSeatsForHost(host) {
   if (host.game === "hokm2") return 2;
   if (host.game === "backgammon") return 2;
   if (host.game === "ttt") return 2;
+  if (host.game === GAME_MODE_MINESWEEPER) return minesweeperEngine ? minesweeperEngine.playersForMode(host.msMode) : 2;
   return Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
 }
 
@@ -6049,6 +6163,24 @@ tttEngine = createTttEngine({
   isRoomAiMode,
   applyXpGain,
   logError: (err) => appendAppErrorLog("ttt_engine", err),
+});
+
+// Minesweeper engine (sixth gameMode: "minesweeper").
+minesweeperEngine = createMinesweeperEngine({
+  OPEN: WebSocket.OPEN,
+  send,
+  broadcastMatchState,
+  broadcastRoomState,
+  cancelHostCleanup,
+  withUsersLock,
+  loadUsersStore,
+  saveUsersStore,
+  ensureUserGameLadders,
+  normalizeUserKey,
+  isAdminUser,
+  isRoomAiMode,
+  applyXpGain,
+  logError: (err) => appendAppErrorLog("minesweeper_engine", err),
 });
 
 // Starts a 2P match with strict PvP/AI separation:
@@ -6676,6 +6808,8 @@ function serializeHost(h) {
         ? (h.title || (h.isAiHost ? `میز AI تخته نرد ${hostNameVal || ""}` : `میز تخته نرد ${hostNameVal || ""}`))
         : h.game === GAME_MODE_TTT
         ? (h.title || (h.isAiHost ? `میز AI دوز ${hostNameVal || ""}` : `میز دوز ${hostNameVal || ""}`))
+        : h.game === GAME_MODE_MINESWEEPER
+        ? (h.title || (h.isAiHost ? `میز AI مین‌روب ${hostNameVal || ""}` : `میز مین‌روب ${hostNameVal || ""}`))
         : `هاست ${hostNameVal || ""}`,
     game: h.game,
     hostName: hostNameVal,
@@ -6700,6 +6834,9 @@ function serializeHost(h) {
     backgammonConfig:
       h.game === GAME_MODE_BACKGAMMON ? (h.backgammonConfig || h.match?.config || null) : null,
     tttConfig: h.game === GAME_MODE_TTT ? (h.tttConfig || h.match?.config || null) : null,
+    msMode: h.game === GAME_MODE_MINESWEEPER ? (h.msMode || "") : null,
+    minesweeperConfig:
+      h.game === GAME_MODE_MINESWEEPER ? (h.minesweeperConfig || h.match?.config || null) : null,
     mutedUsers: Array.from((h.mutedUsers instanceof Set ? h.mutedUsers : new Set())),
     bannedUsers: Array.from((h.bannedUsers instanceof Map ? h.bannedUsers.keys() : new Set())),
     players: h.players.map((p) => ({
@@ -6770,6 +6907,7 @@ function serializeRoomMembers(room) {
       ladderPointsQuiz: profile.ladderPointsQuiz,
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladderPointsTtt: profile.ladderPointsTtt,
+      ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladders: profile.ladderByGame,
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
@@ -6799,6 +6937,7 @@ function getLobbyRoomsSummary(gameFilter) {
       subregion: room.subregion,
       country: room.country,
       gameMode: mode,
+      msMode: mode === GAME_MODE_MINESWEEPER ? (room.msMode || inferMinesweeperMode(room)) : "",
       count: room.members.size,
       maxPlayers: room.maxPlayers,
       minLevel: clampRoomLevel(room.minLevel, 1),
@@ -6818,14 +6957,16 @@ function buildLobbyRoomsPayloads() {
   const quiz = all.filter((r) => r.gameMode === GAME_MODE_QUIZ);
   const backgammon = all.filter((r) => r.gameMode === GAME_MODE_BACKGAMMON);
   const ttt = all.filter((r) => r.gameMode === GAME_MODE_TTT);
+  const minesweeper = all.filter((r) => r.gameMode === GAME_MODE_MINESWEEPER);
   return {
-    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, quiz: quiz.length, backgammon: backgammon.length, ttt: ttt.length },
+    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, quiz: quiz.length, backgammon: backgammon.length, ttt: ttt.length, minesweeper: minesweeper.length },
     all: JSON.stringify({ type: "LOBBY_ROOMS", rooms: all }),
     hokm: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm }),
     hokm2: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm2 }),
     quiz: JSON.stringify({ type: "LOBBY_ROOMS", rooms: quiz }),
     backgammon: JSON.stringify({ type: "LOBBY_ROOMS", rooms: backgammon }),
     ttt: JSON.stringify({ type: "LOBBY_ROOMS", rooms: ttt }),
+    minesweeper: JSON.stringify({ type: "LOBBY_ROOMS", rooms: minesweeper }),
   };
 }
 
@@ -6838,6 +6979,7 @@ function sendLobbyRoomsTo(ws, payloads) {
   else if (game === GAME_MODE_QUIZ) ws.send(payloads.quiz);
   else if (game === GAME_MODE_BACKGAMMON) ws.send(payloads.backgammon);
   else if (game === GAME_MODE_TTT) ws.send(payloads.ttt);
+  else if (game === GAME_MODE_MINESWEEPER) ws.send(payloads.minesweeper);
   else if (game === GAME_MODE_HOKM) ws.send(payloads.hokm);
   else ws.send(payloads.all);
   return true;
@@ -6905,6 +7047,7 @@ function broadcastRoomState(room) {
     subregion: room.subregion,
     country: room.country,
     gameMode: roomGameMode(room),
+    msMode: roomGameMode(room) === GAME_MODE_MINESWEEPER ? (room.msMode || inferMinesweeperMode(room)) : "",
     isAiRoom: Boolean(room.isAiRoom),
     locked: Boolean(room.passwordHash),
     maxPlayers: room.maxPlayers,
@@ -7051,6 +7194,7 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     existingMember.ladderPointsQuiz = profile.ladderPointsQuiz;
     existingMember.ladderPointsBackgammon = profile.ladderPointsBackgammon;
     existingMember.ladderPointsTtt = profile.ladderPointsTtt;
+    existingMember.ladderPointsMinesweeper = profile.ladderPointsMinesweeper;
     existingMember.ladders = profile.ladderByGame;
     ws.meta.roomId = room.id;
     if (existingMember.hostCode) {
@@ -7098,6 +7242,7 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     ladderPointsQuiz: profile.ladderPointsQuiz,
     ladderPointsBackgammon: profile.ladderPointsBackgammon,
     ladderPointsTtt: profile.ladderPointsTtt,
+    ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
     ladders: profile.ladderByGame,
     ready: false,
     isAdmin: adminFlag,
@@ -7310,6 +7455,10 @@ wss.on("connection", (ws, req) => {
                 ? "این روم مخصوص «ادوین کوییز» است؛ از بخش «ادوین کوییز» وارد شو."
                 : roomGameMode(room) === GAME_MODE_BACKGAMMON
                 ? "این روم مخصوص «تخته نرد» است؛ از بخش «تخته نرد» وارد شو."
+                : roomGameMode(room) === GAME_MODE_TTT
+                ? "این روم مخصوص «دوز» است؛ از بخش «دوز» وارد شو."
+                : roomGameMode(room) === GAME_MODE_MINESWEEPER
+                ? "این روم مخصوص «مین‌روب» است؛ از بخش «مین‌روب» وارد شو."
                 : roomGameMode(room) === GAME_MODE_HOKM2
                 ? "این روم مخصوص «حکم دو نفره» است؛ از بخش «حکم دو نفره» وارد شو."
                 : "این روم مخصوص «حکم چهار نفره» است؛ از بخش «حکم» وارد شو.",
@@ -7569,6 +7718,10 @@ wss.on("connection", (ws, req) => {
                 ? "این روم مخصوص «ادوین کوییز» است؛ میز کوییز اینجا ساخته می‌شود."
                 : roomMode === GAME_MODE_BACKGAMMON
                 ? "این روم مخصوص «تخته نرد» است؛ میز تخته نرد اینجا ساخته می‌شود."
+                : roomMode === GAME_MODE_TTT
+                ? "این روم مخصوص «دوز» است؛ میز دوز اینجا ساخته می‌شود."
+                : roomMode === GAME_MODE_MINESWEEPER
+                ? "این روم مخصوص «مین‌روب» است؛ میز مین‌روب اینجا ساخته می‌شود."
                 : roomMode === GAME_MODE_HOKM2
                 ? "این روم مخصوص «حکم دو نفره» است؛ میز دو نفره اینجا ساخته می‌شود."
                 : "در این روم فقط میز حکم چهار نفره ساخته می‌شود؛ برای حکم دو نفره از بخش «حکم دو نفره» وارد شو.",
@@ -7704,6 +7857,57 @@ wss.on("connection", (ws, req) => {
           roomId: room.id,
           hostCode: code,
           host: serializeHost(tttHost),
+        });
+        broadcastRoomState(room);
+        broadcastLobbyRooms();
+        perfDiag.timing("create_host", tCreate, {
+          roomId: room.id,
+          hostCode: code,
+          game: requestedGame,
+          botCount: 0,
+          handlerMs: perfDiag.elapsedMs(tCreate),
+        });
+        return;
+      }
+      if (requestedGame === GAME_MODE_MINESWEEPER) {
+        const msModeRaw = normalizeMinesweeperMode(room.msMode, "");
+        const msMode = msModeRaw || inferMinesweeperMode(room);
+        const msCfg = minesweeperEngine
+          ? minesweeperEngine.normalizeMinesweeperConfig(msg, {})
+          : { difficulty: "medium", durationSec: 180 };
+        const msSeats = minesweeperEngine ? minesweeperEngine.playersForMode(msMode) : 2;
+        const defaultMsTitle = roomAiMode ? `میز AI مین‌روب ${name}` : `میز مین‌روب ${name}`;
+        const msTitle =
+          String(msg.title || msg.roomName || defaultMsTitle).trim().slice(0, 28) || defaultMsTitle;
+        const msHost = {
+          code,
+          title: msTitle,
+          game: GAME_MODE_MINESWEEPER,
+          hostName: name,
+          owner: name,
+          creator: name,
+          maxPlayers: msSeats,
+          humanSlots: msSeats,
+          botCount: 0,
+          botSeats: [],
+          isAiHost: roomAiMode,
+          botNames: [],
+          msMode,
+          minesweeperConfig: msCfg,
+          players: [{ seat: 0, name, ready: true, ws }],
+          observers: [],
+          kicked: new Set(),
+          match: null,
+        };
+        getHostStore(room, msHost.isAiHost).set(code, msHost);
+        cancelHostCleanup(room, code);
+        member.hostCode = code;
+        member.ready = true;
+        send(ws, {
+          type: "HOST_CREATED",
+          roomId: room.id,
+          hostCode: code,
+          host: serializeHost(msHost),
         });
         broadcastRoomState(room);
         broadcastLobbyRooms();
@@ -8099,6 +8303,9 @@ wss.on("connection", (ws, req) => {
       if (host.game === GAME_MODE_BACKGAMMON) {
         return send(ws, { type: "ERROR", message: "در تخته نرد، بات هنگام شروع بازی به‌صورت خودکار صندلی خالی را پر می‌کند." });
       }
+      if (host.game === GAME_MODE_MINESWEEPER) {
+        return send(ws, { type: "ERROR", message: "در مین‌روب، بات‌ها هنگام شروع بازی به‌صورت خودکار صندلی‌های خالی را پر می‌کنند." });
+      }
       const isAiRoom = isRoomAiMode(room);
       const isHokm2 = isHokm2Host(host);
       if (!isAiRoom) {
@@ -8198,6 +8405,27 @@ wss.on("connection", (ws, req) => {
       }
       const tttCfg = tttEngine.normalizeTttConfig(msg, host.tttConfig || {});
       tttEngine.applyHostConfig(room, host, tttCfg);
+      broadcastRoomState(room);
+      return;
+    }
+
+    if (msg.type === "SET_MINESWEEPER_CONFIG") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = findHostInRoom(room, code);
+      if (!host) {
+        return send(ws, { type: "ERROR", code: "MS_HOST_NOT_FOUND", message: "هاست پیدا نشد." });
+      }
+      if (host.game !== GAME_MODE_MINESWEEPER) {
+        return send(ws, { type: "ERROR", message: "این میز مین‌روب نیست." });
+      }
+      if (!isHostCreator(host, ws, name)) {
+        return send(ws, { type: "ERROR", message: "فقط سازندهٔ میز می‌تواند تنظیمات بازی را تغییر دهد." });
+      }
+      if (host.match && host.match.phase !== "ended") {
+        return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
+      }
+      const msCfg = minesweeperEngine.normalizeMinesweeperConfig(msg, host.minesweeperConfig || {});
+      minesweeperEngine.applyHostConfig(room, host, msCfg);
       broadcastRoomState(room);
       return;
     }
@@ -8307,6 +8535,21 @@ wss.on("connection", (ws, req) => {
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
+      if (host.game === GAME_MODE_MINESWEEPER) {
+        if (!isHostCreator(host, ws, name)) {
+          return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
+        }
+        const creatorMs = (host.players || []).find(
+          (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+        );
+        if (creatorMs) {
+          creatorMs.ws = ws;
+          creatorMs.ready = true;
+        }
+        const res = minesweeperEngine.startHostMatch(room, host, {}, { aiRoom: true });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
+      }
       if (isHokm2Host(host)) {
         if (!isHostCreator(host, ws, name)) {
           return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
@@ -8378,6 +8621,22 @@ wss.on("connection", (ws, req) => {
           }
         }
         const res = tttEngine.startHostMatch(room, host, msg, { aiRoom: aiRoomT });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
+      }
+
+      if (host.game === GAME_MODE_MINESWEEPER) {
+        const aiRoomMs = isRoomAiMode(room);
+        if (aiRoomMs) {
+          const creatorMs = (host.players || []).find(
+            (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+          );
+          if (creatorMs) {
+            creatorMs.ws = ws;
+            creatorMs.ready = true;
+          }
+        }
+        const res = minesweeperEngine.startHostMatch(room, host, msg, { aiRoom: aiRoomMs });
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
@@ -8492,10 +8751,21 @@ wss.on("connection", (ws, req) => {
         hp.ws = ws;
         member.hostCode = code;
       }
-      if (!host.match && isRoomAiMode(room) && !isHokm2Host(host) && host.game !== GAME_MODE_QUIZ && host.game !== GAME_MODE_BACKGAMMON) {
+      if (!host.match && isRoomAiMode(room) && !isHokm2Host(host) && host.game !== GAME_MODE_QUIZ && host.game !== GAME_MODE_BACKGAMMON && host.game !== GAME_MODE_TTT && host.game !== GAME_MODE_MINESWEEPER) {
         startAiHostMatch(room, host, ws, name, { bots: host.botCount || 3 });
       }
       if (!host.match) {
+        if (host.game === GAME_MODE_MINESWEEPER) {
+          return send(
+            ws,
+            minesweeperEngine.buildLobbyPayload(
+              room,
+              host,
+              !ho && hp ? Number(hp.seat) : -1,
+              !ho && hp ? "player" : "observer"
+            )
+          );
+        }
         if (host.game === GAME_MODE_TTT) {
           return send(
             ws,
@@ -8647,6 +8917,8 @@ wss.on("connection", (ws, req) => {
           ? quizEngine.cancelVotesRequired(host.match)
           : host.match.game === GAME_MODE_BACKGAMMON
           ? backgammonEngine.cancelVotesRequired(host.match)
+          : host.match.game === GAME_MODE_MINESWEEPER
+          ? minesweeperEngine.cancelVotesRequired(host.match)
           : host.match.game === "hokm2"
           ? HOKM2_CANCEL_VOTES_REQUIRED
           : CANCEL_VOTES_REQUIRED;
@@ -8680,6 +8952,10 @@ wss.on("connection", (ws, req) => {
           tttEngine.cancelMatch(host.match);
           tttEngine.resetHostAfterCancel(host, host.match);
         }
+        if (host.match.game === GAME_MODE_MINESWEEPER && minesweeperEngine) {
+          minesweeperEngine.cancelMatch(host.match);
+          minesweeperEngine.resetHostAfterCancel(host, host.match);
+        }
         const cancelPayload = {
           type: "MATCH_CANCELLED",
           roomId: room.id,
@@ -8702,6 +8978,7 @@ wss.on("connection", (ws, req) => {
         if (wasPlayer) {
           if (host.match.game === GAME_MODE_QUIZ) quizEngine.forfeitSeat(room, host, name);
           else if (host.match.game === GAME_MODE_TTT && tttEngine) tttEngine.forfeitSeat(room, host, name);
+          else if (host.match.game === GAME_MODE_MINESWEEPER && minesweeperEngine) minesweeperEngine.forfeitSeat(room, host, name);
           else applyLeaveMatchPenalty(room, host, name);
         }
       }
@@ -8788,6 +9065,25 @@ wss.on("connection", (ws, req) => {
             return send(ws, { type: "ERROR", code: (res && res.code) || "TTT_ERROR", message: (res && res.message) || "حرکت نامعتبر است." });
           }
           logPlayerAction(String(action.type), null, "ttt");
+        }
+        return;
+      }
+      if (host.match.game === GAME_MODE_MINESWEEPER) {
+        const seatMs = Number(hp.seat);
+        const msMaxSeats = minesweeperEngine.playersForMode(host.match.msMode);
+        if (!Number.isInteger(seatMs) || seatMs < 0 || seatMs >= msMaxSeats) return;
+        if (action.type === "new_match") {
+          if (isHostCreator(host, ws, name)) {
+            const res = minesweeperEngine.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room), forceNew: true });
+            logPlayerAction("new_match", res && res.ok ? null : { error: (res && res.code) || "failed" }, "minesweeper");
+          }
+        } else if (action.type === "reveal" || action.type === "flag" || action.type === "chord" || action.type === "resign") {
+          const res = minesweeperEngine.applyHumanAction(room, host, seatMs, action);
+          if (!res || !res.ok) {
+            logPlayerAction(String(action.type), { error: (res && res.code) || "failed" }, "minesweeper");
+            return send(ws, { type: "ERROR", code: (res && res.code) || "MS_ERROR", message: (res && res.message) || "حرکت نامعتبر است." });
+          }
+          logPlayerAction(String(action.type), null, "minesweeper");
         }
         return;
       }
@@ -8882,6 +9178,8 @@ server.listen(PORT, async () => {
     hokm2Rooms: getLobbyRoomsSummary(GAME_MODE_HOKM2).length,
     quizRooms: getLobbyRoomsSummary(GAME_MODE_QUIZ).length,
     backgammonRooms: getLobbyRoomsSummary(GAME_MODE_BACKGAMMON).length,
+    tttRooms: getLobbyRoomsSummary(GAME_MODE_TTT).length,
+    minesweeperRooms: getLobbyRoomsSummary(GAME_MODE_MINESWEEPER).length,
     usersLoaded: Object.keys(loadUsersStore().users || {}).length,
   });
   if (process.env.DATABASE_URL) {

@@ -146,7 +146,7 @@ function createAdminRoutes({
       }
       const game = normalizeLadderGame(body?.game || "hokm");
       if (game === "all") {
-        return sendJson(res, 400, { error: "لطفاً یک بازی مشخص (hokm، hokm2، quiz یا backgammon) انتخاب کنید." });
+        return sendJson(res, 400, { error: "لطفاً یک بازی مشخص (hokm، hokm2، quiz، backgammon، ttt یا minesweeper) انتخاب کنید." });
       }
       const rawPts = Number(body?.resetPointsTo);
       const resetPointsTo = Number.isFinite(rawPts) ? Math.max(0, Math.min(10000, rawPts)) : 1000;
