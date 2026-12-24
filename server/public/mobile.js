@@ -1,9 +1,10 @@
-/* aDvin — mobile viewport helper (v120)
+/* aDvin — mobile viewport helper (v121)
    Pins the visible height of locked game pages to the real visual viewport,
    so the browser URL bar / on-screen keyboard never scroll or shift the game.
    Also adds the mobile-only "اطلاعات بازی" button: on Hokm pages it moves the
    HUD chips and the match-tricks strip into a dropdown panel, so the top of
-   the page stays clear for the board and seats. */
+   the page stays clear for the board and seats. On Hokm 2P it also mirrors the
+   chosen trump next to the hakem's avatar (the 2P page only prints it in the HUD). */
 (function () {
   var root = document.documentElement;
   var locked = root.classList.contains("m-app");
@@ -122,5 +123,41 @@
       if (panel.contains(e.target)) return;
       setOpen(false);
     });
+
+    /* Hokm 2P: mirror the chosen trump (HUD chip "حکم: ♦ خشت") as a tag next to
+       the hakem's avatar, shown only on phones. */
+    if (body.classList.contains("pg-hokm2")) {
+      var trumpTag = null;
+      var syncTrump = function () {
+        var chip = document.querySelector("#modeHud .mode-chip.active-trump");
+        var txt = chip ? chip.textContent.replace(/\s+/g, " ").trim().replace(/^حکم:\s*/, "") : "";
+        var hak = txt && mobile() ? document.querySelector(".player-node.hakem .avatar-row") : null;
+        if (!hak) {
+          if (trumpTag && trumpTag.parentNode) trumpTag.parentNode.removeChild(trumpTag);
+          return;
+        }
+        if (!trumpTag) {
+          trumpTag = document.createElement("span");
+          trumpTag.className = "trump-tag m-trump-tag";
+        }
+        if (trumpTag.textContent !== txt) trumpTag.textContent = txt;
+        var anchor = hak.querySelector(".avatar-wrap");
+        if (trumpTag.parentNode !== hak || (anchor && anchor.nextSibling !== trumpTag)) {
+          hak.insertBefore(trumpTag, anchor ? anchor.nextSibling : hak.firstChild);
+        }
+      };
+      syncTrump();
+      if (window.MutationObserver) {
+        var mo = new MutationObserver(syncTrump);
+        mo.observe(hud, { childList: true });
+        var nodes = document.querySelectorAll(".player-node");
+        for (var ni = 0; ni < nodes.length; ni++) mo.observe(nodes[ni], { attributes: true, attributeFilter: ["class"] });
+      }
+      window.addEventListener("resize", syncTrump);
+      if (mq) {
+        if (mq.addEventListener) mq.addEventListener("change", syncTrump);
+        else if (mq.addListener) mq.addListener(syncTrump);
+      }
+    }
   }
 })();

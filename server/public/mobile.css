@@ -108,7 +108,7 @@
   body.pg-hokm .tricks-badge { min-width: 19px; height: 19px; font-size: 10px; top: -4px; right: -7px; padding: 0 4px; }
   body.pg-hokm .trump-tag { padding: 1px 6px; font-size: 9.5px; }
   body.pg-hokm .score-chip { padding: 1px 6px; font-size: 9.5px; }
-  body.pg-hokm .team-won-text { display: none !important; }
+  body.pg-hokm .team-won-text { padding: 1px 7px; font-size: 9.5px; line-height: 1.4; }
   body.pg-hokm .name-tag { padding: 1px 8px; font-size: 10.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.pg-hokm .chat-bubble { max-width: 160px; font-size: 11px; }
 
@@ -188,12 +188,28 @@
   body.pg-hokm4 .arena > .round-reveal-box { order: 8; }
   body.pg-hokm4 .arena > .hand-wrap { order: 9; }
 
-  body.pg-hokm4 .mid-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; height: auto; width: 100%; }
+  /* seats surround the table: opponents sit left/right of the board on the same row,
+     partner above, self below. RTL grid: column 1 is screen-right = node1/slot-left, column 3 = node3/slot-right */
+  body.pg-hokm4 .mid-row {
+    display: grid; grid-template-columns: 62px minmax(0, 1fr) 62px; gap: 0 4px;
+    height: auto; width: 100%; align-items: center; justify-items: center;
+  }
   body.pg-hokm4 .mid-row > .player-node:first-child { grid-column: 1; grid-row: 1; }
-  body.pg-hokm4 .mid-row > .player-node:last-child { grid-column: 2; grid-row: 1; }
-  body.pg-hokm4 .mid-row > .table-board { grid-column: 1 / -1; grid-row: 2; }
+  body.pg-hokm4 .mid-row > .table-board { grid-column: 2; grid-row: 1; }
+  body.pg-hokm4 .mid-row > .player-node:last-child { grid-column: 3; grid-row: 1; }
+  body.pg-hokm4 .mid-row > .player-node { flex-direction: column; gap: 2px; width: 100%; min-width: 0; }
+  body.pg-hokm4 .mid-row > .player-node .avatar-row { flex-direction: column; gap: 2px; align-items: center; flex-wrap: nowrap; }
+  body.pg-hokm4 .mid-row > .player-node .tricks-badge { right: -5px; }
+  body.pg-hokm4 .mid-row > .player-node .name-tag { padding: 1px 5px; font-size: 9.5px; max-width: 100%; }
+  body.pg-hokm4 .mid-row > .player-node .trump-tag { padding: 1px 4px; font-size: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  body.pg-hokm4 .mid-row > .player-node .score-chip { padding: 1px 4px; font-size: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  body.pg-hokm4 .mid-row > .player-node .team-won-text {
+    padding: 1px 4px; font-size: 8px; line-height: 1.3; max-width: 100%;
+    white-space: normal; text-align: center; border-radius: 8px;
+  }
+  body.pg-hokm4 .mid-row > .player-node .speech-bubble { max-width: 110px; font-size: 10px; }
 
-  /* smaller round table so the four seats get more open space around it */
+  /* round table sized to the center column between the two side seats */
   body.pg-hokm4 .table-board {
     height: 118px; min-height: 0; width: 100%; max-width: 280px; margin: 0 auto;
     padding: 3px 6px; border-width: 2px; border-radius: 59px;
@@ -267,6 +283,15 @@
   body.pg-hokm2 .arena > .table-board { order: 2; }
   body.pg-hokm2 .arena > #seatRowMe { order: 3; }
   body.pg-hokm2 .arena > .hand-wrap { order: 5; }
+
+  /* chosen trump is shown next to the hakem's avatar (tag injected by mobile.js) */
+  body.pg-hokm2 .player-node .m-trump-tag {
+    display: inline-block; flex: 0 0 auto;
+    background: linear-gradient(135deg, #5b2185, #9333ea); color: #fff7dc;
+    border: 1px solid #e8be5a; border-radius: 999px; padding: 1px 7px;
+    font-size: 9.5px; font-weight: 800; white-space: nowrap; line-height: 1.4;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .35);
+  }
 
   body.pg-hokm2 .seat-row { width: 100%; flex-wrap: wrap; gap: 0; }
   body.pg-hokm2 .seat-reveal {
@@ -490,6 +515,8 @@
   body.pg-hokm .avatar-wrap, body.pg-hokm .avatar,
   body.pg-hokm4 .avatar-wrap, body.pg-hokm4 .avatar { width: 34px; height: 34px; }
   body.pg-hokm4 .table-board { height: 104px; max-width: 240px; }
+  body.pg-hokm4 .mid-row { grid-template-columns: 54px minmax(0, 1fr) 54px; gap: 0 3px; }
+  body.pg-hokm4 .mid-row > .player-node .name-tag { font-size: 9px; padding: 1px 4px; }
   body.pg-hokm2 .table-board { height: 124px; }
   body.pg-hokm4 .table-board .p-card { width: 24px; height: 30px; }
   body.pg-hokm4 .table-board .p-card .top-rank { font-size: 9.5px; }
