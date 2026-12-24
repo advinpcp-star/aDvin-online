@@ -1006,6 +1006,24 @@
     location.href = roomReturnUrl();
   }
 
+  function isAiMatchNow() {
+    if (AI_PAGE || isAiQuery) return true;
+    if (serverMatch && serverMatch.aiMatch) return true;
+    var seats = serverMatch && Array.isArray(serverMatch.seats) ? serverMatch.seats : [];
+    for (var i = 0; i < seats.length; i++) {
+      if (seats[i] && seats[i].isBot) return true;
+    }
+    return false;
+  }
+
+  function leaveConfirmMessage() {
+    var inMatch = Boolean(serverMatch && serverMatch.phase !== "lobby" && serverMatch.phase !== "ended");
+    if (!inMatch) return "مطمئنی می‌خوای از بازی خارج شوی و به روم برگردی؟";
+    if (isObserver()) return "از تماشای بازی خارج می‌شوی. مطمئنی؟";
+    if (isAiMatchNow()) return "امتیازی ازت کم نمی‌شه. مطمئنی می‌خوای خارج بشی؟";
+    return "اگر از بازی خارج بشی، بازی تمام می‌شه و ۵۰ امتیاز از لدر حکم ۴ نفره‌ات کم می‌شه. مطمئنی می‌خوای خارج بشی؟";
+  }
+
   function ensurePanelEls() {
     var arena = document.querySelector ? document.querySelector("main.arena") : null;
     if (!byId("matchTricksPanel")) {
@@ -1099,7 +1117,11 @@
 
     ["topBackRoomBtn", "modalBackRoomBtn"].forEach(function (id) {
       var el = byId(id);
-      if (el) el.addEventListener("click", function () { setModalOpen("leaveConfirmModal", true); });
+      if (el) el.addEventListener("click", function () {
+        var txtEl = byId("leaveConfirmText");
+        if (txtEl) txtEl.textContent = leaveConfirmMessage();
+        setModalOpen("leaveConfirmModal", true);
+      });
     });
     ["endBackRoomBtn", "closedBackRoomBtn", "noticeBackRoomBtn"].forEach(function (id) {
       var el = byId(id);

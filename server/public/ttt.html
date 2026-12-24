@@ -165,6 +165,7 @@
 </script>
   <link rel="stylesheet" href="/mobile.css?v=121" />
   <script src="/mobile.js?v=121" defer></script>
+  <script src="/leave-confirm.js?v=122"></script>
 </head>
 <body class="pg-ttt">
   <header id="topbar">
@@ -212,9 +213,10 @@
         <h3>راهنما</h3>
         <div class="timeout-line">
           نوبت هر بازیکن ۳۰ ثانیه است؛ دو بار پشت‌سرهم از دست دادن نوبت = باخت بازی.
-          <br>بازی از صفحهٔ ۳×۳ شروع می‌شود؛ اگر دوری مساوی شد، صفحه به ۵×۵ و سپس ۷×۷ بزرگ می‌شود و بازی با صفحهٔ خالی ادامه پیدا می‌کند تا یک نفر ببرد.
-          <br>شرط برد در همهٔ صفحه‌ها یکی است: سه مهرهٔ خودت در یک ردیف، ستون یا قطر.
-          <br>برد +۲۰ / باخت −۸ امتیاز لدر (فقط در بازی دو نفرهٔ واقعی). تجربه: برد +۱۰۰ و باخت +۲۵ (فقط PvP)؛ در روم AI لدر و تجربه تغییری نمی‌کند.
+          <br>بازی از صفحهٔ ۳×۳ شروع می‌شود؛ اگر دوری مساوی شد، صفحه به ۵×۵ و سپس ۷×۷ بزرگ می‌شود و بازی با صفحهٔ خالی ادامه پیدا می‌کند.
+          <br>شرط برد با بزرگ‌تر شدن صفحه سخت‌تر می‌شود: در ۳×۳ سه مهره، در ۵×۵ چهار مهره و در ۷×۷ پنج مهره در یک ردیف، ستون یا قطر.
+          <br>شروع‌کنندهٔ هر دور عوض می‌شود (۳×۳ → ۵×۵ → ۷×۷)؛ اگر هر دو دور ۷×۷ هم مساوی شوند، بازی مساوی اعلام می‌شود.
+          <br>برد +۲۰ / باخت −۸ امتیاز لدر و مساوی +۲ (فقط در بازی دو نفرهٔ واقعی). تجربه فقط PvP: برد +۱۰۰، باخت +۲۵، مساوی +۵۰؛ در روم AI لدر و تجربه تغییری نمی‌کند.
         </div>
       </div>
     </aside>
@@ -222,7 +224,7 @@
 
   <div id="toast" aria-live="polite"></div>
 
-<script src="/ttt-core.js"></script>
+<script src="/ttt-core.js?v=126"></script>
 <script>
 (function () {
   "use strict";
@@ -306,6 +308,12 @@
     var n = Number(st && st.boardSize);
     if (n === 5 || n === 7) return n;
     return 3;
+  }
+  function winLengthOf(st) {
+    var k = Number(st && st.winLength);
+    if (k >= 3) return k;
+    var n = boardSizeOf(st);
+    return n === 5 ? 4 : (n === 7 ? 5 : 3);
   }
   // Builds (or rebuilds) the 3×3 / 5×5 / 7×7 grid whenever the match grows.
   var builtSize = 0;
@@ -412,7 +420,8 @@
     if (sizeChip) {
       var n = boardSizeOf(st);
       var round = Number(st && st.round) || 1;
-      sizeChip.textContent = "صفحه: " + fa(n) + "×" + fa(n) + (round > 1 ? " · دور " + fa(round) : "");
+      var k = winLengthOf(st);
+      sizeChip.textContent = "صفحه: " + fa(n) + "×" + fa(n) + " · برد: " + fa(k) + " مهره" + (round > 1 ? " · دور " + fa(round) : "");
     }
   }
 
@@ -517,7 +526,7 @@
     if (fr.reason === "resign") chips += '<span class="res-chip">واگذاری</span>';
     if (fr.reason === "left") chips += '<span class="res-chip">ترک بازی</span>';
     if (fr.aiRoom || state && state.aiRoom) chips += '<span class="res-chip">بازی با هوش مصنوعی</span>';
-    if (Number(fr.boardSize) > 3) chips += '<span class="res-chip">صفحهٔ نهایی: ' + fa(fr.boardSize) + '×' + fa(fr.boardSize) + '</span>';
+    if (Number(fr.boardSize) > 3) chips += '<span class="res-chip">صفحهٔ نهایی: ' + fa(fr.boardSize) + '×' + fa(fr.boardSize) + (fr.winLength ? ' · برد ' + fa(fr.winLength) + ' مهره' : '') + '</span>';
     if (Array.isArray(fr.rounds) && fr.rounds.length) {
       chips += '<span class="res-chip">دورهای مساوی: ' + fa(fr.rounds.length) + '</span>';
     }
@@ -552,7 +561,7 @@
     if (!fr.ladderApplied) {
       note = '<div class="ov-note">🤖 این بازی در روم AI بود یا دو بازیکن واقعی مجزا نداشت؛ لدر و تجربه تغییری نکرد. نتیجه فقط در آمار بازی با هوش مصنوعی ثبت می‌شود.</div>';
     } else {
-      note = '<div class="ov-note">امتیاز لدر دوز: برد +۲۰، باخت −۸ (برای هر دو نفر). تجربه فقط در بازی‌های PvP: برنده +۱۰۰، بازنده +۲۵. دورهای مساوی صفحه را بزرگ می‌کنند (۳×۳ → ۵×۵ → ۷×۷) و بازی ادامه پیدا می‌کند.</div>';
+      note = '<div class="ov-note">امتیاز لدر دوز: برد +۲۰، باخت −۸ و مساوی +۲ (برای هر دو نفر). تجربه فقط در بازی‌های PvP: برنده +۱۰۰، بازنده +۲۵ و مساوی +۵۰. با مساوی‌شدن هر دور صفحه بزرگ‌تر و شرط برد سخت‌تر می‌شود (۳×۳ با ۳ مهره → ۵×۵ با ۴ مهره → ۷×۷ با ۵ مهره) و شروع‌کنندهٔ دور بعد عوض می‌شود؛ دو دور مساوی در ۷×۷ = پایان مساوی بازی.</div>';
     }
     var creator = isCreator();
     var actions = "";
@@ -797,10 +806,9 @@
     if (myRole !== "player" || mySeat < 0) return;
     var ai = Boolean(state.aiRoom);
     var msg = ai
-      ? "بازی با هوش مصنوعی را واگذار می‌کنی؟ لدر و تجربه تغییری نمی‌کند."
-      : "اگر واگذار کنی، باخت ثبت می‌شود و ۸ امتیاز لدر کم می‌شود. مطمئنی؟";
-    if (!window.confirm(msg)) return;
-    sendAction({ type: "resign" });
+      ? "امتیازی ازت کم نمی‌شه. مطمئنی می‌خوای واگذاری کنی؟"
+      : "اگر واگذاری کنی، باخت ثبت می‌شه و ۸ امتیاز از لدر دوزت کم می‌شه. مطمئنی؟";
+    window.advinConfirm({ title: "واگذاری بازی", message: msg, yesText: "بله", noText: "خیر", onYes: function () { sendAction({ type: "resign" }); } });
   };
   window.__tttVoteCancel = function () {
     if (!state || state.phase !== "playing") return;
@@ -827,16 +835,17 @@
   };
   window.__tttExit = function () {
     var playing = Boolean(state && state.phase === "playing");
-    var ai = Boolean(state && state.aiRoom);
-    if (playing) {
-      var msg = ai
-        ? "بازی با هوش مصنوعی را ترک می‌کنی؟ لدر و تجربه تغییری نمی‌کند."
-        : "اگر بازی را ترک کنی، بازی را واگذار می‌کنی، باخت ثبت می‌شود و ۸ امتیاز لدر کم می‌شود. مطمئنی؟";
-      if (!window.confirm(msg)) return;
-    }
-    leavingPage = true;
-    cleanupTimers();
-    navigateAfterSend({ type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl());
+    var isObs = myRole !== "player" || mySeat < 0;
+    var doExit = function () {
+      leavingPage = true;
+      cleanupTimers();
+      navigateAfterSend({ type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl());
+    };
+    if (!playing || isObs) { doExit(); return; }
+    var msg = state.aiRoom
+      ? "امتیازی ازت کم نمی‌شه. مطمئنی می‌خوای خارج بشی؟"
+      : "اگر از بازی خارج بشی، بازی را واگذار می‌کنی و ۸ امتیاز از لدر دوزت کم می‌شه. مطمئنی می‌خوای خارج بشی؟";
+    window.advinConfirm({ title: "خروج از بازی", message: msg, yesText: "بله", noText: "خیر", onYes: doExit });
   };
 
   /* ================= boot ================= */

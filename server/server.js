@@ -5571,7 +5571,13 @@ function closeHostNow(room, host) {
   broadcastLobbyRooms();
 }
 
-function scheduleHostCleanup(room, host, delayMs = 3000) {
+// Grace window before a host with no attached humans is auto-closed. Covers the
+// gap between lobby → host page navigation and mobile reload/reconnect latency,
+// so a freshly created (or reloading) host is not deleted before its page joins.
+const HOST_CLEANUP_GRACE_PREMATCH_MS = 20000;
+const HOST_CLEANUP_GRACE_MATCH_MS = 30000;
+
+function scheduleHostCleanup(room, host, delayMs = HOST_CLEANUP_GRACE_PREMATCH_MS) {
   const key = `${room.id}:${host.code}`;
   if (hostCleanupTimers.has(key)) {
     clearTimeout(hostCleanupTimers.get(key));
@@ -5581,24 +5587,16 @@ function scheduleHostCleanup(room, host, delayMs = 3000) {
     const currentRoom = rooms.get(room.id);
     const currentHost = findHostInRoom(currentRoom, host.code);
     if (!currentHost) return;
-    const hasConnectedPlayer = (currentHost.players || []).some(
-      (p) => p && p.ws && p.ws.readyState === WebSocket.OPEN
-    );
-    const hasConnectedHuman = (currentHost.players || []).some(
-      (p) => p && !p.isBot && p.ws && p.ws.readyState === WebSocket.OPEN
-    );
-    const ownerName = resolveHostOwnerKey(currentHost);
-    const ownerStillSeated = ownerName && (currentHost.players || []).some(
-      (p) => p && normalizeUserKey(p.name) === ownerName && p.ws && p.ws.readyState === WebSocket.OPEN
-    );
-    if (
-      (currentHost.players || []).length === 0 ||
-      !hasConnectedPlayer ||
-      (!hasConnectedHuman && !ownerStillSeated)
-    ) {
+    const isConnectedHuman = (entry) =>
+      Boolean(entry && !entry.isBot && entry.ws && entry.ws.readyState === WebSocket.OPEN);
+    const hasConnectedPlayer = (currentHost.players || []).some(isConnectedHuman);
+    const hasConnectedObserver = (currentHost.observers || []).some(isConnectedHuman);
+    // Keep the host alive while any human is still attached (seated player or
+    // standing member on the host page); only close when nobody is left.
+    if (!hasConnectedPlayer && !hasConnectedObserver) {
       closeHostNow(currentRoom, currentHost);
     }
-  }, Math.max(1000, Number(delayMs) || 3000));
+  }, Math.max(1000, Number(delayMs) || HOST_CLEANUP_GRACE_PREMATCH_MS));
   hostCleanupTimers.set(key, timer);
 }
 
@@ -5688,6 +5686,7 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
         : null,
       winnerTeam: match.winnerTeam,
       isKot: Boolean(match.isKot),
+      aiMatch: Boolean(match.isAiMatch || match.aiRoom),
       xpSummary: match.xpSummary || null,
       statusText: match.statusText,
       observersCount: (host.observers || []).length,
@@ -6745,6 +6744,7 @@ function buildHokm2PublicPayload(room, host, seatIndex, role = "player") {
       },
       winnerTeam: match.winnerTeam,
       isKot: false,
+      aiMatch: Boolean(match.isAiMatch || match.aiRoom),
       xpSummary: match.xpSummary || null,
       statusText: match.statusText,
       observersCount: (host.observers || []).length,
@@ -7119,7 +7119,7 @@ function removeFromHost(room, ws) {
     const hasConnectedHuman = host.players.some((p) => p && p.ws && p.ws.readyState === 1);
     const hasConnectedObserver = (host.observers || []).some((o) => o && o.ws && o.ws.readyState === 1);
     if (!hasConnectedHuman && (matchActive || !hasConnectedObserver)) {
-      scheduleHostCleanup(room, host, matchActive ? 12000 : 3000);
+      scheduleHostCleanup(room, host, matchActive ? HOST_CLEANUP_GRACE_MATCH_MS : HOST_CLEANUP_GRACE_PREMATCH_MS);
     } else if (!matchActive) {
       if (!host.owner) host.owner = host.hostName || "";
       if (!host.creator) host.creator = host.owner;
@@ -7138,7 +7138,7 @@ function removeFromHost(room, ws) {
     const hasConnectedHuman = host.players.some((p) => p && p.ws && p.ws.readyState === 1);
     const hasConnectedObserver = (host.observers || []).some((o) => o && o.ws && o.ws.readyState === 1);
     if (!hasConnectedHuman && !hasConnectedObserver) {
-      scheduleHostCleanup(room, host, matchActive ? 12000 : 3000);
+      scheduleHostCleanup(room, host, matchActive ? HOST_CLEANUP_GRACE_MATCH_MS : HOST_CLEANUP_GRACE_PREMATCH_MS);
     }
   }
 }
@@ -8407,8 +8407,23 @@ wss.on("connection", (ws, req) => {
     }
 
     if (msg.type === "LEAVE_HOST") {
+      const leavingCode = member.hostCode ? String(member.hostCode).trim() : "";
+      const leavingHost = leavingCode ? findHostInRoom(room, leavingCode) : null;
       removeFromHost(room, ws);
       member.ready = false;
+      if (leavingHost) {
+        // Explicit "back to lobby" by the creator does not need the cleanup
+        // grace: close right away unless another seated human keeps it alive.
+        const isOwner = normalizeUserKey(name) === resolveHostOwnerKey(leavingHost);
+        const matchLive = Boolean(leavingHost.match && leavingHost.match.phase !== "ended");
+        const hasConnectedHumanPlayer = (leavingHost.players || []).some(
+          (p) => p && !p.isBot && p.ws && p.ws.readyState === WebSocket.OPEN
+        );
+        if (isOwner && !matchLive && !hasConnectedHumanPlayer) {
+          closeHostNow(room, leavingHost);
+          return;
+        }
+      }
       broadcastRoomState(room);
       broadcastLobbyRooms();
       return;

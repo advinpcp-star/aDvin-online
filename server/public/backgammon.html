@@ -174,8 +174,9 @@
   });
 })();
 </script>
-  <link rel="stylesheet" href="/mobile.css?v=121" />
+  <link rel="stylesheet" href="/mobile.css?v=125" />
   <script src="/mobile.js?v=121" defer></script>
+  <script src="/leave-confirm.js?v=122"></script>
 </head>
 <body class="pg-bg">
   <header id="topbar">
@@ -1233,16 +1234,24 @@
   };
   window.__bgExit = function () {
     var playing = Boolean(state && state.phase === "playing");
-    var ai = Boolean(state && state.aiRoom);
-    if (playing) {
-      var msg = ai
-        ? "بازی با هوش مصنوعی را ترک می‌کنی؟ لدر و تجربه تغییری نمی‌کند."
-        : "اگر بازی را ترک کنی، دست را واگذار می‌کنی، باخت ثبت می‌شود و امتیاز لدر (باخت با ضریب فعلی کیوب، بدون مارش) کم می‌شود. مطمئنی؟";
-      if (!window.confirm(msg)) return;
+    var isObs = myRole !== "player" || mySeat < 0;
+    var doExit = function () {
+      leavingPage = true;
+      cleanupTimers();
+      navigateAfterSend({ type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl());
+    };
+    if (!playing || isObs) { doExit(); return; }
+    var msg;
+    if (state.aiRoom) {
+      msg = "امتیازی ازت کم نمی‌شه. مطمئنی می‌خوای خارج بشی؟";
+    } else {
+      var cubeVal = Math.max(1, Math.min(64, Number(state.cube && state.cube.value) || 1));
+      var lossPts = 20 * cubeVal;
+      msg = cubeVal > 1
+        ? "اگر از بازی خارج بشی، بازی را واگذار می‌کنی و " + fa(lossPts) + " امتیاز (۲۰ × کیوب ×" + fa(cubeVal) + ") از لدر تخته نردت کم می‌شه. مطمئنی می‌خوای خارج بشی؟"
+        : "اگر از بازی خارج بشی، بازی را واگذار می‌کنی و ۲۰ امتیاز از لدر تخته نردت کم می‌شه. مطمئنی می‌خوای خارج بشی؟";
     }
-    leavingPage = true;
-    cleanupTimers();
-    navigateAfterSend({ type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl());
+    window.advinConfirm({ title: "خروج از بازی", message: msg, yesText: "بله", noText: "خیر", onYes: doExit });
   };
 
   /* ================= boot ================= */

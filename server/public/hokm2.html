@@ -417,10 +417,10 @@
   <div class="modal" id="leaveConfirmModal">
     <div class="modal-box">
       <h3 id="leaveConfirmTitle">خروج از بازی</h3>
-      <p class="modal-sub" id="leaveConfirmText">اگر از بازی خارج شوی، ۵۰ امتیاز از لدر حکم دو نفره‌ات کم می‌شود و بازی تمام می‌شود. مطمئنی؟</p>
+      <p class="modal-sub" id="leaveConfirmText">اگر از بازی خارج بشی، بازی تمام می‌شه و ۵۰ امتیاز از لدر حکم دو نفره‌ات کم می‌شه. مطمئنی می‌خوای خارج بشی؟</p>
       <div class="confirm-actions">
-        <button type="button" class="btn-no" id="confirmLeaveNoBtn">نه، می‌مانم</button>
-        <button type="button" class="btn-yes" id="confirmLeaveYesBtn">بله، خارج می‌شوم</button>
+        <button type="button" class="btn-no" id="confirmLeaveNoBtn">خیر</button>
+        <button type="button" class="btn-yes" id="confirmLeaveYesBtn">بله</button>
       </div>
     </div>
   </div>
@@ -1114,9 +1114,26 @@
         try{ if(ws) ws.close(); }catch(e){}
         location.href = roomReturnUrl();
       }
+      function isAiMatchNow(){
+        if(String(urlParams.get("mode") || "").toLowerCase() === "ai") return true;
+        if(Number(urlParams.get("bots") || 0) > 0) return true;
+        if(state && state.aiMatch) return true;
+        var seats = state && Array.isArray(state.seats) ? state.seats : [];
+        for(var i = 0; i < seats.length; i++){ if(seats[i] && seats[i].isBot) return true; }
+        return false;
+      }
+      function leaveConfirmMessage(){
+        var inMatch = Boolean(state && state.phase !== "ended" && state.phase !== "lobby");
+        if(!inMatch) return "مطمئنی می‌خوای از بازی خارج شوی و به روم برگردی؟";
+        if(isObserver()) return "از تماشای بازی خارج می‌شوی. مطمئنی؟";
+        if(isAiMatchNow()) return "امتیازی ازت کم نمی‌شه. مطمئنی می‌خوای خارج بشی؟";
+        return "اگر از بازی خارج بشی، بازی تمام می‌شه و ۵۰ امتیاز از لدر حکم دو نفره‌ات کم می‌شه. مطمئنی می‌خوای خارج بشی؟";
+      }
       function requestLeave(){
         if(leavingToRoom) return;
         if(state && state.phase !== "ended" && state.phase !== "lobby" && !isObserver() && isSharedMatch){
+          var txtEl = byId("leaveConfirmText");
+          if(txtEl) txtEl.textContent = leaveConfirmMessage();
           setModal("leaveConfirmModal", true);
         } else {
           if(isSharedMatch && !isObserver() && state && state.phase !== "ended"){

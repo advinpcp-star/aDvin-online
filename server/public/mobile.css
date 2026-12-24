@@ -416,6 +416,13 @@
   body.pg-bg #toast, body.pg-ms #toast, body.pg-ttt #toast { top: calc(env(safe-area-inset-top, 0px) + 54px); font-size: 11px; padding: 6px 10px; max-width: 92vw; }
 
   /* ---------------- Backgammon ---------------- */
+  /* Center the whole table (topbar + board + panels) inside the locked viewport so
+     the page sits lower in the screen, clear of the browser URL bar, and the spare
+     height splits above/below instead of leaving a dead gap at the bottom. Auto
+     margins collapse to 0 when the content is taller than the screen, so #stage
+     still shrinks and scrolls exactly like before on short phones. */
+  body.pg-bg #topbar { margin-top: auto; }
+  body.pg-bg #stage { flex: 0 1 auto; margin-bottom: auto; }
   body.pg-bg #boardWrap { border-radius: 14px; }
   body.pg-bg canvas#board { border-radius: 14px; }
   body.pg-bg #statusBar { margin-top: 4px; padding: 4px 8px; font-size: 10.5px; line-height: 1.7; min-height: 0; border-radius: 8px; }

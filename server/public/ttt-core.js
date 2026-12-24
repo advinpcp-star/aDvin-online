@@ -10,11 +10,17 @@
   var SYMBOLS = ["X", "O"];
   // A match starts on 3×3. A drawn round grows the board to the next odd size
   // (3×3 → 5×5 → 7×7) and play continues with a fresh board until one player
-  // wins. 7×7 is the cap: a draw on 7×7 replays 7×7.
+  // wins. Each board size also needs a longer line to win, so a bigger board
+  // stays balanced instead of being won trivially with three in a row:
+  // 3×3 → 3 in a row, 5×5 → 4 in a row, 7×7 → 5 in a row.
   var BOARD_SIZES = [3, 5, 7];
   var MIN_BOARD_SIZE = BOARD_SIZES[0];
   var MAX_BOARD_SIZE = BOARD_SIZES[BOARD_SIZES.length - 1];
-  var WIN_LENGTH = 3;
+  var WIN_LENGTHS = { 3: 3, 5: 4, 7: 5 };
+  var WIN_LENGTH = WIN_LENGTHS[MIN_BOARD_SIZE];
+  // Round 1: 3×3, round 2: 5×5, round 3: 7×7, round 4: 7×7. If the last round
+  // is drawn as well the match ends as a draw instead of replaying forever.
+  var MAX_ROUNDS = 4;
   var BOARD_SIZE = MIN_BOARD_SIZE * MIN_BOARD_SIZE;
   var WIN_LINES = buildWinLines(MIN_BOARD_SIZE, WIN_LENGTH);
   var DIFFICULTIES = ["easy", "medium", "hard"];
@@ -36,16 +42,21 @@
     return n;
   }
 
+  function winLengthForSize(size) {
+    var n = normalizeBoardSize(size);
+    return WIN_LENGTHS[n] || WIN_LENGTH;
+  }
+
   function cellsForSize(size) {
     var n = normalizeBoardSize(size);
     return n * n;
   }
 
-  // Every straight run of WIN_LENGTH cells (3 in a row) on an n×n board:
-  // rows, columns and both diagonals, each one a winning line.
+  // Every straight run of the board's win length (3 on 3×3, 4 on 5×5, 5 on 7×7)
+  // on an n×n board: rows, columns and both diagonals, each one a winning line.
   function buildWinLines(size, winLen) {
     var n = normalizeBoardSize(size);
-    var k = Number(winLen) > 0 ? Number(winLen) : WIN_LENGTH;
+    var k = Number(winLen) > 0 ? Number(winLen) : winLengthForSize(n);
     var lines = [];
     var r, c, i, line;
     for (r = 0; r < n; r++) {
@@ -80,7 +91,7 @@
   function winLinesForSize(size) {
     var n = normalizeBoardSize(size);
     if (n === MIN_BOARD_SIZE) return WIN_LINES;
-    return buildWinLines(n, WIN_LENGTH);
+    return buildWinLines(n, winLengthForSize(n));
   }
 
   function emptyBoard(size) {
@@ -119,7 +130,7 @@
   }
 
   // Returns { status: "playing"|"won"|"draw", winner: "X"|"O"|null, line: [...]|null }
-  // `size` selects the board geometry; a line is always three in a row.
+  // `size` selects the board geometry and the win length (3/4/5 in a row).
   function checkResult(board, size) {
     var n = normalizeBoardSize(size);
     var b = normalizeBoard(board, n);
@@ -237,8 +248,17 @@
   }
 
   // Heuristic for 5×5 and 7×7 (minimax would be too slow there): score every
-  // empty cell by the best "two in a row with an open end" pattern it takes
-  // part in — for my own symbol (offence) and for the opponent's (defence).
+  // empty cell by the lines it takes part in — for my own symbol (offence) and
+  // for the opponent's (defence). The weight of a line grows superlinearly with
+  // how many stones of one symbol already sit in it (1, 2, 6, 24, 120), so a
+  // near-complete threat always outranks scattered stones, and the weights work
+  // for every win length (4 on 5×5, 5 on 7×7).
+  function lineWeight(count) {
+    var w = 1;
+    for (var i = 0; i < count; i++) w *= i + 2;
+    return w;
+  }
+
   function heuristicMove(board, symbol, size) {
     var n = normalizeBoardSize(size);
     var b = normalizeBoard(board, n);
@@ -252,19 +272,18 @@
       var line = lines[i];
       var mine = 0;
       var theirs = 0;
-      var empty = 0;
       for (var k = 0; k < line.length; k++) {
         var v = b[line[k]];
         if (v === symbol) mine++;
         else if (v === opp) theirs++;
-        else empty++;
       }
-      if (empty === 0) continue;
+      if (mine > 0 && theirs > 0) continue;
+      var add = 0;
+      if (mine === 0 && theirs === 0) add = 1;
+      else if (theirs === 0) add = lineWeight(mine) * 2;
+      else add = lineWeight(theirs) * 2 - 1;
       for (var e = 0; e < line.length; e++) {
-        var idx = line[e];
-        if (b[idx] !== null) continue;
-        if (theirs === 0) scores[idx] += (mine === 2 ? 12 : mine === 1 ? 3 : 1);
-        if (mine === 0) scores[idx] += (theirs === 2 ? 10 : theirs === 1 ? 2 : 0);
+        if (b[line[e]] === null) scores[line[e]] += add;
       }
     }
     var bestScore = -Infinity;
@@ -279,8 +298,8 @@
 
   // Bot move for the three difficulties.
   //  easy   : random empty cell.
-  //  medium : win if possible, else block, else random.
-  //  hard   : perfect play (minimax).
+  //  medium : win if possible, else block, else random (3×3) / heuristic (5×5, 7×7).
+  //  hard   : minimax on 3×3 (perfect play), heuristic on larger boards.
   function aiChooseMove(board, symbol, difficulty, rng, size) {
     var n = normalizeBoardSize(size);
     var b = normalizeBoard(board, n);
@@ -306,10 +325,13 @@
     MIN_BOARD_SIZE: MIN_BOARD_SIZE,
     MAX_BOARD_SIZE: MAX_BOARD_SIZE,
     WIN_LENGTH: WIN_LENGTH,
+    WIN_LENGTHS: WIN_LENGTHS,
+    MAX_ROUNDS: MAX_ROUNDS,
     WIN_LINES: WIN_LINES,
     DIFFICULTIES: DIFFICULTIES,
     nextBoardSize: nextBoardSize,
     normalizeBoardSize: normalizeBoardSize,
+    winLengthForSize: winLengthForSize,
     cellsForSize: cellsForSize,
     winLinesForSize: winLinesForSize,
     emptyBoard: emptyBoard,

@@ -743,12 +743,20 @@
 
   window.__quizExit = function () {
     var isObs = myRole === "observer";
-    var msg = isObs
-      ? "از تماشای بازی خارج می‌شوی. ادامه؟"
-      : "اگر از بازی خارج شوی بازنده محسوب می‌شوی" + (state && state.aiRoom ? "" : " (در روم PvP لدر −۵)") + "؛ بدون جریمهٔ اضافه. خارج می‌شوی؟";
-    if (!confirm(msg)) return;
-    leavingPage = true;
-    navigateAfterSend({ type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl());
+    var doExit = function () {
+      leavingPage = true;
+      navigateAfterSend({ type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl());
+    };
+    if (isObs) {
+      window.advinConfirm({ title: "خروج از تماشا", message: "از تماشای بازی خارج می‌شوی. مطمئنی؟", yesText: "بله", noText: "خیر", onYes: doExit });
+      return;
+    }
+    var inMatch = Boolean(state && state.phase !== "lobby" && state.phase !== "ended");
+    if (!inMatch) { doExit(); return; }
+    var msg = state.aiRoom
+      ? "امتیازی ازت کم نمی‌شه. مطمئنی می‌خوای خارج بشی؟"
+      : "اگر از بازی خارج بشی، بازنده محسوب می‌شی و ۵ امتیاز از لدر کوییزت کم می‌شه. مطمئنی می‌خوای خارج بشی؟";
+    window.advinConfirm({ title: "خروج از بازی", message: msg, yesText: "بله", noText: "خیر", onYes: doExit });
   };
 
   /* ---------------- init ---------------- */
