@@ -473,7 +473,7 @@
         try { search = "&search=" + encodeURIComponent(location.search || ""); } catch(e){}
         leavingPage = true;
         cleanupTimers();
-        var q = buildGameQuery("&role=" + encodeURIComponent(role) + "&seat=" + encodeURIComponent(seat) + "&mode=" + encodeURIComponent(mode) + "&live=1");
+        var q = buildGameQuery("&role=" + encodeURIComponent(role) + "&seat=" + encodeURIComponent(seat) + "&mode=" + encodeURIComponent(mode) + "&live=1&v=129");
         location.replace("/minesweeper.html" + q);
       }
 

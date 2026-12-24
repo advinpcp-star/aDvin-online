@@ -2303,7 +2303,7 @@
         var isMs = g === "minesweeper" || /minesweeper|mine[-_\s]?sweeper|مین[‌\s-]?(روب|یاب)/i.test(String(roomId || ""));
         if(isMs){
           var msPage = flag ? "/host_minesweeper_ai.html" : "/host_minesweeper.html";
-          return msPage + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "") + "&game=minesweeper";
+          return msPage + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "") + "&game=minesweeper&v=129";
         }
         var isHokm2 = g === "hokm2" || /\b2\s*-?\s*p\b|دو\s*نفره/i.test(String(roomId || ""));
         var page = isHokm2 ? "/host2.html" : (flag ? "/host_ai.html" : "/host.html");

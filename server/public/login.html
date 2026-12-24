@@ -1510,7 +1510,7 @@
           <button type="button" class="lang-btn active" data-lang="fa">FA</button>
         </div>
         <div class="launcher-title-right">
-          <span>aDvin Game (Beta)</span>
+          <span>aDvin Game (1.0.0)</span>
           <span class="launcher-badge-a">A</span>
         </div>
       </div>
@@ -1592,7 +1592,7 @@
   <div id="clientStage" class="stage hidden">
     <div class="client-window">
       <div class="titlebar">
-        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+ (Beta) <button type="button" id="notifBtn" class="notif-btn" aria-label="درخواست‌ها">🔔<span id="notifBadge" class="notif-badge hidden">0</span><span class="notif-tip">درخواست‌ها</span></button><button type="button" id="titleLogoutBtn" class="title-logout-btn" aria-label="خروج از حساب">⏻<span class="title-logout-tip">خروج</span></button></span></div>
+        <div class="title-brand"><span class="lan-badge">LAN</span><span>aDvin Game+ (1.0.0) <button type="button" id="notifBtn" class="notif-btn" aria-label="درخواست‌ها">🔔<span id="notifBadge" class="notif-badge hidden">0</span><span class="notif-tip">درخواست‌ها</span></button><button type="button" id="titleLogoutBtn" class="title-logout-btn" aria-label="خروج از حساب">⏻<span class="title-logout-tip">خروج</span></button></span></div>
         <div class="win-btns">
           <button type="button" class="win-btn">-</button>
           <button type="button" class="win-btn">x</button>
@@ -2065,20 +2065,23 @@
       } catch {}
     }
 
-    // Confirm dialog (custom, with "بله" / "نه") before leaving the platform.
-    function confirmLogoutDialog() {
+    // Confirm dialog (custom, with "بله" / "خیر") before leaving the platform.
+    // An optional message lets the desktop shell reuse it for its close prompt.
+    function confirmLogoutDialog(message) {
       return new Promise((resolve) => {
         const overlay = document.createElement("div");
         overlay.className = "logout-confirm-overlay";
         overlay.innerHTML =
           '<div class="logout-confirm-box" role="dialog" aria-modal="true" aria-labelledby="logoutConfirmTitle">' +
             '<div class="logout-confirm-icon">⏻</div>' +
-            '<div id="logoutConfirmTitle" class="logout-confirm-title">آیا مطمئن هستید می‌خواهید از برنامه خارج شوید؟</div>' +
+            '<div id="logoutConfirmTitle" class="logout-confirm-title"></div>' +
             '<div class="logout-confirm-actions">' +
               '<button type="button" class="logout-confirm-yes" data-answer="yes">بله</button>' +
-              '<button type="button" class="logout-confirm-no" data-answer="no">نه</button>' +
+              '<button type="button" class="logout-confirm-no" data-answer="no">خیر</button>' +
             '</div>' +
           '</div>';
+        overlay.querySelector("#logoutConfirmTitle").textContent =
+          message || "آیا مطمئن هستید می‌خواهید از برنامه خارج شوید؟";
         const close = (ans) => {
           overlay.remove();
           document.removeEventListener("keydown", onKey);

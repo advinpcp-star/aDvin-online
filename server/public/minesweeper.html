@@ -81,6 +81,8 @@
     border-radius:4px; font-weight:900; line-height:1; font-size:clamp(.5rem,2.3vw,1.1rem);
     border:1px solid #3f2816; background:var(--open-bg); color:#d8c3b4; cursor:default; overflow:hidden;
   }
+  /* tiles must never be blanked by a generic utility class such as .hidden */
+  #gameboard .mscell{display:flex!important}
   #gameboard[data-cols="16"] .mscell{font-size:clamp(.42rem,1.7vw,.95rem); border-radius:3px}
   #gameboard[data-cols="12"] .mscell{font-size:clamp(.46rem,2vw,1rem)}
   .mscell.cov{background:linear-gradient(160deg,var(--tile-a),var(--tile-b)); border-color:var(--tile-edge); box-shadow:inset 0 1px 0 rgba(255,255,255,.18); color:#ffe9c9}
@@ -173,9 +175,9 @@
   });
 })();
 </script>
-  <link rel="stylesheet" href="/mobile.css?v=121" />
-  <script src="/mobile.js?v=121" defer></script>
-  <script src="/leave-confirm.js?v=122"></script>
+  <link rel="stylesheet" href="/mobile.css?v=129" />
+  <script src="/mobile.js?v=129" defer></script>
+  <script src="/leave-confirm.js?v=129"></script>
 </head>
 <body class="pg-ms">
   <header id="topbar">
