@@ -191,9 +191,17 @@ function createTttEngine(deps) {
     return { ok: true, seats, botSeats, botNames };
   }
 
+  // A match is played in rounds: it starts on 3×3, a drawn round grows the
+  // board to the next odd size (3×3 → 5×5 → 7×7, capped) and play continues on
+  // a fresh board until someone wins. Only a win (line, timeout, resign, left)
+  // ends the match, so the final ladder/XP result is unchanged.
   function createTttState(firstSeat) {
+    const size = tttCore.MIN_BOARD_SIZE;
     return {
-      board: tttCore.emptyBoard(),
+      board: tttCore.emptyBoard(size),
+      boardSize: size,
+      round: 1,
+      roundHistory: [],
       turn: firstSeat === 1 ? 1 : 0,
       movesCount: 0,
       lastMove: null,
@@ -206,6 +214,27 @@ function createTttEngine(deps) {
       winningLine: null,
       reason: null,
     };
+  }
+
+  // Called when a round ends in a draw: grow the board (capped) and reset the
+  // cells/turn so the same match continues.
+  function advanceRound(room, host, match) {
+    const st = match.ttt;
+    const prevSize = tttCore.normalizeBoardSize(st.boardSize);
+    const nextSize = tttCore.nextBoardSize(prevSize);
+    if (!Array.isArray(st.roundHistory)) st.roundHistory = [];
+    st.roundHistory.push({ round: Number(st.round) || 1, size: prevSize, result: "draw", at: Date.now() });
+    st.boardSize = nextSize;
+    st.round = (Number(st.round) || 1) + 1;
+    st.board = tttCore.emptyBoard(nextSize);
+    st.movesCount = 0;
+    st.lastMove = null;
+    st.winningLine = null;
+    st.turn = 0;
+    match.statusText =
+      `مساوی شد! صفحه به ${faNum(nextSize)}×${faNum(nextSize)} بزرگ شد — دور ${faNum(st.round)}؛ نوبت ${match.seats[0].name} (X) است.`;
+    driveMatch(room, host, match);
+    return { ok: true, draw: true, boardSize: nextSize, round: st.round };
   }
 
   function sendMatchStart(room, host, match) {
@@ -223,6 +252,8 @@ function createTttEngine(deps) {
       turnSec: match.config.turnSec,
       specials: null,
       tttConfig: Object.assign({}, match.config),
+      boardSize: Number(match.ttt && match.ttt.boardSize) || tttCore.MIN_BOARD_SIZE,
+      round: Number(match.ttt && match.ttt.round) || 1,
     };
     for (const p of host.players || []) {
       deps.send(p.ws, Object.assign({}, base, { role: "player", seat: Number(p.seat) }));
@@ -285,29 +316,28 @@ function createTttEngine(deps) {
     if (st.turn !== seat) {
       return { ok: false, code: "TTT_NOT_YOUR_TURN", message: "نوبت شما نیست." };
     }
-    const check = tttCore.validateMove(st.board, seat, index);
+    const size = tttCore.normalizeBoardSize(st.boardSize);
+    const check = tttCore.validateMove(st.board, seat, index, size);
     if (!check.ok) {
       if (check.code === "GAME_OVER") return { ok: false, code: "TTT_GAME_OVER", message: "بازی تمام شده است." };
       if (check.code === "CELL_TAKEN") return { ok: false, code: "TTT_CELL_TAKEN", message: "این خانه قبلاً پر شده است." };
       return { ok: false, code: "TTT_BAD_MOVE", message: "حرکت نامعتبر است." };
     }
-    st.board = tttCore.applyMove(st.board, index, check.symbol);
+    st.board = tttCore.applyMove(st.board, index, check.symbol, size);
     st.movesCount = (Number(st.movesCount) || 0) + 1;
     st.lastMove = { seat, index, symbol: check.symbol };
     st.consecutiveTimeouts[seat] = 0;
     match.statusText = describeMove(seatObj, index);
-    const res = tttCore.checkResult(st.board);
+    const res = tttCore.checkResult(st.board, size);
     if (res.status === "won") {
-      finalizeMatch(room, host, match, { winnerSeat: seat, reason: "line", line: res.line }).catch((err) => {
+      finalizeMatch(room, host, match, { winnerSeat: seat, reason: "line", line: res.line, boardSize: size }).catch((err) => {
         if (deps.logError) deps.logError(err);
       });
       return { ok: true, win: true, draw: false, line: res.line };
     }
     if (res.status === "draw") {
-      finalizeMatch(room, host, match, { winnerSeat: null, reason: "draw" }).catch((err) => {
-        if (deps.logError) deps.logError(err);
-      });
-      return { ok: true, win: false, draw: true };
+      // Draw grows the board instead of ending the match.
+      return advanceRound(room, host, match);
     }
     st.turn = seat === 0 ? 1 : 0;
     driveMatch(room, host, match);
@@ -325,32 +355,31 @@ function createTttEngine(deps) {
     }
     const difficulty = (match.config && match.config.botDifficulty) || "medium";
     const symbol = tttCore.symbolForSeat(st.turn);
-    const index = tttCore.aiChooseMove(st.board, symbol, difficulty);
+    const size = tttCore.normalizeBoardSize(st.boardSize);
+    const index = tttCore.aiChooseMove(st.board, symbol, difficulty, null, size);
     if (index === null || index === undefined) {
       driveMatch(room, host, match);
       return;
     }
-    const check = tttCore.validateMove(st.board, st.turn, index);
+    const check = tttCore.validateMove(st.board, st.turn, index, size);
     if (!check.ok) {
       driveMatch(room, host, match);
       return;
     }
-    st.board = tttCore.applyMove(st.board, index, check.symbol);
+    st.board = tttCore.applyMove(st.board, index, check.symbol, size);
     st.movesCount = (Number(st.movesCount) || 0) + 1;
     st.lastMove = { seat: st.turn, index, symbol: check.symbol };
     st.consecutiveTimeouts[st.turn] = 0;
     match.statusText = describeMove(botSeat, index);
-    const res = tttCore.checkResult(st.board);
+    const res = tttCore.checkResult(st.board, size);
     if (res.status === "won") {
-      finalizeMatch(room, host, match, { winnerSeat: st.turn, reason: "line", line: res.line }).catch((err) => {
+      finalizeMatch(room, host, match, { winnerSeat: st.turn, reason: "line", line: res.line, boardSize: size }).catch((err) => {
         if (deps.logError) deps.logError(err);
       });
       return;
     }
     if (res.status === "draw") {
-      finalizeMatch(room, host, match, { winnerSeat: null, reason: "draw" }).catch((err) => {
-        if (deps.logError) deps.logError(err);
-      });
+      advanceRound(room, host, match);
       return;
     }
     st.turn = st.turn === 0 ? 1 : 0;
@@ -647,6 +676,9 @@ function createTttEngine(deps) {
       winnerName,
       draw: isDraw,
       reason,
+      boardSize: Number(st.boardSize) || tttCore.MIN_BOARD_SIZE,
+      round: Number(st.round) || 1,
+      rounds: Array.isArray(st.roundHistory) ? st.roundHistory.slice() : [],
       winningLine: st.winningLine,
       ladderApplied: rewardsApplied,
       ladderWin: rewardsApplied ? TTT_LADDER_WIN : 0,
@@ -761,7 +793,11 @@ function createTttEngine(deps) {
       seats: buildSeatsPublic(match),
       mySeat,
       mySymbol: mySeat === 0 ? "X" : mySeat === 1 ? "O" : null,
-      board: Array.isArray(st.board) ? st.board.slice() : tttCore.emptyBoard(),
+      board: Array.isArray(st.board) ? st.board.slice() : tttCore.emptyBoard(st.boardSize),
+      boardSize: tttCore.normalizeBoardSize(st.boardSize),
+      round: Number(st.round) || 1,
+      roundHistory: Array.isArray(st.roundHistory) ? st.roundHistory.slice() : [],
+      winLength: tttCore.WIN_LENGTH,
       turn: st.turn,
       turnSeat: st.turn,
       myTurn,
@@ -826,7 +862,11 @@ function createTttEngine(deps) {
         seats,
         mySeat,
         mySymbol: mySeat === 0 ? "X" : mySeat === 1 ? "O" : null,
-        board: tttCore.emptyBoard(),
+        board: tttCore.emptyBoard(tttCore.MIN_BOARD_SIZE),
+        boardSize: tttCore.MIN_BOARD_SIZE,
+        round: 1,
+        roundHistory: [],
+        winLength: tttCore.WIN_LENGTH,
         turn: 0,
         turnSeat: 0,
         myTurn: false,

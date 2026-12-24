@@ -75,6 +75,11 @@
     border-radius:20px; background-color:var(--ttt-light);
     display:grid; gap:3px; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
   }
+  #gameboard[data-size="5"]{ grid-template-columns:repeat(5,1fr); grid-template-rows:repeat(5,1fr); padding:10px; gap:2px }
+  #gameboard[data-size="7"]{ grid-template-columns:repeat(7,1fr); grid-template-rows:repeat(7,1fr); padding:8px; gap:2px }
+  #gameboard[data-size="5"] .gamecell{ font-size:clamp(1.1rem,6vw,2.4rem); border-width:2px }
+  #gameboard[data-size="7"] .gamecell{ font-size:clamp(.8rem,4vw,1.7rem); border-width:2px; border-radius:4px }
+  .size-chip{font-size:11px;font-weight:900;padding:2px 9px;border-radius:6px;background:#1b0f08;border:1px solid #8c6a22;color:#ffe494;direction:ltr}
   .gamecell{
     border:2px solid #17110a; border-radius:6px; background-color:transparent;
     display:flex; align-items:center; justify-content:center;
@@ -167,6 +172,7 @@
       <span class="pill" id="roomChip">روم: ---</span>
       <span class="pill" id="hostCodeChip">کد میز: ---</span>
       <span class="pill" id="modeChip">حالت: ---</span>
+      <span class="pill" id="sizeChip">صفحه: ۳×۳</span>
       <span class="pill bgm hidden" id="aiChip">🤖 روم AI — بدون لدر و تجربه</span>
     </div>
     <div class="top-actions">
@@ -179,17 +185,7 @@
     <div id="boardCol">
       <div id="playersBar"></div>
       <div id="boardWrap">
-        <div id="gameboard" role="grid" aria-label="صفحهٔ دوز">
-          <div class="gamecell" data-position="0" role="gridcell" tabindex="-1"></div>
-          <div class="gamecell" data-position="1" role="gridcell" tabindex="-1"></div>
-          <div class="gamecell" data-position="2" role="gridcell" tabindex="-1"></div>
-          <div class="gamecell" data-position="3" role="gridcell" tabindex="-1"></div>
-          <div class="gamecell" data-position="4" role="gridcell" tabindex="-1"></div>
-          <div class="gamecell" data-position="5" role="gridcell" tabindex="-1"></div>
-          <div class="gamecell" data-position="6" role="gridcell" tabindex="-1"></div>
-          <div class="gamecell" data-position="7" role="gridcell" tabindex="-1"></div>
-          <div class="gamecell" data-position="8" role="gridcell" tabindex="-1"></div>
-        </div>
+        <div id="gameboard" role="grid" aria-label="صفحهٔ دوز" data-size="3"></div>
         <div id="overlay" class="overlay"></div>
       </div>
       <div id="statusBar"><span id="statusText">در حال اتصال به سرور...</span></div>
@@ -214,8 +210,9 @@
         <h3>راهنما</h3>
         <div class="timeout-line">
           نوبت هر بازیکن ۳۰ ثانیه است؛ دو بار پشت‌سرهم از دست دادن نوبت = باخت بازی.
-          <br>برد +۲۰ / باخت −۸ / مساوی +۲ امتیاز لدر (فقط در بازی دو نفرهٔ واقعی).
-          <br>تجربه: برد +۱۰۰ و باخت +۲۵ (فقط PvP)؛ در روم AI لدر و تجربه تغییری نمی‌کند.
+          <br>بازی از صفحهٔ ۳×۳ شروع می‌شود؛ اگر دوری مساوی شد، صفحه به ۵×۵ و سپس ۷×۷ بزرگ می‌شود و بازی با صفحهٔ خالی ادامه پیدا می‌کند تا یک نفر ببرد.
+          <br>شرط برد در همهٔ صفحه‌ها یکی است: سه مهرهٔ خودت در یک ردیف، ستون یا قطر.
+          <br>برد +۲۰ / باخت −۸ امتیاز لدر (فقط در بازی دو نفرهٔ واقعی). تجربه: برد +۱۰۰ و باخت +۲۵ (فقط PvP)؛ در روم AI لدر و تجربه تغییری نمی‌کند.
         </div>
       </div>
     </aside>
@@ -302,6 +299,35 @@
     var board = byId("gameboard");
     return board ? board.querySelectorAll(".gamecell") : [];
   }
+  function boardSizeOf(st) {
+    var n = Number(st && st.boardSize);
+    if (n === 5 || n === 7) return n;
+    return 3;
+  }
+  // Builds (or rebuilds) the 3×3 / 5×5 / 7×7 grid whenever the match grows.
+  var builtSize = 0;
+  function ensureBoardGrid(size) {
+    var n = (size === 5 || size === 7) ? size : 3;
+    var el = byId("gameboard");
+    if (!el) return;
+    if (builtSize === n && el.getAttribute("data-size") === String(n)) return;
+    builtSize = n;
+    el.setAttribute("data-size", String(n));
+    var total = n * n;
+    var html = "";
+    for (var i = 0; i < total; i++) {
+      html += '<div class="gamecell" data-position="' + i + '" role="gridcell" tabindex="-1"></div>';
+    }
+    el.innerHTML = html;
+    var cells = el.querySelectorAll(".gamecell");
+    for (var k = 0; k < cells.length; k++) {
+      cells[k].addEventListener("click", handleCellClick);
+      cells[k].addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleCellClick({ currentTarget: e.currentTarget }); }
+      });
+    }
+    lastBoardKey = "";
+  }
   function seatOf(seatIdx) {
     var seats = (state && state.seats) || [];
     for (var i = 0; i < seats.length; i++) if (seats[i] && Number(seats[i].seat) === seatIdx) return seats[i];
@@ -310,13 +336,20 @@
   function symbolOfSeat(seatIdx) { return seatIdx === 0 ? "X" : (seatIdx === 1 ? "O" : ""); }
   function renderBoard() {
     var st = state;
+    var size = boardSizeOf(st);
+    ensureBoardGrid(size);
     var cells = cellEls();
-    var board = (st && Array.isArray(st.board)) ? st.board : [null, null, null, null, null, null, null, null, null];
+    var board = (st && Array.isArray(st.board)) ? st.board : [];
+    if (board.length !== size * size) {
+      var padded = [];
+      for (var q = 0; q < size * size; q++) padded.push(board[q] || null);
+      board = padded;
+    }
     var line = (st && Array.isArray(st.winningLine)) ? st.winningLine : [];
     var last = st && st.lastMove ? Number(st.lastMove.index) : -1;
     var playing = Boolean(st && st.phase === "playing");
     var canPlay = Boolean(playing && myRole === "player" && mySeat >= 0 && st.myTurn && !pendingIndexSet());
-    var key = board.map(function (v) { return v || "-"; }).join("") + "|" + line.join(",") + "|" + last + "|" + (canPlay ? "1" : "0");
+    var key = size + "|" + board.map(function (v) { return v || "-"; }).join("") + "|" + line.join(",") + "|" + last + "|" + (canPlay ? "1" : "0");
     var changed = key !== lastBoardKey;
     lastBoardKey = key;
     for (var i = 0; i < cells.length; i++) {
@@ -372,6 +405,12 @@
     chip.textContent = ai ? "حالت: بازی با هوش مصنوعی" : "حالت: دو نفره (PvP)";
     chip.className = "pill " + (ai ? "bgm" : "goldish");
     byId("aiChip").classList.toggle("hidden", !ai);
+    var sizeChip = byId("sizeChip");
+    if (sizeChip) {
+      var n = boardSizeOf(st);
+      var round = Number(st && st.round) || 1;
+      sizeChip.textContent = "صفحه: " + fa(n) + "×" + fa(n) + (round > 1 ? " · دور " + fa(round) : "");
+    }
   }
 
   function renderStatus() {
@@ -475,6 +514,10 @@
     if (fr.reason === "resign") chips += '<span class="res-chip">واگذاری</span>';
     if (fr.reason === "left") chips += '<span class="res-chip">ترک بازی</span>';
     if (fr.aiRoom || state && state.aiRoom) chips += '<span class="res-chip">بازی با هوش مصنوعی</span>';
+    if (Number(fr.boardSize) > 3) chips += '<span class="res-chip">صفحهٔ نهایی: ' + fa(fr.boardSize) + '×' + fa(fr.boardSize) + '</span>';
+    if (Array.isArray(fr.rounds) && fr.rounds.length) {
+      chips += '<span class="res-chip">دورهای مساوی: ' + fa(fr.rounds.length) + '</span>';
+    }
     var rows = (fr.rankings || []).map(function (r) {
       var deltaCls = r.ladderDelta > 0 ? "pos" : (r.ladderDelta < 0 ? "neg" : "zero");
       var ladderCell;
@@ -506,7 +549,7 @@
     if (!fr.ladderApplied) {
       note = '<div class="ov-note">🤖 این بازی در روم AI بود یا دو بازیکن واقعی مجزا نداشت؛ لدر و تجربه تغییری نکرد. نتیجه فقط در آمار بازی با هوش مصنوعی ثبت می‌شود.</div>';
     } else {
-      note = '<div class="ov-note">امتیاز لدر دوز: برد +۲۰، باخت −۸، مساوی +۲ (برای هر دو نفر). تجربه فقط در بازی‌های PvP: برنده +۱۰۰، بازنده +۲۵، مساوی +۵۰.</div>';
+      note = '<div class="ov-note">امتیاز لدر دوز: برد +۲۰، باخت −۸ (برای هر دو نفر). تجربه فقط در بازی‌های PvP: برنده +۱۰۰، بازنده +۲۵. دورهای مساوی صفحه را بزرگ می‌کنند (۳×۳ → ۵×۵ → ۷×۷) و بازی ادامه پیدا می‌کند.</div>';
     }
     var creator = isCreator();
     var actions = "";
@@ -613,15 +656,7 @@
     pendingTimer = setTimeout(function () { clearPending(); renderBoard(); }, 2600);
     renderBoard();
   }
-  (function () {
-    var cells = cellEls();
-    for (var i = 0; i < cells.length; i++) {
-      cells[i].addEventListener("click", handleCellClick);
-      cells[i].addEventListener("keydown", function (e) {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleCellClick({ currentTarget: e.currentTarget }); }
-      });
-    }
-  })();
+  /* cell listeners are attached by ensureBoardGrid() whenever the grid is (re)built */
 
   /* ================= websocket ================= */
   function scheduleReconnect() {
