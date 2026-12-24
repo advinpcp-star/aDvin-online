@@ -49,6 +49,7 @@
   .pchip.unit-a{border-right:4px solid #7dd3fc}
   .pchip.unit-b{border-right:4px solid #fdba74}
   .pchip.active{border-color:var(--gold); box-shadow:0 0 0 2px rgba(224,176,64,.35), 0 6px 18px rgba(0,0,0,.45)}
+  .pchip.turn{border-color:#6ee7a0; box-shadow:0 0 0 2px rgba(110,231,160,.4), 0 0 14px rgba(110,231,160,.25)}
   .pchip.dead{opacity:.72}
   .pc-main{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px; font-weight:900}
   .pc-sym{font-size:12px; font-weight:900; padding:1px 8px; border-radius:5px; background:#120905; border:1px solid #5a3d2a; color:#ffe1a0}
@@ -220,10 +221,11 @@
       <div class="panel">
         <h3>راهنما</h3>
         <div class="timeout-line">
-          همهٔ بازیکنان تختهٔ هم‌شکل (seed یکسان) دارند؛ هر کس تختهٔ خودش را باز می‌کند.
-          <br>کلیک: باز کردن خانه · راست‌کلیک / Shift+کلیک یا «حالت پرچم»: گذاشتن/برداشتن پرچم 🚩 (حداکثر به تعداد مین‌ها) · دابل‌کلیک روی عدد بازشده: پردازش (اگر تعداد پرچم‌های اطراف با عدد برابر باشد، بقیهٔ خانه‌های اطراف باز می‌شوند).
-          <br>هر خانهٔ امن +۱ امتیاز، هر مین −۵ امتیاز و یک جان از ۳ جان (قفل ۵ ثانیه‌ای)، پاک‌سازی کامل تخته +۱۰ امتیاز.
-          <br>۲ نفره: برد +۲۰ / باخت −۸ لدر و تجربه +۱۰۰/+۲۵ · ۴ نفره آزاد: +۲۰/+۵/−۸/−۱۵ · تیمی ۲×۲: تخته و پرچم مشترک، تیم برنده +۲۰ و بازنده −۸. در روم AI لدر و تجربهٔ PvP تغییری نمی‌کند.
+          <strong>حالت نوبتی «پیدا کردن بمب‌ها»:</strong> یک تختهٔ مشترک با تعداد بمب ثابت دارید و بازیکن‌ها به‌ترتیب نوبتی (انسان ← AI ← انسان) بازی می‌کنند.
+          <br>در نوبت خود یک خانهٔ پنهان را انتخاب کن: اگر بمب باشد، به نام تو ثبت می‌شود 💣 و اگر امن باشد، خانه‌های امن اطرافش با عدد باز می‌شوند.
+          <br>بازی وقتی تمام می‌شود که همهٔ بمب‌ها پیدا شوند (یا زمان تمام شود/واگذاری رخ دهد). <strong>سمتی که بیشترین بمب را پیدا کند برنده است.</strong>
+          <br>تساوی در تعداد بمب: خانه‌های امن کمتر ← یافتن زودتر آخرین بمب ← ترتیب صندلی/تیم.
+          <br>۲ نفره: برد +۲۰ / باخت −۸ لدر و تجربه +۱۰۰/+۲۵ · ۴ نفره آزاد: +۲۰/+۵/−۸/−۱۵ · تیمی ۲×۲: تیم برنده +۲۰ و بازنده −۸. در روم AI لدر و تجربه تغییری نمی‌کند.
         </div>
       </div>
     </aside>
@@ -307,7 +309,10 @@
     if (!ok) toast("اتصال به سرور برقرار نیست؛ چند لحظه بعد دوباره تلاش کن.");
     return ok;
   }
-  function modeLabel(m) { return m === "ffa4" ? "۴ نفره آزاد (FFA)" : (m === "team2v2" ? "تیمی ۲×۲" : "۲ نفره (PvP)"); }
+  function modeLabel(m, ai) {
+    if (ai) return m === "ffa4" ? "۴ نفره آزاد با هوش مصنوعی" : (m === "team2v2" ? "تیمی ۲×۲ با هوش مصنوعی" : "دو نفره با هوش مصنوعی");
+    return m === "ffa4" ? "۴ نفره آزاد (FFA)" : (m === "team2v2" ? "تیمی ۲×۲" : "۲ نفره (PvP)");
+  }
   function diffLabel(d) { return d === "easy" ? "آسان" : (d === "hard" ? "سخت" : "متوسط"); }
 
   /* ================= board rendering ================= */
@@ -344,7 +349,15 @@
     lastViewKey = "";
   }
   function myUnitAlive() {
-    return Boolean(state && state.phase === "playing" && myRole === "player" && mySeat >= 0 && state.myUnit && !state.myUnit.finished && !state.myUnit.eliminated);
+    return Boolean(state && state.phase === "playing" && myRole === "player" && mySeat >= 0 && state.myUnit && !state.myUnit.finished);
+  }
+  function isMyTurnNow() {
+    return Boolean(state && state.phase === "playing" && myRole === "player" && mySeat >= 0 && state.myTurn);
+  }
+  function sharedView() {
+    if (!state) return "";
+    if (typeof state.view === "string") return state.view;
+    return (state.myUnit && typeof state.myUnit.view === "string") ? state.myUnit.view : "";
   }
   function renderGrid() {
     var st = state;
@@ -352,12 +365,12 @@
     var dims = gridDims();
     ensureBoardGrid(dims.rows, dims.cols);
     var cells = cellEls();
-    var view = (st.myUnit && typeof st.myUnit.view === "string") ? st.myUnit.view : "";
+    var view = sharedView();
     var sol = (st.phase === "ended" && typeof st.solution === "string") ? st.solution : "";
-    var canPlay = myUnitAlive();
-    var locked = Boolean(canPlay && st.myUnit.lockUntil && nowMs() < st.myUnit.lockUntil);
-    lastLocked = locked;
-    var key = st.phase + "|" + dims.rows + "x" + dims.cols + "|" + view + "|" + sol + "|" + (canPlay ? "1" : "0") + "|" + (locked ? "1" : "0") + "|" + (flagMode ? "1" : "0");
+    var canPlay = myUnitAlive() && isMyTurnNow();
+    var locked = false;
+    lastLocked = false;
+    var key = st.phase + "|" + dims.rows + "x" + dims.cols + "|" + view + "|" + sol + "|" + (canPlay ? "1" : "0") + "|" + (isMyTurnNow() ? "1" : "0");
     var changed = key !== lastViewKey;
     lastViewKey = key;
     for (var i = 0; i < cells.length; i++) {
@@ -397,16 +410,8 @@
   function unitStatusText(u) {
     if (!u) return "";
     if (u.forfeited) return "ترک/واگذاری";
-    if (u.eliminated) return "حذف شده";
-    if (u.cleared) return "پاک‌سازی کامل ✅";
-    if (u.finished) return "تمام شده";
-    return "در حال بازی";
-  }
-  function hearts(lives, maxLives) {
-    var l = Math.max(0, Number(lives) || 0), m = Math.max(1, Number(maxLives) || 3);
-    var out = "";
-    for (var i = 0; i < m; i++) out += (i < l ? "❤️" : "🤍");
-    return out;
+    if (u.isActiveTurn) return "🎯 نوبت او";
+    return "در انتظار نوبت";
   }
   function seatOf(seatIdx) {
     var seats = (state && state.seats) || [];
@@ -437,12 +442,12 @@
     for (var i = 0; i < units.length; i++) {
       var u = units[i] || {};
       var mine = myRole === "player" && Number(u.id) === Number(st.myUnitId);
-      var cls = "pchip" + (mine ? " active" : "") + (u.id === 0 ? " unit-a" : " unit-b") + ((u.eliminated || u.forfeited) ? " dead" : "");
+      var activeTurn = Boolean(u.isActiveTurn);
+      var cls = "pchip" + (activeTurn ? " turn" : "") + (mine ? " active" : "") + (u.id === 0 ? " unit-a" : " unit-b") + (u.forfeited ? " dead" : "");
       var tag = "";
       if (mine) tag += ' <span class="pc-tag me">شما</span>';
       if (u.forfeited) tag += ' <span class="pc-tag left">ترک/واگذاری</span>';
-      else if (u.eliminated) tag += ' <span class="pc-tag off">حذف</span>';
-      else if (u.cleared) tag += ' <span class="pc-tag done">پاک‌سازی کامل</span>';
+      else if (activeTurn) tag += ' <span class="pc-tag done">🎯 نوبت</span>';
       var membersHtml = "";
       if (st.unitMode === "team") {
         var names = (u.seats || []).map(function (si) {
@@ -467,8 +472,8 @@
       }
       html += '<div class="' + cls + '">' +
         '<div class="pc-main"><span class="pc-sym">' + (st.unitMode === "team" ? (u.id === 0 ? "A" : "B") : "👤") + '</span><span>' + esc(u.label || "") + '</span>' + tag +
-        '<span class="pc-score">' + fa(Number(u.score) || 0) + '</span></div>' +
-        '<div class="pc-stats">' + hearts(u.lives, st.maxLives) + ' · 🚩 ' + fa(Number(u.flagCount) || 0) + ' / ' + fa(Number(st.flagLimit) || 0) + ' · بازشده: ' + fa(Number(u.revealedCount) || 0) + ' از ' + fa(Math.max(0, (Number(st.board && st.board.total) || 0) - (Number(st.board && st.board.mines) || 0))) + ' · ' + unitStatusText(u) + '</div>' +
+        '<span class="pc-score">💣 ' + fa(Number(u.bombsFound) || 0) + '</span></div>' +
+        '<div class="pc-stats">💣 بمب‌یافته: ' + fa(Number(u.bombsFound) || 0) + ' · خانه‌های امن: ' + fa(Number(u.misses) || 0) + ' · ' + unitStatusText(u) + '</div>' +
         membersHtml +
         '</div>';
     }
@@ -480,15 +485,16 @@
     var chip = byId("modeChip");
     var ai = Boolean(st && st.aiRoom);
     if (!chip) return;
-    chip.textContent = "حالت: " + (st ? (modeLabel(st.mode) + (ai ? " · 🤖 AI" : "")) : "---");
+    chip.textContent = "حالت: " + (st ? modeLabel(st.mode, ai) : "---");
     chip.className = "pill " + (ai ? "bgm" : "goldish");
     byId("aiChip").classList.toggle("hidden", !ai);
     var boardChip = byId("boardChip");
     if (boardChip) {
       var b = (st && st.board) || {};
       var rows = Number(b.rows) || 0, cols = Number(b.cols) || 0, mines = Number(b.mines) || 0;
+      var foundNow = st ? (Number(st.bombsFoundTotal) || 0) : 0;
       boardChip.textContent = (rows && cols)
-        ? ("صفحه: " + fa(rows) + "×" + fa(cols) + " · " + fa(mines) + " مین · " + diffLabel(b.difficulty))
+        ? ("صفحه: " + fa(rows) + "×" + fa(cols) + " · " + fa(mines) + " بمب · یافته: " + fa(foundNow) + "/" + fa(mines) + " · " + diffLabel(b.difficulty))
         : "صفحه: ---";
     }
   }
@@ -524,10 +530,8 @@
     }
     var fb = byId("btn-flag-mode");
     if (fb) {
-      var canFlag = Boolean(playing && myRole === "player" && mySeat >= 0 && st.myUnit && !st.myUnit.finished && !st.myUnit.eliminated);
-      fb.disabled = !canFlag;
-      fb.textContent = flagMode ? "🚩 حالت پرچم: روشن" : "🚩 حالت پرچم: خاموش";
-      fb.classList.toggle("on", flagMode);
+      fb.classList.add("hidden");
+      fb.disabled = true;
     }
   }
 
@@ -552,37 +556,33 @@
         chip.textContent = "⏱ " + fmtClock(rem);
         chip.classList.toggle("urgent", rem <= 15);
       }
+      var turnLabel = st.turnUnitLabel || "—";
+      var turnSuffix = st.turnIsBot ? " (هوش مصنوعی)" : "";
       if (ind) {
-        if (myRole !== "player" || mySeat < 0) { ind.textContent = "👁 تماشاچی — بازی در جریان است"; ind.className = "turn-none"; }
-        else if (myU && myU.eliminated) { ind.textContent = "💀 حذف شدید — تماشاچی"; ind.className = "turn-dead"; }
-        else if (myU && myU.finished) { ind.textContent = "✅ تختهٔ شما پاک شد — منتظر پایان بازی"; ind.className = "turn-live"; }
-        else { ind.textContent = (st.aiRoom ? "🤖 بازی با هوش مصنوعی" : "💣 بازی در جریان است"); ind.className = "turn-live"; }
+        if (myRole !== "player" || mySeat < 0) { ind.textContent = "👁 تماشاچی — نوبت: " + turnLabel; ind.className = "turn-none"; }
+        else if (myU && myU.finished) { ind.textContent = "🏳️ از بازی خارج شدید"; ind.className = "turn-dead"; }
+        else if (st.myTurn) { ind.textContent = "🎯 نوبت شما — یک خانه انتخاب کن"; ind.className = "turn-live"; }
+        else { ind.textContent = "⏳ نوبت: " + turnLabel + turnSuffix; ind.className = "turn-none"; }
       }
       if (statsLine) {
         if (myU && myRole === "player" && mySeat >= 0) {
-          var safeT = Math.max(0, (Number(st.board && st.board.total) || 0) - (Number(st.board && st.board.mines) || 0));
-          statsLine.textContent = "امتیاز شما: " + fa(Number(myU.score) || 0) + " · جان: " + hearts(myU.lives, st.maxLives) +
-            " · 🚩 " + fa(Number(myU.flagCount) || 0) + " از " + fa(Number(st.flagLimit) || 0) +
-            " · بازشده: " + fa(Number(myU.revealedCount) || 0) + " از " + fa(safeT) +
-            (myU.clearBonus ? (" · پاداش پاک‌سازی: +" + fa(myU.clearBonus)) : "");
+          statsLine.textContent = "💣 بمب‌های شما: " + fa(Number(myU.bombsFound) || 0) + " · خانه‌های امن: " + fa(Number(myU.misses) || 0) +
+            " · کل یافته‌ها: " + fa(Number(st.bombsFoundTotal) || 0) + " از " + fa(Number(st.totalBombs) || (st.board && st.board.mines) || 0);
         } else {
           statsLine.textContent = "";
         }
       }
       if (lockLine) {
-        if (myU && myRole === "player" && mySeat >= 0 && myU.lockUntil && nowMs() < myU.lockUntil) {
-          var sec = Math.max(1, Math.ceil((myU.lockUntil - nowMs()) / 1000));
-          lockLine.textContent = "🔒 قفل پس از برخورد با مین: " + fa(sec) + " ثانیه";
-        } else {
-          lockLine.textContent = "";
-        }
+        lockLine.textContent = (myRole === "player" && mySeat >= 0 && !st.myTurn && !(myU && myU.finished))
+          ? ("⏳ نوبت " + turnLabel + turnSuffix)
+          : "";
       }
       if (chip) chip.classList.toggle("urgent", rem <= 15);
     } else if (st.phase === "ended") {
       if (chip) { chip.textContent = "⏱ پایان"; chip.classList.remove("urgent"); }
       if (ind) { ind.textContent = "پایان بازی"; ind.className = "turn-none"; }
       if (statsLine && myU && myRole === "player" && mySeat >= 0) {
-        statsLine.textContent = "امتیاز نهایی شما: " + fa(Number(myU.score) || 0) + " · 🚩 " + fa(Number(myU.flagCount) || 0) + " · بازشده: " + fa(Number(myU.revealedCount) || 0);
+        statsLine.textContent = "💣 بمب‌های یافتهٔ شما: " + fa(Number(myU.bombsFound) || 0) + " · خانه‌های امن: " + fa(Number(myU.misses) || 0);
       } else if (statsLine) { statsLine.textContent = ""; }
       if (lockLine) lockLine.textContent = "";
     } else {
@@ -595,28 +595,28 @@
 
   /* ================= overlay ================= */
   function reasonLabel(reason) {
+    if (reason === "all_found") return "همهٔ بمب‌ها پیدا شد";
     if (reason === "time") return "پایان زمان بازی";
     if (reason === "resign") return "واگذاری";
     if (reason === "left") return "ترک بازی";
-    if (reason === "eliminated") return "حذف رقبا";
-    if (reason === "finished") return "پاک‌سازی کامل";
     return reason || "";
   }
   function buildResultsHtml(fr) {
     var winners = Array.isArray(fr.winnerSeats) ? fr.winnerSeats : (fr.winnerSeat != null ? [Number(fr.winnerSeat)] : []);
     var iWon = mySeat >= 0 && winners.indexOf(mySeat) !== -1;
     var isTeam = fr.mode === "team2v2";
+    var aiNow = Boolean(fr.aiRoom || (state && state.aiRoom));
     var title;
     if (mySeat >= 0 && iWon) title = isTeam ? "🎉 تیم شما برنده شد!" : "🎉 شما برنده شدید!";
     else if (mySeat >= 0) title = "🏆 " + esc(fr.winnerName) + " برنده شد";
     else title = "🏆 برنده: " + esc(fr.winnerName);
-    var chips = '<span class="res-chip">' + esc(modeLabel(fr.mode)) + '</span>';
+    var chips = '<span class="res-chip">' + esc(modeLabel(fr.mode, aiNow)) + '</span>';
     chips += '<span class="res-chip">صفحهٔ ' + esc(diffLabel(fr.difficulty)) + '</span>';
+    chips += '<span class="res-chip">💣 ' + fa(Number(fr.bombsFoundTotal) || 0) + ' از ' + fa(Number(fr.totalBombs) || 0) + ' بمب</span>';
     if (fr.durationSec) chips += '<span class="res-chip">مدت: ' + fa(fr.durationSec) + ' ثانیه</span>';
     if (fr.reason) chips += '<span class="res-chip">' + esc(reasonLabel(fr.reason)) + '</span>';
     if (fr.ladderApplied) chips += '<span class="res-chip">لدر اعمال شد</span>';
     else chips += '<span class="res-chip">بدون تغییر لدر</span>';
-    if (fr.aiRoom || (state && state.aiRoom)) chips += '<span class="res-chip">بازی با هوش مصنوعی</span>';
     var rows = (fr.rankings || []).map(function (r) {
       var deltaCls = r.ladderDelta > 0 ? "pos" : (r.ladderDelta < 0 ? "neg" : "zero");
       var ladderCell;
@@ -636,7 +636,8 @@
       } else {
         xpCell = '<span class="delta zero">۰</span><div class="sub">' + (r.isBot ? "بات" : "بدون تجربه") + '</div>';
       }
-      var statusTxt = r.forfeited ? "واگذاری/ترک" : (r.cleared ? "پاک‌سازی کامل" : (r.eliminated ? "حذف" : "فعال در پایان زمان"));
+      var bombs = Number(r.bombsFound != null ? r.bombsFound : r.score) || 0;
+      var subTxt = (r.forfeited ? "واگذاری/ترک · " : "") + "خانه‌های امن: " + fa(Number(r.misses) || 0);
       var tags = "";
       if (r.team) tags += ' <span class="team-badge ' + (r.team === "A" ? "ta" : "tb") + '">تیم ' + esc(r.team) + '</span>';
       if (r.isBot) tags += ' <span class="pc-tag bot">🤖 بات</span>';
@@ -644,20 +645,21 @@
       return '<tr class="' + (r.won ? "win" : "") + (mySeat >= 0 && Number(r.seat) === mySeat ? " me" : "") + '">' +
         '<td>#' + fa(r.rank) + '</td>' +
         '<td>' + esc(r.name) + tags + '</td>' +
-        '<td><div>' + fa(Number(r.score) || 0) + '</div><div class="sub">' + statusTxt + ' · برخورد: ' + fa(Number(r.hits) || 0) + '</div></td>' +
+        '<td><div>💣 ' + fa(bombs) + '</div><div class="sub">' + subTxt + '</div></td>' +
         '<td>' + ladderCell + '</td>' +
         '<td>' + xpCell + '</td>' +
         '</tr>';
     }).join("");
+    var rulesNote = 'حالت نوبتی «پیدا کردن بمب‌ها»: تختهٔ مشترک و نوبتی؛ هر کس در نوبت خود یک خانه انتخاب می‌کند؛ بمب پیدا کردن برای سمتش ثبت می‌شود و خانهٔ امن با اعداد باز می‌شود. بازی با یافتن همهٔ بمب‌ها (یا پایان زمان) تمام می‌شود و سمتی که بیشترین بمب را پیدا کند برنده است. تساوی: خانه‌های امن کمتر، سپس یافتن زودتر آخرین بمب، سپس ترتیب صندلی/تیم.';
     var note;
     if (!fr.ladderApplied) {
-      note = '<div class="ov-note">🤖 این بازی در روم AI بود یا دو بازیکن واقعی مجزا نداشت؛ لدر و تجربهٔ PvP تغییری نکرد. نتیجه فقط در آمار مین‌روب با هوش مصنوعی ثبت می‌شود.</div>';
+      note = '<div class="ov-note">🤖 ' + rulesNote + '<br>بازی با هوش مصنوعی بود؛ لدر و تجربه تغییری نکرد و نتیجه فقط در آمار «مین‌روب با AI» ثبت شد.</div>';
     } else if (fr.mode === "ffa4") {
-      note = '<div class="ov-note">لدر مین‌روب (۴ نفره آزاد): اول +۲۰، دوم +۵، سوم −۸، چهارم −۱۵ · تجربه: +۱۰۰/+۶۰/+۴۰/+۲۵. رتبه‌بندی: پاک‌سازی کامل، سپس امتیاز بیشتر، سپس زمان کمتر، سپس برخورد کمتر. هر خانهٔ امن +۱، هر مین −۵ و یک جان از ۳ جان، پاک‌سازی کامل +۱۰.</div>';
+      note = '<div class="ov-note">' + rulesNote + '<br>لدر مین‌روب (۴ نفره آزاد): اول +۲۰، دوم +۵، سوم −۸، چهارم −۱۵ · تجربه: +۱۰۰/+۶۰/+۴۰/+۲۵.</div>';
     } else if (fr.mode === "team2v2") {
-      note = '<div class="ov-note">لدر مین‌روب (تیمی ۲×۲): تیم برنده +۲۰، تیم بازنده −۸ (برای هر دو عضو) · تجربه: برنده +۱۰۰، بازنده +۲۵. اعضای هر تیم تخته، پرچم‌ها و امتیاز مشترک دارند و واگذاری/ترک یک عضو، کل تیم را حذف می‌کند.</div>';
+      note = '<div class="ov-note">' + rulesNote + '<br>لدر مین‌روب (تیمی ۲×۲): تیم برنده +۲۰، تیم بازنده −۸ (برای هر دو عضو) · تجربه: برنده +۱۰۰، بازنده +۲۵. اعضای هر تیم تخته و یافته‌های مشترک دارند و واگذاری/ترک یک عضو، کل تیم را حذف می‌کند.</div>';
     } else {
-      note = '<div class="ov-note">لدر مین‌روب: برنده +۲۰، بازنده −۸ · تجربه: برنده +۱۰۰، بازنده +۲۵ (فقط PvP). هر خانهٔ امن +۱، هر مین −۵ و یک جان از ۳ جان، پاک‌سازی کامل +۱۰.</div>';
+      note = '<div class="ov-note">' + rulesNote + '<br>لدر مین‌روب: برنده +۲۰، بازنده −۸ · تجربه: برنده +۱۰۰، بازنده +۲۵ (فقط PvP).</div>';
     }
     var creator = isCreator();
     var actions = "";
@@ -669,7 +671,7 @@
       '<h2 class="ov-title">' + title + '</h2>' +
       '<div class="ov-sub">' + esc(fr.message || "") + '</div>' +
       '<div class="res-chips">' + chips + '</div>' +
-      '<table class="res-table"><thead><tr><th>رتبه</th><th>بازیکن</th><th>امتیاز</th><th>لدر</th><th>تجربه</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<table class="res-table"><thead><tr><th>رتبه</th><th>بازیکن</th><th>بمب‌یافته</th><th>لدر</th><th>تجربه</th></tr></thead><tbody>' + rows + '</tbody></table>' +
       note +
       '<div class="ov-actions">' + actions + '</div>' + waitNote +
       '</div>';
@@ -716,7 +718,7 @@
       setOverlay("lobby",
         '<div class="ov-card" style="text-align:center">' +
         '<h2 class="ov-title">در انتظار شروع بازی...</h2>' +
-        '<div class="ov-sub">' + esc(st.statusText || "در انتظار شروع بازی توسط سازندهٔ میز...") + '<br>حالت: ' + esc(modeLabel(st.mode)) + ' · صفحهٔ ' + esc(diffLabel(st.board && st.board.difficulty)) + ' (' + fa(Number(st.board && st.board.rows) || 0) + '×' + fa(Number(st.board && st.board.cols) || 0) + ' با ' + fa(Number(st.board && st.board.mines) || 0) + ' مین) · مدت: ' + fa(Number(st.durationSec) || 0) + ' ثانیه</div>' +
+        '<div class="ov-sub">' + esc(st.statusText || "در انتظار شروع بازی توسط سازندهٔ میز...") + '<br>حالت: ' + esc(modeLabel(st.mode, st.aiRoom)) + ' · صفحهٔ ' + esc(diffLabel(st.board && st.board.difficulty)) + ' (' + fa(Number(st.board && st.board.rows) || 0) + '×' + fa(Number(st.board && st.board.cols) || 0) + ' با ' + fa(Number(st.board && st.board.mines) || 0) + ' مین) · مدت: ' + fa(Number(st.durationSec) || 0) + ' ثانیه</div>' +
         '<div class="ov-actions">' +
         '<button type="button" onclick="window.__msGoHost()">بازگشت به میز</button>' +
         '<button type="button" class="dark" onclick="window.__msLeaveToLobby()">بازگشت به لابی</button>' +
@@ -753,44 +755,23 @@
   function guardPlayable() {
     if (!state || state.phase !== "playing") return false;
     if (myRole !== "player" || mySeat < 0 || !state.myUnit) { toast("تماشاچی اجازهٔ بازی ندارد."); return false; }
-    if (state.myUnit.eliminated) { toast("شما هر ۳ جان را از دست دادید و حذف شده‌اید."); return false; }
-    if (state.myUnit.finished) { toast("تختهٔ شما تمام شده است."); return false; }
+    if (state.myUnit.finished) { toast("شما از این بازی خارج شده‌اید."); return false; }
+    if (!isMyTurnNow()) { toast("نوبت شما نیست؛ منتظر نوبت بعدی بمانید."); return false; }
     return true;
   }
   function onCellClick(ev) {
     var el = ev.currentTarget;
     var idx = Number(el.getAttribute("data-idx"));
     if (!guardPlayable()) return;
-    var view = (state.myUnit && state.myUnit.view) || "";
+    var view = sharedView();
     var v = view.charAt(idx) || "?";
-    if (ev.shiftKey && (v === "?" || v === "F")) {
-      sendAction({ type: "flag", index: idx });
-      return;
-    }
-    if (v === "?") { sendAction({ type: flagMode ? "flag" : "reveal", index: idx }); return; }
-    if (v === "F") {
-      if (flagMode) { sendAction({ type: "flag", index: idx }); }
-      else { toast("این خانه پرچم دارد؛ برای برداشتن پرچم راست‌کلیک کن، Shift+کلیک کن یا «حالت پرچم» را روشن کن."); }
-      return;
-    }
-    /* opened cell: single click does nothing (chord is on double-click) */
+    if (v === "?") sendAction({ type: "reveal", index: idx });
   }
   function onCellContext(ev) {
     ev.preventDefault();
-    var el = ev.currentTarget;
-    var idx = Number(el.getAttribute("data-idx"));
-    if (!guardPlayable()) return;
-    var view = (state.myUnit && state.myUnit.view) || "";
-    var v = view.charAt(idx) || "?";
-    if (v === "?" || v === "F") sendAction({ type: "flag", index: idx });
   }
   function onCellDbl(ev) {
-    var el = ev.currentTarget;
-    var idx = Number(el.getAttribute("data-idx"));
-    if (!guardPlayable()) return;
-    var view = (state.myUnit && state.myUnit.view) || "";
-    var v = view.charAt(idx) || "?";
-    if ("12345678".indexOf(v) !== -1) sendAction({ type: "chord", index: idx });
+    ev.preventDefault();
   }
 
   /* ================= websocket ================= */
@@ -811,7 +792,7 @@
     serverOffset = Number(st.serverTime || Date.now()) - Date.now();
     if (st.phase === "playing" || st.phase === "ended") { cancelledMessage = ""; }
     fatalMessage = "";
-    if (st.phase !== "playing" || myRole !== "player" || !st.myUnit || st.myUnit.finished || st.myUnit.eliminated) flagMode = false;
+    if (st.phase !== "playing" || myRole !== "player" || !st.myUnit || st.myUnit.finished) flagMode = false;
     renderAll();
   }
   function handleRoomState(msg) {
@@ -928,7 +909,7 @@
     if (myRole !== "player" || mySeat < 0) return;
     var ai = Boolean(state.aiRoom);
     var msg;
-    if (ai) msg = "بازی با هوش مصنوعی را واگذار می‌کنی؟ لدر و تجربهٔ PvP تغییری نمی‌کند.";
+    if (ai) msg = "بازی با هوش مصنوعی را واگذار می‌کنی؟ لدر و تجربه تغییری نمی‌کند.";
     else if (state.mode === "team2v2") msg = "با واگذاری، کل تیم شما بازی را می‌بازد و باخت ثبت می‌شود. مطمئنی؟";
     else if (state.mode === "ffa4") msg = "اگر واگذار کنی، با رتبهٔ آخر باخت ثبت می‌شود و امتیاز لدر کم می‌شود. مطمئنی؟";
     else msg = "اگر واگذار کنی، باخت ثبت می‌شود و ۸ امتیاز لدر کم می‌شود. مطمئنی؟";
@@ -963,7 +944,7 @@
     var ai = Boolean(state && state.aiRoom);
     if (playing) {
       var msg;
-      if (ai) msg = "بازی با هوش مصنوعی را ترک می‌کنی؟ لدر و تجربهٔ PvP تغییری نمی‌کند.";
+      if (ai) msg = "بازی با هوش مصنوعی را ترک می‌کنی؟ لدر و تجربه تغییری نمی‌کند.";
       else if (state.mode === "team2v2") msg = "اگر بازی را ترک کنی، کل تیم شما بازی را می‌بازد و باخت ثبت می‌شود. مطمئنی؟";
       else msg = "اگر بازی را ترک کنی، بازی را واگذار می‌کنی، باخت ثبت می‌شود و امتیاز لدر کم می‌شود. مطمئنی؟";
       if (!window.confirm(msg)) return;
@@ -978,10 +959,6 @@
     if (timerLoop) return;
     timerLoop = setInterval(function () {
       updateClocks();
-      if (state && state.phase === "playing" && state.myUnit) {
-        var locked = Boolean(myUnitAlive() && state.myUnit.lockUntil && nowMs() < state.myUnit.lockUntil);
-        if (locked !== lastLocked) { lastLocked = locked; renderGrid(); }
-      }
     }, 250);
   }
   async function init() {

@@ -418,6 +418,133 @@
     return cand[Math.floor(rand() * cand.length)];
   }
 
+  // -------------------------------------------------------------------------
+  // Turn-based "find the bombs" shared-board rules.
+  // One shared board for every side: safe picks open numbers (flood-filled),
+  // bomb picks are recorded as found for the acting side. The match ends when
+  // every bomb is found; no lives, locks or eliminations are involved.
+  // -------------------------------------------------------------------------
+  function createSharedState(board) {
+    var total = board.total;
+    return {
+      open: new Array(total).fill(false),
+      found: new Array(total).fill(false),
+      foundCount: 0,
+      revealedCount: 0,
+    };
+  }
+
+  function sharedFloodReveal(shared, board, start) {
+    var total = board.total;
+    var count = 0;
+    var stack = [start];
+    while (stack.length) {
+      var i = stack.pop();
+      if (i < 0 || i >= total) continue;
+      if (shared.open[i] || shared.found[i] || board.mine[i]) continue;
+      shared.open[i] = true;
+      count++;
+      if (board.adj[i] === 0) {
+        var ns = neighbors(i, board.rows, board.cols);
+        for (var k = 0; k < ns.length; k++) {
+          var j = ns[k];
+          if (!shared.open[j] && !shared.found[j] && !board.mine[j]) stack.push(j);
+        }
+      }
+    }
+    return count;
+  }
+
+  function applySharedPick(shared, board, index) {
+    var idx = validIndex(board, index);
+    if (idx < 0) return { ok: false, code: "MS_BAD_CELL", message: "خانهٔ انتخاب‌شده نامعتبر است." };
+    if (shared.found[idx]) {
+      return { ok: false, code: "MS_ALREADY_OPEN", message: "این بمب قبلاً پیدا شده است." };
+    }
+    if (shared.open[idx]) {
+      return { ok: false, code: "MS_ALREADY_OPEN", message: "این خانه قبلاً باز شده است." };
+    }
+    if (board.mine[idx]) {
+      shared.found[idx] = true;
+      shared.foundCount += 1;
+      var remaining = Math.max(0, board.mines - shared.foundCount);
+      return {
+        ok: true,
+        kind: "bomb",
+        bomb: true,
+        revealed: 0,
+        foundCount: shared.foundCount,
+        remaining: remaining,
+        allFound: remaining === 0,
+      };
+    }
+    var n = sharedFloodReveal(shared, board, idx);
+    shared.revealedCount += n;
+    var remainingSafe = Math.max(0, board.mines - shared.foundCount);
+    return {
+      ok: true,
+      kind: "safe",
+      bomb: false,
+      revealed: n,
+      foundCount: shared.foundCount,
+      remaining: remainingSafe,
+      allFound: remainingSafe === 0,
+    };
+  }
+
+  // Bot move picker for the shared board: deduces certain bomb cells and
+  // certain safe cells from the opened numbers plus already found bombs.
+  // Prefers a deduced bomb, otherwise risks a hidden cell not known to be safe.
+  function pickBotBombMove(shared, board, rng) {
+    var rand = typeof rng === "function" ? rng : Math.random;
+    var total = board.total;
+    var hidden = [];
+    var i;
+    for (i = 0; i < total; i++) {
+      if (!shared.open[i] && !shared.found[i]) hidden.push(i);
+    }
+    if (!hidden.length) return null;
+    var bombs = {};
+    var safe = {};
+    for (i = 0; i < total; i++) {
+      if (!shared.open[i]) continue;
+      var a = board.adj[i];
+      if (a <= 0) continue;
+      var ns = neighbors(i, board.rows, board.cols);
+      var foundN = 0;
+      var unknown = [];
+      for (var k = 0; k < ns.length; k++) {
+        var j = ns[k];
+        if (shared.found[j]) foundN++;
+        else if (!shared.open[j]) unknown.push(j);
+      }
+      if (!unknown.length) continue;
+      var need = a - foundN;
+      if (need <= 0) {
+        for (var s = 0; s < unknown.length; s++) safe[unknown[s]] = true;
+      } else if (need >= unknown.length) {
+        for (var b = 0; b < unknown.length; b++) bombs[unknown[b]] = true;
+      }
+    }
+    var bombList = hidden.filter(function (cell) { return bombs[cell] && !safe[cell]; });
+    if (bombList.length) return bombList[Math.floor(rand() * bombList.length)];
+    var cand = hidden.filter(function (cell) { return !safe[cell]; });
+    if (!cand.length) cand = hidden;
+    return cand[Math.floor(rand() * cand.length)];
+  }
+
+  // View string for the shared board: '?' hidden, 'X' found bomb,
+  // '0'..'8' opened safe cell with its adjacent bomb count.
+  function encodeSharedView(shared, board) {
+    var out = "";
+    for (var i = 0; i < board.total; i++) {
+      if (shared.found[i]) out += "X";
+      else if (shared.open[i]) out += String(board.adj[i]);
+      else out += "?";
+    }
+    return out;
+  }
+
   // View string sent to clients: '?' hidden, 'F' flag, 'X' exploded mine,
   // '0'..'8' revealed number.
   function encodeView(unit, board) {
@@ -478,6 +605,10 @@
     applyFlag: applyFlag,
     applyChord: applyChord,
     pickBotMove: pickBotMove,
+    createSharedState: createSharedState,
+    applySharedPick: applySharedPick,
+    pickBotBombMove: pickBotBombMove,
+    encodeSharedView: encodeSharedView,
     encodeView: encodeView,
     encodeSolution: encodeSolution,
     unitSummary: unitSummary,
