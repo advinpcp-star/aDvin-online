@@ -947,8 +947,8 @@
           ? "یک بات حریف روبه‌روی شما می‌نشیند؛ با زدن دکمه، میز AI حکم دو نفره ساخته می‌شود و مستقیم وارد میز می‌شوید."
           : "تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.";
         if(botsSel){
-          botsSel.style.display = (is2p || isQuiz || isBg) ? "none" : "";
-          if(is2p) botsSel.value = "1";
+          botsSel.style.display = (is2p || isQuiz || isBg || isTtt) ? "none" : "";
+          if(is2p || isTtt) botsSel.value = "1";
         }
         if(isQuiz){
           if(title) title.textContent = "روم اختصاصی بازی ادوین کوییز (Advin Quiz) با هوش مصنوعی";
@@ -961,7 +961,7 @@
         }
         if(isTtt){
           if(title) title.textContent = "روم اختصاصی بازی دوز (Tic-Tac-Toe) با هوش مصنوعی این کشور";
-          if(hint) hint.textContent = "با زدن دکمه، میز AI دوز ساخته می‌شود و مستقیم وارد میز می‌شوی؛ حریف بات است و لدر و تجربه تغییری نمی‌کند.";
+          if(hint) hint.textContent = "بازی دوز دو نفره است: با زدن دکمه، میز AI دوز ساخته می‌شود و مستقیم وارد میز می‌شوی؛ یک بات حریف روبه‌روی تو می‌نشیند و لدر و تجربه تغییری نمی‌کند.";
         }
         if(startBtn) startBtn.textContent = isBg ? "ساخت میز AI تخته نرد و ورود به میز" : (isTtt ? "ساخت میز AI دوز و ورود به میز" : (is2p ? "ساخت میز AI حکم دو نفره و ورود به میز" : "ساخت میز AI و ورود به هاست"));
       }
