@@ -1,5 +1,5 @@
 /* ============================================================
-   aDvin — mobile compatibility layer (v117)
+   aDvin — mobile compatibility layer (v118)
    Separate file so desktop layout stays untouched:
    every rule lives inside mobile / short-screen media queries.
    Pages opt-in with <html class="m-app"> + <body class="pg-*">.
@@ -62,7 +62,7 @@
   body.pg-hokm .arena {
     flex: 1 1 0%; min-height: 0; max-width: none; width: 100%; margin: 0; height: auto;
     padding: calc(env(safe-area-inset-top, 0px) + 52px) 6px calc(env(safe-area-inset-bottom, 0px) + 4px);
-    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
     overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
     box-sizing: border-box;
   }
@@ -83,43 +83,42 @@
   body.pg-hokm .chat-bubble { max-width: 160px; font-size: 11px; }
 
   /* hand + chat (fixed heights => zero layout shift while playing) */
-  body.pg-hokm .hand-wrap { width: 100%; max-width: none; padding: 6px; gap: 4px; border-radius: 14px; box-sizing: border-box; }
+  body.pg-hokm .hand-wrap { width: 100%; max-width: none; padding: 4px 6px; gap: 3px; border-radius: 14px; box-sizing: border-box; }
+  /* whole hand always fits in one row: tiles share the width, no horizontal scrolling */
   body.pg-hokm .hand-scroll {
-    width: 100%; box-sizing: border-box; min-height: 86px;
-    padding: 8px 6px 4px; align-items: flex-end;
-    justify-content: flex-start; justify-content: safe flex-start;
-    overflow-x: auto; overflow-y: hidden;
-    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none;
+    width: 100%; box-sizing: border-box; min-height: 76px;
+    padding: 6px 2px 2px; align-items: flex-end; flex-wrap: nowrap; gap: 2px;
+    justify-content: center; overflow: visible;
   }
-  body.pg-hokm .hand-scroll::-webkit-scrollbar { display: none; }
   body.pg-hokm .hand-scroll .p-card {
-    flex: 0 0 auto; width: 48px; height: 74px; margin-left: 0; margin-right: -8px;
-    padding: 3px 3px 2px; border-radius: 10px 5px 10px 5px; border-width: 1.5px;
+    flex: 1 1 0; width: auto; min-width: 0; max-width: 46px; height: 68px;
+    margin: 0; padding: 4px 0 2px; align-items: center; touch-action: manipulation;
+    border-radius: 8px 4px 8px 4px; border-width: 1.5px;
   }
-  body.pg-hokm .hand-scroll .p-card:first-child { margin-right: 0; }
-  body.pg-hokm .hand-scroll .p-card .top-rank { font-size: 9px; gap: 1px; }
-  body.pg-hokm .hand-scroll .p-card .suit-lbl { font-size: 7px; }
-  body.pg-hokm .hand-scroll .p-card .belly { height: 44px; font-size: 14px; border-radius: 999px 999px 10px 10px; }
-  body.pg-hokm .hand-scroll .p-card .suit-mid { font-size: 7px; padding: 0 3px; }
-  body.pg-hokm .hand-scroll .p-card.playable { transform: translateY(-4px); box-shadow: 0 0 0 2px #0b2847, 0 6px 12px rgba(0,0,0,.35); }
-  body.pg-hokm .hand-scroll .p-card.playable:hover { transform: translateY(-6px) scale(1.03); margin-right: -8px; }
+  body.pg-hokm .hand-scroll .p-card .top-rank { flex-direction: column; gap: 0; font-size: 12px; line-height: 1.15; }
+  body.pg-hokm .hand-scroll .p-card .suit-lbl { font-size: 0; }
+  body.pg-hokm .hand-scroll .p-card.s-spade .suit-lbl::before { content: "♠"; font-size: 12px; line-height: 1; }
+  body.pg-hokm .hand-scroll .p-card.s-heart .suit-lbl::before { content: "♥"; font-size: 12px; line-height: 1; }
+  body.pg-hokm .hand-scroll .p-card.s-diamond .suit-lbl::before { content: "♦"; font-size: 12px; line-height: 1; }
+  body.pg-hokm .hand-scroll .p-card.s-club .suit-lbl::before { content: "♣"; font-size: 12px; line-height: 1; }
+  body.pg-hokm .hand-scroll .p-card .belly { display: none; }
+  body.pg-hokm .hand-scroll .p-card.playable { transform: translateY(-4px); box-shadow: 0 0 0 1.5px #0b2847, 0 6px 12px rgba(0,0,0,.35); }
+  body.pg-hokm .hand-scroll .p-card.playable:hover { transform: translateY(-4px); margin: 0; }
+  body.pg-hokm .hand-scroll .p-card.selected { transform: translateY(-4px); box-shadow: 0 0 0 2px #16a34a, 0 6px 12px rgba(0,0,0,.35); }
+  body.pg-hokm .hand-scroll .p-card.dim { opacity: .45; }
   body.pg-hokm .obs-note { font-size: 10px; padding: 4px 8px; }
 
-  body.pg-hokm .game-chat-bar { gap: 4px; padding: 5px 6px; border-radius: 10px; }
+  body.pg-hokm .game-chat-bar { gap: 2px; padding: 3px 6px; border-radius: 10px; }
   body.pg-hokm .game-chat-log {
-    height: 18px; min-height: 18px; max-height: 18px;
-    font-size: 10px; line-height: 16px; gap: 1px;
+    height: 16px; min-height: 16px; max-height: 16px;
+    font-size: 9.5px; line-height: 14px; gap: 1px;
     overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   }
-  body.pg-hokm .quick-chat-row {
-    flex-wrap: nowrap; gap: 4px; overflow-x: auto; overflow-y: hidden;
-    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none;
-  }
-  body.pg-hokm .quick-chat-row::-webkit-scrollbar { display: none; }
-  body.pg-hokm .quick-chat-btn { flex: 0 0 auto; white-space: nowrap; padding: 1px 7px; font-size: 10px; }
+  body.pg-hokm .quick-chat-row { flex-wrap: wrap; gap: 2px 4px; justify-content: center; overflow: visible; }
+  body.pg-hokm .quick-chat-btn { flex: 0 0 auto; white-space: nowrap; padding: 1px 6px; font-size: 9px; line-height: 1.35; }
   body.pg-hokm .game-chat-form { gap: 4px; }
-  body.pg-hokm .game-chat-input { font-size: 16px !important; height: 32px; padding: 3px 8px; border-radius: 8px; min-width: 0; }
-  body.pg-hokm .game-chat-form button { flex: 0 0 auto; padding: 6px 10px; font-size: 11px; border-radius: 8px; }
+  body.pg-hokm .game-chat-input { font-size: 16px !important; height: 28px; padding: 2px 8px; border-radius: 8px; min-width: 0; }
+  body.pg-hokm .game-chat-form button { flex: 0 0 auto; padding: 5px 10px; font-size: 11px; border-radius: 8px; }
 
   /* modals */
   body.pg-hokm .modal { padding: 8px; }
@@ -145,19 +144,18 @@
   /* ---------------- Hokm 4P specifics ---------------- */
   body.pg-hokm4 .arena > .match-tricks-panel {
     position: static; transform: none; left: auto; top: auto; z-index: auto;
-    width: 100%; max-width: 100%; order: 0; margin: 0; padding: 3px 4px; gap: 4px;
+    width: 100%; max-width: 100%; order: 0; margin: 0; padding: 2px 4px; gap: 4px;
     border-radius: 10px; box-shadow: none; flex-wrap: nowrap; justify-content: center; overflow: hidden;
   }
   body.pg-hokm4 .match-tricks-panel .match-tricks-head { display: none; }
+  /* compact chips: trick count + role only (names would truncate on narrow phones) */
   body.pg-hokm4 .match-tricks-item {
-    padding: 2px 6px; font-size: 10px; gap: 3px; border-radius: 8px; box-shadow: none;
-    min-width: 0; flex: 0 1 auto;
+    padding: 2px 7px; font-size: 10px; gap: 3px; border-radius: 8px; box-shadow: none;
+    flex: 0 0 auto; white-space: nowrap;
   }
   body.pg-hokm4 .match-tricks-item strong { font-size: 11px; }
-  body.pg-hokm4 .match-tricks-item .mt-sym { font-size: 9px; flex: 0 0 auto; }
-  body.pg-hokm4 .match-tricks-item > span:not(.mt-sym) {
-    max-width: 44px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
+  body.pg-hokm4 .match-tricks-item .mt-sym { font-size: 9.5px; flex: 0 0 auto; }
+  body.pg-hokm4 .match-tricks-item > span:not(.mt-sym) { display: none; }
   body.pg-hokm4 .arena > .top-seat { order: 1; margin-top: auto; }
   body.pg-hokm4 .arena > .mid-row { order: 2; }
   body.pg-hokm4 .arena > .bot-seat { order: 3; }
@@ -175,11 +173,18 @@
     box-shadow: inset 0 0 0 4px rgba(120,76,20,.42), inset 0 0 18px rgba(0,0,0,.55), 0 8px 20px rgba(0,0,0,.45);
   }
   body.pg-hokm4 .table-board::before { inset: 5px; border-radius: 68px; }
-  body.pg-hokm4 .table-board .p-card { width: 42px; height: 58px; padding: 2px 3px; border-radius: 9px 5px 9px 5px; border-width: 1.5px; }
-  body.pg-hokm4 .table-board .p-card .top-rank { font-size: 8.5px; gap: 1px; }
-  body.pg-hokm4 .table-board .p-card .suit-lbl { font-size: 7px; }
-  body.pg-hokm4 .table-board .p-card .belly { height: 32px; font-size: 12.5px; border-radius: 999px 999px 9px 9px; }
-  body.pg-hokm4 .table-board .p-card .suit-mid { font-size: 7px; padding: 0 3px; }
+  /* 3 rows of 44px tiles fit inside the 146px board (58px cards spilled below it onto the avatar) */
+  body.pg-hokm4 .table-board .p-card {
+    width: 34px; height: 44px; padding: 2px 0; align-items: center; justify-content: center;
+    border-radius: 7px 4px 7px 4px; border-width: 1.5px;
+  }
+  body.pg-hokm4 .table-board .p-card .top-rank { flex-direction: column; gap: 0; font-size: 13px; line-height: 1.15; justify-content: center; }
+  body.pg-hokm4 .table-board .p-card .suit-lbl { font-size: 0; }
+  body.pg-hokm4 .table-board .p-card.s-spade .suit-lbl::before { content: "♠"; font-size: 13px; line-height: 1; }
+  body.pg-hokm4 .table-board .p-card.s-heart .suit-lbl::before { content: "♥"; font-size: 13px; line-height: 1; }
+  body.pg-hokm4 .table-board .p-card.s-diamond .suit-lbl::before { content: "♦"; font-size: 13px; line-height: 1; }
+  body.pg-hokm4 .table-board .p-card.s-club .suit-lbl::before { content: "♣"; font-size: 13px; line-height: 1; }
+  body.pg-hokm4 .table-board .p-card .belly { display: none; }
   body.pg-hokm4 .slot-center {
     font-size: 9px; padding: 2px 7px; line-height: 1.45; border-radius: 9px;
     max-width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -438,19 +443,34 @@
 /* extra-compact tier for short phones (e.g. 568–620px tall) */
 @media (max-height: 620px) and (max-width: 760px) {
   body.pg-hokm4 .table-board { height: 132px; }
-  body.pg-hokm4 .table-board .p-card { width: 38px; height: 52px; }
-  body.pg-hokm4 .table-board .p-card .belly { height: 28px; font-size: 11.5px; }
+  body.pg-hokm4 .table-board .p-card { width: 32px; height: 40px; }
+  body.pg-hokm4 .table-board .p-card .top-rank { font-size: 12px; }
   body.pg-hokm4 .avatar-wrap, body.pg-hokm4 .avatar { width: 38px; height: 38px; }
   body.pg-hokm2 .table-board { height: 134px; }
   body.pg-hokm2 .table-board .p-card { width: 38px; height: 52px; }
   body.pg-hokm2 .table-board .p-card .belly { height: 28px; font-size: 11.5px; }
-  body.pg-hokm .hand-scroll { min-height: 78px; padding: 6px 6px 4px; }
-  body.pg-hokm .hand-scroll .p-card { width: 44px; height: 68px; margin-right: -8px; }
-  body.pg-hokm .hand-scroll .p-card .belly { height: 39px; font-size: 13px; }
+  body.pg-hokm .hand-scroll { min-height: 70px; padding: 5px 2px 2px; }
+  body.pg-hokm .hand-scroll .p-card { height: 62px; max-width: 42px; }
+  body.pg-hokm .hand-scroll .p-card .top-rank { font-size: 11px; }
   body.pg-ttt #gameboard { max-width: 250px; }
   body.pg-ms #side .panel h3 { font-size: 9.5px; }
 }
 
 @media (max-height: 720px) and (min-height: 621px) and (max-width: 760px) {
   body.pg-ttt #gameboard { max-width: 280px; }
+}
+
+/* tiny legacy phones (320px wide) */
+@media (max-width: 344px) {
+  body.pg-hokm .avatar-wrap, body.pg-hokm .avatar,
+  body.pg-hokm4 .avatar-wrap, body.pg-hokm4 .avatar { width: 34px; height: 34px; }
+  body.pg-hokm4 .table-board, body.pg-hokm2 .table-board { height: 124px; }
+  body.pg-hokm4 .table-board .p-card { width: 28px; height: 36px; }
+  body.pg-hokm4 .table-board .p-card .top-rank { font-size: 11px; }
+  body.pg-hokm2 .table-board .p-card { width: 34px; height: 46px; }
+  body.pg-hokm .hand-wrap { padding: 3px 6px; }
+  body.pg-hokm .hand-scroll { min-height: 66px; padding: 5px 2px 2px; }
+  body.pg-hokm .hand-scroll .p-card { height: 58px; max-width: 38px; }
+  body.pg-hokm2 .hand-head { display: none; }
+  body.pg-hokm2 .last-draft { padding: 2px 5px; gap: 4px; font-size: 9px; }
 }
