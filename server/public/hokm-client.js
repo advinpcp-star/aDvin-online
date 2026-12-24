@@ -71,6 +71,9 @@
   var slotSig = ["", "", "", ""];
   var slotClearTimers = [null, null, null, null];
   var nodeSig = ["", "", "", ""];
+  var matchTricksSig = "";
+  var roundRevealSig = "";
+  var roundRevealBoxEl = null, matchTricksPanelEl = null;
 
   var nodeEls, tbEls, ttEls, scEls, twEls, nameEls, cbEls, slotEls;
   var handRowEl, statusEl, modeHudEl, suitButtonsEl, specialButtonsEl, closedBannerEl;
@@ -453,6 +456,74 @@
     }
   }
 
+  // Sum of tricks taken by each of the 4 players over the whole match
+  // (same panel as Hokm 2P, but with all four seats listed).
+  function renderMatchTricks(srv, baseSeat) {
+    if (!matchTricksPanelEl) matchTricksPanelEl = byId("matchTricksPanel");
+    if (!matchTricksPanelEl) return;
+    var phase = srv && srv.phase ? srv.phase : "";
+    var show = Boolean(srv) && phase !== "lobby" && phase !== "ended";
+    if (!show) {
+      if (matchTricksSig !== "") { matchTricksSig = ""; matchTricksPanelEl.className = "match-tricks-panel"; matchTricksPanelEl.innerHTML = ""; }
+      return;
+    }
+    var total = Array.isArray(srv.totalTricksP) ? srv.totalTricksP : [0, 0, 0, 0];
+    var seats = Array.isArray(srv.seats) ? srv.seats : [];
+    var html = '<span class="match-tricks-head">مجموع دست‌های گرفته‌شده</span>';
+    for (var vis = 0; vis < 4; vis++) {
+      var rs = (baseSeat + vis) % 4;
+      var si = seats[rs];
+      var nm = (si && si.name) ? si.name : ("صندلی " + (rs + 1));
+      var sym = vis === 0 ? "شما" : (vis === 2 ? "یار" : ("حریف " + (vis === 1 ? "چپ" : "راست")));
+      var n = Number(total[rs]) || 0;
+      html += '<span class="match-tricks-item"><strong>' + n + '</strong><span>' + escHtml(nm) + '</span>' +
+        '<span class="mt-sym">(' + escHtml(sym) + ')</span></span>';
+    }
+    if (html !== matchTricksSig) {
+      matchTricksSig = html;
+      matchTricksPanelEl.innerHTML = html;
+    }
+    if (matchTricksPanelEl.className !== "match-tricks-panel show") matchTricksPanelEl.className = "match-tricks-panel show";
+  }
+
+  // End-of-round reveal: the cards still in each of the 4 hands (when a round
+  // ends before everyone ran out of cards).
+  function renderRoundReveal(srv, baseSeat) {
+    if (!roundRevealBoxEl) roundRevealBoxEl = byId("roundRevealBox");
+    if (!roundRevealBoxEl) return;
+    var show = Boolean(srv) && srv.pendingKind === "round_wait" && Array.isArray(srv.roundEndReveal);
+    if (!show) {
+      if (roundRevealSig !== "") {
+        roundRevealSig = "";
+        roundRevealBoxEl.className = "round-reveal-box";
+        roundRevealBoxEl.innerHTML = "";
+      }
+      return;
+    }
+    var reveal = srv.roundEndReveal;
+    var seats = Array.isArray(srv.seats) ? srv.seats : [];
+    var html = '<div class="round-reveal-title">برگ‌های باقی‌ماندهٔ هر ۴ بازیکن</div>';
+    for (var vis = 0; vis < 4; vis++) {
+      var rs = (baseSeat + vis) % 4;
+      var si = seats[rs];
+      var nm = (si && si.name) ? si.name : ("صندلی " + (rs + 1));
+      var roleTxt = vis === 0 ? "شما" : (vis === 2 ? "یار" : ("حریف " + (vis === 1 ? "چپ" : "راست")));
+      var cards = Array.isArray(reveal[rs]) ? reveal[rs] : [];
+      var rt = (Array.isArray(srv.roundTricksP) ? Number(srv.roundTricksP[rs]) : 0) || 0;
+      html += '<div class="round-reveal-row"><span class="round-reveal-name">' + escHtml(nm) + ' (' + escHtml(roleTxt) + ') — ' + rt + ' دست</span>' +
+        '<span class="round-reveal-cards">' +
+        (cards.length
+          ? cards.map(function (c) { return renderPatternCard(c, "normal"); }).join("")
+          : '<span class="round-reveal-empty">کارتی نماند</span>') +
+        '</span></div>';
+    }
+    if (html !== roundRevealSig) {
+      roundRevealSig = html;
+      roundRevealBoxEl.innerHTML = html;
+    }
+    if (roundRevealBoxEl.className !== "round-reveal-box show") roundRevealBoxEl.className = "round-reveal-box show";
+  }
+
   function renderState(srv) {
     if (!srv) return;
     var tRender = Diag.now();
@@ -488,6 +559,9 @@
     var myHandCards = (!obsMode && Array.isArray(srv.myHand)) ? srv.myHand : [];
     if (!obsMode) rotHandCount[0] = myHandCards.length;
     NAMES = rotNames;
+
+    renderMatchTricks(srv, baseSeat);
+    renderRoundReveal(srv, baseSeat);
 
     if (typeof srv.cancelVotesCount === "number") updateCancelVoteButton(srv.cancelVotesCount, srv.cancelVotesRequired || 3);
     if (Array.isArray(srv.cancelVotesSeats)) {

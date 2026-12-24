@@ -5159,6 +5159,8 @@ function buildSeatsForHost(host) {
 
 // ===================== HOKM 4-PLAYER ENGINE (rebuilt, server-authoritative) =====================
 const HOKM4_TRICK_RESOLVE_MS = hokmCore.TRICK_RESOLVE_MS;
+// Pause after the last trick of a round so the 4 hands can be revealed (like hokm2).
+const HOKM4_ROUND_END_PAUSE_MS = 2600;
 const HOKM4_RULES = ["normal", "nars", "tak_nars", "saras"];
 
 function hokm4NormalizeSpecials(spRaw) {
@@ -5306,6 +5308,8 @@ function createHokm4Match(room, host, opts = {}) {
     tricksB: 0,
     tricksP: [0, 0, 0, 0],
     totalTricksP: [0, 0, 0, 0],
+    roundTricksP: [0, 0, 0, 0],
+    roundWinnerSeat: null,
     winnerTeam: null,
     isKot: false,
     xpSummary: null,
@@ -5316,6 +5320,9 @@ function createHokm4Match(room, host, opts = {}) {
     turnSeq: 0,
     cancelVotes: new Set(),
     roundNo: 0,
+    pendingKind: "",
+    pendingSeat: null,
+    roundEndReveal: null,
     playedCards: [],
     voids: [{}, {}, {}, {}],
     trickNo: 0,
@@ -5567,6 +5574,13 @@ function buildPublicMatchPayload(room, host, seatIndex, role = "player") {
       tricksB: match.tricksB,
       tricksP: match.tricksP,
       totalTricksP: match.totalTricksP || [0, 0, 0, 0],
+      pendingKind: match.pendingKind || "",
+      pendingSeat: typeof match.pendingSeat === "number" ? match.pendingSeat : -1,
+      roundTricksP: Array.isArray(match.roundTricksP) ? match.roundTricksP.slice() : [0, 0, 0, 0],
+      roundWinnerSeat: match.roundWinnerSeat == null ? null : match.roundWinnerSeat,
+      roundEndReveal: match.pendingKind === "round_wait" && Array.isArray(match.roundEndReveal)
+        ? match.roundEndReveal.map((hand) => (Array.isArray(hand) ? hand.slice() : []))
+        : null,
       winnerTeam: match.winnerTeam,
       isKot: Boolean(match.isKot),
       xpSummary: match.xpSummary || null,
@@ -5756,9 +5770,14 @@ function dealMatchRound(room, host, match) {
   match.tricksA = 0;
   match.tricksB = 0;
   match.tricksP = [0, 0, 0, 0];
+  match.roundTricksP = [0, 0, 0, 0];
+  match.roundWinnerSeat = null;
   match.phase = "trump";
   match.turn = match.hakem;
   match.turnDeadline = 0;
+  match.pendingKind = "";
+  match.pendingSeat = null;
+  match.roundEndReveal = null;
   match.playedCards = [];
   match.voids = [{}, {}, {}, {}];
   match.trickNo = 0;
@@ -5793,6 +5812,9 @@ function applyTrumpPick(room, host, seat, rule, suit) {
   match.turn = match.hakem;
   match.trick = [];
   match.lead = null;
+  match.pendingKind = "";
+  match.pendingSeat = null;
+  match.roundEndReveal = null;
   match.statusText = `نوبت ${(match.seats[match.turn] && match.seats[match.turn].name) || "بازیکن"}`;
   hokm4CommitTurn(room, host, match);
 }
@@ -5801,6 +5823,8 @@ function applyPlayCard(room, host, seat, cardId) {
   const match = host && host.match;
   if (!match || match.phase !== "playing" || match.turn !== seat) return;
   if (match.trick.length >= 4) return;
+  // Between rounds the hands are on show; no card may be played during the pause.
+  if (match.pendingKind === "round_wait") return;
 
   const hand = match.hands[seat] || [];
   const idx = hand.findIndex((c) => c.id === cardId);
@@ -5840,6 +5864,8 @@ function resolveHokm4Trick(room, host, match) {
   const win = hokmCore.trickWinner(match.trick, { rule: match.rule, trump: match.trump, lead: match.lead });
   if (!win) return;
   match.tricksP[win.player] = (match.tricksP[win.player] || 0) + 1;
+  if (!Array.isArray(match.roundTricksP)) match.roundTricksP = [0, 0, 0, 0];
+  match.roundTricksP[win.player] = (match.roundTricksP[win.player] || 0) + 1;
   if (!Array.isArray(match.totalTricksP)) match.totalTricksP = [0, 0, 0, 0];
   match.totalTricksP[win.player] = (match.totalTricksP[win.player] || 0) + 1;
   if (win.player % 2 === 0) match.tricksA++;
@@ -5854,11 +5880,26 @@ function resolveHokm4Trick(room, host, match) {
     match.teamA += outcome.addA;
     match.teamB += outcome.addB;
     match.hakem = outcome.hakemNext;
+    const roundWinnerName = (match.seats[win.player] && match.seats[win.player].name) || "بازیکن";
+    match.roundWinnerSeat = win.player;
     if (match.teamA >= match.targetScore || match.teamB >= match.targetScore) {
       endHokm4Match(room, host, match);
       return;
     }
-    dealMatchRound(room, host, match);
+    // Pause between rounds like Hokm 2P's round_wait: show the cards left in
+    // all four hands, then deal the next round.
+    match.pendingKind = "round_wait";
+    match.pendingSeat = null;
+    match.roundEndReveal = [0, 1, 2, 3].map((si) => (Array.isArray(match.hands[si]) ? match.hands[si].slice() : []));
+    match.statusText = `پایان دست · نمایش برگ‌های باقی‌مانده (برندهٔ دست: ${roundWinnerName})`;
+    hokm4CommitTurn(room, host, match, {
+      delay: HOKM4_ROUND_END_PAUSE_MS,
+      statusText: match.statusText,
+      onTimer: () => {
+        if (!host.match || host.match !== match || match.phase !== "playing") return;
+        dealMatchRound(room, host, match);
+      },
+    });
     return;
   }
 
