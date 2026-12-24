@@ -1006,7 +1006,28 @@
     location.href = roomReturnUrl();
   }
 
+  function ensurePanelEls() {
+    var arena = document.querySelector ? document.querySelector("main.arena") : null;
+    if (!byId("matchTricksPanel")) {
+      var p = document.createElement("div");
+      p.id = "matchTricksPanel";
+      p.className = "match-tricks-panel";
+      if (arena) arena.insertBefore(p, arena.firstChild);
+    }
+    if (!byId("roundRevealBox")) {
+      var r = document.createElement("div");
+      r.id = "roundRevealBox";
+      r.className = "round-reveal-box";
+      var hw = document.querySelector ? document.querySelector(".hand-wrap") : null;
+      if (hw && hw.parentNode) hw.parentNode.insertBefore(r, hw);
+      else if (arena) arena.appendChild(r);
+    }
+    matchTricksPanelEl = byId("matchTricksPanel");
+    roundRevealBoxEl = byId("roundRevealBox");
+  }
+
   function initDom() {
+    ensurePanelEls();
     nodeEls = []; tbEls = []; ttEls = []; scEls = []; twEls = []; nameEls = []; cbEls = []; slotEls = [];
     for (var i = 0; i < 4; i++) {
       var nd = byId("node" + i);
