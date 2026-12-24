@@ -6,6 +6,7 @@ const GAME_MODE_HOKM = "hokm";
 const GAME_MODE_HOKM2 = "hokm2";
 const GAME_MODE_QUIZ = "quiz";
 const GAME_MODE_BACKGAMMON = "backgammon";
+const GAME_MODE_TTT = "ttt";
 
 function normalizeGameMode(value) {
   const raw = String(value || "").trim().toLowerCase();
@@ -20,6 +21,19 @@ function normalizeGameMode(value) {
     raw === "کوئیز"
   ) {
     return GAME_MODE_QUIZ;
+  }
+  if (
+    raw === GAME_MODE_TTT ||
+    raw === "tic_tac_toe" ||
+    raw === "tic-tac-toe" ||
+    raw === "tictactoe" ||
+    raw === "tic tac toe" ||
+    raw === "doz" ||
+    raw === "دوز" ||
+    raw === "x_o" ||
+    raw === "xo"
+  ) {
+    return GAME_MODE_TTT;
   }
   if (
     raw === GAME_MODE_BACKGAMMON ||
@@ -50,15 +64,21 @@ function isBackgammonText(text) {
   return /backgammon|takhteh|takh?te\s*nard|\bnard\b|تخته\s*نرد|تخته‌نرد|نرد/i.test(String(text || ""));
 }
 
+function isTttText(text) {
+  return /tic\s*-?\s*tac\s*-?\s*toe|tictactoe|\bttt\b|دوز|xo game/i.test(String(text || ""));
+}
+
 // Legacy rooms saved before gameMode existed: infer 2P from id/name, else 4P.
 function inferGameModeForRoom(room) {
   if (!room) return GAME_MODE_HOKM;
   const explicit = String(room.gameMode || "").trim().toLowerCase();
   if (explicit === GAME_MODE_HOKM2 || explicit === GAME_MODE_HOKM || explicit === GAME_MODE_QUIZ) return explicit;
   if (explicit === GAME_MODE_BACKGAMMON) return GAME_MODE_BACKGAMMON;
+  if (explicit === GAME_MODE_TTT) return GAME_MODE_TTT;
   const label = `${room.id || ""} ${room.name || ""}`;
   if (isQuizText(label)) return GAME_MODE_QUIZ;
   if (isBackgammonText(label)) return GAME_MODE_BACKGAMMON;
+  if (isTttText(label)) return GAME_MODE_TTT;
   return isHokm2Text(label) ? GAME_MODE_HOKM2 : GAME_MODE_HOKM;
 }
 
@@ -215,12 +235,34 @@ const BACKGAMMON_ROOMS = [
   { id: "Canada Backgammon AI 01", name: "Canada Backgammon AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
+// Tic-Tac-Toe rooms: dedicated 2-player PvP and AI rooms per country (never mixed).
+const TTT_ROOMS = [
+  { id: "Iran TicTacToe Room 01", name: "Iran TicTacToe Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran TicTacToe Room 02", name: "Iran TicTacToe Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran TicTacToe AI 01", name: "Iran TicTacToe AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UAE TicTacToe Room 01", name: "UAE TicTacToe Room 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UAE TicTacToe AI 01", name: "UAE TicTacToe AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Japan TicTacToe Room 01", name: "Japan TicTacToe Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Japan TicTacToe AI 01", name: "Japan TicTacToe AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Germany TicTacToe Room 01", name: "Germany TicTacToe Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Germany TicTacToe AI 01", name: "Germany TicTacToe AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "France TicTacToe Room 01", name: "France TicTacToe Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "France TicTacToe AI 01", name: "France TicTacToe AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UK TicTacToe Room 01", name: "UK TicTacToe Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UK TicTacToe AI 01", name: "UK TicTacToe AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "USA TicTacToe Room 01", name: "USA TicTacToe Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "USA TicTacToe AI 01", name: "USA TicTacToe AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Canada TicTacToe Room 01", name: "Canada TicTacToe Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Canada TicTacToe AI 01", name: "Canada TicTacToe AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+];
+
 function buildDefaultRooms() {
   return [
     ...HOKM_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_HOKM })),
     ...HOKM2_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_HOKM2 })),
     ...QUIZ_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_QUIZ })),
     ...BACKGAMMON_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_BACKGAMMON })),
+    ...TTT_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_TTT })),
   ];
 }
 
@@ -234,6 +276,7 @@ function buildDefaultRegionTrees() {
     hokm2: buildDefaultRegionTree(),
     quiz: JSON.parse(JSON.stringify(QUIZ_REGION_TREE)),
     backgammon: buildDefaultRegionTree(),
+    ttt: buildDefaultRegionTree(),
   };
 }
 
@@ -242,10 +285,12 @@ module.exports = {
   GAME_MODE_HOKM2,
   GAME_MODE_QUIZ,
   GAME_MODE_BACKGAMMON,
+  GAME_MODE_TTT,
   normalizeGameMode,
   isHokm2Text,
   isQuizText,
   isBackgammonText,
+  isTttText,
   inferGameModeForRoom,
   buildDefaultRooms,
   buildDefaultRegionTree,
@@ -256,4 +301,5 @@ module.exports = {
   HOKM2_ROOMS,
   QUIZ_ROOMS,
   BACKGAMMON_ROOMS,
+  TTT_ROOMS,
 };

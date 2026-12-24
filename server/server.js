@@ -12,6 +12,8 @@ const quizQuestions = require("./quiz_questions.js");
 const { createQuizQuestionStore } = require("./quiz_question_store.js");
 const { createQuizEngine } = require("./quiz_engine.js");
 const { createBackgammonEngine } = require("./backgammon_engine.js");
+const { createTttEngine } = require("./ttt_engine.js");
+const tttCore = require("./public/ttt-core.js");
 const { createJsonStore } = require("./json_store");
 const { createPerfDiag } = require("./perf_diag");
 const { createProfileLevelStore } = require("./profileLevel");
@@ -24,6 +26,7 @@ const {
   GAME_MODE_HOKM2,
   GAME_MODE_QUIZ,
   GAME_MODE_BACKGAMMON,
+  GAME_MODE_TTT,
 } = require("./game_catalog");
 
 let createAdminGuard = null;
@@ -239,7 +242,7 @@ const LIVE_OBSERVER_BLOCKED_MESSAGE =
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
-const LADDER_GAMES = ["all", "hokm", "hokm2", "quiz", "backgammon"];
+const LADDER_GAMES = ["all", "hokm", "hokm2", "quiz", "backgammon", "ttt"];
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -284,6 +287,13 @@ const PAGE_ROUTES = {
   "/backgammon": ["backgammon.html"],
   "/backgammon/": ["backgammon.html"],
   "/backgammon.html": ["backgammon.html"],
+  "/ttt": ["ttt.html"],
+  "/ttt/": ["ttt.html"],
+  "/ttt.html": ["ttt.html"],
+  "/host_ttt": ["host_ttt.html"],
+  "/host_ttt.html": ["host_ttt.html"],
+  "/host_ttt_ai": ["host_ttt_ai.html"],
+  "/host_ttt_ai.html": ["host_ttt_ai.html"],
   "/ladder": ["ladder.html", "ladder_2.html"],
   "/ladder.html": ["ladder.html", "ladder_2.html"],
 };
@@ -330,7 +340,7 @@ const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
 // Each game mode keeps its own continent/subregion/country tree so countries
 // added or removed for one game never affect the other games' lobbies.
-const REGION_GAME_MODES = [GAME_MODE_HOKM, GAME_MODE_HOKM2, GAME_MODE_QUIZ, GAME_MODE_BACKGAMMON];
+const REGION_GAME_MODES = [GAME_MODE_HOKM, GAME_MODE_HOKM2, GAME_MODE_QUIZ, GAME_MODE_BACKGAMMON, GAME_MODE_TTT];
 let regionTrees = buildDefaultRegionTrees();
 let bannedUsers = {};
 let mutedUsers = {};
@@ -339,6 +349,7 @@ let usersWriteQueue = Promise.resolve();
 let wss = null;
 let quizEngine = null;
 let backgammonEngine = null;
+let tttEngine = null;
 
 function withUsersLock(fn) {
   const next = usersWriteQueue.then(() => fn());
@@ -940,6 +951,11 @@ function normalizeLadderGame(game) {
   ) {
     return "backgammon";
   }
+  if (
+    ["ttt", "tic_tac_toe", "tic-tac-toe", "tictactoe", "tic tac toe", "doz", "دوز", "xo"].includes(g)
+  ) {
+    return "ttt";
+  }
   if (g === "hokm") return "hokm";
   return "hokm";
 }
@@ -961,6 +977,7 @@ function ensureUserGameLadders(user) {
       hokm2: createDefaultLadderEntry(),
       quiz: createDefaultLadderEntry(),
       backgammon: createDefaultLadderEntry(),
+      ttt: createDefaultLadderEntry(),
     };
   }
   const basePoints = Number.isFinite(Number(user.ladderPoints)) ? Number(user.ladderPoints) : 1000;
@@ -1018,6 +1035,25 @@ function ensureUserGameLadders(user) {
     user.gameLadders.backgammon.losses = Math.max(0, Number(user.gameLadders.backgammon.losses) || 0);
     user.gameLadders.backgammon.season = Math.max(1, Number(user.gameLadders.backgammon.season) || 1);
   }
+  // Tic-Tac-Toe ladder: independent of the other games, and additionally keeps
+  // draws + separate AI-room statistics (AI never changes points/wins/losses).
+  if (!user.gameLadders.ttt || typeof user.gameLadders.ttt !== "object") {
+    user.gameLadders.ttt = createDefaultLadderEntry();
+  } else {
+    user.gameLadders.ttt.points = Number.isFinite(Number(user.gameLadders.ttt.points))
+      ? Number(user.gameLadders.ttt.points)
+      : 1000;
+    user.gameLadders.ttt.wins = Math.max(0, Number(user.gameLadders.ttt.wins) || 0);
+    user.gameLadders.ttt.losses = Math.max(0, Number(user.gameLadders.ttt.losses) || 0);
+    user.gameLadders.ttt.season = Math.max(1, Number(user.gameLadders.ttt.season) || 1);
+  }
+  user.gameLadders.ttt.draws = Math.max(0, Number(user.gameLadders.ttt.draws) || 0);
+  const aiStats = user.gameLadders.ttt.ai && typeof user.gameLadders.ttt.ai === "object" ? user.gameLadders.ttt.ai : {};
+  user.gameLadders.ttt.ai = {
+    wins: Math.max(0, Number(aiStats.wins) || 0),
+    losses: Math.max(0, Number(aiStats.losses) || 0),
+    draws: Math.max(0, Number(aiStats.draws) || 0),
+  };
   return user.gameLadders;
 }
 
@@ -1032,10 +1068,11 @@ function computeUserScores(user, game = "hokm") {
   let ladderPoints = 1000;
   let wins = 0;
   let losses = 0;
+  let draws = 0;
   let season = 1;
 
   if (g === "all") {
-    const entries = [ladders.hokm, ladders.hokm2, ladders.quiz, ladders.backgammon].filter(Boolean);
+    const entries = [ladders.hokm, ladders.hokm2, ladders.quiz, ladders.backgammon, ladders.ttt].filter(Boolean);
     if (entries.length) {
       ladderPoints = Math.round(
         entries.reduce((acc, e) => acc + (Number.isFinite(Number(e.points)) ? Number(e.points) : 1000), 0) /
@@ -1043,6 +1080,7 @@ function computeUserScores(user, game = "hokm") {
       );
       wins = entries.reduce((acc, e) => acc + (Number(e.wins) || 0), 0);
       losses = entries.reduce((acc, e) => acc + (Number(e.losses) || 0), 0);
+      draws = entries.reduce((acc, e) => acc + (Number(e.draws) || 0), 0);
       season = Math.max(...entries.map((e) => Number(e.season) || 1));
     }
   } else {
@@ -1050,6 +1088,7 @@ function computeUserScores(user, game = "hokm") {
     ladderPoints = Number.isFinite(Number(entry.points)) ? Number(entry.points) : 1000;
     wins = Number(entry.wins) || 0;
     losses = Number(entry.losses) || 0;
+    draws = Number(entry.draws) || 0;
     season = Number(entry.season) || 1;
   }
 
@@ -1062,6 +1101,7 @@ function computeUserScores(user, game = "hokm") {
     xp,
     wins,
     losses,
+    draws,
     onlineMinutes,
     onlineSeconds,
     online_points: onlineMinutes,
@@ -1133,6 +1173,18 @@ async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsT
         losses: 0,
         season: nextSeason,
       };
+      // Tic-Tac-Toe additionally stores draws and AI-room stats; keep the shape
+      // intact when its ladder is reset so ensureUserGameLadders never has to
+      // rebuild it (AI stats are not part of the PvP ladder and are kept as-is).
+      if (targetGame === "ttt") {
+        ladders[targetGame].draws = 0;
+        const prevAi = prev && prev.ai && typeof prev.ai === "object" ? prev.ai : {};
+        ladders[targetGame].ai = {
+          wins: Math.max(0, Number(prevAi.wins) || 0),
+          losses: Math.max(0, Number(prevAi.losses) || 0),
+          draws: Math.max(0, Number(prevAi.draws) || 0),
+        };
+      }
       if (targetGame === "hokm") {
         user.ladderPoints = ladders[targetGame].points;
         user.wins = 0;
@@ -1289,6 +1341,7 @@ function buildUserProfile(user) {
   const hokm2Points = Number.isFinite(Number(ladders.hokm2.points)) ? Number(ladders.hokm2.points) : 1000;
   const quizPoints = Number.isFinite(Number(ladders.quiz.points)) ? Number(ladders.quiz.points) : 1000;
   const backgammonPoints = Number.isFinite(Number(ladders.backgammon.points)) ? Number(ladders.backgammon.points) : 1000;
+  const tttPoints = Number.isFinite(Number(ladders.ttt.points)) ? Number(ladders.ttt.points) : 1000;
   return {
     level,
     xp,
@@ -1299,11 +1352,23 @@ function buildUserProfile(user) {
     ladderPointsHokm2: hokm2Points,
     ladderPointsQuiz: quizPoints,
     ladderPointsBackgammon: backgammonPoints,
+    ladderPointsTtt: tttPoints,
+    tttStats: {
+      wins: Number(ladders.ttt.wins) || 0,
+      losses: Number(ladders.ttt.losses) || 0,
+      draws: Number(ladders.ttt.draws) || 0,
+      ai: {
+        wins: Number(ladders.ttt.ai && ladders.ttt.ai.wins) || 0,
+        losses: Number(ladders.ttt.ai && ladders.ttt.ai.losses) || 0,
+        draws: Number(ladders.ttt.ai && ladders.ttt.ai.draws) || 0,
+      },
+    },
     ladderByGame: {
       hokm: hokmPoints,
       hokm2: hokm2Points,
       quiz: quizPoints,
       backgammon: backgammonPoints,
+      ttt: tttPoints,
     },
   };
 }
@@ -1972,6 +2037,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPointsHokm2: Number(userLadders.hokm2.points ?? 1000),
         ladderPointsQuiz: Number(userLadders.quiz?.points ?? 1000),
         ladderPointsBackgammon: Number(userLadders.backgammon?.points ?? 1000),
+        ladderPointsTtt: Number(userLadders.ttt?.points ?? 1000),
         online: onlineKeys.has(key),
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -1998,6 +2064,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPointsHokm2: 1000,
         ladderPointsQuiz: 1000,
         ladderPointsBackgammon: 1000,
+        ladderPointsTtt: 1000,
         online: true,
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -4047,6 +4114,18 @@ async function _handleApiRouteInner(req, res, urlPath) {
         losses: Number(userLadders.backgammon.losses) || 0,
         season: Math.max(1, Number(userLadders.backgammon.season) || 1),
       },
+      ttt: {
+        points: Number(userLadders.ttt.points) || 1000,
+        wins: Number(userLadders.ttt.wins) || 0,
+        losses: Number(userLadders.ttt.losses) || 0,
+        draws: Number(userLadders.ttt.draws) || 0,
+        season: Math.max(1, Number(userLadders.ttt.season) || 1),
+        ai: {
+          wins: Number(userLadders.ttt.ai?.wins) || 0,
+          losses: Number(userLadders.ttt.ai?.losses) || 0,
+          draws: Number(userLadders.ttt.ai?.draws) || 0,
+        },
+      },
     };
     let matches = [];
 
@@ -4097,6 +4176,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
         winsBackgammon: playerLadder.backgammon.wins,
         lossesBackgammon: playerLadder.backgammon.losses,
         ladderPointsBackgammon: playerLadder.backgammon.points,
+        ladderPointsTtt: playerLadder.ttt.points,
         ladders: playerLadder,
         ...profile,
       },
@@ -4155,12 +4235,28 @@ async function _handleApiRouteInner(req, res, urlPath) {
     if (!rows.length) {
       rows = Object.values(store.users || {}).map((u) => {
         const computed = computeUserScores(u, game);
-        return {
+        const row = {
           username: u.username,
           uid: u.uid ?? null,
           ...computed,
           updated_at: parseCreatedAtMs(u.createdAt),
         };
+        if (game === "ttt") {
+          // Tic-Tac-Toe leaderboard: PvP stats (wins/losses/draws) and the
+          // separate AI-room stats are both exposed so the leaderboard tab can
+          // filter between them. AI games never touch points/wins/losses.
+          const tl = ensureUserGameLadders(u).ttt;
+          row.tttWins = Number(tl.wins) || 0;
+          row.tttLosses = Number(tl.losses) || 0;
+          row.tttDraws = Number(tl.draws) || 0;
+          row.tttAiStats = {
+            wins: Number(tl.ai?.wins) || 0,
+            losses: Number(tl.ai?.losses) || 0,
+            draws: Number(tl.ai?.draws) || 0,
+          };
+          row.ladderPoints = Number.isFinite(Number(tl.points)) ? Number(tl.points) : 1000;
+        }
+        return row;
       });
     }
 
@@ -4208,6 +4304,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
       ladderPointsHokm2: profile.ladderPointsHokm2,
       ladderPointsQuiz: profile.ladderPointsQuiz,
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
+      ladderPointsTtt: profile.ladderPointsTtt,
       ladders: profile.ladderByGame,
       statusText: getUserStatusText(sess.username),
       // separate profile badge level (profile_levels.json) — not the match level above
@@ -4607,6 +4704,7 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsHokm2: profile.ladderPointsHokm2,
       ladderPointsQuiz: profile.ladderPointsQuiz,
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
+      ladderPointsTtt: profile.ladderPointsTtt,
       ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(username),
@@ -4681,6 +4779,7 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsHokm2: profile.ladderPointsHokm2,
       ladderPointsQuiz: profile.ladderPointsQuiz,
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
+      ladderPointsTtt: profile.ladderPointsTtt,
       ladders: profile.ladderByGame,
       token,
       isAdmin: isAdminUser(user.username),
@@ -5255,6 +5354,11 @@ function applyLeaveMatchPenalty(room, host, leaverName) {
     if (backgammonEngine) backgammonEngine.forfeitSeat(room, host, leaverName);
     return;
   }
+  // Tic-Tac-Toe: leaving forfeits the game (-8 ladder in PvP only); AI rooms change nothing.
+  if (match.game === "ttt") {
+    if (tttEngine) tttEngine.forfeitSeat(room, host, leaverName);
+    return;
+  }
   if (match.phase === "ended" || match.penaltyAppliedOnce) return;
   match.penaltyAppliedOnce = true;
   match.phase = "ended";
@@ -5312,6 +5416,9 @@ function clearMatchTimer(match) {
   if (match && match.game === "backgammon" && backgammonEngine) {
     backgammonEngine.clearTimers(match);
   }
+  if (match && match.game === "ttt" && tttEngine) {
+    tttEngine.clearTimers(match);
+  }
 }
 
 function closeHostNow(room, host) {
@@ -5322,9 +5429,10 @@ function closeHostNow(room, host) {
     hostCleanupTimers.delete(key);
   }
   clearMatchTimer(host.match);
-  if (host.match && (host.match.game === "quiz" || host.match.game === "backgammon")) {
+  if (host.match && (host.match.game === "quiz" || host.match.game === "backgammon" || host.match.game === "ttt")) {
     if (host.match.game === "quiz" && quizEngine) quizEngine.cancelMatch(host.match);
     if (host.match.game === "backgammon" && backgammonEngine) backgammonEngine.cancelMatch(host.match);
+    if (host.match.game === "ttt" && tttEngine) tttEngine.cancelMatch(host.match);
     const cancelPayload = {
       type: "MATCH_CANCELLED",
       roomId: room.id,
@@ -5484,7 +5592,7 @@ function broadcastMatchState(room, host) {
   const match = host && host.match;
   if (!match) return 0;
   let bytes = 0;
-  if (match.game === "hokm2" || match.game === "quiz" || match.game === "backgammon") {
+  if (match.game === "hokm2" || match.game === "quiz" || match.game === "backgammon" || match.game === "ttt") {
     for (const s of match.seats) bytes += sendMatchStateToSeat(room, host, s);
     let obsRaw = null;
     for (const obs of host.observers || []) {
@@ -5821,6 +5929,10 @@ function refreshMatchSeatsForHost(host) {
     if (backgammonEngine) backgammonEngine.refreshSeats(host);
     return;
   }
+  if (host.match.game === "ttt") {
+    if (tttEngine) tttEngine.refreshSeats(host);
+    return;
+  }
   if (host.match.game === "hokm2") host.match.seats = buildSeatsForHost2(host);
   else host.match.seats = buildSeatsForHost(host);
 }
@@ -5829,6 +5941,7 @@ function buildMatchPayloadFor(room, host, seatIndex, role) {
   const match = host && host.match;
   if (match && match.game === "quiz") return quizEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "backgammon") return backgammonEngine.publicPayload(room, host, seatIndex, role || "player");
+  if (match && match.game === "ttt") return tttEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "hokm2") return buildHokm2PublicPayload(room, host, seatIndex, role || "player");
   return buildPublicMatchPayload(room, host, seatIndex, role || "player");
 }
@@ -5838,6 +5951,7 @@ function maxSeatsForHost(host) {
   if (host.game === "quiz") return Math.max(1, Math.min(8, Number(host.maxPlayers) || 4));
   if (host.game === "hokm2") return 2;
   if (host.game === "backgammon") return 2;
+  if (host.game === "ttt") return 2;
   return Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
 }
 
@@ -5876,6 +5990,24 @@ backgammonEngine = createBackgammonEngine({
   isRoomAiMode,
   applyXpGain,
   logError: (err) => appendAppErrorLog("backgammon_engine", err),
+});
+
+// Tic-Tac-Toe engine (fifth gameMode: "ttt").
+tttEngine = createTttEngine({
+  OPEN: WebSocket.OPEN,
+  send,
+  broadcastMatchState,
+  broadcastRoomState,
+  cancelHostCleanup,
+  withUsersLock,
+  loadUsersStore,
+  saveUsersStore,
+  ensureUserGameLadders,
+  normalizeUserKey,
+  isAdminUser,
+  isRoomAiMode,
+  applyXpGain,
+  logError: (err) => appendAppErrorLog("ttt_engine", err),
 });
 
 // Starts a 2P match with strict PvP/AI separation:
@@ -6501,6 +6633,8 @@ function serializeHost(h) {
         ? (h.title || `میز ادوین کوییز ${hostNameVal || ""}`)
         : h.game === GAME_MODE_BACKGAMMON
         ? (h.title || (h.isAiHost ? `میز AI تخته نرد ${hostNameVal || ""}` : `میز تخته نرد ${hostNameVal || ""}`))
+        : h.game === GAME_MODE_TTT
+        ? (h.title || (h.isAiHost ? `میز AI دوز ${hostNameVal || ""}` : `میز دوز ${hostNameVal || ""}`))
         : `هاست ${hostNameVal || ""}`,
     game: h.game,
     hostName: hostNameVal,
@@ -6524,6 +6658,7 @@ function serializeHost(h) {
     quizConfig: h.game === "quiz" ? (h.quizConfig || h.match?.config || null) : null,
     backgammonConfig:
       h.game === GAME_MODE_BACKGAMMON ? (h.backgammonConfig || h.match?.config || null) : null,
+    tttConfig: h.game === GAME_MODE_TTT ? (h.tttConfig || h.match?.config || null) : null,
     mutedUsers: Array.from((h.mutedUsers instanceof Set ? h.mutedUsers : new Set())),
     bannedUsers: Array.from((h.bannedUsers instanceof Map ? h.bannedUsers.keys() : new Set())),
     players: h.players.map((p) => ({
@@ -6593,6 +6728,7 @@ function serializeRoomMembers(room) {
       ladderPointsHokm2: profile.ladderPointsHokm2,
       ladderPointsQuiz: profile.ladderPointsQuiz,
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
+      ladderPointsTtt: profile.ladderPointsTtt,
       ladders: profile.ladderByGame,
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
@@ -6640,13 +6776,15 @@ function buildLobbyRoomsPayloads() {
   const hokm2 = all.filter((r) => r.gameMode === GAME_MODE_HOKM2);
   const quiz = all.filter((r) => r.gameMode === GAME_MODE_QUIZ);
   const backgammon = all.filter((r) => r.gameMode === GAME_MODE_BACKGAMMON);
+  const ttt = all.filter((r) => r.gameMode === GAME_MODE_TTT);
   return {
-    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, quiz: quiz.length, backgammon: backgammon.length },
+    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, quiz: quiz.length, backgammon: backgammon.length, ttt: ttt.length },
     all: JSON.stringify({ type: "LOBBY_ROOMS", rooms: all }),
     hokm: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm }),
     hokm2: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm2 }),
     quiz: JSON.stringify({ type: "LOBBY_ROOMS", rooms: quiz }),
     backgammon: JSON.stringify({ type: "LOBBY_ROOMS", rooms: backgammon }),
+    ttt: JSON.stringify({ type: "LOBBY_ROOMS", rooms: ttt }),
   };
 }
 
@@ -6658,6 +6796,7 @@ function sendLobbyRoomsTo(ws, payloads) {
   if (game === GAME_MODE_HOKM2) ws.send(payloads.hokm2);
   else if (game === GAME_MODE_QUIZ) ws.send(payloads.quiz);
   else if (game === GAME_MODE_BACKGAMMON) ws.send(payloads.backgammon);
+  else if (game === GAME_MODE_TTT) ws.send(payloads.ttt);
   else if (game === GAME_MODE_HOKM) ws.send(payloads.hokm);
   else ws.send(payloads.all);
   return true;
@@ -6870,6 +7009,7 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     existingMember.ladderPointsHokm2 = profile.ladderPointsHokm2;
     existingMember.ladderPointsQuiz = profile.ladderPointsQuiz;
     existingMember.ladderPointsBackgammon = profile.ladderPointsBackgammon;
+    existingMember.ladderPointsTtt = profile.ladderPointsTtt;
     existingMember.ladders = profile.ladderByGame;
     ws.meta.roomId = room.id;
     if (existingMember.hostCode) {
@@ -6916,6 +7056,7 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     ladderPointsHokm2: profile.ladderPointsHokm2,
     ladderPointsQuiz: profile.ladderPointsQuiz,
     ladderPointsBackgammon: profile.ladderPointsBackgammon,
+    ladderPointsTtt: profile.ladderPointsTtt,
     ladders: profile.ladderByGame,
     ready: false,
     isAdmin: adminFlag,
@@ -7487,6 +7628,53 @@ wss.on("connection", (ws, req) => {
         });
         return;
       }
+      if (requestedGame === GAME_MODE_TTT) {
+        const tttCfg = tttEngine
+          ? tttEngine.normalizeTttConfig(msg, {})
+          : { turnSec: 30, botDifficulty: "medium" };
+        const defaultTttTitle = roomAiMode ? `میز AI دوز ${name}` : `میز دوز ${name}`;
+        const tttTitle =
+          String(msg.title || msg.roomName || defaultTttTitle).trim().slice(0, 28) || defaultTttTitle;
+        const tttHost = {
+          code,
+          title: tttTitle,
+          game: GAME_MODE_TTT,
+          hostName: name,
+          owner: name,
+          creator: name,
+          maxPlayers: 2,
+          humanSlots: 2,
+          botCount: 0,
+          botSeats: [],
+          isAiHost: roomAiMode,
+          botNames: [],
+          tttConfig: tttCfg,
+          players: [{ seat: 0, name, ready: true, ws }],
+          observers: [],
+          kicked: new Set(),
+          match: null,
+        };
+        getHostStore(room, tttHost.isAiHost).set(code, tttHost);
+        cancelHostCleanup(room, code);
+        member.hostCode = code;
+        member.ready = true;
+        send(ws, {
+          type: "HOST_CREATED",
+          roomId: room.id,
+          hostCode: code,
+          host: serializeHost(tttHost),
+        });
+        broadcastRoomState(room);
+        broadcastLobbyRooms();
+        perfDiag.timing("create_host", tCreate, {
+          roomId: room.id,
+          hostCode: code,
+          game: requestedGame,
+          botCount: 0,
+          handlerMs: perfDiag.elapsedMs(tCreate),
+        });
+        return;
+      }
       const isTwoPlayerHost = requestedGame === "hokm2";
       const rawBotCount = Math.max(0, Math.min(3, Number(msg.botCount) || 0));
       // Strict PvP/AI separation: bots only exist inside AI rooms. In a 2P AI
@@ -7952,6 +8140,27 @@ wss.on("connection", (ws, req) => {
       return;
     }
 
+    if (msg.type === "SET_TTT_CONFIG") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = findHostInRoom(room, code);
+      if (!host) {
+        return send(ws, { type: "ERROR", code: "TTT_HOST_NOT_FOUND", message: "هاست پیدا نشد." });
+      }
+      if (host.game !== GAME_MODE_TTT) {
+        return send(ws, { type: "ERROR", message: "این میز دوز نیست." });
+      }
+      if (!isHostCreator(host, ws, name)) {
+        return send(ws, { type: "ERROR", message: "فقط سازندهٔ میز می‌تواند تنظیمات بازی را تغییر دهد." });
+      }
+      if (host.match && host.match.phase !== "ended") {
+        return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
+      }
+      const tttCfg = tttEngine.normalizeTttConfig(msg, host.tttConfig || {});
+      tttEngine.applyHostConfig(room, host, tttCfg);
+      broadcastRoomState(room);
+      return;
+    }
+
     if (msg.type === "LEAVE_HOST") {
       removeFromHost(room, ws);
       member.ready = false;
@@ -8042,6 +8251,21 @@ wss.on("connection", (ws, req) => {
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
+      if (host.game === GAME_MODE_TTT) {
+        if (!isHostCreator(host, ws, name)) {
+          return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
+        }
+        const creatorT = (host.players || []).find(
+          (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+        );
+        if (creatorT) {
+          creatorT.ws = ws;
+          creatorT.ready = true;
+        }
+        const res = tttEngine.startHostMatch(room, host, {}, { aiRoom: true });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
+      }
       if (isHokm2Host(host)) {
         if (!isHostCreator(host, ws, name)) {
           return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
@@ -8097,6 +8321,22 @@ wss.on("connection", (ws, req) => {
           }
         }
         const res = backgammonEngine.startHostMatch(room, host, {}, { aiRoom: aiRoomBg });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
+      }
+
+      if (host.game === GAME_MODE_TTT) {
+        const aiRoomT = isRoomAiMode(room);
+        if (aiRoomT) {
+          const creatorT = (host.players || []).find(
+            (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+          );
+          if (creatorT) {
+            creatorT.ws = ws;
+            creatorT.ready = true;
+          }
+        }
+        const res = tttEngine.startHostMatch(room, host, msg, { aiRoom: aiRoomT });
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
@@ -8215,6 +8455,17 @@ wss.on("connection", (ws, req) => {
         startAiHostMatch(room, host, ws, name, { bots: host.botCount || 3 });
       }
       if (!host.match) {
+        if (host.game === GAME_MODE_TTT) {
+          return send(
+            ws,
+            tttEngine.buildLobbyPayload(
+              room,
+              host,
+              !ho && hp ? Number(hp.seat) : -1,
+              !ho && hp ? "player" : "observer"
+            )
+          );
+        }
         if (host.game === GAME_MODE_BACKGAMMON) {
           return send(
             ws,
@@ -8384,6 +8635,10 @@ wss.on("connection", (ws, req) => {
           backgammonEngine.cancelMatch(host.match);
           backgammonEngine.resetHostAfterCancel(host, host.match);
         }
+        if (host.match.game === GAME_MODE_TTT && tttEngine) {
+          tttEngine.cancelMatch(host.match);
+          tttEngine.resetHostAfterCancel(host, host.match);
+        }
         const cancelPayload = {
           type: "MATCH_CANCELLED",
           roomId: room.id,
@@ -8405,6 +8660,7 @@ wss.on("connection", (ws, req) => {
         );
         if (wasPlayer) {
           if (host.match.game === GAME_MODE_QUIZ) quizEngine.forfeitSeat(room, host, name);
+          else if (host.match.game === GAME_MODE_TTT && tttEngine) tttEngine.forfeitSeat(room, host, name);
           else applyLeaveMatchPenalty(room, host, name);
         }
       }
@@ -8473,6 +8729,24 @@ wss.on("connection", (ws, req) => {
             return send(ws, { type: "ERROR", code: (res && res.code) || "BG_ERROR", message: (res && res.message) || "حرکت نامعتبر است." });
           }
           logPlayerAction(String(action.type), null, "backgammon");
+        }
+        return;
+      }
+      if (host.match.game === GAME_MODE_TTT) {
+        const seatT = Number(hp.seat);
+        if (seatT !== 0 && seatT !== 1) return;
+        if (action.type === "new_match") {
+          if (isHostCreator(host, ws, name)) {
+            const res = tttEngine.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room), forceNew: true });
+            logPlayerAction("new_match", res && res.ok ? null : { error: (res && res.code) || "failed" }, "ttt");
+          }
+        } else if (action.type === "move" || action.type === "resign") {
+          const res = tttEngine.applyHumanAction(room, host, seatT, action);
+          if (!res || !res.ok) {
+            logPlayerAction(String(action.type), { error: (res && res.code) || "failed" }, "ttt");
+            return send(ws, { type: "ERROR", code: (res && res.code) || "TTT_ERROR", message: (res && res.message) || "حرکت نامعتبر است." });
+          }
+          logPlayerAction(String(action.type), null, "ttt");
         }
         return;
       }
