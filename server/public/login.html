@@ -1497,8 +1497,10 @@
       .win-btns { display: none; }
     }
   </style>
+  <link rel="stylesheet" href="/mobile.css?v=117" />
+  <script src="/mobile.js?v=117" defer></script>
 </head>
-<body>
+<body class="pg-login">
   <div id="authStage" class="stage launcher-mode">
     <div class="launcher-window">
       <div class="launcher-topbar">
@@ -1777,6 +1779,29 @@
     let pollTimer = null;
     let profileLevelTimer = null;
     let lanGameWindow = null;
+    let authChannel = null;
+    try { authChannel = new BroadcastChannel("advin_auth"); } catch (_) { authChannel = null; }
+
+    function closeLanClientWindow() {
+      let hadHandle = false;
+      try {
+        if (lanGameWindow && !lanGameWindow.closed) {
+          hadHandle = true;
+          lanGameWindow.close();
+        }
+      } catch (_) {}
+      lanGameWindow = null;
+      if (hadHandle) return;
+      try {
+        // Platform was refreshed after the client opened: close the named popup
+        // while its heartbeat is still fresh.
+        const hb = Number(localStorage.getItem("advin_lan_client_hb") || 0);
+        if (hb && Date.now() - hb < 3500) {
+          const w = window.open("", "AdvinLANGameWindow");
+          if (w && w !== window) { try { w.close(); } catch (_) {} }
+        }
+      } catch (_) {}
+    }
 
     function setAuthMsg(txt, isErr = false) {
       $("authMsg").textContent = txt || "";
@@ -2059,13 +2084,11 @@
     }
 
     async function doLogout() {
-      // Close the LAN client window first; the platform logout below signs the
-      // account out everywhere.
-      try {
-        if (lanGameWindow && !lanGameWindow.closed) lanGameWindow.close();
-      } catch (_) {}
-      lanGameWindow = null;
+      // Signal the LAN client popup to close itself before /api/logout revokes
+      // the session (which kills its socket with 4001).
       try { localStorage.setItem("advin_logout_signal", String(Date.now())); } catch (_) {}
+      try { if (authChannel) authChannel.postMessage({ type: "logout" }); } catch (_) {}
+      closeLanClientWindow();
       let logoutFailed = false;
       try {
         const result = await api("/api/logout", {});

@@ -1,0 +1,456 @@
+/* ============================================================
+   aDvin — mobile compatibility layer (v117)
+   Separate file so desktop layout stays untouched:
+   every rule lives inside mobile / short-screen media queries.
+   Pages opt-in with <html class="m-app"> + <body class="pg-*">.
+   ============================================================ */
+
+@media (max-width: 760px) {
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { -webkit-tap-highlight-color: transparent; }
+  button, a, label, summary { touch-action: manipulation; }
+  /* 16px stops iOS Safari from auto-zooming on focus */
+  input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=file]),
+  select, textarea { font-size: 16px !important; }
+
+  body.pg-login .rail,
+  body.pg-lobby .games-list,
+  body.pg-lobby .rooms-wrap,
+  body.pg-ladder .card { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  body.pg-ladder table { min-width: 620px; }
+  body.pg-host .settings-modal { max-height: calc(100vh - 24px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+}
+
+/* ============================================================
+   GAME PAGES — locked viewport (no page scrolling / URL-bar jump)
+   ============================================================ */
+@media (max-width: 760px), (max-height: 520px) and (orientation: landscape) and (pointer: coarse) {
+
+  html.m-app { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  html.m-app body {
+    height: 100vh;
+    height: var(--app-h, 100vh);
+    min-height: 0 !important;
+    overflow: hidden !important;
+    display: flex;
+    flex-direction: column;
+    overscroll-behavior: none;
+    position: relative;
+  }
+  html.m-app.m-svh body { height: 100svh; height: var(--app-h, 100svh); }
+  html.m-app .err-box { top: env(safe-area-inset-top, 0px); }
+
+  /* ---------------- Hokm 4P + 2P : shared chrome ---------------- */
+  body.pg-hokm .brand-badge {
+    top: calc(env(safe-area-inset-top, 0px) + 4px); left: 6px;
+    padding: 3px 7px; font-size: 10px; gap: 4px; border-radius: 12px;
+  }
+  body.pg-hokm .brand-badge::before { display: none; }
+  body.pg-hokm .brand-badge > span:first-child { display: none; }
+  body.pg-hokm .back-room-btn,
+  body.pg-hokm .cancel-vote-btn { padding: 2px 7px; font-size: 10px; border-radius: 8px; }
+
+  body.pg-hokm .mode-hud {
+    top: calc(env(safe-area-inset-top, 0px) + 29px); right: 6px; left: 6px; max-width: none;
+    padding: 3px 6px; gap: 4px; border-radius: 10px;
+    flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none;
+  }
+  body.pg-hokm .mode-hud::-webkit-scrollbar { display: none; }
+  body.pg-hokm .mode-chip { font-size: 9.5px; padding: 1px 6px; flex: 0 0 auto; white-space: nowrap; }
+
+  body.pg-hokm .arena {
+    flex: 1 1 0%; min-height: 0; max-width: none; width: 100%; margin: 0; height: auto;
+    padding: calc(env(safe-area-inset-top, 0px) + 52px) 6px calc(env(safe-area-inset-bottom, 0px) + 4px);
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+    overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    box-sizing: border-box;
+  }
+  body.pg-hokm .arena > * { flex: 0 0 auto; }
+  body.pg-hokm .arena > .hand-wrap { margin-top: auto; }
+
+  /* player nodes */
+  body.pg-hokm .player-node { gap: 3px; }
+  body.pg-hokm .avatar-row { gap: 4px; flex-wrap: nowrap; }
+  body.pg-hokm .avatar-wrap, body.pg-hokm .avatar { width: 42px; height: 42px; }
+  body.pg-hokm .avatar { font-size: 14px; border-width: 2px; }
+  body.pg-hokm .crown { top: -14px; font-size: 14px; }
+  body.pg-hokm .tricks-badge { min-width: 19px; height: 19px; font-size: 10px; top: -4px; right: -7px; padding: 0 4px; }
+  body.pg-hokm .trump-tag { padding: 1px 6px; font-size: 9.5px; }
+  body.pg-hokm .score-chip { padding: 1px 6px; font-size: 9.5px; }
+  body.pg-hokm .team-won-text { display: none !important; }
+  body.pg-hokm .name-tag { padding: 1px 8px; font-size: 10.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.pg-hokm .chat-bubble { max-width: 160px; font-size: 11px; }
+
+  /* hand + chat (fixed heights => zero layout shift while playing) */
+  body.pg-hokm .hand-wrap { width: 100%; max-width: none; padding: 6px; gap: 4px; border-radius: 14px; box-sizing: border-box; }
+  body.pg-hokm .hand-scroll {
+    width: 100%; box-sizing: border-box; min-height: 86px;
+    padding: 8px 6px 4px; align-items: flex-end;
+    justify-content: flex-start; justify-content: safe flex-start;
+    overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none;
+  }
+  body.pg-hokm .hand-scroll::-webkit-scrollbar { display: none; }
+  body.pg-hokm .hand-scroll .p-card {
+    flex: 0 0 auto; width: 48px; height: 74px; margin-left: 0; margin-right: -8px;
+    padding: 3px 3px 2px; border-radius: 10px 5px 10px 5px; border-width: 1.5px;
+  }
+  body.pg-hokm .hand-scroll .p-card:first-child { margin-right: 0; }
+  body.pg-hokm .hand-scroll .p-card .top-rank { font-size: 9px; gap: 1px; }
+  body.pg-hokm .hand-scroll .p-card .suit-lbl { font-size: 7px; }
+  body.pg-hokm .hand-scroll .p-card .belly { height: 44px; font-size: 14px; border-radius: 999px 999px 10px 10px; }
+  body.pg-hokm .hand-scroll .p-card .suit-mid { font-size: 7px; padding: 0 3px; }
+  body.pg-hokm .hand-scroll .p-card.playable { transform: translateY(-4px); box-shadow: 0 0 0 2px #0b2847, 0 6px 12px rgba(0,0,0,.35); }
+  body.pg-hokm .hand-scroll .p-card.playable:hover { transform: translateY(-6px) scale(1.03); margin-right: -8px; }
+  body.pg-hokm .obs-note { font-size: 10px; padding: 4px 8px; }
+
+  body.pg-hokm .game-chat-bar { gap: 4px; padding: 5px 6px; border-radius: 10px; }
+  body.pg-hokm .game-chat-log {
+    height: 18px; min-height: 18px; max-height: 18px;
+    font-size: 10px; line-height: 16px; gap: 1px;
+    overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  body.pg-hokm .quick-chat-row {
+    flex-wrap: nowrap; gap: 4px; overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scrollbar-width: none;
+  }
+  body.pg-hokm .quick-chat-row::-webkit-scrollbar { display: none; }
+  body.pg-hokm .quick-chat-btn { flex: 0 0 auto; white-space: nowrap; padding: 1px 7px; font-size: 10px; }
+  body.pg-hokm .game-chat-form { gap: 4px; }
+  body.pg-hokm .game-chat-input { font-size: 16px !important; height: 32px; padding: 3px 8px; border-radius: 8px; min-width: 0; }
+  body.pg-hokm .game-chat-form button { flex: 0 0 auto; padding: 6px 10px; font-size: 11px; border-radius: 8px; }
+
+  /* modals */
+  body.pg-hokm .modal { padding: 8px; }
+  body.pg-hokm .modal-box {
+    max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px);
+    overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    padding: 12px; border-radius: 14px;
+  }
+  body.pg-hokm .modal-box.end-box { max-width: 100%; }
+  body.pg-hokm .end-title { font-size: 17px; }
+  body.pg-hokm .pick-row { min-height: 0; gap: 8px; margin: 8px 0 4px; }
+  body.pg-hokm .pick-row .p-card { width: 54px; height: 78px; }
+  body.pg-hokm .pick-row .p-card .belly { height: 46px; font-size: 16px; }
+  body.pg-hokm #draftModal .modal-box { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  body.pg-hokm .big-card-wrap .p-card { width: 64px; height: 92px; }
+  body.pg-hokm .big-card-wrap .p-card .belly { height: 56px; font-size: 19px; }
+  body.pg-hokm .suits { gap: 6px; margin-top: 8px; }
+  body.pg-hokm .suit-btn { padding: 9px 6px; font-size: 13px; border-radius: 10px; }
+  body.pg-hokm .suit-btn .sym { font-size: 16px; }
+  body.pg-hokm .modal-actions { gap: 6px; margin-top: 8px; }
+  body.pg-hokm .xp-table th, body.pg-hokm .xp-table td { padding: 4px 5px; font-size: 10px; }
+
+  /* ---------------- Hokm 4P specifics ---------------- */
+  body.pg-hokm4 .arena > .match-tricks-panel {
+    position: static; transform: none; left: auto; top: auto; z-index: auto;
+    width: 100%; max-width: 100%; order: 0; margin: 0; padding: 3px 4px; gap: 4px;
+    border-radius: 10px; box-shadow: none; flex-wrap: nowrap; justify-content: center; overflow: hidden;
+  }
+  body.pg-hokm4 .match-tricks-panel .match-tricks-head { display: none; }
+  body.pg-hokm4 .match-tricks-item {
+    padding: 2px 6px; font-size: 10px; gap: 3px; border-radius: 8px; box-shadow: none;
+    min-width: 0; flex: 0 1 auto;
+  }
+  body.pg-hokm4 .match-tricks-item strong { font-size: 11px; }
+  body.pg-hokm4 .match-tricks-item .mt-sym { font-size: 9px; flex: 0 0 auto; }
+  body.pg-hokm4 .match-tricks-item > span:not(.mt-sym) {
+    max-width: 44px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  body.pg-hokm4 .arena > .top-seat { order: 1; margin-top: auto; }
+  body.pg-hokm4 .arena > .mid-row { order: 2; }
+  body.pg-hokm4 .arena > .bot-seat { order: 3; }
+  body.pg-hokm4 .arena > .round-reveal-box { order: 8; }
+  body.pg-hokm4 .arena > .hand-wrap { order: 9; }
+
+  body.pg-hokm4 .mid-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; height: auto; width: 100%; }
+  body.pg-hokm4 .mid-row > .player-node:first-child { grid-column: 1; grid-row: 1; }
+  body.pg-hokm4 .mid-row > .player-node:last-child { grid-column: 2; grid-row: 1; }
+  body.pg-hokm4 .mid-row > .table-board { grid-column: 1 / -1; grid-row: 2; }
+
+  body.pg-hokm4 .table-board {
+    height: 146px; min-height: 0; width: 100%; max-width: 330px; margin: 0 auto;
+    padding: 3px 6px; border-width: 2px; border-radius: 73px;
+    box-shadow: inset 0 0 0 4px rgba(120,76,20,.42), inset 0 0 18px rgba(0,0,0,.55), 0 8px 20px rgba(0,0,0,.45);
+  }
+  body.pg-hokm4 .table-board::before { inset: 5px; border-radius: 68px; }
+  body.pg-hokm4 .table-board .p-card { width: 42px; height: 58px; padding: 2px 3px; border-radius: 9px 5px 9px 5px; border-width: 1.5px; }
+  body.pg-hokm4 .table-board .p-card .top-rank { font-size: 8.5px; gap: 1px; }
+  body.pg-hokm4 .table-board .p-card .suit-lbl { font-size: 7px; }
+  body.pg-hokm4 .table-board .p-card .belly { height: 32px; font-size: 12.5px; border-radius: 999px 999px 9px 9px; }
+  body.pg-hokm4 .table-board .p-card .suit-mid { font-size: 7px; padding: 0 3px; }
+  body.pg-hokm4 .slot-center {
+    font-size: 9px; padding: 2px 7px; line-height: 1.45; border-radius: 9px;
+    max-width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  body.pg-hokm4 .player-node.bot-seat.has-played { --push-y: 5px; }
+  body.pg-hokm4 .player-node.top-seat.has-played { --push-y: -5px; }
+  body.pg-hokm4 .mid-row .player-node:first-child.has-played { --push-x: -5px; }
+  body.pg-hokm4 .mid-row .player-node:last-child.has-played { --push-x: 5px; }
+
+  /* self timer floats beside the node instead of pushing the layout */
+  body.pg-hokm4 .bot-seat .timer-pill { padding: 1px 6px; font-size: 9.5px; gap: 3px; }
+  body.pg-hokm4 .bot-seat .timer-bar { width: 24px; height: 4px; }
+  body.pg-hokm4 .bot-seat .timer-pill.show {
+    position: absolute; top: 50%; right: calc(100% + 6px); transform: translateY(-50%); margin: 0;
+  }
+
+  /* end-of-hand remaining cards: bottom sheet overlay (never part of the flow) */
+  body.pg-hokm4 .round-reveal-box {
+    position: fixed; left: 6px; right: 6px; bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+    top: auto; width: auto; z-index: 470; margin: 0;
+    max-height: 46vh; max-height: 46svh; overflow-y: auto; overflow-x: hidden;
+    -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    padding: 7px 8px; border-radius: 14px; border: 1.5px solid rgba(232,190,90,.7);
+    background: linear-gradient(180deg, rgba(8,30,52,.98), rgba(5,18,34,.98));
+    box-shadow: 0 -12px 34px rgba(0,0,0,.6);
+  }
+  body.pg-hokm4 .round-reveal-title { font-size: 11px; margin-bottom: 3px; }
+  body.pg-hokm4 .round-reveal-row { flex-wrap: nowrap; gap: 4px; padding: 4px 0; justify-content: flex-start; align-items: center; }
+  body.pg-hokm4 .round-reveal-name {
+    min-width: 0; flex: 0 0 auto; font-size: 9.5px; max-width: 92px;
+    white-space: normal; line-height: 1.35; text-align: right;
+  }
+  body.pg-hokm4 .round-reveal-cards {
+    flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; gap: 3px;
+    overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    padding-bottom: 2px; scrollbar-width: none;
+  }
+  body.pg-hokm4 .round-reveal-cards::-webkit-scrollbar { display: none; }
+  body.pg-hokm4 .round-reveal-cards .p-card { flex: 0 0 auto; width: 32px; height: 46px; padding: 2px 3px; border-radius: 7px; border-width: 1.5px; }
+  body.pg-hokm4 .round-reveal-cards .p-card .top-rank { font-size: 8px; gap: 1px; }
+  body.pg-hokm4 .round-reveal-cards .p-card .suit-lbl { font-size: 6.5px; }
+  body.pg-hokm4 .round-reveal-cards .p-card .belly { height: 26px; font-size: 11px; }
+  body.pg-hokm4 .round-reveal-cards .p-card .suit-mid { display: none; }
+  body.pg-hokm4 .round-reveal-empty { font-size: 10px; }
+
+  /* ---------------- Hokm 2P specifics ---------------- */
+  body.pg-hokm2 .arena > .match-tricks-panel { order: 0; width: 100%; margin: 0; padding: 3px 5px; gap: 4px; border-radius: 10px; flex-wrap: nowrap; justify-content: center; overflow: hidden; }
+  body.pg-hokm2 .match-tricks-panel .match-tricks-head { display: none; }
+  body.pg-hokm2 .match-tricks-item { padding: 2px 7px; font-size: 10px; gap: 4px; border-radius: 8px; box-shadow: none; min-width: 0; flex: 0 1 auto; }
+  body.pg-hokm2 .match-tricks-item strong { font-size: 11px; }
+  body.pg-hokm2 .match-tricks-item > span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.pg-hokm2 .arena > #seatRowOpp { order: 1; margin-top: auto; }
+  body.pg-hokm2 .arena > .table-board { order: 2; }
+  body.pg-hokm2 .arena > #seatRowMe { order: 3; }
+  body.pg-hokm2 .arena > .hand-wrap { order: 5; }
+
+  body.pg-hokm2 .seat-row { width: 100%; flex-wrap: wrap; gap: 0; }
+  body.pg-hokm2 .seat-reveal {
+    flex-basis: 100%; margin: 3px 0 0; padding: 3px 6px; gap: 3px 6px; border-radius: 10px;
+    flex-wrap: nowrap; justify-content: flex-start; min-width: 0;
+  }
+  body.pg-hokm2 .seat-reveal .reveal-label { font-size: 9.5px; flex: 0 0 auto; }
+  body.pg-hokm2 .seat-reveal .revealed-cards {
+    flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; justify-content: flex-start; gap: 3px;
+    overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    padding-bottom: 1px; scrollbar-width: none;
+  }
+  body.pg-hokm2 .seat-reveal .revealed-cards::-webkit-scrollbar { display: none; }
+  body.pg-hokm2 .seat-reveal .revealed-cards .p-card { flex: 0 0 auto; width: 32px; height: 46px; padding: 2px 3px; border-radius: 7px; border-width: 1.5px; }
+  body.pg-hokm2 .seat-reveal .revealed-cards .p-card .top-rank { font-size: 8px; gap: 1px; }
+  body.pg-hokm2 .seat-reveal .revealed-cards .p-card .suit-lbl { font-size: 6.5px; }
+  body.pg-hokm2 .seat-reveal .revealed-cards .p-card .belly { height: 26px; font-size: 11px; }
+  body.pg-hokm2 .seat-reveal .revealed-cards .p-card .suit-mid { display: none; }
+  body.pg-hokm2 .seat-reveal .revealed-cards > span { font-size: 10px !important; }
+
+  body.pg-hokm2 .table-board {
+    min-height: 0; height: 146px; max-width: 336px; width: 100%; margin: 0 auto;
+    padding: 4px 10px; gap: 3px; border-width: 2px; border-radius: 28px;
+    box-shadow: inset 0 0 0 4px rgba(120,76,20,.42), inset 0 0 18px rgba(0,0,0,.55), 0 8px 20px rgba(0,0,0,.45);
+    grid-template-rows: 1fr auto 1fr;
+  }
+  body.pg-hokm2 .table-board::before { inset: 5px; border-radius: 22px; }
+  body.pg-hokm2 .slot-row { min-height: 0; gap: 6px; }
+  body.pg-hokm2 .slot-row.top-row { min-height: 0; }
+  body.pg-hokm2 .table-board .p-card { width: 40px; height: 56px; padding: 2px 3px; border-radius: 9px 5px 9px 5px; border-width: 1.5px; }
+  body.pg-hokm2 .table-board .p-card .top-rank { font-size: 8.5px; gap: 1px; }
+  body.pg-hokm2 .table-board .p-card .suit-lbl { font-size: 7px; }
+  body.pg-hokm2 .table-board .p-card .belly { height: 32px; font-size: 12.5px; border-radius: 999px 999px 9px 9px; }
+  body.pg-hokm2 .table-board .p-card .suit-mid { font-size: 7px; padding: 0 3px; }
+  body.pg-hokm2 .board-status {
+    font-size: 9.5px; padding: 2px 8px; border-radius: 9px; line-height: 1.5;
+    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  body.pg-hokm2 .timer-pill { padding: 1px 6px; font-size: 9.5px; gap: 3px; }
+  body.pg-hokm2 .timer-bar { width: 24px; height: 4px; }
+  body.pg-hokm2 .hand-head { font-size: 10px; gap: 4px; }
+  body.pg-hokm2 .hand-head .muted-dark { font-size: 9px; }
+  body.pg-hokm2 .last-draft { padding: 2px 6px; font-size: 9.5px; gap: 5px; border-radius: 9px; }
+  body.pg-hokm2 .last-draft .p-card { width: 28px; height: 40px; padding: 2px; border-radius: 6px; border-width: 1px; }
+  body.pg-hokm2 .last-draft .p-card .top-rank { font-size: 7px; gap: 1px; }
+  body.pg-hokm2 .last-draft .p-card .suit-lbl { font-size: 6px; }
+  body.pg-hokm2 .last-draft .p-card .belly { height: 22px; font-size: 10px; }
+  body.pg-hokm2 .last-draft .p-card .suit-mid { display: none; }
+
+  /* round-end reveal: drop redundant header rows so the reveals fit without page scroll */
+  body.pg-hokm2 .arena:has(.seat-reveal.show) .match-tricks-panel { display: none !important; }
+  body.pg-hokm2 .arena:has(.seat-reveal.show) .hand-head { display: none; }
+
+  /* ---------------- Backgammon / Minesweeper / TTT : shared ---------------- */
+  body.pg-bg #topbar, body.pg-ms #topbar, body.pg-ttt #topbar {
+    position: static; padding: calc(env(safe-area-inset-top, 0px) + 4px) 6px 4px;
+    gap: 3px 6px; flex-wrap: wrap; backdrop-filter: none;
+  }
+  body.pg-bg #topbar .brand, body.pg-ms #topbar .brand, body.pg-ttt #topbar .brand { gap: 4px; flex-wrap: wrap; }
+  body.pg-bg #topbar .logo, body.pg-ms #topbar .logo, body.pg-ttt #topbar .logo { font-size: 11px; padding: 2px 7px; }
+  body.pg-bg #topbar .pill, body.pg-ms #topbar .pill, body.pg-ttt #topbar .pill { font-size: 9.5px; padding: 2px 5px; }
+  body.pg-bg #topbar .top-actions, body.pg-ms #topbar .top-actions, body.pg-ttt #topbar .top-actions { gap: 4px; }
+  body.pg-bg #topbar button, body.pg-ms #topbar button, body.pg-ttt #topbar button { font-size: 10px; padding: 4px 7px; border-radius: 6px; }
+
+  body.pg-bg #stage, body.pg-ms #stage, body.pg-ttt #stage {
+    flex: 1 1 0%; min-height: 0; height: auto; max-width: none; width: 100%; margin: 0;
+    padding: 4px 6px calc(env(safe-area-inset-bottom, 0px) + 6px);
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    gap: 4px; flex-wrap: nowrap;
+    overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    box-sizing: border-box;
+  }
+  body.pg-bg #stage > *, body.pg-ms #stage > *, body.pg-ttt #stage > * { flex: 0 0 auto; }
+  body.pg-bg #boardCol, body.pg-ms #boardCol, body.pg-ttt #boardCol { flex: 0 0 auto; width: 100%; max-width: 560px; }
+
+  body.pg-bg #playersBar, body.pg-ms #playersBar, body.pg-ttt #playersBar { gap: 3px; margin-bottom: 4px; flex-wrap: nowrap; width: 100%; }
+  body.pg-bg .pchip, body.pg-ms .pchip, body.pg-ttt .pchip {
+    flex: 1 1 0; min-width: 0; padding: 3px 5px; border-radius: 9px; border-right-width: 3px;
+  }
+  body.pg-bg .pc-main, body.pg-ms .pc-main, body.pg-ttt .pc-main {
+    gap: 3px; flex-wrap: nowrap; overflow: hidden; font-size: 10.5px; white-space: nowrap;
+  }
+  body.pg-bg .pc-main > span, body.pg-ms .pc-main > span, body.pg-ttt .pc-main > span { flex: 0 0 auto; }
+  body.pg-bg .pc-name, body.pg-ttt .pc-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; }
+  body.pg-ms .pc-main > span:nth-child(2) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  body.pg-bg .pc-color { font-size: 8.5px; padding: 1px 4px; }
+  body.pg-bg .pc-sym, body.pg-ms .pc-sym, body.pg-ttt .pc-sym { font-size: 9.5px; padding: 0 4px; }
+  body.pg-bg .pc-tag, body.pg-ms .pc-tag, body.pg-ttt .pc-tag { font-size: 8.5px; padding: 0 4px; }
+  body.pg-ms .team-badge { font-size: 8.5px; padding: 0 4px; }
+  body.pg-ms .pc-score { font-size: 10.5px; }
+  body.pg-bg .pc-stats, body.pg-ms .pc-stats, body.pg-ttt .pc-stats {
+    font-size: 9px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5;
+  }
+
+  body.pg-bg #side, body.pg-ms #side, body.pg-ttt #side {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+    width: 100%; max-width: 560px; min-width: 0; flex: 0 0 auto; align-items: stretch; justify-content: stretch;
+    flex-wrap: nowrap;
+  }
+  body.pg-bg #side .panel, body.pg-ms #side .panel, body.pg-ttt #side .panel {
+    flex: none; min-width: 0; padding: 5px 6px; gap: 4px; border-radius: 10px;
+  }
+  body.pg-bg #side .panel h3, body.pg-ms #side .panel h3, body.pg-ttt #side .panel h3 { font-size: 10px; }
+  body.pg-ms #side > .panel:nth-child(3), body.pg-ttt #side > .panel:nth-child(3) { grid-column: 1 / -1; }
+
+  body.pg-bg #turn-indicator-wrap, body.pg-ms #turn-indicator-wrap, body.pg-ttt #turn-indicator-wrap { gap: 4px; }
+  body.pg-bg #turn-indicator, body.pg-ms #turn-indicator, body.pg-ttt #turn-indicator { font-size: 10.5px; padding: 4px 5px; border-radius: 8px; }
+  body.pg-bg #timerChip, body.pg-ms #timerChip, body.pg-ttt #timerChip { font-size: 10px; padding: 4px 5px; min-width: 50px; border-radius: 8px; }
+  body.pg-bg .timeout-line, body.pg-ms .timeout-line, body.pg-ttt .timeout-line { font-size: 9.5px; line-height: 1.6; }
+  body.pg-ms #side button, body.pg-ttt #side button { font-size: 10px; padding: 5px 6px; border-radius: 7px; }
+
+  /* full-screen scrollable result overlays instead of small in-board boxes */
+  body.pg-bg .overlay, body.pg-ms .overlay, body.pg-ttt .overlay {
+    position: fixed; inset: 0; z-index: 90; border-radius: 0; padding: 10px;
+    align-items: flex-start; justify-content: center; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    background: rgba(8,4,2,.86);
+  }
+  body.pg-bg .ov-card, body.pg-ms .ov-card, body.pg-ttt .ov-card {
+    width: 100%; max-width: 520px; max-height: none; margin: auto 0; padding: 12px; border-radius: 14px;
+  }
+  body.pg-bg .ov-title, body.pg-ms .ov-title, body.pg-ttt .ov-title { font-size: 16px; }
+  body.pg-bg #toast, body.pg-ms #toast, body.pg-ttt #toast { top: calc(env(safe-area-inset-top, 0px) + 54px); font-size: 11px; padding: 6px 10px; max-width: 92vw; }
+
+  /* ---------------- Backgammon ---------------- */
+  body.pg-bg #boardWrap { border-radius: 14px; }
+  body.pg-bg canvas#board { border-radius: 14px; }
+  body.pg-bg #statusBar { margin-top: 4px; padding: 4px 8px; font-size: 10.5px; line-height: 1.7; min-height: 0; border-radius: 8px; }
+  body.pg-bg #dice-visual { gap: 6px; }
+  body.pg-bg .dice { width: 34px; height: 34px; padding: 4px; gap: 1px; border-radius: 7px; }
+  body.pg-bg .pip { width: 6px; height: 6px; }
+  body.pg-bg #dice-output { font-size: 10px; }
+  body.pg-bg #btn-roll { font-size: 12px; padding: 6px 5px; border-radius: 8px; }
+  body.pg-bg #btn-double { font-size: 10.5px; padding: 4px 5px; border-radius: 8px; }
+  body.pg-bg #btn-vote-cancel { font-size: 10px; padding: 4px 5px; border-radius: 8px; }
+  body.pg-bg #trays { gap: 4px; }
+  body.pg-bg .tray { padding: 4px 3px; gap: 2px; border-radius: 9px; }
+  body.pg-bg .tray h3 { font-size: 8.5px; }
+  body.pg-bg .stone { width: 15px; height: 15px; }
+  body.pg-bg .count { font-size: 12px; }
+
+  /* ---------------- Minesweeper ---------------- */
+  body.pg-ms #boardWrap { padding: 5px; border-radius: 14px; }
+  body.pg-ms #gameboard { max-width: none !important; padding: 4px; gap: 1px; border-radius: 10px; }
+  body.pg-ms .mscell { border-radius: 3px; font-size: clamp(9px, 3.2vw, 16px); }
+  body.pg-ms #gameboard[data-cols="12"] .mscell { font-size: clamp(8px, 2.6vw, 14px); }
+  body.pg-ms #gameboard[data-cols="16"] .mscell { font-size: clamp(7px, 2vw, 12px); border-radius: 2px; }
+  body.pg-ms .mscell.flag { font-size: clamp(9px, 3vw, 15px); }
+  body.pg-ms #statusBar { font-size: 10.5px; margin-top: 4px; }
+
+  /* ---------------- Tic-Tac-Toe ---------------- */
+  body.pg-ttt #boardWrap { padding: 5px; border-radius: 14px; }
+  body.pg-ttt #gameboard { width: 100%; max-width: 320px; padding: 8px; border-radius: 14px; }
+  body.pg-ttt #gameboard[data-size="5"] { padding: 6px; }
+  body.pg-ttt #gameboard[data-size="7"] { padding: 5px; }
+  body.pg-ttt #statusBar { font-size: 10.5px; margin-top: 4px; }
+
+  /* ---------------- Quiz ---------------- */
+  body.pg-quiz .qz-header {
+    position: static; padding: calc(env(safe-area-inset-top, 0px) + 4px) 6px 4px; gap: 3px 6px;
+  }
+  body.pg-quiz .qz-brand, body.pg-quiz .qz-header-side { gap: 4px; }
+  body.pg-quiz .qz-logo { font-size: 11px; padding: 2px 7px; }
+  body.pg-quiz .qz-pill { font-size: 9.5px; padding: 2px 5px; }
+  body.pg-quiz .qz-timer { min-width: 56px; }
+  body.pg-quiz .qz-wrap {
+    flex: 1 1 0%; min-height: 0; width: 100%; max-width: none; margin: 0;
+    padding: 6px 6px calc(env(safe-area-inset-bottom, 0px) + 6px);
+    display: flex; flex-direction: column; gap: 6px; align-items: stretch;
+    overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    box-sizing: border-box;
+  }
+  body.pg-quiz .qz-wrap > * { flex: 0 0 auto; }
+  body.pg-quiz .qz-card { padding: 8px 9px; gap: 6px; border-radius: 12px; }
+  body.pg-quiz .qz-main { min-height: 0; }
+  body.pg-quiz .qz-qhead { gap: 4px; }
+  body.pg-quiz .qz-badge { font-size: 10px; padding: 2px 6px; }
+  body.pg-quiz .qz-qprogress { font-size: 11px; }
+  body.pg-quiz .qz-qtext { font-size: 14.5px; line-height: 1.75; padding: 8px 10px; min-height: 0; border-radius: 10px; }
+  body.pg-quiz .qz-options { gap: 6px; }
+  body.pg-quiz .qz-option { padding: 9px 10px; font-size: 13.5px; line-height: 1.5; border-radius: 10px; gap: 8px; }
+  body.pg-quiz .qz-option .idx { flex: 0 0 24px; height: 24px; font-size: 11px; }
+  body.pg-quiz .qz-qfoot { font-size: 11px; min-height: 0; line-height: 1.7; }
+  body.pg-quiz .qz-side { gap: 6px; }
+  body.pg-quiz .qz-wait { padding: 18px 8px; font-size: 12.5px; }
+  body.pg-quiz .qz-wait-icon { font-size: 30px; margin-bottom: 4px; }
+  body.pg-quiz .qz-wait-title { font-size: 16px; }
+  body.pg-quiz .qz-explain { font-size: 11.5px; padding: 8px 10px; line-height: 1.8; }
+  body.pg-quiz .qz-myresult { font-size: 12px; padding: 7px 9px; }
+  body.pg-quiz .qz-rrow { font-size: 11px; padding: 5px 8px; }
+  body.pg-quiz .qz-btn { padding: 8px 10px; font-size: 12px; }
+  body.pg-quiz .qz-btn.gold { padding: 10px 10px; font-size: 13px; }
+  body.pg-quiz .qz-rank-table th, body.pg-quiz .qz-rank-table td { padding: 6px 5px; font-size: 11px; }
+  body.pg-quiz .qz-end-title { font-size: 17px; }
+  body.pg-quiz .qz-end-sub { font-size: 12px; }
+  body.pg-quiz .qz-toast-wrap { bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
+  body.pg-quiz .qz-toast { font-size: 11.5px; padding: 7px 10px; }
+}
+
+/* extra-compact tier for short phones (e.g. 568–620px tall) */
+@media (max-height: 620px) and (max-width: 760px) {
+  body.pg-hokm4 .table-board { height: 132px; }
+  body.pg-hokm4 .table-board .p-card { width: 38px; height: 52px; }
+  body.pg-hokm4 .table-board .p-card .belly { height: 28px; font-size: 11.5px; }
+  body.pg-hokm4 .avatar-wrap, body.pg-hokm4 .avatar { width: 38px; height: 38px; }
+  body.pg-hokm2 .table-board { height: 134px; }
+  body.pg-hokm2 .table-board .p-card { width: 38px; height: 52px; }
+  body.pg-hokm2 .table-board .p-card .belly { height: 28px; font-size: 11.5px; }
+  body.pg-hokm .hand-scroll { min-height: 78px; padding: 6px 6px 4px; }
+  body.pg-hokm .hand-scroll .p-card { width: 44px; height: 68px; margin-right: -8px; }
+  body.pg-hokm .hand-scroll .p-card .belly { height: 39px; font-size: 13px; }
+  body.pg-ttt #gameboard { max-width: 250px; }
+  body.pg-ms #side .panel h3 { font-size: 9.5px; }
+}
+
+@media (max-height: 720px) and (min-height: 621px) and (max-width: 760px) {
+  body.pg-ttt #gameboard { max-width: 280px; }
+}

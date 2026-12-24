@@ -418,8 +418,10 @@
 })();
 </script>
 
+  <link rel="stylesheet" href="/mobile.css?v=117" />
+  <script src="/mobile.js?v=117" defer></script>
 </head>
-<body>
+<body class="pg-lobby">
   <header class="top-bar">
     <div class="brand-pack"><div class="logo">Advin Game</div></div>
     <div class="status-pack">
@@ -805,6 +807,13 @@
       var WS_BASE_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
 
       var ws = null, reconnectTimer = null, leavingPage = false;
+      var isLanClientPopup = false;
+      try {
+        isLanClientPopup = window.name === "AdvinLANGameWindow" || Boolean(window.opener && !window.opener.closed);
+      } catch(_) { isLanClientPopup = true; }
+      var logoutSignalAtLoad = "";
+      try { logoutSignalAtLoad = localStorage.getItem("advin_logout_signal") || ""; } catch(_) {}
+      var logoutClosing = false;
       var token = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
       if(token && !localStorage.getItem("mode_token")) localStorage.setItem("mode_token", token);
       var username = localStorage.getItem("advin_username") || localStorage.getItem("advin_user") || "";
@@ -856,7 +865,30 @@
         var pathEl = byId("selectedPathLabel");
         if(pathEl) pathEl.textContent = filterLabel;
       }
+      function closeClientOnLogout(){
+        if(logoutClosing) return;
+        logoutClosing = true;
+        leavingPage = true;
+        authFailed = true;
+        clearTimeout(reconnectTimer);
+        try{ if(ws) ws.close(); }catch(_){}
+        localStorage.removeItem("advin_lan_client_hb");
+        try{ clearInterval(lanHbTimer); }catch(_){}
+        var attempts = 0;
+        (function attemptClose(){
+          attempts++;
+          try{ window.close(); }catch(_){}
+          if(attempts < 12){
+            setTimeout(attemptClose, 120);
+          } else {
+            // Embedded browsers may refuse to close the popup; never leave a stale client open.
+            try{ document.documentElement.innerHTML = ""; }catch(_){}
+            try{ location.replace("about:blank"); }catch(_){}
+          }
+        })();
+      }
       function redirectLogin(){
+        if(isLanClientPopup || window.name === "AdvinLANGameWindow"){ closeClientOnLogout(); return; }
         localStorage.removeItem("mode_token");
         localStorage.removeItem("advin_token");
         localStorage.removeItem("advin_username");
@@ -1745,6 +1777,7 @@
           if(ev && ev.code === 4001){
             authFailed = true;
             leavingPage = true;
+            if(isLanClientPopup || logoutClosing || window.name === "AdvinLANGameWindow"){ closeClientOnLogout(); return; }
             alert("نشست این حساب پایان یافته است؛ دوباره وارد شوید.");
             redirectLogin();
             return;
@@ -2161,16 +2194,43 @@
       byId("ladderSortSelect").addEventListener("change", loadLadderModal);
 
       // Platform logout (from the login window) closes this client window too.
+      function onPlatformLogoutSignal(){
+        if(isLanClientPopup || window.name === "AdvinLANGameWindow"){ closeClientOnLogout(); return; }
+        leavingPage = true;
+        clearTimeout(reconnectTimer);
+        authFailed = true;
+        try{ if(ws) ws.close(); }catch(_){}
+        try{ window.close(); }catch(_){}
+        setTimeout(function(){ location.replace("/login.html"); }, 150);
+      }
       window.addEventListener("storage", function(e){
-        if(e && e.key === "advin_logout_signal"){
-          leavingPage = true;
-          clearTimeout(reconnectTimer);
-          authFailed = true;
-          try{ if(ws) ws.close(); }catch(_){}
-          try{ window.close(); }catch(_){}
-          setTimeout(function(){ location.replace("/login.html"); }, 150);
-        }
+        if(e && e.key === "advin_logout_signal"){ onPlatformLogoutSignal(); }
+        else if(e && (e.key === "mode_token" || e.key === "advin_token") && !e.newValue && isLanClientPopup){ closeClientOnLogout(); }
       });
+      try {
+        var authChannel = new BroadcastChannel("advin_auth");
+        authChannel.onmessage = function(ev){
+          if(ev && ev.data && ev.data.type === "logout"){ onPlatformLogoutSignal(); }
+        };
+      } catch(_){}
+      if(isLanClientPopup){
+        // Heartbeat lets the platform window find and close this popup by name
+        // even after the platform itself was refreshed (lost window handle).
+        try { localStorage.setItem("advin_lan_client_hb", String(Date.now())); } catch(_){}
+        var lanHbTimer = setInterval(function(){
+          if(logoutClosing) return;
+          try {
+            localStorage.setItem("advin_lan_client_hb", String(Date.now()));
+            var sig = localStorage.getItem("advin_logout_signal") || "";
+            var tk = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
+            if(sig !== logoutSignalAtLoad || (token && !tk)) closeClientOnLogout();
+          } catch(_){}
+        }, 1000);
+        window.addEventListener("pagehide", function(){
+          clearInterval(lanHbTimer);
+          try { localStorage.removeItem("advin_lan_client_hb"); } catch(_){}
+        });
+      }
       window.addEventListener("beforeunload", function(){
         leavingPage = true;
         clearTimeout(reconnectTimer);
