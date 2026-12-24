@@ -1,10 +1,11 @@
-/* aDvin — mobile viewport helper (v121)
+/* aDvin — mobile viewport helper (v121, v127: Hokm game-info button on desktop too)
    Pins the visible height of locked game pages to the real visual viewport,
    so the browser URL bar / on-screen keyboard never scroll or shift the game.
-   Also adds the mobile-only "اطلاعات بازی" button: on Hokm pages it moves the
-   HUD chips and the match-tricks strip into a dropdown panel, so the top of
-   the page stays clear for the board and seats. On Hokm 2P it also mirrors the
-   chosen trump next to the hakem's avatar (the 2P page only prints it in the HUD). */
+   Also adds the "اطلاعات بازی" button: on Hokm pages (2P + 4P, desktop + mobile)
+   it moves the HUD chips and the match-tricks strip into a dropdown panel, so
+   the game page itself stays clear for the board and seats. On Hokm 2P it also
+   mirrors the chosen trump next to the hakem's avatar (the 2P page only prints
+   it in the HUD). */
 (function () {
   var root = document.documentElement;
   var locked = root.classList.contains("m-app");
@@ -63,10 +64,10 @@
     document.addEventListener("focusout", function () { setTimeout(sync, 150); }, true);
   }
 
-  /* Hokm (4P + 2P): on phones the top HUD chips and the match-tricks strip at the
-     top of the arena are moved into a fixed "اطلاعات بازی" dropdown toggled by a
-     small button. The moved elements are kept live by the game client, so the
-     dropdown always shows current state. */
+  /* Hokm (4P + 2P): the top HUD chips and the match-tricks strip are moved
+     into a fixed "اطلاعات بازی" dropdown toggled by a small button, on desktop
+     as well as phones. The moved elements are kept live by the game client, so
+     the dropdown always shows current state. */
   var body = document.body;
   var hud = document.getElementById("modeHud");
   if (body && hud && body.classList.contains("pg-hokm")) {
@@ -75,20 +76,9 @@
     panel.className = "m-info-panel";
     body.appendChild(panel);
     var tricks = document.getElementById("matchTricksPanel");
-    var hudHome = hud.parentNode, hudNext = hud.nextSibling;
-    var tricksHome = tricks ? tricks.parentNode : null, tricksNext = tricks ? tricks.nextSibling : null;
-    var placed = false;
-    var place = function (on) {
-      if (on === placed) return;
-      placed = on;
-      if (on) {
-        panel.appendChild(hud);
-        if (tricks) panel.appendChild(tricks);
-      } else {
-        hudHome.insertBefore(hud, hudNext);
-        if (tricks && tricksHome) tricksHome.insertBefore(tricks, tricksNext);
-      }
-    };
+    panel.appendChild(hud);
+    if (tricks) panel.appendChild(tricks);
+    root.classList.add("m-info-on");
     var btn = document.createElement("button");
     btn.type = "button";
     btn.id = "mInfoBtn";
@@ -102,17 +92,6 @@
       else root.classList.remove("m-info-open");
       btn.setAttribute("aria-expanded", on ? "true" : "false");
     };
-    var syncPlace = function () {
-      var on = mobile();
-      place(on);
-      if (!on && root.classList.contains("m-info-open")) setOpen(false);
-    };
-    syncPlace();
-    window.addEventListener("resize", syncPlace);
-    if (mq) {
-      if (mq.addEventListener) mq.addEventListener("change", syncPlace);
-      else if (mq.addListener) mq.addListener(syncPlace);
-    }
     btn.addEventListener("click", function (e) {
       e.stopPropagation();
       setOpen(!root.classList.contains("m-info-open"));
@@ -123,15 +102,18 @@
       if (panel.contains(e.target)) return;
       setOpen(false);
     });
+    document.addEventListener("keydown", function (e) {
+      if ((e.key === "Escape" || e.key === "Esc") && root.classList.contains("m-info-open")) setOpen(false);
+    });
 
     /* Hokm 2P: mirror the chosen trump (HUD chip "حکم: ♦ خشت") as a tag next to
-       the hakem's avatar, shown only on phones. */
+       the hakem's avatar (the 2P page only prints it in the HUD). */
     if (body.classList.contains("pg-hokm2")) {
       var trumpTag = null;
       var syncTrump = function () {
         var chip = document.querySelector("#modeHud .mode-chip.active-trump");
         var txt = chip ? chip.textContent.replace(/\s+/g, " ").trim().replace(/^حکم:\s*/, "") : "";
-        var hak = txt && mobile() ? document.querySelector(".player-node.hakem .avatar-row") : null;
+        var hak = txt ? document.querySelector(".player-node.hakem .avatar-row") : null;
         if (!hak) {
           if (trumpTag && trumpTag.parentNode) trumpTag.parentNode.removeChild(trumpTag);
           return;
@@ -152,11 +134,6 @@
         mo.observe(hud, { childList: true });
         var nodes = document.querySelectorAll(".player-node");
         for (var ni = 0; ni < nodes.length; ni++) mo.observe(nodes[ni], { attributes: true, attributeFilter: ["class"] });
-      }
-      window.addEventListener("resize", syncTrump);
-      if (mq) {
-        if (mq.addEventListener) mq.addEventListener("change", syncTrump);
-        else if (mq.addListener) mq.addListener(syncTrump);
       }
     }
   }

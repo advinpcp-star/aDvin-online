@@ -1926,7 +1926,14 @@ function revokeUserSessions(username) {
   const userKey = normalizeUserKey(username);
   if (!userKey) return;
   for (const [token, session] of sessions.entries()) {
-    if (normalizeUserKey(session.username) === userKey) sessions.delete(token);
+    if (normalizeUserKey(session.username) === userKey) {
+      sessions.delete(token);
+      const pendingClose = pendingCloseLogouts.get(token);
+      if (pendingClose) clearTimeout(pendingClose);
+      pendingCloseLogouts.delete(token);
+      platformLivePages.delete(token);
+      platformClosedPages.delete(token);
+    }
   }
   if (!wss) return;
   for (const client of wss.clients) {
@@ -1950,6 +1957,79 @@ function touchSessionsForUser(username, now = Date.now()) {
   for (const session of sessions.values()) {
     if (session && normalizeUserKey(session.username) === userKey) session.lastSeenAt = now;
   }
+}
+
+// Closing the platform page (login.html) must log the account out right away.
+// pagehide fires for a tab close as well as for a refresh, so the page only
+// reports the close with a beacon and the server revokes the session after a
+// short grace period. A reload of the same tab re-validates /api/me with the
+// resume header inside that window (with a fresh page id), which cancels the
+// pending logout; a closed tab never does.
+const CLOSE_LOGOUT_GRACE_MS = 1500;
+const pendingCloseLogouts = new Map(); // token -> timer
+const platformLivePages = new Map(); // token -> page id currently showing the platform
+const platformClosedPages = new Map(); // token -> page id whose close beacon is pending
+
+function cancelPendingCloseLogout(token) {
+  const key = String(token || "").trim();
+  const timer = pendingCloseLogouts.get(key);
+  if (!timer) return;
+  clearTimeout(timer);
+  pendingCloseLogouts.delete(key);
+}
+
+function markPlatformPageLive(token, pageId) {
+  const key = String(token || "").trim();
+  if (!key || !sessions.has(key)) return;
+  const page = String(pageId || "").trim();
+  // A page instance that already reported its close (e.g. a late /api/session/live
+  // racing the beacon while it unloads) must not cancel its own close-logout.
+  if (page && platformClosedPages.get(key) === page) return;
+  cancelPendingCloseLogout(key);
+  if (page) {
+    platformLivePages.set(key, page);
+    platformClosedPages.delete(key);
+  }
+}
+
+function scheduleCloseLogout(token, pageId) {
+  const key = String(token || "").trim();
+  if (!key || !sessions.has(key)) return;
+  const page = String(pageId || "").trim();
+  const livePage = platformLivePages.get(key);
+  // A beacon from a superseded page instance (it raced with the resume of a
+  // refreshed tab) must not log the account out.
+  if (page && livePage && page !== livePage) return;
+  if (page) platformClosedPages.set(key, page);
+  platformLivePages.delete(key);
+  cancelPendingCloseLogout(key);
+  const timer = setTimeout(() => runCloseLogout(key), CLOSE_LOGOUT_GRACE_MS);
+  if (timer.unref) timer.unref();
+  pendingCloseLogouts.set(key, timer);
+}
+
+function runCloseLogout(token) {
+  pendingCloseLogouts.delete(token);
+  platformLivePages.delete(token);
+  platformClosedPages.delete(token);
+  const sess = sessions.get(token);
+  if (!sess || !sess.username) return;
+  const userKey = normalizeUserKey(sess.username);
+  // A newer login always wins over a close beacon from an older tab.
+  for (const [otherToken, otherSession] of sessions.entries()) {
+    if (otherToken === token || !otherSession) continue;
+    if (normalizeUserKey(otherSession.username) === userKey && (otherSession.createdAt || 0) > (sess.createdAt || 0)) return;
+  }
+  revokeUserSessions(sess.username);
+  touchSessionsForUser(sess.username, 0);
+  socialPresence.delete(userKey);
+  try {
+    const store = loadSocialStore();
+    if (store.presence && store.presence[userKey]) {
+      delete store.presence[userKey];
+      saveSocialStore(store);
+    }
+  } catch {}
 }
 
 function sendJson(res, statusCode, payload) {
@@ -4385,6 +4465,10 @@ async function _handleApiRouteInner(req, res, urlPath) {
     if (ban) {
       return sendJson(res, 403, { error: formatBanMessageFa(ban) });
     }
+    // Reload of the platform tab: cancels the close-logout its pagehide scheduled.
+    if (String(req.headers["x-advin-resume"] || "") === "1") {
+      markPlatformPageLive(token, req.headers["x-advin-page"]);
+    }
     flushOnlinePoints(wss, Date.now());
     const store = loadUsersStore();
     const user = store.users?.[normalizeUserKey(sess.username)];
@@ -4556,6 +4640,30 @@ async function _handleApiRouteInner(req, res, urlPath) {
       }
       sessions.delete(token);
     }
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // Platform page (login.html) lifecycle: /api/session/live registers the page
+  // instance that is currently showing the platform, /api/session/close is the
+  // unload beacon that schedules the account logout (cancelled if the same tab
+  // reloads and resumes via /api/me with X-Advin-Resume).
+  if (urlPath === "/api/session/live") {
+    const token = getBearerToken(req);
+    const sess = token ? sessions.get(token) : null;
+    if (!sess || !sess.username) {
+      return sendJson(res, 401, { error: "نشست معتبر نیست." });
+    }
+    let liveBody = {};
+    try { liveBody = await readJsonBody(req, 4096); } catch {}
+    markPlatformPageLive(token, liveBody?.pageId);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (urlPath === "/api/session/close") {
+    let closeBody = {};
+    try { closeBody = await readJsonBody(req, 4096); } catch {}
+    const token = String(closeBody?.token || getBearerToken(req) || "").trim();
+    if (token) scheduleCloseLogout(token, closeBody?.pageId);
     return sendJson(res, 200, { ok: true });
   }
 

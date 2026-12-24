@@ -1782,6 +1782,16 @@
     let authChannel = null;
     try { authChannel = new BroadcastChannel("advin_auth"); } catch (_) { authChannel = null; }
 
+    // Identifies this page instance to the server: pagehide reports the close
+    // with it, while a reload registers a fresh id and cancels the pending
+    // close-logout (see /api/session/close, /api/session/live, /api/me).
+    const PLATFORM_PAGE_ID = (function () {
+      try {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      } catch (_) {}
+      return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    })();
+
     function closeLanClientWindow() {
       let hadHandle = false;
       try {
@@ -1844,9 +1854,10 @@
       try { localStorage.setItem("advin_logout_signal", String(Date.now())); } catch (_) {}
     }
 
-    async function api(url, body, method = "POST") {
+    async function api(url, body, method = "POST", extraHeaders = null) {
       const resolvedMethod = String(method || (body == null ? "GET" : "POST")).toUpperCase();
       const headers = { "Content-Type": "application/json" };
+      if (extraHeaders) Object.assign(headers, extraHeaders);
       const tok = localStorage.getItem(TOKEN_KEY);
       if (tok) headers["Authorization"] = "Bearer " + tok;
       const res = await fetch(url, {
@@ -1867,8 +1878,15 @@
       return { ok: res.ok, status: res.status, data };
     }
 
+    function registerPlatformPage() {
+      const tok = localStorage.getItem(TOKEN_KEY) || "";
+      if (!tok) return;
+      api("/api/session/live", { pageId: PLATFORM_PAGE_ID }, "POST").catch(() => {});
+    }
+
     function openClient(username) {
       persistSession(localStorage.getItem(TOKEN_KEY) || "", username);
+      registerPlatformPage();
       $("authStage").classList.add("hidden");
       $("clientStage").classList.remove("hidden");
       $("meName").textContent = username;
@@ -2116,9 +2134,38 @@
       };
     }
 
-    // Refresh / tab close must NOT log the account out. The server treats a
-    // closed tab as offline once the presence poll stops, so no unload call is
-    // needed here (and none that could race with a page refresh).
+    // Closing the platform page must log the account out right away. Unload
+    // events (pagehide on tab close, plus beforeunload for browsers that fire
+    // it) cannot tell a close from a refresh, so the page only reports the
+    // close once (sendBeacon survives the unload) and the server logs the
+    // account out after a short grace period; a refresh of this tab
+    // re-validates /api/me with the resume header inside that window and
+    // cancels the pending logout.
+    let platformCloseSent = false;
+    function reportPlatformClose() {
+      if (platformCloseSent) return;
+      const tok = localStorage.getItem(TOKEN_KEY) || "";
+      if (!tok) return;
+      platformCloseSent = true;
+      try {
+        if (pollTimer) clearInterval(pollTimer);
+        if (profileLevelTimer) clearInterval(profileLevelTimer);
+      } catch (_) {}
+      const payload = JSON.stringify({ token: tok, pageId: PLATFORM_PAGE_ID });
+      try {
+        if (navigator.sendBeacon && navigator.sendBeacon("/api/session/close", new Blob([payload], { type: "application/json" }))) return;
+      } catch (_) {}
+      try {
+        fetch("/api/session/close", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true, cache: "no-store" }).catch(() => {});
+      } catch (_) {}
+    }
+    window.addEventListener("pagehide", (ev) => {
+      if (ev && ev.persisted) return;
+      reportPlatformClose();
+    });
+    window.addEventListener("beforeunload", () => {
+      reportPlatformClose();
+    });
 
     $("railFriends").onclick = () => {
       $("railFriends").classList.add("active");
@@ -3993,6 +4040,13 @@
     })();
 
     (async function restoreSession() {
+      // A reload of the same platform tab keeps sessionStorage, a brand-new tab
+      // does not: only the reload cancels the close-logout scheduled on pagehide.
+      let sameTab = false;
+      try {
+        sameTab = sessionStorage.getItem("advin_platform_tab") === "1";
+        sessionStorage.setItem("advin_platform_tab", "1");
+      } catch (_) {}
       const token = localStorage.getItem(TOKEN_KEY) || localStorage.getItem("mode_token") || "";
       const username = localStorage.getItem(USER_KEY) || localStorage.getItem("advin_username") || "";
       if (!token || !username) return;
@@ -4001,7 +4055,8 @@
       localStorage.setItem(TOKEN_KEY, token);
       localStorage.setItem(USER_KEY, username);
       try {
-        const { ok, data } = await api("/api/me", null, "GET");
+        const resumeHeaders = sameTab ? { "X-Advin-Resume": "1", "X-Advin-Page": PLATFORM_PAGE_ID } : null;
+        const { ok, data } = await api("/api/me", null, "GET", resumeHeaders);
         if (!ok) {
           clearStoredSession();
           return;
