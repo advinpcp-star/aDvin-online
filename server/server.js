@@ -247,6 +247,10 @@ const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
 const LADDER_GAMES = ["all", "hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper"];
+// Minesweeper keeps three independent ladders, one per play mode.
+const MS_LADDER_MODES = ["2p", "ffa4", "team2v2"];
+// Independent game level/XP per game; legacy user.level/user.xp belong to Hokm 4P only.
+const GAME_LEVEL_GAMES = ["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper"];
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -984,6 +988,138 @@ function applyXpGain(level, xp, deltaXp) {
   };
 }
 
+function normalizeGameLevelGame(game) {
+  const g = String(game || "").trim().toLowerCase();
+  if (GAME_LEVEL_GAMES.includes(g)) return g;
+  const mapped = normalizeLadderGame(g);
+  return mapped === "all" ? "hokm" : mapped;
+}
+
+function ensureUserGameLevels(user) {
+  if (!user || typeof user !== "object") {
+    const fallback = {};
+    for (const g of GAME_LEVEL_GAMES) fallback[g] = { level: 1, xp: 0 };
+    return fallback;
+  }
+  if (!user.gameLevels || typeof user.gameLevels !== "object") user.gameLevels = {};
+  const gl = user.gameLevels;
+  // Hokm 4P inherits the legacy global level/xp of existing accounts once.
+  if (!gl.hokm || typeof gl.hokm !== "object") {
+    gl.hokm = { level: clampRoomLevel(user.level, 1), xp: Math.max(0, Number(user.xp) || 0) };
+  } else {
+    gl.hokm.level = clampRoomLevel(gl.hokm.level, 1);
+    gl.hokm.xp = Math.max(0, Math.floor(Number(gl.hokm.xp) || 0));
+  }
+  for (const g of GAME_LEVEL_GAMES) {
+    if (g === "hokm") continue;
+    if (!gl[g] || typeof gl[g] !== "object") {
+      gl[g] = { level: 1, xp: 0 };
+    } else {
+      gl[g].level = clampRoomLevel(gl[g].level, 1);
+      gl[g].xp = Math.max(0, Math.floor(Number(gl[g].xp) || 0));
+    }
+  }
+  // Legacy fields stay mirrored to Hokm 4P for older endpoints and Postgres.
+  user.level = gl.hokm.level;
+  user.xp = gl.hokm.xp;
+  return gl;
+}
+
+function getGameLevelInfo(user, game = "hokm") {
+  const g = normalizeGameLevelGame(game);
+  const gl = ensureUserGameLevels(user);
+  const level = clampRoomLevel(gl[g].level, 1);
+  const xp = Math.max(0, Number(gl[g].xp) || 0);
+  return { level, xp, nextLevelXp: getXpNeededForLevel(level), xpPct: computeXpPct(level, xp) };
+}
+
+function applyGameXpGain(user, game, deltaXp) {
+  const g = normalizeGameLevelGame(game);
+  const gl = ensureUserGameLevels(user);
+  const updated = applyXpGain(gl[g].level, gl[g].xp, deltaXp);
+  gl[g].level = updated.level;
+  gl[g].xp = updated.xp;
+  if (g === "hokm") {
+    user.level = updated.level;
+    user.xp = updated.xp;
+  }
+  return updated;
+}
+
+// Lets the legacy game engines keep reading/writing user.level and user.xp
+// while each engine's level/XP is actually stored under user.gameLevels[game].
+function createGameScopedUsersStore(realStore, game) {
+  const g = normalizeGameLevelGame(game);
+  const rawUsers = realStore && realStore.users && typeof realStore.users === "object" ? realStore.users : {};
+  const wrapUser = (u) => {
+    if (!u || typeof u !== "object") return u;
+    return new Proxy(u, {
+      get(target, prop) {
+        if (prop === "level") return ensureUserGameLevels(target)[g].level;
+        if (prop === "xp") return ensureUserGameLevels(target)[g].xp;
+        return target[prop];
+      },
+      set(target, prop, value) {
+        if (prop === "level") {
+          ensureUserGameLevels(target)[g].level = clampRoomLevel(value, 1);
+          return true;
+        }
+        if (prop === "xp") {
+          ensureUserGameLevels(target)[g].xp = Math.max(0, Math.floor(Number(value) || 0));
+          return true;
+        }
+        target[prop] = value;
+        return true;
+      },
+    });
+  };
+  const usersProxy = new Proxy(rawUsers, {
+    get(target, prop) {
+      if (typeof prop === "symbol") return target[prop];
+      const v = target[prop];
+      if (v && typeof v === "object") return wrapUser(v);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+    set(target, prop, value) {
+      target[prop] = value;
+      return true;
+    },
+    has(target, prop) {
+      return prop in target;
+    },
+    ownKeys(target) {
+      return Reflect.ownKeys(target);
+    },
+    getOwnPropertyDescriptor(target, prop) {
+      return Reflect.getOwnPropertyDescriptor(target, prop);
+    },
+    deleteProperty(target, prop) {
+      delete target[prop];
+      return true;
+    },
+  });
+  return new Proxy(realStore || {}, {
+    get(target, prop) {
+      if (prop === "users") return usersProxy;
+      if (prop === "__realStore") return target;
+      return target[prop];
+    },
+    set(target, prop, value) {
+      if (prop === "users") return true;
+      target[prop] = value;
+      return true;
+    },
+  });
+}
+
+function createEngineDepsWithGameLevel(game, baseDeps) {
+  return {
+    ...baseDeps,
+    loadUsersStore: () => createGameScopedUsersStore(loadUsersStore(), game),
+    saveUsersStore: (store) => saveUsersStore(store && store.__realStore ? store.__realStore : store),
+  };
+}
+
 function initDefaultRooms() {
   loadLobbyConfig();
   loadModerationState();
@@ -1043,7 +1179,18 @@ function ensureUserGameLadders(user) {
       quiz: createDefaultLadderEntry(),
       backgammon: createDefaultLadderEntry(),
       ttt: createDefaultLadderEntry(),
-      minesweeper: { points: 1000, wins: 0, losses: 0, season: 1, ai: { wins: 0, losses: 0 } },
+      minesweeper: {
+        points: 1000,
+        wins: 0,
+        losses: 0,
+        season: 1,
+        ai: { wins: 0, losses: 0 },
+        modes: {
+          "2p": createDefaultLadderEntry(),
+          ffa4: createDefaultLadderEntry(),
+          team2v2: createDefaultLadderEntry(),
+        },
+      },
     };
   }
   const basePoints = Number.isFinite(Number(user.ladderPoints)) ? Number(user.ladderPoints) : 1000;
@@ -1140,14 +1287,31 @@ function ensureUserGameLadders(user) {
     wins: Math.max(0, Number(msAiStats.wins) || 0),
     losses: Math.max(0, Number(msAiStats.losses) || 0),
   };
+  // Independent ladder per minesweeper mode: 2p, ffa4 (4-player), team2v2.
+  const rawMsModes =
+    user.gameLadders.minesweeper.modes && typeof user.gameLadders.minesweeper.modes === "object"
+      ? user.gameLadders.minesweeper.modes
+      : {};
+  const msModes = {};
+  for (const mk of MS_LADDER_MODES) {
+    const raw = rawMsModes[mk] && typeof rawMsModes[mk] === "object" ? rawMsModes[mk] : {};
+    msModes[mk] = {
+      points: Number.isFinite(Number(raw.points)) ? Number(raw.points) : 1000,
+      wins: Math.max(0, Number(raw.wins) || 0),
+      losses: Math.max(0, Number(raw.losses) || 0),
+      season: Math.max(1, Number(raw.season) || 1),
+    };
+  }
+  user.gameLadders.minesweeper.modes = msModes;
   return user.gameLadders;
 }
 
 function computeUserScores(user, game = "hokm") {
   const g = normalizeLadderGame(game);
   const ladders = ensureUserGameLadders(user);
-  const level = clampRoomLevel(user?.level, 1);
-  const xp = Math.max(0, Number(user?.xp) || 0);
+  const levelInfo = getGameLevelInfo(user, g === "all" ? "hokm" : g);
+  const level = levelInfo.level;
+  const xp = levelInfo.xp;
   const onlineMinutes = Math.max(0, Number(user?.onlinePoints) || 0);
   const onlineSeconds = onlineMinutes * 60;
 
@@ -1241,6 +1405,7 @@ async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsT
     for (const user of Object.values(store.users || {})) {
       if (!user) continue;
       if (singleMode && normalizeUserKey(user.username) !== singleKey) continue;
+      ensureUserGameLevels(user);
       const ladders = ensureUserGameLadders(user);
       const prev = ladders[targetGame] || { points: 1000, wins: 0, losses: 0, season: 1 };
       snapshot.push({
@@ -1279,6 +1444,16 @@ async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsT
           wins: Math.max(0, Number(prevAi.wins) || 0),
           losses: Math.max(0, Number(prevAi.losses) || 0),
         };
+        // Resetting the minesweeper ladder resets all three per-mode ladders too.
+        ladders[targetGame].modes = {};
+        for (const mk of MS_LADDER_MODES) {
+          ladders[targetGame].modes[mk] = {
+            points: targetPoints,
+            wins: 0,
+            losses: 0,
+            season: nextSeason,
+          };
+        }
       }
       if (targetGame === "hokm") {
         user.ladderPoints = ladders[targetGame].points;
@@ -1347,6 +1522,7 @@ function normalizeUsersStore(parsed) {
     u.wins = Math.max(0, Number(u.wins) || 0);
     u.losses = Math.max(0, Number(u.losses) || 0);
     ensureUserGameLadders(u);
+    ensureUserGameLevels(u);
     if (!Array.isArray(u.matchHistory)) u.matchHistory = [];
   }
 
@@ -1382,7 +1558,9 @@ function ensureUsersStore() {
           !Number.isInteger(u.uid) ||
           u.uid < 1 ||
           typeof u.onlinePoints !== "number" ||
-          typeof u.ladderPoints !== "number"
+          typeof u.ladderPoints !== "number" ||
+          !u.gameLevels ||
+          typeof u.gameLevels !== "object"
       );
     usersStoreCache = { sig: "", store: normalized, loaded: true };
     if (hadMissing) {
@@ -1425,19 +1603,41 @@ function isAdminUser(username) {
   return ADMIN_USERS.has(normalizeUserKey(username));
 }
 
-function buildUserProfile(user) {
-  const level = clampRoomLevel(user?.level, 1);
-  const xp = Math.max(0, Number(user?.xp) || 0);
-  const nextLevelXp = getXpNeededForLevel(level);
-  const xpPct = computeXpPct(level, xp);
+function buildUserProfile(user, game = "hokm") {
+  const primaryInfo = getGameLevelInfo(user, game);
+  const level = primaryInfo.level;
+  const xp = primaryInfo.xp;
+  const nextLevelXp = primaryInfo.nextLevelXp;
+  const xpPct = primaryInfo.xpPct;
   const onlinePoints = Math.max(0, Number(user?.onlinePoints) || 0);
   const ladders = ensureUserGameLadders(user);
+  const gameLevels = {};
+  const levelsByGame = {};
+  for (const g of GAME_LEVEL_GAMES) {
+    gameLevels[g] = getGameLevelInfo(user, g);
+    levelsByGame[g] = gameLevels[g].level;
+  }
   const hokmPoints = Number.isFinite(Number(ladders.hokm.points)) ? Number(ladders.hokm.points) : 1000;
   const hokm2Points = Number.isFinite(Number(ladders.hokm2.points)) ? Number(ladders.hokm2.points) : 1000;
   const quizPoints = Number.isFinite(Number(ladders.quiz.points)) ? Number(ladders.quiz.points) : 1000;
   const backgammonPoints = Number.isFinite(Number(ladders.backgammon.points)) ? Number(ladders.backgammon.points) : 1000;
   const tttPoints = Number.isFinite(Number(ladders.ttt.points)) ? Number(ladders.ttt.points) : 1000;
   const msPoints = Number.isFinite(Number(ladders.minesweeper.points)) ? Number(ladders.minesweeper.points) : 1000;
+  const msModeEntry = (mk) => {
+    const src = ladders.minesweeper.modes && typeof ladders.minesweeper.modes === "object" ? ladders.minesweeper.modes[mk] : null;
+    const e = src && typeof src === "object" ? src : {};
+    return {
+      points: Number.isFinite(Number(e.points)) ? Number(e.points) : 1000,
+      wins: Math.max(0, Number(e.wins) || 0),
+      losses: Math.max(0, Number(e.losses) || 0),
+      season: Math.max(1, Number(e.season) || 1),
+    };
+  };
+  const msModeLadders = {
+    "2p": msModeEntry("2p"),
+    ffa4: msModeEntry("ffa4"),
+    team2v2: msModeEntry("team2v2"),
+  };
   return {
     level,
     xp,
@@ -1450,6 +1650,10 @@ function buildUserProfile(user) {
     ladderPointsBackgammon: backgammonPoints,
     ladderPointsTtt: tttPoints,
     ladderPointsMinesweeper: msPoints,
+    ladderPointsMinesweeper2p: msModeLadders["2p"].points,
+    ladderPointsMinesweeper4p: msModeLadders.ffa4.points,
+    ladderPointsMinesweeperTeam: msModeLadders.team2v2.points,
+    msModeLadders,
     tttStats: {
       wins: Number(ladders.ttt.wins) || 0,
       losses: Number(ladders.ttt.losses) || 0,
@@ -1476,6 +1680,8 @@ function buildUserProfile(user) {
       ttt: tttPoints,
       minesweeper: msPoints,
     },
+    gameLevels,
+    levelsByGame,
   };
 }
 
@@ -1752,12 +1958,10 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
       const user = store.users?.[key];
 
       if (user) {
-        const updated = applyXpGain(user.level, user.xp, deltaXp);
         const ladders = ensureUserGameLadders(user);
-        // Each game mode has its own ladder: hokm2 matches never touch the 4P ladder.
+        // Each game mode has its own ladder and its own level/XP: hokm2 never touches the 4P level.
         const modeLadder = isHokm2 ? ladders.hokm2 : ladders.hokm;
-        user.level = updated.level;
-        user.xp = updated.xp;
+        const updated = applyGameXpGain(user, isHokm2 ? "hokm2" : "hokm", deltaXp);
         if (ladderApplied) {
           modeLadder.points = (Number(modeLadder.points) || 1000) + ladderDelta;
           modeLadder.wins = (Number(modeLadder.wins) || 0) + (isWinner ? 1 : 0);
@@ -1773,8 +1977,8 @@ async function awardMatchXpToSeats(match, winnerTeam, isKot) {
           pgUpserts.push({
             username: user.username,
             uid: user.uid ?? null,
-            level: user.level,
-            xp: user.xp,
+            level: updated.level,
+            xp: updated.xp,
             ladderPoints: ladders.hokm.points,
             wins: ladders.hokm.wins,
             losses: ladders.hokm.losses,
@@ -2213,10 +2417,20 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       const mute = getActiveMute(u.username);
       const allRoomsBan = getActiveAllRoomsBan(u.username);
       const userLadders = ensureUserGameLadders(u);
+      const userLevels = ensureUserGameLevels(u);
       return {
         username: u.username,
         uid: u.uid ?? null,
-        level: clampRoomLevel(u.level, 1),
+        level: clampRoomLevel(userLevels.hokm.level, 1),
+        xp: Math.max(0, Number(userLevels.hokm.xp) || 0),
+        levels: {
+          hokm: clampRoomLevel(userLevels.hokm.level, 1),
+          hokm2: clampRoomLevel(userLevels.hokm2.level, 1),
+          quiz: clampRoomLevel(userLevels.quiz.level, 1),
+          backgammon: clampRoomLevel(userLevels.backgammon.level, 1),
+          ttt: clampRoomLevel(userLevels.ttt.level, 1),
+          minesweeper: clampRoomLevel(userLevels.minesweeper.level, 1),
+        },
         profileLevel: profileLevels.getProfileLevel(u.username).level,
         profileXp: profileLevels.getProfileLevel(u.username).totalXp,
         ladderPoints: Number(userLadders.hokm.points ?? 1000),
@@ -2247,6 +2461,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         username: uname,
         uid: "مهمان",
         level: 1,
+        xp: 0,
+        levels: { hokm: 1, hokm2: 1, quiz: 1, backgammon: 1, ttt: 1, minesweeper: 1 },
         ladderPoints: 1000,
         ladderPointsHokm2: 1000,
         ladderPointsQuiz: 1000,
@@ -4333,6 +4549,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
           wins: Number(userLadders.minesweeper.ai?.wins) || 0,
           losses: Number(userLadders.minesweeper.ai?.losses) || 0,
         },
+        modes: profile.msModeLadders,
       },
     };
     let matches = [];
@@ -4515,6 +4732,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
     const store = loadUsersStore();
     const user = store.users?.[normalizeUserKey(sess.username)];
     const profile = buildUserProfile(user);
+    const plInfo = profileLevels.getProfileLevel(sess.username);
     return sendJson(res, 200, {
       username: sess.username,
       uid: user?.uid ?? null,
@@ -4529,10 +4747,20 @@ async function _handleApiRouteInner(req, res, urlPath) {
       ladderPointsBackgammon: profile.ladderPointsBackgammon,
       ladderPointsTtt: profile.ladderPointsTtt,
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
+      ladderPointsMinesweeper2p: profile.ladderPointsMinesweeper2p,
+      ladderPointsMinesweeper4p: profile.ladderPointsMinesweeper4p,
+      ladderPointsMinesweeperTeam: profile.ladderPointsMinesweeperTeam,
+      msModeLadders: profile.msModeLadders,
       ladders: profile.ladderByGame,
+      gameLevels: profile.gameLevels,
+      levelsByGame: profile.levelsByGame,
       statusText: getUserStatusText(sess.username),
       // separate profile badge level (profile_levels.json) — not the match level above
-      profileLevel: profileLevels.getProfileLevel(sess.username).level,
+      profileLevel: plInfo.level,
+      profileLevelXp: plInfo.xpIntoLevel,
+      profileLevelNextXp: plInfo.xpForNext,
+      profileXpPct: Math.round((Number(plInfo.progress) || 0) * 100),
+      profileIsMax: Boolean(plInfo.isMax),
       isAdmin: isAdminUser(sess.username),
     });
   }
@@ -4955,6 +5183,8 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsTtt: profile.ladderPointsTtt,
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladders: profile.ladderByGame,
+      gameLevels: profile.gameLevels,
+      levelsByGame: profile.levelsByGame,
       token,
       isAdmin: isAdminUser(username),
     });
@@ -5031,6 +5261,8 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsTtt: profile.ladderPointsTtt,
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladders: profile.ladderByGame,
+      gameLevels: profile.gameLevels,
+      levelsByGame: profile.levelsByGame,
       token,
       isAdmin: isAdminUser(user.username),
     });
@@ -6257,77 +6489,85 @@ function maxSeatsForHost(host) {
 }
 
 // Advin Quiz engine (third gameMode: "quiz"). Hokm 4P / 2P paths never go through it.
-quizEngine = createQuizEngine({
-  OPEN: WebSocket.OPEN,
-  send,
-  broadcastMatchState,
-  broadcastRoomState,
-  cancelHostCleanup,
-  withUsersLock,
-  loadUsersStore,
-  saveUsersStore,
-  ensureUserGameLadders,
-  normalizeUserKey,
-  isAdminUser,
-  isRoomAiMode,
-  applyXpGain,
-  getQuizQuestions: quizQuestionStore.getQuizQuestions,
-  logError: (err) => appendAppErrorLog("quiz_engine", err),
-});
+quizEngine = createQuizEngine(
+  createEngineDepsWithGameLevel("quiz", {
+    OPEN: WebSocket.OPEN,
+    send,
+    broadcastMatchState,
+    broadcastRoomState,
+    cancelHostCleanup,
+    withUsersLock,
+    loadUsersStore,
+    saveUsersStore,
+    ensureUserGameLadders,
+    normalizeUserKey,
+    isAdminUser,
+    isRoomAiMode,
+    applyXpGain,
+    getQuizQuestions: quizQuestionStore.getQuizQuestions,
+    logError: (err) => appendAppErrorLog("quiz_engine", err),
+  })
+);
 
 // Backgammon engine (fourth gameMode: "backgammon").
-backgammonEngine = createBackgammonEngine({
-  OPEN: WebSocket.OPEN,
-  send,
-  broadcastMatchState,
-  broadcastRoomState,
-  cancelHostCleanup,
-  withUsersLock,
-  loadUsersStore,
-  saveUsersStore,
-  ensureUserGameLadders,
-  normalizeUserKey,
-  isAdminUser,
-  isRoomAiMode,
-  applyXpGain,
-  logError: (err) => appendAppErrorLog("backgammon_engine", err),
-});
+backgammonEngine = createBackgammonEngine(
+  createEngineDepsWithGameLevel("backgammon", {
+    OPEN: WebSocket.OPEN,
+    send,
+    broadcastMatchState,
+    broadcastRoomState,
+    cancelHostCleanup,
+    withUsersLock,
+    loadUsersStore,
+    saveUsersStore,
+    ensureUserGameLadders,
+    normalizeUserKey,
+    isAdminUser,
+    isRoomAiMode,
+    applyXpGain,
+    logError: (err) => appendAppErrorLog("backgammon_engine", err),
+  })
+);
 
 // Tic-Tac-Toe engine (fifth gameMode: "ttt").
-tttEngine = createTttEngine({
-  OPEN: WebSocket.OPEN,
-  send,
-  broadcastMatchState,
-  broadcastRoomState,
-  cancelHostCleanup,
-  withUsersLock,
-  loadUsersStore,
-  saveUsersStore,
-  ensureUserGameLadders,
-  normalizeUserKey,
-  isAdminUser,
-  isRoomAiMode,
-  applyXpGain,
-  logError: (err) => appendAppErrorLog("ttt_engine", err),
-});
+tttEngine = createTttEngine(
+  createEngineDepsWithGameLevel("ttt", {
+    OPEN: WebSocket.OPEN,
+    send,
+    broadcastMatchState,
+    broadcastRoomState,
+    cancelHostCleanup,
+    withUsersLock,
+    loadUsersStore,
+    saveUsersStore,
+    ensureUserGameLadders,
+    normalizeUserKey,
+    isAdminUser,
+    isRoomAiMode,
+    applyXpGain,
+    logError: (err) => appendAppErrorLog("ttt_engine", err),
+  })
+);
 
 // Minesweeper engine (sixth gameMode: "minesweeper").
-minesweeperEngine = createMinesweeperEngine({
-  OPEN: WebSocket.OPEN,
-  send,
-  broadcastMatchState,
-  broadcastRoomState,
-  cancelHostCleanup,
-  withUsersLock,
-  loadUsersStore,
-  saveUsersStore,
-  ensureUserGameLadders,
-  normalizeUserKey,
-  isAdminUser,
-  isRoomAiMode,
-  applyXpGain,
-  logError: (err) => appendAppErrorLog("minesweeper_engine", err),
-});
+minesweeperEngine = createMinesweeperEngine(
+  createEngineDepsWithGameLevel("minesweeper", {
+    OPEN: WebSocket.OPEN,
+    send,
+    broadcastMatchState,
+    broadcastRoomState,
+    cancelHostCleanup,
+    withUsersLock,
+    loadUsersStore,
+    saveUsersStore,
+    ensureUserGameLadders,
+    normalizeUserKey,
+    isAdminUser,
+    isRoomAiMode,
+    applyXpGain,
+    logError: (err) => appendAppErrorLog("minesweeper_engine", err),
+  })
+);
 
 // Starts a 2P match with strict PvP/AI separation:
 // - AI room: the bot takes the first free seat among [0,1] (seat 1 when the
@@ -7040,7 +7280,10 @@ function serializeRoomMembers(room) {
   const list = [];
   for (const [clientWs, info] of room.members.entries()) {
     const acc = store.users?.[normalizeUserKey(info.name)] || null;
-    const profile = buildUserProfile(acc || { level: info.level, xp: 0, onlinePoints: 0, ladderPoints: 1000 });
+    const profile = buildUserProfile(
+      acc || { level: info.level, xp: 0, onlinePoints: 0, ladderPoints: 1000 },
+      roomGameMode(room)
+    );
     list.push({
       name: info.name,
       uid: acc?.uid ?? null,
@@ -7056,6 +7299,8 @@ function serializeRoomMembers(room) {
       ladderPointsTtt: profile.ladderPointsTtt,
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladders: profile.ladderByGame,
+      gameLevels: profile.gameLevels,
+      levelsByGame: profile.levelsByGame,
       ready: info.ready,
       isAdmin: isAdminUser(info.name),
       hostCode: info.hostCode || null,
@@ -7351,6 +7596,8 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     existingMember.ladderPointsTtt = profile.ladderPointsTtt;
     existingMember.ladderPointsMinesweeper = profile.ladderPointsMinesweeper;
     existingMember.ladders = profile.ladderByGame;
+    existingMember.gameLevels = profile.gameLevels;
+    existingMember.levelsByGame = profile.levelsByGame;
     ws.meta.roomId = room.id;
     if (existingMember.hostCode) {
       const h = findHostInRoom(room, existingMember.hostCode);
@@ -7399,6 +7646,8 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     ladderPointsTtt: profile.ladderPointsTtt,
     ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
     ladders: profile.ladderByGame,
+    gameLevels: profile.gameLevels,
+    levelsByGame: profile.levelsByGame,
     ready: false,
     isAdmin: adminFlag,
     hostCode: null,
@@ -7628,7 +7877,8 @@ wss.on("connection", (ws, req) => {
           xp: ws.meta.xp ?? 0,
           onlinePoints: ws.meta.onlinePoints ?? 0,
           ladderPoints: ws.meta.ladderPoints ?? 1000,
-        }
+        },
+        roomGameMode(room)
       );
 
       // Access pre-checks (before prompting for / verifying the room password).

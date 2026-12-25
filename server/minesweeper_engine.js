@@ -39,6 +39,26 @@ function modeDisplayLabel(mode, aiRoom) {
   if (aiRoom) return MS_AI_MODE_LABELS[mode] || MS_AI_MODE_LABELS["2p"];
   return MS_MODE_LABELS[mode] || mode;
 }
+// Each play mode keeps its own ladder entry under ladders.minesweeper.modes
+// ("2p" / "ffa4" / "team2v2") so 2-player, 4-player and team ladders never mix.
+function msLadderModeKey(mode) {
+  if (mode === "ffa4") return "ffa4";
+  if (mode === "team2v2") return "team2v2";
+  return "2p";
+}
+function ensureMsModeLadder(ml, mode) {
+  if (!ml || typeof ml !== "object") return null;
+  if (!ml.modes || typeof ml.modes !== "object") ml.modes = {};
+  const key = msLadderModeKey(mode);
+  const cur = ml.modes[key] && typeof ml.modes[key] === "object" ? ml.modes[key] : {};
+  ml.modes[key] = {
+    points: Number.isFinite(Number(cur.points)) ? Number(cur.points) : 1000,
+    wins: Math.max(0, Number(cur.wins) || 0),
+    losses: Math.max(0, Number(cur.losses) || 0),
+    season: Math.max(1, Number(cur.season) || 1),
+  };
+  return ml.modes[key];
+}
 const MS_BOT_NAME_POOL = [
   "بات مین‌روب",
   "استاد مین‌روب",
@@ -292,6 +312,9 @@ function createMinesweeperEngine(deps) {
       seatUnit,
       turnUnit: units.length ? units[0].id : -1,
       turnStartedAt: now,
+      turnPicked: {},
+      turnPickCell: {},
+      lastPicks: {},
       forfeited: {},
       forfeitedUnit: {},
       startedAt: now,
@@ -364,6 +387,26 @@ function createMinesweeperEngine(deps) {
     });
   }
 
+  function seatActiveInUnit(match, st, seatIdx) {
+    const s = match && match.seats ? match.seats[seatIdx] : null;
+    return Boolean(s && !s.left && !(st.forfeited && st.forfeited[seatIdx]));
+  }
+
+  // Seats of a unit that still owe a pick in the current turn. In 2v2 every
+  // teammate (human or bot) picks exactly one cell per team turn.
+  function unitPendingSeats(match, st, unit) {
+    if (!unit) return [];
+    if (!st.turnPicked) st.turnPicked = {};
+    return unit.seats.filter((si) => seatActiveInUnit(match, st, si) && !st.turnPicked[si]);
+  }
+
+  function unitPendingBotSeats(match, st, unit) {
+    return unitPendingSeats(match, st, unit).filter((si) => {
+      const s = match.seats[si];
+      return Boolean(s && s.isBot);
+    });
+  }
+
   function nextActiveUnitId(st, fromId) {
     const U = st.units.length;
     if (!U) return -1;
@@ -398,6 +441,8 @@ function createMinesweeperEngine(deps) {
     if (next >= 0) {
       st.turnUnit = next;
       st.turnStartedAt = now;
+      st.turnPicked = {};
+      st.turnPickCell = {};
     }
     return st.turnUnit;
   }
@@ -407,6 +452,8 @@ function createMinesweeperEngine(deps) {
     const next = nextActiveUnitId(st, cur);
     st.turnUnit = next >= 0 ? next : cur;
     st.turnStartedAt = now;
+    st.turnPicked = {};
+    st.turnPickCell = {};
     return st.turnUnit;
   }
 
@@ -417,6 +464,13 @@ function createMinesweeperEngine(deps) {
       .join(" و ");
     if (st.unitMode === "team") return names ? `${unit.label} (${names})` : unit.label;
     return names || unit.label;
+  }
+
+  function pickerLabel(match, st, unit, seatIdx) {
+    const so = match.seats[seatIdx];
+    const name = (so && so.name) || "";
+    if (st.unitMode === "team") return name ? `${name} از ${unit.label}` : unit.label;
+    return name || unit.label;
   }
 
   function applyPickStats(unit, res, now) {
@@ -446,8 +500,10 @@ function createMinesweeperEngine(deps) {
     if (!st || st.cancelled || st.awarded || st.finalizing) return;
     const unitId = effectiveTurnUnit(st);
     if (unitId < 0 || !unitIsAlive(st, unitId)) return;
-    // Only pure-bot units take automated turns; a human side always acts itself.
-    if (unitHasHuman(match, st, unitId)) return;
+    // Bots only ever play their own seat pick; a bot teammate in 2v2 waits for
+    // its own pick while the human teammate picks separately.
+    const botUnit = st.units[unitId];
+    if (!unitPendingBotSeats(match, st, botUnit).length) return;
     if (!match.botTimers) match.botTimers = new Set();
     const delay = 900 + crypto.randomInt(0, 700);
     const handle = setTimeout(() => {
@@ -483,31 +539,39 @@ function createMinesweeperEngine(deps) {
     if (opts.roomState) deps.broadcastRoomState(room);
   }
 
-  // Bot makes exactly one pick for its own active unit, then the turn passes on.
+  // A bot seat makes its own pick for the active unit. The turn only passes on
+  // once every seat of the unit has picked (2 picks per team turn in 2v2).
   function runBotTurn(room, host, match) {
     if (!match || host.match !== match || match.phase !== "playing") return;
     const st = match.ms;
     if (!st || st.cancelled || st.awarded || st.finalizing) return;
     const unitId = effectiveTurnUnit(st);
     if (unitId < 0 || !unitIsAlive(st, unitId)) return;
-    if (unitHasHuman(match, st, unitId)) return;
     const unit = st.units[unitId];
+    const botSeats = unitPendingBotSeats(match, st, unit);
+    if (!botSeats.length) return;
+    const botSeat = botSeats[0];
     const now = Date.now();
+    if (!st.turnPicked) st.turnPicked = {};
     const index = msCore.pickBotBombMove(st.shared, st.board, null);
-    if (index == null) {
-      advanceTurn(st, now);
-      continueOrFinalize(room, host, match, "finished");
-      return;
-    }
-    const res = msCore.applySharedPick(st.shared, st.board, index);
-    if (!res.ok) {
-      advanceTurn(st, now);
+    const res = index == null ? null : msCore.applySharedPick(st.shared, st.board, index);
+    if (!res || !res.ok) {
+      st.turnPicked[botSeat] = true;
+      if (!unitPendingSeats(match, st, unit).length) advanceTurn(st, now);
       continueOrFinalize(room, host, match, "finished");
       return;
     }
     applyPickStats(unit, res, now);
-    match.statusText = describePick(actorName(match, st, unit), res, st);
-    advanceTurn(st, now);
+    if (!st.turnPickCell) st.turnPickCell = {};
+    if (!st.lastPicks) st.lastPicks = {};
+    st.turnPicked[botSeat] = true;
+    st.turnPickCell[botSeat] = index;
+    st.lastPicks[botSeat] = index;
+    const pendingAfter = unitPendingSeats(match, st, unit);
+    let text = describePick(pickerLabel(match, st, unit, botSeat), res, st);
+    if (pendingAfter.length) text += " نوبت انتخاب هم‌تیمی است.";
+    match.statusText = text;
+    if (!pendingAfter.length) advanceTurn(st, now);
     continueOrFinalize(room, host, match, res.allFound ? "all_found" : "finished");
   }
 
@@ -604,13 +668,25 @@ function createMinesweeperEngine(deps) {
     if (!unit || !unitIsAlive(st, ui)) {
       return { ok: false, code: "MS_NOT_PLAYING", message: "این سمت در بازی فعال نیست." };
     }
+    if (st.turnPicked && st.turnPicked[seat]) {
+      return { ok: false, code: "MS_ALREADY_PICKED", message: "در این نوبت سهم خودت را انتخاب کردی؛ منتظر انتخاب هم‌تیمی‌ات بمان." };
+    }
     const index = Number(action && action.index != null ? action.index : action && action.cell);
     const now = Date.now();
     const res = msCore.applySharedPick(st.shared, st.board, index);
     if (!res.ok) return res;
     applyPickStats(unit, res, now);
-    match.statusText = describePick(actorName(match, st, unit), res, st);
-    advanceTurn(st, now);
+    if (!st.turnPicked) st.turnPicked = {};
+    if (!st.turnPickCell) st.turnPickCell = {};
+    if (!st.lastPicks) st.lastPicks = {};
+    st.turnPicked[seat] = true;
+    st.turnPickCell[seat] = index;
+    st.lastPicks[seat] = index;
+    const pendingAfter = unitPendingSeats(match, st, unit);
+    let text = describePick(pickerLabel(match, st, unit, seat), res, st);
+    if (pendingAfter.length) text += " نوبت انتخاب هم‌تیمی است.";
+    match.statusText = text;
+    if (!pendingAfter.length) advanceTurn(st, now);
     continueOrFinalize(room, host, match, res.allFound ? "all_found" : "finished");
     return res;
   }
@@ -754,10 +830,16 @@ function createMinesweeperEngine(deps) {
             if (user) {
               const ladders = deps.ensureUserGameLadders(user);
               const ml = ladders.minesweeper;
+              const modeLadder = ensureMsModeLadder(ml, st.mode);
               if (rewardsApplied) {
                 ml.points = (Number(ml.points) || 1000) + row.ladderDelta;
                 if (row.won) ml.wins = (Number(ml.wins) || 0) + 1;
                 else ml.losses = (Number(ml.losses) || 0) + 1;
+                if (modeLadder) {
+                  modeLadder.points = (Number(modeLadder.points) || 1000) + row.ladderDelta;
+                  if (row.won) modeLadder.wins = (Number(modeLadder.wins) || 0) + 1;
+                  else modeLadder.losses = (Number(modeLadder.losses) || 0) + 1;
+                }
                 if (row.xpDelta > 0 && deps.applyXpGain) {
                   const beforeLevel = Math.max(1, Number(user.level) || 1);
                   const beforeXp = Math.max(0, Number(user.xp) || 0);
@@ -773,7 +855,7 @@ function createMinesweeperEngine(deps) {
                   row.xpAwarded = row.xpDelta;
                 }
               }
-              row.ladderPoints = ml.points;
+              row.ladderPoints = modeLadder ? modeLadder.points : ml.points;
               row.uid = user.uid ?? null;
               changed = true;
             } else {
@@ -1022,7 +1104,7 @@ function createMinesweeperEngine(deps) {
       botTimers: new Set(),
       endTimer: null,
       lastBroadcastBytes: 0,
-      statusText: `بازی مین‌روب نوبتی «پیدا کردن بمب‌ها» (${modeDisplayLabel(mode, aiRoom)}) شروع شد؛ ${faNum(config.durationSec)} ثانیه فرصت دارید و نوبت اول با ${(st.units[st.turnUnit] && st.units[st.turnUnit].label) || "بازیکن اول"} است.`,
+      statusText: `بازی مین‌روب نوبتی «پیدا کردن بمب‌ها» (${modeDisplayLabel(mode, aiRoom)}) شروع شد؛ ${faNum(config.durationSec)} ثانیه فرصت دارید و نوبت اول با ${(st.units[st.turnUnit] && st.units[st.turnUnit].label) || "بازیکن اول"} است.${mode === "team2v2" ? " در هر نوبت هر دو هم‌تیمی یک خانه را برای تیم خود انتخاب می‌کنند." : ""}`,
     };
     host.match = match;
 
@@ -1107,8 +1189,21 @@ function createMinesweeperEngine(deps) {
     const turnUnitId = ended ? -1 : effectiveTurnUnit(st);
     const turnUnitObj = turnUnitId >= 0 ? st.units[turnUnitId] : null;
     const turnSeats = turnUnitObj ? turnUnitObj.seats.slice() : [];
+    const turnPickedSeats = ended ? [] : turnSeats.filter((si) => Boolean(st.turnPicked && st.turnPicked[si]));
+    const turnPickCells = st.turnPickCell || {};
+    const turnPicks = ended
+      ? []
+      : turnSeats
+          .filter((si) => Number.isInteger(turnPickCells[si]))
+          .map((si) => ({ seat: si, index: turnPickCells[si] }));
+    const lastPickCells = st.lastPicks || {};
+    const lastPicks = Object.keys(lastPickCells)
+      .map((k) => ({ seat: Number(k), index: lastPickCells[k] }))
+      .filter((x) => Number.isInteger(x.seat) && Number.isInteger(x.index))
+      .sort((a, b) => a.seat - b.seat);
     const turnIsBot = Boolean(turnUnitObj && !unitHasHuman(match, st, turnUnitObj.id));
     const mySeatObj = mySeat >= 0 && mySeat < match.seats.length ? match.seats[mySeat] : null;
+    const myPicked = !ended && mySeat >= 0 && Boolean(st.turnPicked && st.turnPicked[mySeat]);
     const myTurn = Boolean(
       !ended &&
       !isObserver &&
@@ -1116,7 +1211,8 @@ function createMinesweeperEngine(deps) {
       st.seatUnit[mySeat] === turnUnitId &&
       mySeatObj &&
       !mySeatObj.left &&
-      !(st.forfeited && st.forfeited[mySeat])
+      !(st.forfeited && st.forfeited[mySeat]) &&
+      !myPicked
     );
     const myUnitPublic = myUnit
       ? {
@@ -1159,8 +1255,12 @@ function createMinesweeperEngine(deps) {
       view: sharedView,
       turnUnit: turnUnitId,
       turnSeats,
+      turnPickedSeats,
+      turnPicks,
+      lastPicks,
       turnUnitLabel: turnUnitObj ? turnUnitObj.label : "",
       turnIsBot,
+      myPicked,
       myTurn,
       bombsFoundTotal: st.shared.foundCount,
       totalBombs: st.board.mines,
@@ -1249,8 +1349,12 @@ function createMinesweeperEngine(deps) {
         view: null,
         turnUnit: -1,
         turnSeats: [],
+        turnPickedSeats: [],
+        turnPicks: [],
+        lastPicks: [],
         turnUnitLabel: "",
         turnIsBot: false,
+        myPicked: false,
         myTurn: false,
         bombsFoundTotal: 0,
         totalBombs: spec.mines,
