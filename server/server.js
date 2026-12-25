@@ -329,6 +329,48 @@ function defaultBotSeatsForCount(botCount) {
   return [];
 }
 
+function trailingFreeBotSeats(host, count, maxSeats) {
+  const used = new Set(
+    (Array.isArray(host && host.players) ? host.players : [])
+      .map((p) => Number(p && p.seat))
+      .filter((s) => Number.isInteger(s))
+  );
+  const seats = [];
+  for (let s = maxSeats - 1; s >= 0 && seats.length < count; s--) {
+    if (!used.has(s)) seats.push(s);
+  }
+  return seats.sort((a, b) => a - b);
+}
+
+// Same rule the 4-player Hokm AI room follows, applied to every game: an AI
+// host reserves 1..(players of that game - 1) bot seats so at least one seat
+// always stays open for a real human.
+function reserveAiHostBots(room, host, requestedBotCount) {
+  if (!host) return 0;
+  const maxSeats = Math.max(2, maxSeatsForHost(host));
+  const maxBots = Math.max(1, maxSeats - 1);
+  const raw = Math.floor(Number(requestedBotCount));
+  const want = Number.isFinite(raw) && raw > 0 ? Math.min(maxBots, raw) : maxBots;
+  const isHokmFamily = host.game === "hokm" || host.game === "hokm2";
+  let botSeats = isHokmFamily
+    ? defaultBotSeatsForCount(want)
+    : trailingFreeBotSeats(host, want, maxSeats);
+  if (Array.isArray(host.players) && host.players.length) {
+    const used = new Set(
+      host.players.map((p) => Number(p && p.seat)).filter((s) => Number.isInteger(s))
+    );
+    botSeats = botSeats.filter((s) => !used.has(s));
+  }
+  host.botSeats = botSeats;
+  host.botCount = botSeats.length;
+  host.botNames = botSeats.length
+    ? pickRandomBotNames(botSeats.length, host.hostName || host.owner || host.creator || "")
+    : [];
+  host.humanSlots = Math.max(1, maxSeats - host.botCount);
+  host.isAiHost = true;
+  return host.botCount;
+}
+
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -7870,6 +7912,7 @@ wss.on("connection", (ws, req) => {
           kicked: new Set(),
           match: null,
         };
+        if (roomAiMode) reserveAiHostBots(room, host, msg.botCount);
         getHostStore(room, host.isAiHost).set(code, host);
         cancelHostCleanup(room, code);
         member.hostCode = code;
@@ -7886,7 +7929,7 @@ wss.on("connection", (ws, req) => {
           roomId: room.id,
           hostCode: code,
           game: requestedGame,
-          botCount: 0,
+          botCount: host.botCount,
           handlerMs: perfDiag.elapsedMs(tCreate),
         });
         return;
@@ -7914,6 +7957,7 @@ wss.on("connection", (ws, req) => {
           kicked: new Set(),
           match: null,
         };
+        if (roomAiMode) reserveAiHostBots(room, host, msg.botCount);
         getHostStore(room, host.isAiHost).set(code, host);
         cancelHostCleanup(room, code);
         member.hostCode = code;
@@ -7930,7 +7974,7 @@ wss.on("connection", (ws, req) => {
           roomId: room.id,
           hostCode: code,
           game: requestedGame,
-          botCount: 0,
+          botCount: host.botCount,
           handlerMs: perfDiag.elapsedMs(tCreate),
         });
         return;
@@ -7961,6 +8005,7 @@ wss.on("connection", (ws, req) => {
           kicked: new Set(),
           match: null,
         };
+        if (roomAiMode) reserveAiHostBots(room, tttHost, msg.botCount);
         getHostStore(room, tttHost.isAiHost).set(code, tttHost);
         cancelHostCleanup(room, code);
         member.hostCode = code;
@@ -7977,7 +8022,7 @@ wss.on("connection", (ws, req) => {
           roomId: room.id,
           hostCode: code,
           game: requestedGame,
-          botCount: 0,
+          botCount: tttHost.botCount,
           handlerMs: perfDiag.elapsedMs(tCreate),
         });
         return;
@@ -8012,6 +8057,7 @@ wss.on("connection", (ws, req) => {
           kicked: new Set(),
           match: null,
         };
+        if (roomAiMode) reserveAiHostBots(room, msHost, msg.botCount);
         getHostStore(room, msHost.isAiHost).set(code, msHost);
         cancelHostCleanup(room, code);
         member.hostCode = code;
@@ -8028,16 +8074,19 @@ wss.on("connection", (ws, req) => {
           roomId: room.id,
           hostCode: code,
           game: requestedGame,
-          botCount: 0,
+          botCount: msHost.botCount,
           handlerMs: perfDiag.elapsedMs(tCreate),
         });
         return;
       }
       const isTwoPlayerHost = requestedGame === "hokm2";
-      const rawBotCount = Math.max(0, Math.min(3, Number(msg.botCount) || 0));
-      // Strict PvP/AI separation: bots only exist inside AI rooms. In a 2P AI
-      // room the creator always faces exactly one bot (seat 1).
-      const botCount = roomAiMode ? (isTwoPlayerHost ? 1 : rawBotCount) : 0;
+      const rawBotCount = Math.floor(Number(msg.botCount));
+      // Strict PvP/AI separation: bots only exist inside AI rooms. In AI rooms
+      // the creator picks 1..(players - 1) bots (4P: 1..3, 2P: always 1); a
+      // missing or zero value falls back to the maximum, same as other games.
+      const botCount = roomAiMode
+        ? (isTwoPlayerHost ? 1 : (Number.isFinite(rawBotCount) && rawBotCount > 0 ? Math.min(3, rawBotCount) : 3))
+        : 0;
       const botSeats = roomAiMode
         ? (isTwoPlayerHost ? [1] : defaultBotSeatsForCount(botCount))
         : [];
@@ -8397,6 +8446,7 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "قرار دادن یا حذف بات فقط در اتاق‌های AI مجاز است." });
       }
       const maxSeats = Math.max(2, Math.min(isHokm2 ? 2 : 4, Number(host.maxPlayers) || (isHokm2 ? 2 : 4)));
+      const maxBots = Math.max(1, maxSeats - 1);
       const targetSeat = Math.max(0, Math.min(maxSeats - 1, Number(msg.seat)));
       const occupant = host.players.find((p) => p.seat === targetSeat);
       if (occupant) {
@@ -8410,6 +8460,13 @@ wss.on("connection", (ws, req) => {
       if (idx !== -1) {
         host.botSeats.splice(idx, 1);
       } else {
+        if (host.botSeats.length >= maxBots) {
+          return send(ws, {
+            type: "ERROR",
+            code: "BOT_LIMIT_REACHED",
+            message: `حداکثر ${maxBots} بات در بازی ${maxSeats} نفره مجاز است (${maxSeats} منهای یک)؛ حداقل یک صندلی باید برای بازیکن واقعی خالی بماند.`,
+          });
+        }
         host.botSeats.push(targetSeat);
         host.botSeats.sort((a, b) => a - b);
         if (host.botNames.length < host.botSeats.length) {
@@ -8445,8 +8502,10 @@ wss.on("connection", (ws, req) => {
       if (host.match && host.match.phase !== "ended") {
         return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
       }
+      const prevBots = Array.isArray(host.botSeats) ? host.botSeats.length : 0;
       const cfg = quizEngine.normalizeQuizConfig(msg, host.quizConfig || {});
       quizEngine.applyHostConfig(room, host, cfg);
+      if (isRoomAiMode(room)) reserveAiHostBots(room, host, prevBots);
       broadcastRoomState(room);
       return;
     }
@@ -8466,8 +8525,10 @@ wss.on("connection", (ws, req) => {
       if (host.match && host.match.phase !== "ended") {
         return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
       }
+      const prevBots = Array.isArray(host.botSeats) ? host.botSeats.length : 0;
       const bgCfg = backgammonEngine.normalizeBackgammonConfig(msg, host.backgammonConfig || {});
       backgammonEngine.applyHostConfig(room, host, bgCfg);
+      if (isRoomAiMode(room)) reserveAiHostBots(room, host, prevBots);
       broadcastRoomState(room);
       return;
     }
@@ -8487,8 +8548,10 @@ wss.on("connection", (ws, req) => {
       if (host.match && host.match.phase !== "ended") {
         return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
       }
+      const prevBots = Array.isArray(host.botSeats) ? host.botSeats.length : 0;
       const tttCfg = tttEngine.normalizeTttConfig(msg, host.tttConfig || {});
       tttEngine.applyHostConfig(room, host, tttCfg);
+      if (isRoomAiMode(room)) reserveAiHostBots(room, host, prevBots);
       broadcastRoomState(room);
       return;
     }
@@ -8508,8 +8571,10 @@ wss.on("connection", (ws, req) => {
       if (host.match && host.match.phase !== "ended") {
         return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
       }
+      const prevBots = Array.isArray(host.botSeats) ? host.botSeats.length : 0;
       const msCfg = minesweeperEngine.normalizeMinesweeperConfig(msg, host.minesweeperConfig || {});
       minesweeperEngine.applyHostConfig(room, host, msCfg);
+      if (isRoomAiMode(room)) reserveAiHostBots(room, host, prevBots);
       broadcastRoomState(room);
       return;
     }

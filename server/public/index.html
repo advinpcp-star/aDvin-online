@@ -545,7 +545,7 @@
         <div class="ai-room-box" id="aiRoomBox">
           <div>
             <strong style="color:#67e8f9" id="aiRoomTitle">روم اختصاصی بازی با هوش مصنوعی این کشور</strong>
-            <div style="font-size:11px;color:#cceeff" id="aiRoomHint">تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.</div>
+            <div style="font-size:11px;color:#cceeff" id="aiRoomHint">تعداد بات را انتخاب کن (۱ تا ۳ بات؛ ۴ منهای ۱)؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
             <select id="aiBotsSelect" title="تعداد بات‌ها">
@@ -853,6 +853,7 @@
       var activeHistoryMatches = [];
       var selectedGame = normalizeLobbyGame(urlParams.get("game"));
       var currentRoomGameMode = selectedGame;
+      var currentRoomMsMode = "";
       var pendingGameSwitch = "";
       var leaveSwitchInFlight = false;
       var leaveWaitTimer = null;
@@ -1038,6 +1039,21 @@
         updateAiRoomUi();
       }
 
+      function aiRoomSeatCount(game, msMode){
+        var g = normalizeLobbyGame(game);
+        if(g === "hokm2" || g === "backgammon" || g === "ttt") return 2;
+        if(g === "minesweeper") return (msMode === "ffa4" || msMode === "team2v2") ? 4 : 2;
+        return 4;
+      }
+      function aiRoomBotLimit(){
+        var game = currentRoomId ? (currentRoomGameMode || selectedGame) : selectedGame;
+        var msMode = currentRoomId ? currentRoomMsMode : "";
+        return Math.max(1, aiRoomSeatCount(game, msMode) - 1);
+      }
+      function aiBotsFa(n){
+        var digits = ["۰","۱","۲","۳","۴","۵","۶","۷","۸"];
+        return digits[n] != null ? digits[n] : String(n);
+      }
       function updateAiRoomUi(){
         var is2p = selectedGame === "hokm2";
         var isQuiz = selectedGame === "quiz";
@@ -1048,30 +1064,43 @@
         var hint = byId("aiRoomHint");
         var botsSel = byId("aiBotsSelect");
         var startBtn = byId("startAiMatchBtn");
+        var game = currentRoomId ? (currentRoomGameMode || selectedGame) : selectedGame;
+        var msMode = currentRoomId ? currentRoomMsMode : "";
+        var seats = aiRoomSeatCount(game, msMode);
+        var maxBots = Math.max(1, seats - 1);
+        if(botsSel){
+          var curVal = Math.max(1, Math.min(maxBots, Number(botsSel.value) || maxBots));
+          if(botsSel.getAttribute("data-max-bots") !== String(maxBots)){
+            var opts = "";
+            for(var b = 1; b <= maxBots; b++){
+              opts += '<option value="' + b + '">' + aiBotsFa(b) + ' بات</option>';
+            }
+            botsSel.innerHTML = opts;
+            botsSel.setAttribute("data-max-bots", String(maxBots));
+          }
+          botsSel.value = String(curVal);
+          botsSel.style.display = "";
+        }
         if(title) title.textContent = is2p ? "روم اختصاصی بازی حکم دو نفره با هوش مصنوعی این کشور" : "روم اختصاصی بازی با هوش مصنوعی این کشور";
         if(hint) hint.textContent = is2p
-          ? "یک بات حریف روبه‌روی شما می‌نشیند؛ با زدن دکمه، میز AI حکم دو نفره ساخته می‌شود و مستقیم وارد میز می‌شوید."
-          : "تعداد بات (۱، ۲ یا ۳) را انتخاب کن؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.";
-        if(botsSel){
-          botsSel.style.display = (is2p || isQuiz || isBg || isTtt || isMs) ? "none" : "";
-          if(is2p || isTtt) botsSel.value = "1";
-        }
+          ? "حکم دو نفره فقط ۱ بات دارد (۲ منهای ۱)؛ یک بات حریف روبه‌روی شما می‌نشیند و با زدن دکمه، میز AI حکم دو نفره ساخته می‌شود و مستقیم وارد میز می‌شوید."
+          : "تعداد بات را انتخاب کن (۱ تا " + aiBotsFa(maxBots) + " بات؛ " + aiBotsFa(seats) + " منهای ۱)؛ اتاق هاست باز می‌شود تا صندلی و یار را تنظیم کنید.";
         if(isQuiz){
           if(title) title.textContent = "روم اختصاصی بازی ادوین کوییز (Advin Quiz) با هوش مصنوعی";
-          if(hint) hint.textContent = "با زدن دکمه، میز AI ادوین کوییز ساخته می‌شود و مستقیم وارد میز می‌شوی؛ صندلی‌های خالی هنگام شروع با بات پر می‌شوند و لدر تغییری نمی‌کند.";
+          if(hint) hint.textContent = "تعداد بات را انتخاب کن (۱ تا ۳ بات برای میز ۴ نفره)؛ با زدن دکمه، میز AI ادوین کوییز ساخته می‌شود و مستقیم وارد میز می‌شوی؛ صندلی‌های خالی هنگام شروع با بات پر می‌شوند و لدر تغییری نمی‌کند.";
           if(startBtn) startBtn.textContent = "ساخت میز AI ادوین کوییز و ورود به میز";
         }
         if(isBg){
           if(title) title.textContent = "روم اختصاصی بازی تخته نرد (Backgammon) با هوش مصنوعی این کشور";
-          if(hint) hint.textContent = "با زدن دکمه، میز AI تخته نرد ساخته می‌شود و مستقیم وارد میز می‌شوی؛ حریف بات است و لدر و تجربه تغییری نمی‌کند.";
+          if(hint) hint.textContent = "تخته نرد دو نفره فقط ۱ بات دارد (۲ منهای ۱)؛ با زدن دکمه، میز AI تخته نرد ساخته می‌شود و مستقیم وارد میز می‌شوی؛ حریف بات است و لدر و تجربه تغییری نمی‌کند.";
         }
         if(isTtt){
           if(title) title.textContent = "روم اختصاصی بازی دوز (Tic-Tac-Toe) با هوش مصنوعی این کشور";
-          if(hint) hint.textContent = "بازی دوز دو نفره است: با زدن دکمه، میز AI دوز ساخته می‌شود و مستقیم وارد میز می‌شوی؛ یک بات حریف روبه‌روی تو می‌نشیند و لدر و تجربه تغییری نمی‌کند.";
+          if(hint) hint.textContent = "بازی دوز دو نفره است و فقط ۱ بات دارد (۲ منهای ۱)؛ با زدن دکمه، میز AI دوز ساخته می‌شود و مستقیم وارد میز می‌شوی؛ یک بات حریف روبه‌روی تو می‌نشیند و لدر و تجربه تغییری نمی‌کند.";
         }
         if(isMs){
           if(title) title.textContent = "روم اختصاصی بازی مین‌روب (Minesweeper) با هوش مصنوعی این کشور";
-          if(hint) hint.textContent = "با زدن دکمه، میز AI مین‌روب ساخته می‌شود و مستقیم وارد میز می‌شوی؛ صندلی‌های خالی هنگام شروع با بات پر می‌شوند و لدر و تجربه تغییری نمی‌کند.";
+          if(hint) hint.textContent = "تعداد بات را انتخاب کن (۱ تا " + aiBotsFa(maxBots) + " بات برای بازی " + aiBotsFa(seats) + " نفره)؛ با زدن دکمه، میز AI مین‌روب ساخته می‌شود و مستقیم وارد میز می‌شوی؛ صندلی‌های خالی هنگام شروع با بات پر می‌شوند و لدر و تجربه تغییری نمی‌کند.";
         }
         if(startBtn) startBtn.textContent = isBg ? "ساخت میز AI تخته نرد و ورود به میز" : (isTtt ? "ساخت میز AI دوز و ورود به میز" : (isMs ? "ساخت میز AI مین‌روب و ورود به میز" : (is2p ? "ساخت میز AI حکم دو نفره و ورود به میز" : "ساخت میز AI و ورود به هاست")));
       }
@@ -1459,7 +1488,7 @@
           var msSeats = h.msMode === "ffa4" || h.msMode === "team2v2" ? 4 : 2;
           var botCount = Number(h.botCount || 0);
           var capFallback = isMs ? msSeats : ((isBg || isTtt) ? 2 : (isHokm2 ? 2 : (isQuiz ? (Number(h.quizConfig && h.quizConfig.playerCount) || 4) : 4)));
-          var humanSlots = isMs ? (Number(h.humanSlots) || msSeats) : ((isBg || isTtt) ? (Number(h.humanSlots) || 2) : (isQuiz ? Number(h.maxPlayers || capFallback) : Number(h.humanSlots || Math.max(1, (Number(h.maxPlayers) || capFallback) - botCount))));
+          var humanSlots = isMs ? (Number(h.humanSlots) || msSeats) : ((isBg || isTtt) ? (Number(h.humanSlots) || 2) : (isQuiz ? Number(h.humanSlots || h.maxPlayers || capFallback) : Number(h.humanSlots || Math.max(1, (Number(h.maxPlayers) || capFallback) - botCount))));
           var full = isMs ? (h.count >= humanSlots) : ((isBg || isTtt) ? (h.count >= humanSlots) : (isQuiz ? (h.count >= humanSlots) : ((h.count + botCount) >= (Number(h.maxPlayers) || capFallback))));
           var botInfo = botCount > 0 ? (" | بات: " + botCount) : "";
           var gameBadge = isHokm2 ? ' <span style="color:#7dd3fc;font-weight:800">[حکم ۲ نفره]</span>' : (isQuiz ? ' <span style="color:#fca5a5;font-weight:800">[ادوین کوییز]</span>' : (isBg ? ' <span style="color:#c4b5fd;font-weight:800">[تخته نرد]</span>' : (isTtt ? ' <span style="color:#fcd34d;font-weight:800">[دوز]</span>' : (isMs ? (' <span style="color:#f9a8d4;font-weight:800">[مین‌روب ' + (h.msMode === "team2v2" ? "تیمی" : (h.msMode === "ffa4" ? "۴ نفره" : "۲ نفره")) + ']</span>') : ''))));
@@ -1511,7 +1540,7 @@
         var isMsBanner = String(activeHost.game || "").toLowerCase() === "minesweeper";
         var msSeatsBanner = activeHost.msMode === "ffa4" || activeHost.msMode === "team2v2" ? 4 : 2;
         var botCount = Number(activeHost.botCount || 0);
-        var humanSlots = isMsBanner ? (Number(activeHost.humanSlots) || msSeatsBanner) : ((isBgBanner || isTttBanner) ? (Number(activeHost.humanSlots) || 2) : (isQuizBanner ? Number(activeHost.maxPlayers || 4) : Number(activeHost.humanSlots || Math.max(1, (Number(activeHost.maxPlayers) || (isHokm2Banner ? 2 : 4)) - botCount))));
+        var humanSlots = isMsBanner ? (Number(activeHost.humanSlots) || msSeatsBanner) : ((isBgBanner || isTttBanner) ? (Number(activeHost.humanSlots) || 2) : (isQuizBanner ? Number(activeHost.humanSlots || activeHost.maxPlayers || 4) : Number(activeHost.humanSlots || Math.max(1, (Number(activeHost.maxPlayers) || (isHokm2Banner ? 2 : 4)) - botCount))));
         var botInfo = botCount > 0 ? (" + " + botCount + " بات") : "";
         banner.classList.add("show");
         byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ")" + (isHokm2Banner ? " [حکم ۲ نفره]" : (isQuizBanner ? " [ادوین کوییز]" : (isBgBanner ? " [تخته نرد]" : (isTttBanner ? " [دوز]" : (isMsBanner ? " [مین‌روب]" : ""))))) + " — " + activeHost.players.length + "/" + humanSlots + " نفر" + botInfo;
@@ -1536,6 +1565,7 @@
           if(lobbyRooms[i] && lobbyRooms[i].id === roomId){ clickedRoom = lobbyRooms[i]; break; }
         }
         var gameForRoom = clickedRoom ? roomGameMode(clickedRoom) : selectedGame;
+        currentRoomMsMode = clickedRoom ? String(clickedRoom.msMode || "") : "";
         userRequestedRoom = true;
         sendWs({ type: "ENTER_ROOM", roomId: roomId, password: password || "", name: username, level: myLevel, game: gameForRoom });
       };
@@ -1638,6 +1668,7 @@
             var changed = currentRoomId !== msg.roomId;
             userRequestedRoom = false; currentRoomId = msg.roomId;
             currentIsAiRoom = Boolean(msg.isAiRoom || /\bAI\b/i.test(String(msg.roomId || "")));
+            currentRoomMsMode = String(msg.msMode || "");
             if(changed) clearChat();
             var members = msg.members || [];
             lastMembers = members;
@@ -1687,6 +1718,7 @@
             currentRoomName = msg.roomName || currentRoomId;
             applyAdminUI();
             byId("tabRoom").disabled = false;
+            updateAiRoomUi();
             byId("aiRoomBox").classList.toggle("show", currentIsAiRoom);
             byId("hostCreateBar").style.display = currentIsAiRoom ? "none" : "flex";
             byId("hostsList").style.display = "grid";
@@ -1738,6 +1770,7 @@
               userRequestedRoom = false;
               currentRoomId = null;
               currentIsAiRoom = false;
+              currentRoomMsMode = "";
               activeHost = null;
               lastMembers = [];
               isReady = false;
@@ -1766,7 +1799,7 @@
             var pendingSwitch = pendingGameSwitch;
             clearTimeout(leaveWaitTimer); leaveWaitTimer = null;
             pendingGameSwitch = ""; leaveSwitchInFlight = false;
-            currentRoomId = null; currentIsAiRoom = false; activeHost = null; lastMembers = []; isReady = false; pendingJoinHost = ""; clearChat();
+            currentRoomId = null; currentIsAiRoom = false; currentRoomMsMode = ""; activeHost = null; lastMembers = []; isReady = false; pendingJoinHost = ""; clearChat();
             currentRoomName = "لیست روم‌ها";
             var leftMode = normalizeLobbyGame(msg.gameMode || currentRoomGameMode || selectedGame);
             selectedGame = leftMode;
@@ -1972,6 +2005,8 @@
       byId("startAiMatchBtn").addEventListener("click", function(){
         if(!currentRoomId) return;
         var roomGame = currentRoomId ? (currentRoomGameMode || selectedGame) : selectedGame;
+        var botLimit = aiRoomBotLimit();
+        var bots = Math.max(1, Math.min(botLimit, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || botLimit));
         if(roomGame === "quiz"){
           sendWs({
             type: "CREATE_HOST",
@@ -1979,7 +2014,7 @@
             game: "quiz",
             title: "میز AI ادوین کوییز " + username,
             playerCount: 4,
-            botCount: 0
+            botCount: bots
           });
           return;
         }
@@ -2001,7 +2036,7 @@
             game: "backgammon",
             title: "",
             maxPlayers: 2,
-            botCount: 0
+            botCount: bots
           });
           return;
         }
@@ -2012,7 +2047,7 @@
             game: "ttt",
             title: "",
             maxPlayers: 2,
-            botCount: 0
+            botCount: bots
           });
           return;
         }
@@ -2022,11 +2057,10 @@
             name: username,
             game: "minesweeper",
             title: "",
-            botCount: 0
+            botCount: bots
           });
           return;
         }
-        var bots = Math.max(1, Math.min(3, Number(byId("aiBotsSelect") && byId("aiBotsSelect").value) || 3));
         sendWs({
           type: "CREATE_HOST",
           name: username,
