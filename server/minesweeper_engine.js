@@ -315,6 +315,7 @@ function createMinesweeperEngine(deps) {
       turnPicked: {},
       turnPickCell: {},
       lastPicks: {},
+      cellOwners: {},
       forfeited: {},
       forfeitedUnit: {},
       startedAt: now,
@@ -567,6 +568,8 @@ function createMinesweeperEngine(deps) {
     st.turnPicked[botSeat] = true;
     st.turnPickCell[botSeat] = index;
     st.lastPicks[botSeat] = index;
+    if (!st.cellOwners) st.cellOwners = {};
+    st.cellOwners[index] = botSeat;
     const pendingAfter = unitPendingSeats(match, st, unit);
     let text = describePick(pickerLabel(match, st, unit, botSeat), res, st);
     if (pendingAfter.length) text += " نوبت انتخاب هم‌تیمی است.";
@@ -682,6 +685,8 @@ function createMinesweeperEngine(deps) {
     st.turnPicked[seat] = true;
     st.turnPickCell[seat] = index;
     st.lastPicks[seat] = index;
+    if (!st.cellOwners) st.cellOwners = {};
+    st.cellOwners[index] = seat;
     const pendingAfter = unitPendingSeats(match, st, unit);
     let text = describePick(pickerLabel(match, st, unit, seat), res, st);
     if (pendingAfter.length) text += " نوبت انتخاب هم‌تیمی است.";
@@ -1201,6 +1206,11 @@ function createMinesweeperEngine(deps) {
       .map((k) => ({ seat: Number(k), index: lastPickCells[k] }))
       .filter((x) => Number.isInteger(x.seat) && Number.isInteger(x.index))
       .sort((a, b) => a.seat - b.seat);
+    const ownerCells = st.cellOwners || {};
+    const cellOwners = Object.keys(ownerCells)
+      .map((k) => ({ seat: Number(ownerCells[k]), index: Number(k) }))
+      .filter((x) => Number.isInteger(x.seat) && Number.isInteger(x.index))
+      .sort((a, b) => a.index - b.index);
     const turnIsBot = Boolean(turnUnitObj && !unitHasHuman(match, st, turnUnitObj.id));
     const mySeatObj = mySeat >= 0 && mySeat < match.seats.length ? match.seats[mySeat] : null;
     const myPicked = !ended && mySeat >= 0 && Boolean(st.turnPicked && st.turnPicked[mySeat]);
@@ -1258,6 +1268,7 @@ function createMinesweeperEngine(deps) {
       turnPickedSeats,
       turnPicks,
       lastPicks,
+      cellOwners,
       turnUnitLabel: turnUnitObj ? turnUnitObj.label : "",
       turnIsBot,
       myPicked,
@@ -1352,6 +1363,7 @@ function createMinesweeperEngine(deps) {
         turnPickedSeats: [],
         turnPicks: [],
         lastPicks: [],
+        cellOwners: [],
         turnUnitLabel: "",
         turnIsBot: false,
         myPicked: false,

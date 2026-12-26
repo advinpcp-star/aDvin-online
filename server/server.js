@@ -314,7 +314,7 @@ const PAGE_ROUTES = {
 };
 
 function pickRandomBotNames(count = 3, excludeName = "") {
-  const safeCount = Math.max(0, Math.min(3, Number(count) || 0));
+  const safeCount = Math.max(0, Math.min(7, Number(count) || 0));
   if (safeCount === 0) return [];
   const ex = String(excludeName || "").trim().toLowerCase();
   const pool = BOT_NAME_POOL.filter((n) => n.toLowerCase() !== ex);
@@ -3041,10 +3041,12 @@ function loadSocialStore() {
       groups: parsed && typeof parsed.groups === "object" ? parsed.groups : {},
       groupInvites: parsed && typeof parsed.groupInvites === "object" ? parsed.groupInvites : {},
       groupChats: parsed && typeof parsed.groupChats === "object" ? parsed.groupChats : {},
+      profileShownGame: parsed && typeof parsed.profileShownGame === "object" ? parsed.profileShownGame : {},
+      chatClears: parsed && typeof parsed.chatClears === "object" ? parsed.chatClears : {},
     };
     return socialStoreCache;
   } catch {
-    socialStoreCache = { friends: {}, requests: {}, chats: {}, presence: {}, statusText: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {}, groupInvites: {}, groupChats: {} };
+    socialStoreCache = { friends: {}, requests: {}, chats: {}, presence: {}, statusText: {}, readCursors: {}, supportThreads: {}, supportMeta: {}, groups: {}, groupInvites: {}, groupChats: {}, profileShownGame: {}, chatClears: {} };
     return socialStoreCache;
   }
 }
@@ -3122,6 +3124,36 @@ function setUserStatusText(username, text) {
   store.statusText = store.statusText || {};
   if (clean) store.statusText[key] = clean;
   else delete store.statusText[key];
+  saveSocialStore(store);
+  return clean;
+}
+
+const PROFILE_SHOWN_GAMES = ["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper_team", "minesweeper_4p", "minesweeper_2p"];
+
+function normalizeProfileShownGame(game) {
+  const g = String(game == null ? "" : game).trim().toLowerCase();
+  return PROFILE_SHOWN_GAMES.includes(g) ? g : "";
+}
+
+function getProfileShownGame(username, store) {
+  try {
+    const st = store || loadSocialStore();
+    const map = (st && st.profileShownGame) || {};
+    const val = normalizeProfileShownGame(map[normalizeUserKey(username)]);
+    return val || "hokm";
+  } catch {
+    return "hokm";
+  }
+}
+
+function setProfileShownGame(username, game) {
+  const key = normalizeUserKey(username);
+  const clean = normalizeProfileShownGame(game) || "hokm";
+  if (!key) return "hokm";
+  const store = loadSocialStore();
+  store.profileShownGame = store.profileShownGame || {};
+  if (clean === "hokm") delete store.profileShownGame[key];
+  else store.profileShownGame[key] = clean;
   saveSocialStore(store);
   return clean;
 }
@@ -4247,10 +4279,12 @@ function handleRosterSnapshot(res, me) {
     store.readCursors = store.readCursors || {};
     const myCursors = store.readCursors[myKeyN] || {};
     const lastRead = Number(myCursors[fKey] || 0);
+    const myClearedAt = Number(((store.chatClears && store.chatClears[myKeyN]) || {})[fKey] || 0);
     let unread = 0;
     for (const m of msgs) {
       if (!m) continue;
       if (normalizeUserKey(m.from) === myKeyN) continue;
+      if (Number(m.at || 0) <= myClearedAt) continue;
       if (Number(m.at || 0) > lastRead) unread += 1;
     }
     return {
@@ -4441,12 +4475,23 @@ function handleRosterRemove(res, me, body) {
 function handleRosterClearChat(res, me, body) {
   const withUser = String(body?.with || body?.username || body?.to || "").trim();
   if (!withUser) return sendJson(res, 400, { error: "طرف گفتگو مشخص نیست." });
+  const both = body?.both === true || body?.both === "true" || body?.both === 1 || body?.forBoth === true;
   const key = pairBucketKey(me, withUser);
+  const myKey = normalizeUserKey(me);
+  const peerKey = normalizeUserKey(withUser);
   const store = loadSocialStore();
   store.chats = store.chats || {};
-  store.chats[key] = [];
+  store.chatClears = store.chatClears || {};
+  if (both) {
+    store.chats[key] = [];
+    if (store.chatClears[myKey]) delete store.chatClears[myKey][peerKey];
+    if (store.chatClears[peerKey]) delete store.chatClears[peerKey][myKey];
+  } else {
+    store.chatClears[myKey] = store.chatClears[myKey] || {};
+    store.chatClears[myKey][peerKey] = Date.now();
+  }
   saveSocialStore(store);
-  return sendJson(res, 200, { ok: true, cleared: true });
+  return sendJson(res, 200, { ok: true, cleared: true, both });
 }
 
 
@@ -4755,6 +4800,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
       gameLevels: profile.gameLevels,
       levelsByGame: profile.levelsByGame,
       statusText: getUserStatusText(sess.username),
+      shownGame: getProfileShownGame(sess.username),
       // separate profile badge level (profile_levels.json) — not the match level above
       profileLevel: plInfo.level,
       profileLevelXp: plInfo.xpIntoLevel,
@@ -4849,12 +4895,16 @@ async function _handleApiRouteInner(req, res, urlPath) {
     }
 
     const key = pairBucketKey(me, withUser);
-    const messages = Array.isArray(store.chats?.[key]) ? store.chats[key] : [];
-    store.readCursors = store.readCursors || {};
     const myKey = normalizeUserKey(me);
     const peerKey = normalizeUserKey(withUser);
+    const myClearedAt = Number(((store.chatClears && store.chatClears[myKey]) || {})[peerKey] || 0);
+    const allMessages = Array.isArray(store.chats?.[key]) ? store.chats[key] : [];
+    const messages = myClearedAt > 0
+      ? allMessages.filter((m) => m && Number(m.at || 0) > myClearedAt)
+      : allMessages;
+    store.readCursors = store.readCursors || {};
     store.readCursors[myKey] = store.readCursors[myKey] || {};
-    const lastAt = messages.length ? Number(messages[messages.length - 1].at || Date.now()) : Date.now();
+    const lastAt = allMessages.length ? Number(allMessages[allMessages.length - 1].at || Date.now()) : Date.now();
     if (Number(store.readCursors[myKey][peerKey] || 0) !== lastAt) {
       store.readCursors[myKey][peerKey] = lastAt;
       saveSocialStore(store);
@@ -5075,6 +5125,13 @@ if (req.method === "POST" && urlPath === "/api/status-text") {
   if (!me) return;
   const saved = setUserStatusText(me, body?.text);
   return sendJson(res, 200, { ok: true, statusText: saved });
+}
+
+if (req.method === "POST" && (urlPath === "/api/profile/shown-game" || urlPath === "/api/profile/shown-game/")) {
+  const me = requireSessionUser(req, res);
+  if (!me) return;
+  const saved = setProfileShownGame(me, body?.game || body?.shownGame);
+  return sendJson(res, 200, { ok: true, shownGame: saved });
 }
 
 if (req.method === "POST" && urlPath === "/api/presence") {
@@ -8681,9 +8738,6 @@ wss.on("connection", (ws, req) => {
       if (!isHostCreator(host, ws, name)) {
         return send(ws, { type: "ERROR", message: "فقط و فقط سازندهٔ هاست می‌تواند بات اضافه یا حذف کند." });
       }
-      if (host.game === GAME_MODE_QUIZ) {
-        return send(ws, { type: "ERROR", message: "در ادوین کوییز، بات‌ها هنگام شروع بازی به‌صورت خودکار جای صندلی‌های خالی را پر می‌کنند." });
-      }
       if (host.game === GAME_MODE_BACKGAMMON) {
         return send(ws, { type: "ERROR", message: "در تخته نرد، بات هنگام شروع بازی به‌صورت خودکار صندلی خالی را پر می‌کند." });
       }
@@ -8695,7 +8749,10 @@ wss.on("connection", (ws, req) => {
       if (!isAiRoom) {
         return send(ws, { type: "ERROR", message: "قرار دادن یا حذف بات فقط در اتاق‌های AI مجاز است." });
       }
-      const maxSeats = Math.max(2, Math.min(isHokm2 ? 2 : 4, Number(host.maxPlayers) || (isHokm2 ? 2 : 4)));
+      const isQuizHost = host.game === GAME_MODE_QUIZ;
+      const maxSeats = isQuizHost
+        ? Math.max(2, Math.min(8, Number(host.quizConfig && host.quizConfig.playerCount) || Number(host.maxPlayers) || 4))
+        : Math.max(2, Math.min(isHokm2 ? 2 : 4, Number(host.maxPlayers) || (isHokm2 ? 2 : 4)));
       const maxBots = Math.max(1, maxSeats - 1);
       const targetSeat = Math.max(0, Math.min(maxSeats - 1, Number(msg.seat)));
       const occupant = host.players.find((p) => p.seat === targetSeat);
@@ -8727,7 +8784,7 @@ wss.on("connection", (ws, req) => {
 
       host.botCount = host.botSeats.length;
       host.isAiHost = host.botCount > 0;
-      host.humanSlots = Math.max(1, (Number(host.maxPlayers) || (isHokm2 ? 2 : 4)) - host.botCount);
+      host.humanSlots = Math.max(1, (isQuizHost ? maxSeats : (Number(host.maxPlayers) || (isHokm2 ? 2 : 4))) - host.botCount);
 
       if (host.match) {
         refreshMatchSeatsForHost(host);
@@ -8755,7 +8812,10 @@ wss.on("connection", (ws, req) => {
       const prevBots = Array.isArray(host.botSeats) ? host.botSeats.length : 0;
       const cfg = quizEngine.normalizeQuizConfig(msg, host.quizConfig || {});
       quizEngine.applyHostConfig(room, host, cfg);
-      if (isRoomAiMode(room)) reserveAiHostBots(room, host, prevBots);
+      if (isRoomAiMode(room)) {
+        const aiSeats = Math.max(2, Number(host.maxPlayers) || cfg.playerCount || 4);
+        reserveAiHostBots(room, host, Math.max(prevBots, aiSeats - 1));
+      }
       broadcastRoomState(room);
       return;
     }
