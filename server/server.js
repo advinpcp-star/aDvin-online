@@ -18,6 +18,7 @@ const { createMinesweeperEngine } = require("./minesweeper_engine.js");
 const { createChessEngine } = require("./chess_engine.js");
 const { createMorrisEngine } = require("./morris_engine.js");
 const { createMsDuelEngine } = require("./msduel_engine.js");
+const { createHokm3Engine } = require("./hokm3_engine.js");
 const { createJsonStore } = require("./json_store");
 const { createPerfDiag } = require("./perf_diag");
 const { createProfileLevelStore } = require("./profileLevel");
@@ -35,6 +36,7 @@ const {
   GAME_MODE_CHESS,
   GAME_MODE_MORRIS,
   GAME_MODE_MSDUEL,
+  GAME_MODE_HOKM3,
   normalizeMinesweeperMode,
   inferMinesweeperMode,
 } = require("./game_catalog");
@@ -252,11 +254,11 @@ const LIVE_OBSERVER_BLOCKED_MESSAGE =
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
-const LADDER_GAMES = ["all", "hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper", "chess", "morris", "msduel"];
+const LADDER_GAMES = ["all", "hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "minesweeper", "chess", "morris", "msduel"];
 // Minesweeper keeps three independent ladders, one per play mode.
 const MS_LADDER_MODES = ["2p", "ffa4", "team2v2"];
 // Independent game level/XP per game; legacy user.level/user.xp belong to Hokm 4P only.
-const GAME_LEVEL_GAMES = ["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper", "chess", "morris", "msduel"];
+const GAME_LEVEL_GAMES = ["hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "minesweeper", "chess", "morris", "msduel"];
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -424,7 +426,7 @@ const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
 // Each game mode keeps its own continent/subregion/country tree so countries
 // added or removed for one game never affect the other games' lobbies.
-const REGION_GAME_MODES = [GAME_MODE_HOKM, GAME_MODE_HOKM2, GAME_MODE_QUIZ, GAME_MODE_BACKGAMMON, GAME_MODE_TTT, GAME_MODE_MINESWEEPER, GAME_MODE_CHESS, GAME_MODE_MORRIS, GAME_MODE_MSDUEL];
+const REGION_GAME_MODES = [GAME_MODE_HOKM, GAME_MODE_HOKM2, GAME_MODE_HOKM3, GAME_MODE_QUIZ, GAME_MODE_BACKGAMMON, GAME_MODE_TTT, GAME_MODE_MINESWEEPER, GAME_MODE_CHESS, GAME_MODE_MORRIS, GAME_MODE_MSDUEL];
 let regionTrees = buildDefaultRegionTrees();
 let bannedUsers = {};
 let mutedUsers = {};
@@ -438,6 +440,7 @@ let minesweeperEngine = null;
 let chessEngine = null;
 let morrisEngine = null;
 let msduelEngine = null;
+let hokm3Engine = null;
 
 function withUsersLock(fn) {
   const next = usersWriteQueue.then(() => fn());
@@ -538,7 +541,7 @@ async function verifyRoomPasswordAsync(password, storedHash) {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-const LOBBY_CATALOG_VERSION = 8;
+const LOBBY_CATALOG_VERSION = 9;
 
 function roomGameMode(room) {
   return room ? normalizeGameMode(room.gameMode) : GAME_MODE_HOKM;
@@ -644,6 +647,7 @@ function applyLobbyConfigPayload(cfg) {
       // v3: add the new default 2P AI rooms. v4: add the default Advin Quiz rooms.
       // v5: add the default Backgammon rooms. v6: add the default Minesweeper rooms
       // v7: add the default Chess rooms. v8: add the default Morris and Minesweeper Duel rooms.
+      // v9: add the default 3-Player Hokm (Hokm3) rooms.
       // Admin deletions of older rooms are respected.
       for (const d of buildDefaultRooms()) {
         const isNewHokm2Ai = savedVersion < 3 && d.isAiRoom && d.gameMode === GAME_MODE_HOKM2;
@@ -654,7 +658,8 @@ function applyLobbyConfigPayload(cfg) {
         const isNewChess = savedVersion < 7 && d.gameMode === GAME_MODE_CHESS;
         const isNewMorris = savedVersion < 8 && d.gameMode === GAME_MODE_MORRIS;
         const isNewMsDuel = savedVersion < 8 && d.gameMode === GAME_MODE_MSDUEL;
-        if (!isNewHokm2Ai && !isNewQuiz && !isNewBackgammon && !isNewTtt && !isNewMinesweeper && !isNewChess && !isNewMorris && !isNewMsDuel) continue;
+        const isNewHokm3 = savedVersion < 9 && d.gameMode === GAME_MODE_HOKM3;
+        if (!isNewHokm2Ai && !isNewQuiz && !isNewBackgammon && !isNewTtt && !isNewMinesweeper && !isNewChess && !isNewMorris && !isNewMsDuel && !isNewHokm3) continue;
         if (rooms.has(d.id)) continue;
         rooms.set(d.id, makeRoomRecord(d));
         changed = true;
@@ -1170,6 +1175,11 @@ function parseCreatedAtMs(val) {
 function normalizeLadderGame(game) {
   const g = String(game || "hokm").trim().toLowerCase();
   if (g === "all" || g === "global") return "all";
+  if (
+    ["hokm3", "hokm_3", "hokm-3", "hokm 3", "hokm3p", "hokm_3p", "3p", "3", "3player", "3-player", "three player", "حکم سه نفره", "حکم ۳ نفره", "۳ نفره", "سه نفره"].includes(g)
+  ) {
+    return "hokm3";
+  }
   if (["hokm2", "hokm_2", "hokm-2", "hokm 2", "hokm2p", "2p", "2", "2player", "2-player"].includes(g)) {
     return "hokm2";
   }
@@ -1255,6 +1265,14 @@ function ensureUserGameLadders(user) {
         ai: { wins: 0, losses: 0, draws: 0 },
       },
       msduel: {
+        points: 1000,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        season: 1,
+        ai: { wins: 0, losses: 0, draws: 0 },
+      },
+      hokm3: {
         points: 1000,
         wins: 0,
         losses: 0,
@@ -1434,6 +1452,26 @@ function ensureUserGameLadders(user) {
     losses: Math.max(0, Number(msduelAiStats.losses) || 0),
     draws: Math.max(0, Number(msduelAiStats.draws) || 0),
   };
+  // 3-Player Hokm (حکم سه نفره) ladder: dedicated, independent ladder with
+  // runner-up places counted in draws and a separate AI-room record (ladders.hokm3.ai).
+  if (!user.gameLadders.hokm3 || typeof user.gameLadders.hokm3 !== "object") {
+    user.gameLadders.hokm3 = createDefaultLadderEntry();
+  } else {
+    user.gameLadders.hokm3.points = Number.isFinite(Number(user.gameLadders.hokm3.points))
+      ? Number(user.gameLadders.hokm3.points)
+      : 1000;
+    user.gameLadders.hokm3.wins = Math.max(0, Number(user.gameLadders.hokm3.wins) || 0);
+    user.gameLadders.hokm3.losses = Math.max(0, Number(user.gameLadders.hokm3.losses) || 0);
+    user.gameLadders.hokm3.season = Math.max(1, Number(user.gameLadders.hokm3.season) || 1);
+  }
+  user.gameLadders.hokm3.draws = Math.max(0, Number(user.gameLadders.hokm3.draws) || 0);
+  const hokm3AiStats =
+    user.gameLadders.hokm3.ai && typeof user.gameLadders.hokm3.ai === "object" ? user.gameLadders.hokm3.ai : {};
+  user.gameLadders.hokm3.ai = {
+    wins: Math.max(0, Number(hokm3AiStats.wins) || 0),
+    losses: Math.max(0, Number(hokm3AiStats.losses) || 0),
+    draws: Math.max(0, Number(hokm3AiStats.draws) || 0),
+  };
   return user.gameLadders;
 }
 
@@ -1453,7 +1491,7 @@ function computeUserScores(user, game = "hokm") {
   let season = 1;
 
   if (g === "all") {
-    const entries = [ladders.hokm, ladders.hokm2, ladders.quiz, ladders.backgammon, ladders.ttt, ladders.minesweeper, ladders.chess, ladders.morris, ladders.msduel].filter(Boolean);
+    const entries = [ladders.hokm, ladders.hokm2, ladders.hokm3, ladders.quiz, ladders.backgammon, ladders.ttt, ladders.minesweeper, ladders.chess, ladders.morris, ladders.msduel].filter(Boolean);
     if (entries.length) {
       ladderPoints = Math.round(
         entries.reduce((acc, e) => acc + (Number.isFinite(Number(e.points)) ? Number(e.points) : 1000), 0) /
@@ -1558,7 +1596,7 @@ async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsT
       // Tic-Tac-Toe additionally stores draws and AI-room stats; keep the shape
       // intact when its ladder is reset so ensureUserGameLadders never has to
       // rebuild it (AI stats are not part of the PvP ladder and are kept as-is).
-      if (targetGame === "ttt" || targetGame === "chess" || targetGame === "morris" || targetGame === "msduel") {
+      if (targetGame === "ttt" || targetGame === "chess" || targetGame === "morris" || targetGame === "msduel" || targetGame === "hokm3") {
         ladders[targetGame].draws = 0;
         const prevAi = prev && prev.ai && typeof prev.ai === "object" ? prev.ai : {};
         ladders[targetGame].ai = {
@@ -1757,6 +1795,7 @@ function buildUserProfile(user, game = "hokm") {
   const chessPoints = Number.isFinite(Number(ladders.chess.points)) ? Number(ladders.chess.points) : 1000;
   const morrisPoints = Number.isFinite(Number(ladders.morris.points)) ? Number(ladders.morris.points) : 1000;
   const msDuelPoints = Number.isFinite(Number(ladders.msduel.points)) ? Number(ladders.msduel.points) : 1000;
+  const hokm3Points = Number.isFinite(Number(ladders.hokm3.points)) ? Number(ladders.hokm3.points) : 1000;
   const msModeEntry = (mk) => {
     const src = ladders.minesweeper.modes && typeof ladders.minesweeper.modes === "object" ? ladders.minesweeper.modes[mk] : null;
     const e = src && typeof src === "object" ? src : {};
@@ -1790,6 +1829,7 @@ function buildUserProfile(user, game = "hokm") {
     ladderPointsChess: chessPoints,
     ladderPointsMorris: morrisPoints,
     ladderPointsMsDuel: msDuelPoints,
+    ladderPointsHokm3: hokm3Points,
     msModeLadders,
     tttStats: {
       wins: Number(ladders.ttt.wins) || 0,
@@ -1839,6 +1879,16 @@ function buildUserProfile(user, game = "hokm") {
         draws: Number(ladders.msduel.ai && ladders.msduel.ai.draws) || 0,
       },
     },
+    hokm3Stats: {
+      wins: Number(ladders.hokm3.wins) || 0,
+      losses: Number(ladders.hokm3.losses) || 0,
+      draws: Number(ladders.hokm3.draws) || 0,
+      ai: {
+        wins: Number(ladders.hokm3.ai && ladders.hokm3.ai.wins) || 0,
+        losses: Number(ladders.hokm3.ai && ladders.hokm3.ai.losses) || 0,
+        draws: Number(ladders.hokm3.ai && ladders.hokm3.ai.draws) || 0,
+      },
+    },
     ladderByGame: {
       hokm: hokmPoints,
       hokm2: hokm2Points,
@@ -1849,6 +1899,7 @@ function buildUserProfile(user, game = "hokm") {
       chess: chessPoints,
       morris: morrisPoints,
       msduel: msDuelPoints,
+      hokm3: hokm3Points,
     },
     gameLevels,
     levelsByGame,
@@ -2603,6 +2654,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
           chess: clampRoomLevel(userLevels.chess.level, 1),
           morris: clampRoomLevel(userLevels.morris.level, 1),
           msduel: clampRoomLevel(userLevels.msduel.level, 1),
+          hokm3: clampRoomLevel(userLevels.hokm3.level, 1),
         },
         profileLevel: profileLevels.getProfileLevel(u.username).level,
         profileXp: profileLevels.getProfileLevel(u.username).totalXp,
@@ -2615,6 +2667,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPointsChess: Number(userLadders.chess?.points ?? 1000),
         ladderPointsMorris: Number(userLadders.morris?.points ?? 1000),
         ladderPointsMsDuel: Number(userLadders.msduel?.points ?? 1000),
+        ladderPointsHokm3: Number(userLadders.hokm3?.points ?? 1000),
         online: onlineKeys.has(key),
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -2638,7 +2691,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         uid: "مهمان",
         level: 1,
         xp: 0,
-        levels: { hokm: 1, hokm2: 1, quiz: 1, backgammon: 1, ttt: 1, minesweeper: 1, chess: 1, morris: 1, msduel: 1 },
+        levels: { hokm: 1, hokm2: 1, hokm3: 1, quiz: 1, backgammon: 1, ttt: 1, minesweeper: 1, chess: 1, morris: 1, msduel: 1 },
         ladderPoints: 1000,
         ladderPointsHokm2: 1000,
         ladderPointsQuiz: 1000,
@@ -2648,6 +2701,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPointsChess: 1000,
         ladderPointsMorris: 1000,
         ladderPointsMsDuel: 1000,
+        ladderPointsHokm3: 1000,
         online: true,
         banned: Boolean(ban),
         allRoomsBanned: Boolean(allRoomsBan),
@@ -3307,7 +3361,7 @@ function setUserStatusText(username, text) {
   return clean;
 }
 
-const PROFILE_SHOWN_GAMES = ["hokm", "hokm2", "quiz", "backgammon", "ttt", "chess", "minesweeper_team", "minesweeper_4p", "minesweeper_2p", "morris", "msduel"];
+const PROFILE_SHOWN_GAMES = ["hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "chess", "minesweeper_team", "minesweeper_4p", "minesweeper_2p", "morris", "msduel"];
 
 function normalizeProfileShownGame(game) {
   const g = String(game == null ? "" : game).trim().toLowerCase();
@@ -4811,6 +4865,18 @@ async function _handleApiRouteInner(req, res, urlPath) {
           draws: Number(userLadders.msduel.ai?.draws) || 0,
         },
       },
+      hokm3: {
+        points: Number(userLadders.hokm3.points) || 1000,
+        wins: Number(userLadders.hokm3.wins) || 0,
+        losses: Number(userLadders.hokm3.losses) || 0,
+        draws: Number(userLadders.hokm3.draws) || 0,
+        season: Math.max(1, Number(userLadders.hokm3.season) || 1),
+        ai: {
+          wins: Number(userLadders.hokm3.ai?.wins) || 0,
+          losses: Number(userLadders.hokm3.ai?.losses) || 0,
+          draws: Number(userLadders.hokm3.ai?.draws) || 0,
+        },
+      },
     };
     let matches = [];
 
@@ -4865,6 +4931,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
         ladderPointsChess: playerLadder.chess.points,
         ladderPointsMorris: playerLadder.morris.points,
         ladderPointsMsDuel: playerLadder.msduel.points,
+        ladderPointsHokm3: playerLadder.hokm3.points,
         ladderPointsMinesweeper: playerLadder.minesweeper.points,
         ladders: playerLadder,
         ...profile,
@@ -4993,6 +5060,18 @@ async function _handleApiRouteInner(req, res, urlPath) {
           };
           row.ladderPoints = Number.isFinite(Number(ml.points)) ? Number(ml.points) : 1000;
         }
+        if (game === "hokm3") {
+          const ml = ensureUserGameLadders(u).hokm3;
+          row.hokm3Wins = Number(ml.wins) || 0;
+          row.hokm3Losses = Number(ml.losses) || 0;
+          row.hokm3Draws = Number(ml.draws) || 0;
+          row.hokm3AiStats = {
+            wins: Number(ml.ai?.wins) || 0,
+            losses: Number(ml.ai?.losses) || 0,
+            draws: Number(ml.ai?.draws) || 0,
+          };
+          row.ladderPoints = Number.isFinite(Number(ml.points)) ? Number(ml.points) : 1000;
+        }
         return row;
       });
     }
@@ -5051,6 +5130,7 @@ async function _handleApiRouteInner(req, res, urlPath) {
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladderPointsMorris: profile.ladderPointsMorris,
       ladderPointsMsDuel: profile.ladderPointsMsDuel,
+      ladderPointsHokm3: profile.ladderPointsHokm3,
       ladderPointsMinesweeper2p: profile.ladderPointsMinesweeper2p,
       ladderPointsMinesweeper4p: profile.ladderPointsMinesweeper4p,
       ladderPointsMinesweeperTeam: profile.ladderPointsMinesweeperTeam,
@@ -5501,6 +5581,7 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladderPointsMorris: profile.ladderPointsMorris,
       ladderPointsMsDuel: profile.ladderPointsMsDuel,
+      ladderPointsHokm3: profile.ladderPointsHokm3,
       ladders: profile.ladderByGame,
       gameLevels: profile.gameLevels,
       levelsByGame: profile.levelsByGame,
@@ -5582,6 +5663,7 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladderPointsMorris: profile.ladderPointsMorris,
       ladderPointsMsDuel: profile.ladderPointsMsDuel,
+      ladderPointsHokm3: profile.ladderPointsHokm3,
       ladders: profile.ladderByGame,
       gameLevels: profile.gameLevels,
       levelsByGame: profile.levelsByGame,
@@ -6186,6 +6268,11 @@ function applyLeaveMatchPenalty(room, host, leaverName) {
     if (msduelEngine) msduelEngine.forfeitSeat(room, host, leaverName);
     return;
   }
+  // 3-Player Hokm (حکم سه نفره): leaving forfeits the game to the best remaining seat.
+  if (match.game === GAME_MODE_HOKM3) {
+    if (hokm3Engine) hokm3Engine.forfeitSeat(room, host, leaverName);
+    return;
+  }
   if (match.phase === "ended" || match.penaltyAppliedOnce) return;
   match.penaltyAppliedOnce = true;
   match.phase = "ended";
@@ -6258,6 +6345,9 @@ function clearMatchTimer(match) {
   if (match && match.game === GAME_MODE_MSDUEL && msduelEngine) {
     msduelEngine.clearTimers(match);
   }
+  if (match && match.game === GAME_MODE_HOKM3 && hokm3Engine) {
+    hokm3Engine.clearTimers(match);
+  }
 }
 
 function closeHostNow(room, host) {
@@ -6268,7 +6358,7 @@ function closeHostNow(room, host) {
     hostCleanupTimers.delete(key);
   }
   clearMatchTimer(host.match);
-  if (host.match && (host.match.game === "quiz" || host.match.game === "backgammon" || host.match.game === "ttt" || host.match.game === GAME_MODE_MINESWEEPER || host.match.game === GAME_MODE_CHESS || host.match.game === GAME_MODE_MORRIS || host.match.game === GAME_MODE_MSDUEL)) {
+  if (host.match && (host.match.game === "quiz" || host.match.game === "backgammon" || host.match.game === "ttt" || host.match.game === GAME_MODE_MINESWEEPER || host.match.game === GAME_MODE_CHESS || host.match.game === GAME_MODE_MORRIS || host.match.game === GAME_MODE_MSDUEL || host.match.game === GAME_MODE_HOKM3)) {
     if (host.match.game === "quiz" && quizEngine) quizEngine.cancelMatch(host.match);
     if (host.match.game === "backgammon" && backgammonEngine) backgammonEngine.cancelMatch(host.match);
     if (host.match.game === "ttt" && tttEngine) tttEngine.cancelMatch(host.match);
@@ -6276,6 +6366,7 @@ function closeHostNow(room, host) {
     if (host.match.game === GAME_MODE_CHESS && chessEngine) chessEngine.cancelMatch(host.match);
     if (host.match.game === GAME_MODE_MORRIS && morrisEngine) morrisEngine.cancelMatch(host.match);
     if (host.match.game === GAME_MODE_MSDUEL && msduelEngine) msduelEngine.cancelMatch(host.match);
+    if (host.match.game === GAME_MODE_HOKM3 && hokm3Engine) hokm3Engine.cancelMatch(host.match);
     const cancelPayload = {
       type: "MATCH_CANCELLED",
       roomId: room.id,
@@ -6441,7 +6532,7 @@ function broadcastMatchState(room, host) {
   const match = host && host.match;
   if (!match) return 0;
   let bytes = 0;
-  if (match.game === "hokm2" || match.game === "quiz" || match.game === "backgammon" || match.game === "ttt" || match.game === GAME_MODE_MINESWEEPER || match.game === GAME_MODE_CHESS || match.game === GAME_MODE_MORRIS || match.game === GAME_MODE_MSDUEL) {
+  if (match.game === "hokm2" || match.game === "quiz" || match.game === "backgammon" || match.game === "ttt" || match.game === GAME_MODE_MINESWEEPER || match.game === GAME_MODE_CHESS || match.game === GAME_MODE_MORRIS || match.game === GAME_MODE_MSDUEL || match.game === GAME_MODE_HOKM3) {
     for (const s of match.seats) bytes += sendMatchStateToSeat(room, host, s);
     let obsRaw = null;
     for (const obs of host.observers || []) {
@@ -6825,6 +6916,10 @@ function refreshMatchSeatsForHost(host) {
     if (msduelEngine) msduelEngine.refreshSeats(host);
     return;
   }
+  if (host.match.game === GAME_MODE_HOKM3) {
+    if (hokm3Engine) hokm3Engine.refreshSeats(host);
+    return;
+  }
   if (host.match.game === "hokm2") host.match.seats = buildSeatsForHost2(host);
   else host.match.seats = buildSeatsForHost(host);
 }
@@ -6838,6 +6933,7 @@ function buildMatchPayloadFor(room, host, seatIndex, role) {
   if (match && match.game === GAME_MODE_CHESS) return chessEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === GAME_MODE_MORRIS) return morrisEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === GAME_MODE_MSDUEL) return msduelEngine.publicPayload(room, host, seatIndex, role || "player");
+  if (match && match.game === GAME_MODE_HOKM3) return hokm3Engine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "hokm2") return buildHokm2PublicPayload(room, host, seatIndex, role || "player");
   return buildPublicMatchPayload(room, host, seatIndex, role || "player");
 }
@@ -6850,6 +6946,7 @@ function maxSeatsForHost(host) {
   if (host.game === "ttt") return 2;
   if (host.game === GAME_MODE_CHESS) return 2;
   if (host.game === GAME_MODE_MORRIS || host.game === GAME_MODE_MSDUEL) return 2;
+  if (host.game === GAME_MODE_HOKM3) return 3;
   if (host.game === GAME_MODE_MINESWEEPER) return minesweeperEngine ? minesweeperEngine.playersForMode(host.msMode) : 2;
   return Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
 }
@@ -6994,6 +7091,28 @@ msduelEngine = createMsDuelEngine(
     isRoomAiMode,
     applyXpGain,
     logError: (err) => appendAppErrorLog("msduel_engine", err),
+  })
+);
+
+// 3-Player Hokm engine (tenth gameMode: "hokm3") — standalone three-player
+// free-for-all trick-taking game with its own deck/deal/trick validation,
+// Kot/6-6-5 scoring, dedicated ladder and per-game XP level. Mobile-only game.
+hokm3Engine = createHokm3Engine(
+  createEngineDepsWithGameLevel("hokm3", {
+    OPEN: WebSocket.OPEN,
+    send,
+    broadcastMatchState,
+    broadcastRoomState,
+    cancelHostCleanup,
+    withUsersLock,
+    loadUsersStore,
+    saveUsersStore,
+    ensureUserGameLadders,
+    normalizeUserKey,
+    isAdminUser,
+    isRoomAiMode,
+    applyXpGain,
+    logError: (err) => appendAppErrorLog("hokm3_engine", err),
   })
 );
 
@@ -7631,6 +7750,8 @@ function serializeHost(h) {
         ? (h.title || (h.isAiHost ? `میز AI دوز مهره‌برداری ${hostNameVal || ""}` : `میز دوز مهره‌برداری ${hostNameVal || ""}`))
         : h.game === GAME_MODE_MSDUEL
         ? (h.title || (h.isAiHost ? `میز AI مین‌روب رقابتی ${hostNameVal || ""}` : `میز مین‌روب رقابتی ${hostNameVal || ""}`))
+        : h.game === GAME_MODE_HOKM3
+        ? (h.title || (h.isAiHost ? `میز AI حکم سه نفره ${hostNameVal || ""}` : `میز حکم سه نفره ${hostNameVal || ""}`))
         : `هاست ${hostNameVal || ""}`,
     game: h.game,
     hostName: hostNameVal,
@@ -7661,6 +7782,7 @@ function serializeHost(h) {
     chessConfig: h.game === GAME_MODE_CHESS ? (h.chessConfig || h.match?.config || null) : null,
     morrisConfig: h.game === GAME_MODE_MORRIS ? (h.morrisConfig || h.match?.config || null) : null,
     msduelConfig: h.game === GAME_MODE_MSDUEL ? (h.msduelConfig || h.match?.config || null) : null,
+    hokm3Config: h.game === GAME_MODE_HOKM3 ? (h.hokm3Config || h.match?.config || null) : null,
     mutedUsers: Array.from((h.mutedUsers instanceof Set ? h.mutedUsers : new Set())),
     bannedUsers: Array.from((h.bannedUsers instanceof Map ? h.bannedUsers.keys() : new Set())),
     players: h.players.map((p) => ({
@@ -7738,6 +7860,7 @@ function serializeRoomMembers(room) {
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
       ladderPointsMorris: profile.ladderPointsMorris,
       ladderPointsMsDuel: profile.ladderPointsMsDuel,
+      ladderPointsHokm3: profile.ladderPointsHokm3,
       ladders: profile.ladderByGame,
       gameLevels: profile.gameLevels,
       levelsByGame: profile.levelsByGame,
@@ -7793,8 +7916,9 @@ function buildLobbyRoomsPayloads() {
   const chess = all.filter((r) => r.gameMode === GAME_MODE_CHESS);
   const morris = all.filter((r) => r.gameMode === GAME_MODE_MORRIS);
   const msduel = all.filter((r) => r.gameMode === GAME_MODE_MSDUEL);
+  const hokm3 = all.filter((r) => r.gameMode === GAME_MODE_HOKM3);
   return {
-    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, quiz: quiz.length, backgammon: backgammon.length, ttt: ttt.length, minesweeper: minesweeper.length, chess: chess.length, morris: morris.length, msduel: msduel.length },
+    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, hokm3: hokm3.length, quiz: quiz.length, backgammon: backgammon.length, ttt: ttt.length, minesweeper: minesweeper.length, chess: chess.length, morris: morris.length, msduel: msduel.length },
     all: JSON.stringify({ type: "LOBBY_ROOMS", rooms: all }),
     hokm: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm }),
     hokm2: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm2 }),
@@ -7805,6 +7929,7 @@ function buildLobbyRoomsPayloads() {
     chess: JSON.stringify({ type: "LOBBY_ROOMS", rooms: chess }),
     morris: JSON.stringify({ type: "LOBBY_ROOMS", rooms: morris }),
     msduel: JSON.stringify({ type: "LOBBY_ROOMS", rooms: msduel }),
+    hokm3: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm3 }),
   };
 }
 
@@ -7821,6 +7946,7 @@ function sendLobbyRoomsTo(ws, payloads) {
   else if (game === GAME_MODE_CHESS) ws.send(payloads.chess);
   else if (game === GAME_MODE_MORRIS) ws.send(payloads.morris);
   else if (game === GAME_MODE_MSDUEL) ws.send(payloads.msduel);
+  else if (game === GAME_MODE_HOKM3) ws.send(payloads.hokm3);
   else if (game === GAME_MODE_HOKM) ws.send(payloads.hokm);
   else ws.send(payloads.all);
   return true;
@@ -8046,6 +8172,7 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     existingMember.ladderPointsMinesweeper = profile.ladderPointsMinesweeper;
     existingMember.ladderPointsMorris = profile.ladderPointsMorris;
     existingMember.ladderPointsMsDuel = profile.ladderPointsMsDuel;
+    existingMember.ladderPointsHokm3 = profile.ladderPointsHokm3;
     existingMember.ladders = profile.ladderByGame;
     existingMember.gameLevels = profile.gameLevels;
     existingMember.levelsByGame = profile.levelsByGame;
@@ -8320,6 +8447,8 @@ wss.on("connection", (ws, req) => {
                 ? "این روم مخصوص «دوز مهره‌برداری» است؛ از بخش «دوز مهره‌برداری» وارد شو."
                 : roomGameMode(room) === GAME_MODE_MSDUEL
                 ? "این روم مخصوص «مین‌روب رقابتی» است؛ از بخش «مین‌روب رقابتی» وارد شو."
+                : roomGameMode(room) === GAME_MODE_HOKM3
+                ? "این روم مخصوص «حکم سه نفره» است؛ از بخش «حکم سه نفره» وارد شو."
                 : roomGameMode(room) === GAME_MODE_HOKM2
                 ? "این روم مخصوص «حکم دو نفره» است؛ از بخش «حکم دو نفره» وارد شو."
                 : "این روم مخصوص «حکم چهار نفره» است؛ از بخش «حکم» وارد شو.",
@@ -8590,6 +8719,8 @@ wss.on("connection", (ws, req) => {
                 ? "این روم مخصوص «دوز مهره‌برداری» است؛ میز دوز مهره‌برداری اینجا ساخته می‌شود."
                 : roomMode === GAME_MODE_MSDUEL
                 ? "این روم مخصوص «مین‌روب رقابتی» است؛ میز مین‌روب رقابتی اینجا ساخته می‌شود."
+                : roomMode === GAME_MODE_HOKM3
+                ? "این روم مخصوص «حکم سه نفره» است؛ میز حکم سه نفره اینجا ساخته می‌شود."
                 : roomMode === GAME_MODE_HOKM2
                 ? "این روم مخصوص «حکم دو نفره» است؛ میز دو نفره اینجا ساخته می‌شود."
                 : "در این روم فقط میز حکم چهار نفره ساخته می‌شود؛ برای حکم دو نفره از بخش «حکم دو نفره» وارد شو.",
@@ -8832,6 +8963,54 @@ wss.on("connection", (ws, req) => {
           hostCode: code,
           game: requestedGame,
           botCount: morrisHost.botCount,
+          handlerMs: perfDiag.elapsedMs(tCreate),
+        });
+        return;
+      }
+      if (requestedGame === GAME_MODE_HOKM3) {
+        const hokm3Cfg = hokm3Engine
+          ? hokm3Engine.normalizeHokm3Config(msg, {})
+          : { turnSec: 20, timeout: "auto", matchTarget: 2, botDifficulty: "medium", tieBreaker: "fewest_total" };
+        const defaultHokm3Title = roomAiMode ? `میز AI حکم سه نفره ${name}` : `میز حکم سه نفره ${name}`;
+        const hokm3Title =
+          String(msg.title || msg.roomName || defaultHokm3Title).trim().slice(0, 28) || defaultHokm3Title;
+        const hokm3Host = {
+          code,
+          title: hokm3Title,
+          game: GAME_MODE_HOKM3,
+          hostName: name,
+          owner: name,
+          creator: name,
+          maxPlayers: 3,
+          humanSlots: 3,
+          botCount: 0,
+          botSeats: [],
+          isAiHost: roomAiMode,
+          botNames: [],
+          hokm3Config: hokm3Cfg,
+          players: [],
+          observers: [],
+          kicked: new Set(),
+          match: null,
+        };
+        if (roomAiMode) reserveAiHostBots(room, hokm3Host, msg.botCount);
+        getHostStore(room, hokm3Host.isAiHost).set(code, hokm3Host);
+        cancelHostCleanup(room, code);
+        member.hostCode = code;
+        member.ready = false;
+        send(ws, {
+          type: "HOST_CREATED",
+          roomId: room.id,
+          hostCode: code,
+          host: serializeHost(hokm3Host),
+        });
+        broadcastRoomState(room);
+        broadcastLobbyRooms();
+        perfDiag.timing("create_host", tCreate, {
+          roomId: room.id,
+          hostCode: code,
+          game: requestedGame,
+          botCount: hokm3Host.botCount,
           handlerMs: perfDiag.elapsedMs(tCreate),
         });
         return;
@@ -9303,6 +9482,9 @@ wss.on("connection", (ws, req) => {
       if (host.game === GAME_MODE_MSDUEL) {
         return send(ws, { type: "ERROR", message: "در مین‌روب رقابتی، بات هنگام شروع بازی به‌صورت خودکار صندلی خالی را پر می‌کند." });
       }
+      if (host.game === GAME_MODE_HOKM3) {
+        return send(ws, { type: "ERROR", message: "در حکم سه نفره، بات‌ها هنگام شروع بازی به‌صورت خودکار صندلی‌های خالی را پر می‌کنند." });
+      }
       const isAiRoom = isRoomAiMode(room);
       const isHokm2 = isHokm2Host(host);
       if (!isAiRoom) {
@@ -9517,6 +9699,29 @@ wss.on("connection", (ws, req) => {
       return;
     }
 
+    if (msg.type === "SET_HOKM3_CONFIG") {
+      const code = String(msg.hostCode || member.hostCode || "").trim();
+      const host = findHostInRoom(room, code);
+      if (!host) {
+        return send(ws, { type: "ERROR", code: "HOKM3_HOST_NOT_FOUND", message: "هاست پیدا نشد." });
+      }
+      if (host.game !== GAME_MODE_HOKM3) {
+        return send(ws, { type: "ERROR", message: "این میز حکم سه نفره نیست." });
+      }
+      if (!isHostCreator(host, ws, name)) {
+        return send(ws, { type: "ERROR", message: "فقط سازندهٔ میز می‌تواند تنظیمات بازی را تغییر دهد." });
+      }
+      if (host.match && host.match.phase !== "ended") {
+        return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
+      }
+      const prevBots = Array.isArray(host.botSeats) ? host.botSeats.length : 0;
+      const hokm3Cfg = hokm3Engine.normalizeHokm3Config(msg, host.hokm3Config || {});
+      hokm3Engine.applyHostConfig(room, host, hokm3Cfg);
+      if (isRoomAiMode(room)) reserveAiHostBots(room, host, prevBots);
+      broadcastRoomState(room);
+      return;
+    }
+
     if (msg.type === "LEAVE_HOST") {
       const leavingCode = member.hostCode ? String(member.hostCode).trim() : "";
       const leavingHost = leavingCode ? findHostInRoom(room, leavingCode) : null;
@@ -9685,6 +9890,21 @@ wss.on("connection", (ws, req) => {
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
+      if (host.game === GAME_MODE_HOKM3) {
+        if (!isHostCreator(host, ws, name)) {
+          return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
+        }
+        const creatorH3 = (host.players || []).find(
+          (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+        );
+        if (creatorH3) {
+          creatorH3.ws = ws;
+          creatorH3.ready = true;
+        }
+        const res = hokm3Engine.startHostMatch(room, host, {}, { aiRoom: true });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
+      }
       if (host.game === GAME_MODE_MINESWEEPER) {
         if (!isHostCreator(host, ws, name)) {
           return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
@@ -9818,6 +10038,22 @@ wss.on("connection", (ws, req) => {
           }
         }
         const res = msduelEngine.startHostMatch(room, host, msg, { aiRoom: aiRoomMd });
+        if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
+        return;
+      }
+
+      if (host.game === GAME_MODE_HOKM3) {
+        const aiRoomH3 = isRoomAiMode(room);
+        if (aiRoomH3) {
+          const creatorH3 = (host.players || []).find(
+            (p) => p.ws === ws || normalizeUserKey(p.name) === normalizeUserKey(name)
+          );
+          if (creatorH3) {
+            creatorH3.ws = ws;
+            creatorH3.ready = true;
+          }
+        }
+        const res = hokm3Engine.startHostMatch(room, host, msg, { aiRoom: aiRoomH3 });
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
@@ -9993,6 +10229,17 @@ wss.on("connection", (ws, req) => {
             )
           );
         }
+        if (host.game === GAME_MODE_HOKM3) {
+          return send(
+            ws,
+            hokm3Engine.buildLobbyPayload(
+              room,
+              host,
+              !ho && hp ? Number(hp.seat) : -1,
+              !ho && hp ? "player" : "observer"
+            )
+          );
+        }
         if (host.game === GAME_MODE_TTT) {
           return send(
             ws,
@@ -10152,6 +10399,8 @@ wss.on("connection", (ws, req) => {
           ? morrisEngine.cancelVotesRequired(host.match)
           : host.match.game === GAME_MODE_MSDUEL && msduelEngine
           ? msduelEngine.cancelVotesRequired(host.match)
+          : host.match.game === GAME_MODE_HOKM3 && hokm3Engine
+          ? hokm3Engine.cancelVotesRequired(host.match)
           : host.match.game === "hokm2"
           ? HOKM2_CANCEL_VOTES_REQUIRED
           : CANCEL_VOTES_REQUIRED;
@@ -10200,6 +10449,10 @@ wss.on("connection", (ws, req) => {
         if (host.match.game === GAME_MODE_MSDUEL && msduelEngine) {
           msduelEngine.cancelMatch(host.match);
           msduelEngine.resetHostAfterCancel(host, host.match);
+        }
+        if (host.match.game === GAME_MODE_HOKM3 && hokm3Engine) {
+          hokm3Engine.cancelMatch(host.match);
+          hokm3Engine.resetHostAfterCancel(host, host.match);
         }
         const cancelPayload = {
           type: "MATCH_CANCELLED",
@@ -10370,6 +10623,30 @@ wss.on("connection", (ws, req) => {
         }
         return;
       }
+      if (host.match.game === GAME_MODE_HOKM3) {
+        const seatH3 = Number(hp.seat);
+        if (!Number.isInteger(seatH3) || seatH3 < 0 || seatH3 > 2) return;
+        if (action.type === "new_match") {
+          if (isHostCreator(host, ws, name)) {
+            const res = hokm3Engine.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room), forceNew: true });
+            logPlayerAction("new_match", res && res.ok ? null : { error: (res && res.code) || "failed" }, "hokm3");
+          }
+        } else if (
+          action.type === "pick_trump" ||
+          action.type === "trump" ||
+          action.type === "play_card" ||
+          action.type === "play" ||
+          action.type === "resign"
+        ) {
+          const res = hokm3Engine.applyHumanAction(room, host, seatH3, action);
+          if (!res || !res.ok) {
+            logPlayerAction(String(action.type), { error: (res && res.code) || "failed" }, "hokm3");
+            return send(ws, { type: "ERROR", code: (res && res.code) || "HOKM3_ERROR", message: (res && res.message) || "حرکت نامعتبر است." });
+          }
+          logPlayerAction(String(action.type), null, "hokm3");
+        }
+        return;
+      }
       if (host.match.game === GAME_MODE_MINESWEEPER) {
         const seatMs = Number(hp.seat);
         const msMaxSeats = minesweeperEngine.playersForMode(host.match.msMode);
@@ -10485,6 +10762,7 @@ server.listen(PORT, async () => {
     chessRooms: getLobbyRoomsSummary(GAME_MODE_CHESS).length,
     morrisRooms: getLobbyRoomsSummary(GAME_MODE_MORRIS).length,
     msduelRooms: getLobbyRoomsSummary(GAME_MODE_MSDUEL).length,
+    hokm3Rooms: getLobbyRoomsSummary(GAME_MODE_HOKM3).length,
     usersLoaded: Object.keys(loadUsersStore().users || {}).length,
   });
   if (process.env.DATABASE_URL) {

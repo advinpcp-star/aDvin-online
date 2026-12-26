@@ -11,9 +11,28 @@ const GAME_MODE_MINESWEEPER = "minesweeper";
 const GAME_MODE_CHESS = "chess";
 const GAME_MODE_MORRIS = "morris";
 const GAME_MODE_MSDUEL = "msduel";
+const GAME_MODE_HOKM3 = "hokm3";
 
 function normalizeGameMode(value) {
   const raw = String(value || "").trim().toLowerCase();
+  if (
+    raw === GAME_MODE_HOKM3 ||
+    raw === "hokm_3" ||
+    raw === "hokm-3" ||
+    raw === "hokm 3" ||
+    raw === "hokm3p" ||
+    raw === "3p" ||
+    raw === "3" ||
+    raw === "3player" ||
+    raw === "3-player" ||
+    raw === "three player" ||
+    raw === "حکم سه نفره" ||
+    raw === "حکم ۳ نفره" ||
+    raw === "۳ نفره" ||
+    raw === "سه نفره"
+  ) {
+    return GAME_MODE_HOKM3;
+  }
   if (raw === GAME_MODE_HOKM2) return GAME_MODE_HOKM2;
   if (
     raw === GAME_MODE_MSDUEL ||
@@ -108,6 +127,12 @@ function normalizeGameMode(value) {
   return GAME_MODE_HOKM;
 }
 
+function isHokm3Text(text) {
+  return /hokm\s*3|hokm3|hokm[\s_-]*3|حکم\s*[3۳]\s*نفره|حکم\s*سه\s*نفره|(?:^|\s)سه[\s-]*نفره(?:\s|$)|\b3\s*-?\s*player|three\s*-?\s*player/i.test(
+    String(text || "")
+  );
+}
+
 function isHokm2Text(text) {
   return /hokm\s*2|hokm2|\b2\s*-?\s*p\b|2\s*-?\s*player|two\s*-?\s*player|دو\s*نفره|۲\s*نفره/i.test(String(text || ""));
 }
@@ -175,8 +200,10 @@ function inferGameModeForRoom(room) {
   if (explicit === GAME_MODE_CHESS) return GAME_MODE_CHESS;
   if (explicit === GAME_MODE_MORRIS) return GAME_MODE_MORRIS;
   if (explicit === GAME_MODE_MSDUEL) return GAME_MODE_MSDUEL;
+  if (explicit === GAME_MODE_HOKM3) return GAME_MODE_HOKM3;
   const label = `${room.id || ""} ${room.name || ""}`;
   if (isMsDuelText(label)) return GAME_MODE_MSDUEL;
+  if (isHokm3Text(label)) return GAME_MODE_HOKM3;
   if (isMorrisText(label)) return GAME_MODE_MORRIS;
   if (isChessText(label)) return GAME_MODE_CHESS;
   if (isMinesweeperText(label)) return GAME_MODE_MINESWEEPER;
@@ -425,6 +452,27 @@ const MSDUEL_ROOMS = [
   { id: "Canada Minesweeper Duel AI 01", name: "Canada Minesweeper Duel AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
+// 3-Player Hokm rooms: dedicated three-player PvP and AI rooms per country.
+const HOKM3_ROOMS = [
+  { id: "Iran Hokm3 Room 01", name: "Iran Hokm3 Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Hokm3 Room 02", name: "Iran Hokm3 Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Hokm3 AI 01", name: "Iran Hokm3 AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UAE Hokm3 Room 01", name: "UAE Hokm3 Room 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UAE Hokm3 AI 01", name: "UAE Hokm3 AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Japan Hokm3 Room 01", name: "Japan Hokm3 Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Japan Hokm3 AI 01", name: "Japan Hokm3 AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Germany Hokm3 Room 01", name: "Germany Hokm3 Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Germany Hokm3 AI 01", name: "Germany Hokm3 AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "France Hokm3 Room 01", name: "France Hokm3 Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "France Hokm3 AI 01", name: "France Hokm3 AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UK Hokm3 Room 01", name: "UK Hokm3 Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UK Hokm3 AI 01", name: "UK Hokm3 AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "USA Hokm3 Room 01", name: "USA Hokm3 Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "USA Hokm3 AI 01", name: "USA Hokm3 AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Canada Hokm3 Room 01", name: "Canada Hokm3 Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Canada Hokm3 AI 01", name: "Canada Hokm3 AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+];
+
 // Minesweeper rooms: per country, dedicated rooms per sub-mode (2P PvP, 4P FFA,
 // 2v2 Team) plus matching AI rooms — PvP and AI rooms never mix.
 const MINESWEEPER_COUNTRY_DEFS = [
@@ -474,6 +522,7 @@ function buildDefaultRooms() {
     ...MINESWEEPER_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MINESWEEPER })),
     ...MORRIS_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MORRIS })),
     ...MSDUEL_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MSDUEL })),
+    ...HOKM3_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_HOKM3 })),
   ];
 }
 
@@ -492,6 +541,7 @@ function buildDefaultRegionTrees() {
     minesweeper: buildDefaultRegionTree(),
     morris: buildDefaultRegionTree(),
     msduel: buildDefaultRegionTree(),
+    hokm3: buildDefaultRegionTree(),
   };
 }
 
@@ -505,7 +555,9 @@ module.exports = {
   GAME_MODE_CHESS,
   GAME_MODE_MORRIS,
   GAME_MODE_MSDUEL,
+  GAME_MODE_HOKM3,
   normalizeGameMode,
+  isHokm3Text,
   isHokm2Text,
   isQuizText,
   isBackgammonText,
@@ -532,4 +584,5 @@ module.exports = {
   MINESWEEPER_ROOMS,
   MORRIS_ROOMS,
   MSDUEL_ROOMS,
+  HOKM3_ROOMS,
 };
