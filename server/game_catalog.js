@@ -8,6 +8,8 @@ const GAME_MODE_QUIZ = "quiz";
 const GAME_MODE_BACKGAMMON = "backgammon";
 const GAME_MODE_TTT = "ttt";
 const GAME_MODE_MINESWEEPER = "minesweeper";
+const GAME_MODE_MINESWEEPER4 = "minesweeper4";
+const GAME_MODE_MINESWEEPER_TEAM = "minesweeper_team";
 const GAME_MODE_CHESS = "chess";
 const GAME_MODE_MORRIS = "morris";
 const GAME_MODE_MSDUEL = "msduel";
@@ -63,6 +65,64 @@ function normalizeGameMode(value) {
     raw === "موریس"
   ) {
     return GAME_MODE_MORRIS;
+  }
+  if (
+    raw === GAME_MODE_MINESWEEPER4 ||
+    raw === "minesweeper_4" ||
+    raw === "minesweeper-4" ||
+    raw === "minesweeper_4p" ||
+    raw === "minesweeper-4p" ||
+    raw === "minesweeper 4p" ||
+    raw === "minesweeper4p" ||
+    raw === "minesweeper_ffa" ||
+    raw === "minesweeper-ffa" ||
+    raw === "minesweeper ffa" ||
+    raw === "ms_4" ||
+    raw === "ms-4" ||
+    raw === "ms4" ||
+    raw === "ffa4" ||
+    raw === "مین روب 4 نفره" ||
+    raw === "مین روب ۴ نفره" ||
+    raw === "مین‌روب 4 نفره" ||
+    raw === "مین‌روب ۴ نفره" ||
+    raw === "مین روب 4نفره" ||
+    raw === "مین‌روب ۴نفره" ||
+    raw === "مین روب چهار نفره" ||
+    raw === "مین‌روب چهار نفره" ||
+    raw === "مین یاب ۴ نفره" ||
+    raw === "مین‌یاب ۴ نفره"
+  ) {
+    return GAME_MODE_MINESWEEPER4;
+  }
+  if (
+    raw === GAME_MODE_MINESWEEPER_TEAM ||
+    raw === "minesweeper-team" ||
+    raw === "minesweeper team" ||
+    raw === "minesweeperteam" ||
+    raw === "minesweeper_2v2" ||
+    raw === "minesweeper-2v2" ||
+    raw === "minesweeper 2v2" ||
+    raw === "minesweeper_2x2" ||
+    raw === "minesweeper-2x2" ||
+    raw === "minesweeper 2x2" ||
+    raw === "minesweeper_team2v2" ||
+    raw === "minesweeper team2v2" ||
+    raw === "ms_team" ||
+    raw === "ms-team" ||
+    raw === "ms team" ||
+    raw === "msteam" ||
+    raw === "team2v2" ||
+    raw === "مین روب تیمی" ||
+    raw === "مین‌روب تیمی" ||
+    raw === "مین یاب تیمی" ||
+    raw === "مین‌یاب تیمی" ||
+    raw === "مین روب 2x2" ||
+    raw === "مین‌روب 2x2" ||
+    raw === "مین‌روب ۲×۲" ||
+    raw === "مین‌روب 2×2" ||
+    raw === "مین روب ۲×۲"
+  ) {
+    return GAME_MODE_MINESWEEPER_TEAM;
   }
   if (
     raw === GAME_MODE_MINESWEEPER ||
@@ -153,6 +213,19 @@ function isMinesweeperText(text) {
   return /minesweeper|mine[\s_-]*sweeper|مین[\s_-]*(روب|یاب)|مین‌(روب|یاب)/i.test(String(text || ""));
 }
 
+function isMinesweeperTeamText(text) {
+  const s = String(text || "");
+  if (/\bms[\s_-]*team\b|minesweeper[\s_-]*team\b|minesweeper[\s_-]*2\s*[vx×]\s*2/i.test(s)) return true;
+  return isMinesweeperText(s) && /team|2\s*[vx×]\s*2|۲\s*[×vx]\s*۲|تیم/i.test(s);
+}
+
+function isMinesweeper4Text(text) {
+  const s = String(text || "");
+  if (/\bms[\s_-]*(?:4|4p|ffa)\b|minesweeper[\s_-]*(?:4|4p|ffa)\b/i.test(s)) return true;
+  if (isMinesweeperTeamText(s)) return false;
+  return isMinesweeperText(s) && /ffa|free[\s_-]*for[\s_-]*all|\b4\s*-?\s*p\b|۴\s*نفره|4\s*نفره|چهار\s*نفره/i.test(s);
+}
+
 function isChessText(text) {
   return /chess|shatranj|شطرنج/i.test(String(text || ""));
 }
@@ -196,7 +269,15 @@ function inferGameModeForRoom(room) {
   if (explicit === GAME_MODE_HOKM2 || explicit === GAME_MODE_HOKM || explicit === GAME_MODE_QUIZ) return explicit;
   if (explicit === GAME_MODE_BACKGAMMON) return GAME_MODE_BACKGAMMON;
   if (explicit === GAME_MODE_TTT) return GAME_MODE_TTT;
-  if (explicit === GAME_MODE_MINESWEEPER) return GAME_MODE_MINESWEEPER;
+  if (explicit === GAME_MODE_MINESWEEPER4 || explicit === GAME_MODE_MINESWEEPER_TEAM) return explicit;
+  if (explicit === GAME_MODE_MINESWEEPER) {
+    // Standalone 4P FFA / 4P Team games: rooms saved with the legacy shared
+    // "minesweeper" gameMode migrate in place to their own game by sub-mode.
+    const inferred = inferMinesweeperMode(room);
+    if (inferred === "ffa4") return GAME_MODE_MINESWEEPER4;
+    if (inferred === "team2v2") return GAME_MODE_MINESWEEPER_TEAM;
+    return GAME_MODE_MINESWEEPER;
+  }
   if (explicit === GAME_MODE_CHESS) return GAME_MODE_CHESS;
   if (explicit === GAME_MODE_MORRIS) return GAME_MODE_MORRIS;
   if (explicit === GAME_MODE_MSDUEL) return GAME_MODE_MSDUEL;
@@ -206,6 +287,8 @@ function inferGameModeForRoom(room) {
   if (isHokm3Text(label)) return GAME_MODE_HOKM3;
   if (isMorrisText(label)) return GAME_MODE_MORRIS;
   if (isChessText(label)) return GAME_MODE_CHESS;
+  if (isMinesweeperTeamText(label)) return GAME_MODE_MINESWEEPER_TEAM;
+  if (isMinesweeper4Text(label)) return GAME_MODE_MINESWEEPER4;
   if (isMinesweeperText(label)) return GAME_MODE_MINESWEEPER;
   if (isQuizText(label)) return GAME_MODE_QUIZ;
   if (isBackgammonText(label)) return GAME_MODE_BACKGAMMON;
@@ -473,8 +556,10 @@ const HOKM3_ROOMS = [
   { id: "Canada Hokm3 AI 01", name: "Canada Hokm3 AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
-// Minesweeper rooms: per country, dedicated rooms per sub-mode (2P PvP, 4P FFA,
-// 2v2 Team) plus matching AI rooms — PvP and AI rooms never mix.
+// Minesweeper family rooms: per country, simple Minesweeper only has 2P PvP and
+// 2P AI rooms; 4P FFA ("minesweeper4") and 2v2 Team ("minesweeper_team") are
+// standalone games with their own rooms. Existing room IDs are reused so saved
+// rooms migrate in place to the new game modes. PvP and AI rooms never mix.
 const MINESWEEPER_COUNTRY_DEFS = [
   { country: "Iran", continent: "Asia", subregion: "Middle East" },
   { country: "UAE", continent: "Asia", subregion: "Middle East" },
@@ -487,29 +572,39 @@ const MINESWEEPER_COUNTRY_DEFS = [
 ];
 const MINESWEEPER_ROOM_DEFS = [
   { slug: "2P", msMode: "2p", isAiRoom: false, maxPlayers: 12 },
-  { slug: "FFA", msMode: "ffa4", isAiRoom: false, maxPlayers: 12 },
-  { slug: "Team", msMode: "team2v2", isAiRoom: false, maxPlayers: 12 },
   { slug: "AI 2P", msMode: "2p", isAiRoom: true, maxPlayers: 48 },
+];
+const MINESWEEPER4_ROOM_DEFS = [
+  { slug: "FFA", msMode: "ffa4", isAiRoom: false, maxPlayers: 12 },
   { slug: "AI FFA", msMode: "ffa4", isAiRoom: true, maxPlayers: 48 },
+];
+const MINESWEEPER_TEAM_ROOM_DEFS = [
+  { slug: "Team", msMode: "team2v2", isAiRoom: false, maxPlayers: 12 },
   { slug: "AI Team", msMode: "team2v2", isAiRoom: true, maxPlayers: 48 },
 ];
-const MINESWEEPER_ROOMS = [];
-for (const c of MINESWEEPER_COUNTRY_DEFS) {
-  for (const m of MINESWEEPER_ROOM_DEFS) {
-    const id = `${c.country} Minesweeper ${m.slug} 01`;
-    MINESWEEPER_ROOMS.push({
-      id,
-      name: id,
-      continent: c.continent,
-      subregion: c.subregion,
-      country: c.country,
-      maxPlayers: m.maxPlayers,
-      minLevel: 1,
-      isAiRoom: m.isAiRoom,
-      msMode: m.msMode,
-    });
+function buildMsRooms(defs) {
+  const out = [];
+  for (const c of MINESWEEPER_COUNTRY_DEFS) {
+    for (const m of defs) {
+      const id = `${c.country} Minesweeper ${m.slug} 01`;
+      out.push({
+        id,
+        name: id,
+        continent: c.continent,
+        subregion: c.subregion,
+        country: c.country,
+        maxPlayers: m.maxPlayers,
+        minLevel: 1,
+        isAiRoom: m.isAiRoom,
+        msMode: m.msMode,
+      });
+    }
   }
+  return out;
 }
+const MINESWEEPER_ROOMS = buildMsRooms(MINESWEEPER_ROOM_DEFS);
+const MINESWEEPER4_ROOMS = buildMsRooms(MINESWEEPER4_ROOM_DEFS);
+const MINESWEEPER_TEAM_ROOMS = buildMsRooms(MINESWEEPER_TEAM_ROOM_DEFS);
 
 function buildDefaultRooms() {
   return [
@@ -520,6 +615,8 @@ function buildDefaultRooms() {
     ...TTT_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_TTT })),
     ...CHESS_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_CHESS })),
     ...MINESWEEPER_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MINESWEEPER })),
+    ...MINESWEEPER4_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MINESWEEPER4 })),
+    ...MINESWEEPER_TEAM_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MINESWEEPER_TEAM })),
     ...MORRIS_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MORRIS })),
     ...MSDUEL_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MSDUEL })),
     ...HOKM3_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_HOKM3 })),
@@ -539,6 +636,8 @@ function buildDefaultRegionTrees() {
     ttt: buildDefaultRegionTree(),
     chess: buildDefaultRegionTree(),
     minesweeper: buildDefaultRegionTree(),
+    minesweeper4: buildDefaultRegionTree(),
+    minesweeper_team: buildDefaultRegionTree(),
     morris: buildDefaultRegionTree(),
     msduel: buildDefaultRegionTree(),
     hokm3: buildDefaultRegionTree(),
@@ -552,6 +651,8 @@ module.exports = {
   GAME_MODE_BACKGAMMON,
   GAME_MODE_TTT,
   GAME_MODE_MINESWEEPER,
+  GAME_MODE_MINESWEEPER4,
+  GAME_MODE_MINESWEEPER_TEAM,
   GAME_MODE_CHESS,
   GAME_MODE_MORRIS,
   GAME_MODE_MSDUEL,
@@ -563,6 +664,8 @@ module.exports = {
   isBackgammonText,
   isTttText,
   isMinesweeperText,
+  isMinesweeper4Text,
+  isMinesweeperTeamText,
   isChessText,
   isMorrisText,
   isMsDuelText,
@@ -582,6 +685,8 @@ module.exports = {
   TTT_ROOMS,
   CHESS_ROOMS,
   MINESWEEPER_ROOMS,
+  MINESWEEPER4_ROOMS,
+  MINESWEEPER_TEAM_ROOMS,
   MORRIS_ROOMS,
   MSDUEL_ROOMS,
   HOKM3_ROOMS,

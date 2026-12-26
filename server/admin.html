@@ -333,7 +333,9 @@
                 <option value="quiz">ادوین کوییز (quiz)</option>
                 <option value="backgammon">تخته نرد (backgammon)</option>
                 <option value="ttt">دوز (ttt)</option>
-                <option value="minesweeper">مین‌روب (minesweeper)</option>
+                <option value="minesweeper">مین‌روب ساده (minesweeper)</option>
+                <option value="minesweeper4">مین‌روب ۴ نفره (minesweeper4)</option>
+                <option value="minesweeper_team">مین‌روب تیمی ۲×۲ (minesweeper_team)</option>
                 <option value="chess">شطرنج (chess)</option>
                 <option value="morris">دوز مهره‌برداری (morris)</option>
                 <option value="msduel">مین‌روب رقابتی (msduel)</option>
@@ -377,7 +379,9 @@
                 <option value="quiz">ادوین کوییز (quiz)</option>
                 <option value="backgammon">تخته نرد (backgammon)</option>
                 <option value="ttt">دوز (ttt)</option>
-                <option value="minesweeper">مین‌روب (minesweeper)</option>
+                <option value="minesweeper">مین‌روب ساده (minesweeper)</option>
+                <option value="minesweeper4">مین‌روب ۴ نفره (minesweeper4)</option>
+                <option value="minesweeper_team">مین‌روب تیمی ۲×۲ (minesweeper_team)</option>
                 <option value="chess">شطرنج (chess)</option>
                 <option value="morris">دوز مهره‌برداری (morris)</option>
                 <option value="msduel">مین‌روب رقابتی (msduel)</option>
@@ -418,7 +422,7 @@
             <button id="createRoomBtn" class="btn btn-ok" type="button">ساخت روم</button>
           </div>
           <p class="desc" style="margin:10px 0 0;">
-            روم‌های حکم ۴ نفره در لیست لابی «حکم» و روم‌های حکم ۲ نفره (عادی و AI) در لیست لابی «حکم دو نفره» نمایش داده می‌شوند. روم‌های ادوین کوییز در لابی «ادوین کوییز» و روم‌های تخته نرد (عادی و AI) در لابی «تخته نرد» نمایش داده می‌شوند. برای روم AI حکم ۲ نفره، کلمه AI باید در نام یا شناسه روم باشد (مثلاً Iran 2P AI 01). روم‌های شطرنج، دوز مهره‌برداری و مین‌روب رقابتی هم هر کدام در لابی مخصوص خودشان نمایش داده می‌شوند.
+            روم‌های حکم ۴ نفره در لیست لابی «حکم» و روم‌های حکم ۲ نفره (عادی و AI) در لیست لابی «حکم دو نفره» نمایش داده می‌شوند. روم‌های ادوین کوییز در لابی «ادوین کوییز» و روم‌های تخته نرد (عادی و AI) در لابی «تخته نرد» نمایش داده می‌شوند. برای روم AI حکم ۲ نفره، کلمه AI باید در نام یا شناسه روم باشد (مثلاً Iran 2P AI 01). روم‌های شطرنج، دوز مهره‌برداری و مین‌روب رقابتی هم هر کدام در لابی مخصوص خودشان نمایش داده می‌شوند. مین‌روب ساده فقط ۲ نفره است؛ روم‌های «مین‌روب ۴ نفره» (حالت FFA) و «مین‌روب تیمی ۲×۲» هر کدام لابی، بات و لدر مستقل خودشان را دارند و در لابی‌های مخصوص همان بازی‌ها نمایش داده می‌شوند.
           </p>
           <div id="roomMsg" class="alert hidden"></div>
         </div>
@@ -479,8 +483,16 @@
               <span class="game-tab-count" id="regionCountTtt">۰</span>
             </button>
             <button class="game-tab" type="button" data-region-game="minesweeper">
-              <span class="game-tab-name">💣 مین‌روب</span>
+              <span class="game-tab-name">💣 مین‌روب ساده</span>
               <span class="game-tab-count" id="regionCountMinesweeper">۰</span>
+            </button>
+            <button class="game-tab" type="button" data-region-game="minesweeper4">
+              <span class="game-tab-name">💥 مین‌روب ۴ نفره</span>
+              <span class="game-tab-count" id="regionCountMinesweeper4">۰</span>
+            </button>
+            <button class="game-tab" type="button" data-region-game="minesweeper_team">
+              <span class="game-tab-name">🤝 مین‌روب تیمی ۲×۲</span>
+              <span class="game-tab-count" id="regionCountMinesweeperTeam">۰</span>
             </button>
             <button class="game-tab" type="button" data-region-game="chess">
               <span class="game-tab-name">♟️ شطرنج</span>
@@ -581,7 +593,7 @@
                   <th>UID</th>
                   <th>لول</th>
                   <th>لِوِل پروفایل</th>
-                  <th>لدر حکم ۴ / حکم ۲ / کوییز / تخته نرد</th>
+                  <th>لدر حکم ۴ / حکم ۲ / کوییز / تخته نرد / دوز / مین‌روب ساده / مین‌روب ۴ نفره / مین‌روب تیمی</th>
                   <th>وضعیت</th>
                   <th>عملیات</th>
                 </tr>
@@ -799,8 +811,8 @@
     const TOKEN_KEY = "admin_panel_token_v1";
     let adminToken = sessionStorage.getItem(TOKEN_KEY) || "";
     let archivesCache = [];
-    const REGION_GAMES = ["hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "minesweeper", "chess", "morris", "msduel"];
-    const REGION_GAME_LABELS = { hokm: "حکم ۴ نفره", hokm2: "حکم ۲ نفره", hokm3: "حکم سه نفره", quiz: "ادوین کوییز", backgammon: "تخته نرد", ttt: "دوز", minesweeper: "مین‌روب", chess: "شطرنج", morris: "دوز مهره‌برداری", msduel: "مین‌روب رقابتی" };
+    const REGION_GAMES = ["hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "minesweeper", "minesweeper4", "minesweeper_team", "chess", "morris", "msduel"];
+    const REGION_GAME_LABELS = { hokm: "حکم ۴ نفره", hokm2: "حکم ۲ نفره", hokm3: "حکم سه نفره", quiz: "ادوین کوییز", backgammon: "تخته نرد", ttt: "دوز", minesweeper: "مین‌روب ساده", minesweeper4: "مین‌روب ۴ نفره", minesweeper_team: "مین‌روب تیمی ۲×۲", chess: "شطرنج", morris: "دوز مهره‌برداری", msduel: "مین‌روب رقابتی" };
     let regionTrees = {};
     let roomsCache = [];
     let regionActiveGame = "hokm";
@@ -962,7 +974,7 @@
       tabsEl.querySelectorAll(".game-tab").forEach((tab) => {
         tab.classList.toggle("active", tab.dataset.regionGame === activeGame);
       });
-      const countEls = { hokm: "regionCountHokm", hokm2: "regionCountHokm2", hokm3: "regionCountHokm3", quiz: "regionCountQuiz", backgammon: "regionCountBackgammon", ttt: "regionCountTtt", minesweeper: "regionCountMinesweeper", chess: "regionCountChess", morris: "regionCountMorris", msduel: "regionCountMsduel" };
+      const countEls = { hokm: "regionCountHokm", hokm2: "regionCountHokm2", hokm3: "regionCountHokm3", quiz: "regionCountQuiz", backgammon: "regionCountBackgammon", ttt: "regionCountTtt", minesweeper: "regionCountMinesweeper", minesweeper4: "regionCountMinesweeper4", minesweeper_team: "regionCountMinesweeperTeam", chess: "regionCountChess", morris: "regionCountMorris", msduel: "regionCountMsduel" };
       REGION_GAMES.forEach((gm) => {
         const el = document.getElementById(countEls[gm]);
         if (el) el.textContent = faCount(countRegionCountries(regionTrees[gm]));
@@ -1029,7 +1041,7 @@
       if (data.regionTrees && typeof data.regionTrees === "object") {
         regionTrees = data.regionTrees;
       } else if (Array.isArray(data.regionTree)) {
-        regionTrees = { hokm: data.regionTree, hokm2: data.regionTree, hokm3: regionTrees.hokm3 || data.regionTree, quiz: regionTrees.quiz || [], backgammon: regionTrees.backgammon || data.regionTree, ttt: regionTrees.ttt || data.regionTree, minesweeper: regionTrees.minesweeper || data.regionTree, chess: regionTrees.chess || data.regionTree, morris: regionTrees.morris || data.regionTree, msduel: regionTrees.msduel || data.regionTree };
+        regionTrees = { hokm: data.regionTree, hokm2: data.regionTree, hokm3: regionTrees.hokm3 || data.regionTree, quiz: regionTrees.quiz || [], backgammon: regionTrees.backgammon || data.regionTree, ttt: regionTrees.ttt || data.regionTree, minesweeper: regionTrees.minesweeper || data.regionTree, minesweeper4: regionTrees.minesweeper4 || [], minesweeper_team: regionTrees.minesweeper_team || [], chess: regionTrees.chess || data.regionTree, morris: regionTrees.morris || data.regionTree, msduel: regionTrees.msduel || data.regionTree };
       }
       renderRegions();
       if (!rooms.length) {
@@ -1272,7 +1284,7 @@
               <div style="font-size:10px;color:var(--muted);">${Number(u.profileXp || 0)} XP</div>
               <button class="btn btn-sm" type="button" data-user-action="profile-level">تنظیم XP</button>
             </td>
-            <td>${Number(u.ladderPoints ?? 1000)} / ${Number(u.ladderPointsHokm2 ?? 1000)} / ${Number(u.ladderPointsHokm3 ?? 1000)} / ${Number(u.ladderPointsQuiz ?? 1000)} / ${Number(u.ladderPointsBackgammon ?? 1000)} / ${Number(u.ladderPointsTtt ?? 1000)} / ${Number(u.ladderPointsMinesweeper ?? 1000)}</td>
+            <td>${Number(u.ladderPoints ?? 1000)} / ${Number(u.ladderPointsHokm2 ?? 1000)} / ${Number(u.ladderPointsHokm3 ?? 1000)} / ${Number(u.ladderPointsQuiz ?? 1000)} / ${Number(u.ladderPointsBackgammon ?? 1000)} / ${Number(u.ladderPointsTtt ?? 1000)} / ${Number(u.ladderPointsMinesweeper ?? 1000)} / ${Number(u.ladderPointsMinesweeper4 ?? 1000)} / ${Number(u.ladderPointsMinesweeperTeam2v2 ?? 1000)}</td>
             <td><div class="row" style="gap:4px;">${badges.join(" ")}</div></td>
             <td><div class="row" style="gap:6px;">${actionButtons.join(" ")}</div></td>
           </tr>

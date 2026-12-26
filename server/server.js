@@ -15,6 +15,7 @@ const { createBackgammonEngine } = require("./backgammon_engine.js");
 const { createTttEngine } = require("./ttt_engine.js");
 const tttCore = require("./public/ttt-core.js");
 const { createMinesweeperEngine } = require("./minesweeper_engine.js");
+const { createMinesweeperEngine: createMinesweeperSplitEngine } = require("./minesweeper_split_engine.js");
 const { createChessEngine } = require("./chess_engine.js");
 const { createMorrisEngine } = require("./morris_engine.js");
 const { createMsDuelEngine } = require("./msduel_engine.js");
@@ -33,6 +34,8 @@ const {
   GAME_MODE_BACKGAMMON,
   GAME_MODE_TTT,
   GAME_MODE_MINESWEEPER,
+  GAME_MODE_MINESWEEPER4,
+  GAME_MODE_MINESWEEPER_TEAM,
   GAME_MODE_CHESS,
   GAME_MODE_MORRIS,
   GAME_MODE_MSDUEL,
@@ -254,11 +257,11 @@ const LIVE_OBSERVER_BLOCKED_MESSAGE =
 const MAX_LEVEL = 50;
 const ONLINE_TICK_MS = 60 * 1000;
 const MAX_MATCH_HISTORY_PER_USER = 50;
-const LADDER_GAMES = ["all", "hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "minesweeper", "chess", "morris", "msduel"];
+const LADDER_GAMES = ["all", "hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "minesweeper", "minesweeper4", "minesweeper_team", "chess", "morris", "msduel"];
 // Minesweeper keeps three independent ladders, one per play mode.
 const MS_LADDER_MODES = ["2p", "ffa4", "team2v2"];
 // Independent game level/XP per game; legacy user.level/user.xp belong to Hokm 4P only.
-const GAME_LEVEL_GAMES = ["hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "minesweeper", "chess", "morris", "msduel"];
+const GAME_LEVEL_GAMES = ["hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "minesweeper", "minesweeper4", "minesweeper_team", "chess", "morris", "msduel"];
 
 const BOT_NAME_POOL = [
   "Ali Bot",
@@ -426,7 +429,7 @@ const hostCleanupTimers = new Map();
 const onlineTracker = new Map();
 // Each game mode keeps its own continent/subregion/country tree so countries
 // added or removed for one game never affect the other games' lobbies.
-const REGION_GAME_MODES = [GAME_MODE_HOKM, GAME_MODE_HOKM2, GAME_MODE_HOKM3, GAME_MODE_QUIZ, GAME_MODE_BACKGAMMON, GAME_MODE_TTT, GAME_MODE_MINESWEEPER, GAME_MODE_CHESS, GAME_MODE_MORRIS, GAME_MODE_MSDUEL];
+const REGION_GAME_MODES = [GAME_MODE_HOKM, GAME_MODE_HOKM2, GAME_MODE_HOKM3, GAME_MODE_QUIZ, GAME_MODE_BACKGAMMON, GAME_MODE_TTT, GAME_MODE_MINESWEEPER, GAME_MODE_MINESWEEPER4, GAME_MODE_MINESWEEPER_TEAM, GAME_MODE_CHESS, GAME_MODE_MORRIS, GAME_MODE_MSDUEL];
 let regionTrees = buildDefaultRegionTrees();
 let bannedUsers = {};
 let mutedUsers = {};
@@ -437,6 +440,8 @@ let quizEngine = null;
 let backgammonEngine = null;
 let tttEngine = null;
 let minesweeperEngine = null;
+let minesweeper4Engine = null;
+let minesweeperTeamEngine = null;
 let chessEngine = null;
 let morrisEngine = null;
 let msduelEngine = null;
@@ -541,10 +546,47 @@ async function verifyRoomPasswordAsync(password, storedHash) {
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-const LOBBY_CATALOG_VERSION = 9;
+const LOBBY_CATALOG_VERSION = 10;
+
+// Minesweeper family: simple 2P "minesweeper" plus two standalone 4P games
+// ("minesweeper4" FFA and "minesweeper_team" 2x2 Team).
+function isMsFamilyGame(gm) {
+  return gm === GAME_MODE_MINESWEEPER || gm === GAME_MODE_MINESWEEPER4 || gm === GAME_MODE_MINESWEEPER_TEAM;
+}
+
+function fixedMsModeForGame(gm) {
+  if (gm === GAME_MODE_MINESWEEPER4) return "ffa4";
+  if (gm === GAME_MODE_MINESWEEPER_TEAM) return "team2v2";
+  if (gm === GAME_MODE_MINESWEEPER) return "2p";
+  return "";
+}
+
+function msModeForRoom(room) {
+  const gm = room ? roomGameMode(room) : "";
+  if (!isMsFamilyGame(gm)) return "";
+  const fixed = fixedMsModeForGame(gm);
+  if (gm === GAME_MODE_MINESWEEPER) return fixed;
+  return fixed;
+}
 
 function roomGameMode(room) {
   return room ? normalizeGameMode(room.gameMode) : GAME_MODE_HOKM;
+}
+
+// Returns the engine instance serving a Minesweeper family game key.
+function msEngineForGame(game) {
+  if (game === GAME_MODE_MINESWEEPER) return minesweeperEngine;
+  if (game === GAME_MODE_MINESWEEPER4) return minesweeper4Engine;
+  if (game === GAME_MODE_MINESWEEPER_TEAM) return minesweeperTeamEngine;
+  return null;
+}
+
+function msSeatsForGame(game) {
+  return game === GAME_MODE_MINESWEEPER ? 2 : 4;
+}
+
+function msModeForGame(game) {
+  return fixedMsModeForGame(game);
 }
 
 function makeRoomRecord(r) {
@@ -556,7 +598,7 @@ function makeRoomRecord(r) {
     subregion: String(r.subregion || "Middle East"),
     country: String(r.country || "Iran"),
     gameMode: gm,
-    msMode: gm === GAME_MODE_MINESWEEPER ? inferMinesweeperMode(r) : "",
+    msMode: fixedMsModeForGame(gm),
     maxPlayers: clampRoomCapacity(r.maxPlayers, 12),
     minLevel: clampRoomLevel(r.minLevel, 1),
     isAiRoom: Boolean(r.isAiRoom),
@@ -604,7 +646,7 @@ function buildLobbyConfigPayload() {
       subregion: room.subregion,
       country: room.country,
       gameMode: roomGameMode(room),
-      msMode: roomGameMode(room) === GAME_MODE_MINESWEEPER ? inferMinesweeperMode(room) : "",
+      msMode: msModeForRoom(room),
       maxPlayers: room.maxPlayers,
       minLevel: clampRoomLevel(room.minLevel, 1),
       isAiRoom: Boolean(room.isAiRoom),
@@ -648,6 +690,8 @@ function applyLobbyConfigPayload(cfg) {
       // v5: add the default Backgammon rooms. v6: add the default Minesweeper rooms
       // v7: add the default Chess rooms. v8: add the default Morris and Minesweeper Duel rooms.
       // v9: add the default 3-Player Hokm (Hokm3) rooms.
+      // v10: split 4P FFA / 4P Team Minesweeper into standalone games (same room IDs;
+      // legacy rooms migrate in place via inferGameModeForRoom).
       // Admin deletions of older rooms are respected.
       for (const d of buildDefaultRooms()) {
         const isNewHokm2Ai = savedVersion < 3 && d.isAiRoom && d.gameMode === GAME_MODE_HOKM2;
@@ -659,7 +703,9 @@ function applyLobbyConfigPayload(cfg) {
         const isNewMorris = savedVersion < 8 && d.gameMode === GAME_MODE_MORRIS;
         const isNewMsDuel = savedVersion < 8 && d.gameMode === GAME_MODE_MSDUEL;
         const isNewHokm3 = savedVersion < 9 && d.gameMode === GAME_MODE_HOKM3;
-        if (!isNewHokm2Ai && !isNewQuiz && !isNewBackgammon && !isNewTtt && !isNewMinesweeper && !isNewChess && !isNewMorris && !isNewMsDuel && !isNewHokm3) continue;
+        const isNewMs4 = savedVersion < 10 && d.gameMode === GAME_MODE_MINESWEEPER4;
+        const isNewMsTeam = savedVersion < 10 && d.gameMode === GAME_MODE_MINESWEEPER_TEAM;
+        if (!isNewHokm2Ai && !isNewQuiz && !isNewBackgammon && !isNewTtt && !isNewMinesweeper && !isNewChess && !isNewMorris && !isNewMsDuel && !isNewHokm3 && !isNewMs4 && !isNewMsTeam) continue;
         if (rooms.has(d.id)) continue;
         rooms.set(d.id, makeRoomRecord(d));
         changed = true;
@@ -1200,6 +1246,16 @@ function normalizeLadderGame(game) {
     return "chess";
   }
   if (
+    ["minesweeper4", "minesweeper_4", "minesweeper-4", "minesweeper_4p", "minesweeper-4p", "minesweeper 4p", "minesweeper4p", "minesweeper_ffa", "minesweeper-ffa", "minesweeper ffa", "ms_4", "ms-4", "ms4", "ffa4", "مین روب 4 نفره", "مین روب ۴ نفره", "مین‌روب 4 نفره", "مین‌روب ۴ نفره", "مین‌روب 4نفره", "مین‌روب ۴نفره", "مین روب چهار نفره", "مین‌روب چهار نفره"].includes(g)
+  ) {
+    return "minesweeper4";
+  }
+  if (
+    ["minesweeper_team", "minesweeper-team", "minesweeper team", "minesweeperteam", "minesweeper_2v2", "minesweeper-2v2", "minesweeper 2v2", "minesweeper_2x2", "minesweeper-2x2", "minesweeper 2x2", "minesweeper_team2v2", "minesweeper team2v2", "ms_team", "ms-team", "ms team", "msteam", "team2v2", "مین روب تیمی", "مین‌روب تیمی", "مین یاب تیمی", "مین‌یاب تیمی", "مین روب 2x2", "مین‌روب 2x2", "مین‌روب ۲×۲", "مین‌روب 2×2"].includes(g)
+  ) {
+    return "minesweeper_team";
+  }
+  if (
     ["minesweeper", "mine_sweeper", "mine-sweeper", "mines", "مین روب", "مین‌روب", "مین یاب", "مین‌یاب"].includes(g)
   ) {
     return "minesweeper";
@@ -1255,6 +1311,20 @@ function ensureUserGameLadders(user) {
           ffa4: createDefaultLadderEntry(),
           team2v2: createDefaultLadderEntry(),
         },
+      },
+      minesweeper4: {
+        points: 1000,
+        wins: 0,
+        losses: 0,
+        season: 1,
+        ai: { wins: 0, losses: 0 },
+      },
+      minesweeper_team: {
+        points: 1000,
+        wins: 0,
+        losses: 0,
+        season: 1,
+        ai: { wins: 0, losses: 0 },
       },
       morris: {
         points: 1000,
@@ -1412,6 +1482,26 @@ function ensureUserGameLadders(user) {
     };
   }
   user.gameLadders.minesweeper.modes = msModes;
+  // Standalone 4P Minesweeper games (4-player FFA and 4-player Team 2x2): fresh
+  // independent ladders; they are never seeded from or written to ladders.minesweeper.
+  for (const msKey of ["minesweeper4", "minesweeper_team"]) {
+    if (!user.gameLadders[msKey] || typeof user.gameLadders[msKey] !== "object") {
+      user.gameLadders[msKey] = createDefaultLadderEntry();
+    } else {
+      user.gameLadders[msKey].points = Number.isFinite(Number(user.gameLadders[msKey].points))
+        ? Number(user.gameLadders[msKey].points)
+        : 1000;
+      user.gameLadders[msKey].wins = Math.max(0, Number(user.gameLadders[msKey].wins) || 0);
+      user.gameLadders[msKey].losses = Math.max(0, Number(user.gameLadders[msKey].losses) || 0);
+      user.gameLadders[msKey].season = Math.max(1, Number(user.gameLadders[msKey].season) || 1);
+    }
+    const msKeyAi =
+      user.gameLadders[msKey].ai && typeof user.gameLadders[msKey].ai === "object" ? user.gameLadders[msKey].ai : {};
+    user.gameLadders[msKey].ai = {
+      wins: Math.max(0, Number(msKeyAi.wins) || 0),
+      losses: Math.max(0, Number(msKeyAi.losses) || 0),
+    };
+  }
   // Morris (دوز مهره‌برداری) ladder: dedicated, independent ladder with draws and a
   // separate AI-room record (ladders.morris.ai) that never affects PvP points.
   if (!user.gameLadders.morris || typeof user.gameLadders.morris !== "object") {
@@ -1491,7 +1581,7 @@ function computeUserScores(user, game = "hokm") {
   let season = 1;
 
   if (g === "all") {
-    const entries = [ladders.hokm, ladders.hokm2, ladders.hokm3, ladders.quiz, ladders.backgammon, ladders.ttt, ladders.minesweeper, ladders.chess, ladders.morris, ladders.msduel].filter(Boolean);
+    const entries = [ladders.hokm, ladders.hokm2, ladders.hokm3, ladders.quiz, ladders.backgammon, ladders.ttt, ladders.minesweeper, ladders.minesweeper4, ladders.minesweeper_team, ladders.chess, ladders.morris, ladders.msduel].filter(Boolean);
     if (entries.length) {
       ladderPoints = Math.round(
         entries.reduce((acc, e) => acc + (Number.isFinite(Number(e.points)) ? Number(e.points) : 1000), 0) /
@@ -1603,6 +1693,15 @@ async function adminResetGameLadder({ actorUsername, game = "hokm", resetPointsT
           wins: Math.max(0, Number(prevAi.wins) || 0),
           losses: Math.max(0, Number(prevAi.losses) || 0),
           draws: Math.max(0, Number(prevAi.draws) || 0),
+        };
+      }
+      // Standalone 4P Minesweeper games keep their own AI-room record separate;
+      // resetting the PvP ladder preserves the AI record as-is.
+      if (targetGame === "minesweeper4" || targetGame === "minesweeper_team") {
+        const prevAi = prev && prev.ai && typeof prev.ai === "object" ? prev.ai : {};
+        ladders[targetGame].ai = {
+          wins: Math.max(0, Number(prevAi.wins) || 0),
+          losses: Math.max(0, Number(prevAi.losses) || 0),
         };
       }
       // Minesweeper keeps its AI-room record separate; resetting the PvP ladder
@@ -1792,6 +1891,8 @@ function buildUserProfile(user, game = "hokm") {
   const backgammonPoints = Number.isFinite(Number(ladders.backgammon.points)) ? Number(ladders.backgammon.points) : 1000;
   const tttPoints = Number.isFinite(Number(ladders.ttt.points)) ? Number(ladders.ttt.points) : 1000;
   const msPoints = Number.isFinite(Number(ladders.minesweeper.points)) ? Number(ladders.minesweeper.points) : 1000;
+  const ms4Points = Number.isFinite(Number(ladders.minesweeper4.points)) ? Number(ladders.minesweeper4.points) : 1000;
+  const msTeamPoints = Number.isFinite(Number(ladders.minesweeper_team.points)) ? Number(ladders.minesweeper_team.points) : 1000;
   const chessPoints = Number.isFinite(Number(ladders.chess.points)) ? Number(ladders.chess.points) : 1000;
   const morrisPoints = Number.isFinite(Number(ladders.morris.points)) ? Number(ladders.morris.points) : 1000;
   const msDuelPoints = Number.isFinite(Number(ladders.msduel.points)) ? Number(ladders.msduel.points) : 1000;
@@ -1826,6 +1927,8 @@ function buildUserProfile(user, game = "hokm") {
     ladderPointsMinesweeper2p: msModeLadders["2p"].points,
     ladderPointsMinesweeper4p: msModeLadders.ffa4.points,
     ladderPointsMinesweeperTeam: msModeLadders.team2v2.points,
+    ladderPointsMinesweeper4: ms4Points,
+    ladderPointsMinesweeperTeam2v2: msTeamPoints,
     ladderPointsChess: chessPoints,
     ladderPointsMorris: morrisPoints,
     ladderPointsMsDuel: msDuelPoints,
@@ -1847,6 +1950,22 @@ function buildUserProfile(user, game = "hokm") {
       ai: {
         wins: Number(ladders.minesweeper.ai && ladders.minesweeper.ai.wins) || 0,
         losses: Number(ladders.minesweeper.ai && ladders.minesweeper.ai.losses) || 0,
+      },
+    },
+    minesweeper4Stats: {
+      wins: Number(ladders.minesweeper4.wins) || 0,
+      losses: Number(ladders.minesweeper4.losses) || 0,
+      ai: {
+        wins: Number(ladders.minesweeper4.ai && ladders.minesweeper4.ai.wins) || 0,
+        losses: Number(ladders.minesweeper4.ai && ladders.minesweeper4.ai.losses) || 0,
+      },
+    },
+    minesweeperTeamStats: {
+      wins: Number(ladders.minesweeper_team.wins) || 0,
+      losses: Number(ladders.minesweeper_team.losses) || 0,
+      ai: {
+        wins: Number(ladders.minesweeper_team.ai && ladders.minesweeper_team.ai.wins) || 0,
+        losses: Number(ladders.minesweeper_team.ai && ladders.minesweeper_team.ai.losses) || 0,
       },
     },
     chessStats: {
@@ -1896,6 +2015,8 @@ function buildUserProfile(user, game = "hokm") {
       backgammon: backgammonPoints,
       ttt: tttPoints,
       minesweeper: msPoints,
+      minesweeper4: ms4Points,
+      minesweeper_team: msTeamPoints,
       chess: chessPoints,
       morris: morrisPoints,
       msduel: msDuelPoints,
@@ -2651,6 +2772,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
           backgammon: clampRoomLevel(userLevels.backgammon.level, 1),
           ttt: clampRoomLevel(userLevels.ttt.level, 1),
           minesweeper: clampRoomLevel(userLevels.minesweeper.level, 1),
+          minesweeper4: clampRoomLevel(userLevels.minesweeper4.level, 1),
+          minesweeper_team: clampRoomLevel(userLevels.minesweeper_team.level, 1),
           chess: clampRoomLevel(userLevels.chess.level, 1),
           morris: clampRoomLevel(userLevels.morris.level, 1),
           msduel: clampRoomLevel(userLevels.msduel.level, 1),
@@ -2664,6 +2787,8 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         ladderPointsBackgammon: Number(userLadders.backgammon?.points ?? 1000),
         ladderPointsTtt: Number(userLadders.ttt?.points ?? 1000),
         ladderPointsMinesweeper: Number(userLadders.minesweeper?.points ?? 1000),
+        ladderPointsMinesweeper4: Number(userLadders.minesweeper4?.points ?? 1000),
+        ladderPointsMinesweeperTeam2v2: Number(userLadders.minesweeper_team?.points ?? 1000),
         ladderPointsChess: Number(userLadders.chess?.points ?? 1000),
         ladderPointsMorris: Number(userLadders.morris?.points ?? 1000),
         ladderPointsMsDuel: Number(userLadders.msduel?.points ?? 1000),
@@ -2691,13 +2816,15 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
         uid: "مهمان",
         level: 1,
         xp: 0,
-        levels: { hokm: 1, hokm2: 1, hokm3: 1, quiz: 1, backgammon: 1, ttt: 1, minesweeper: 1, chess: 1, morris: 1, msduel: 1 },
+        levels: { hokm: 1, hokm2: 1, hokm3: 1, quiz: 1, backgammon: 1, ttt: 1, minesweeper: 1, minesweeper4: 1, minesweeper_team: 1, chess: 1, morris: 1, msduel: 1 },
         ladderPoints: 1000,
         ladderPointsHokm2: 1000,
         ladderPointsQuiz: 1000,
         ladderPointsBackgammon: 1000,
         ladderPointsTtt: 1000,
         ladderPointsMinesweeper: 1000,
+        ladderPointsMinesweeper4: 1000,
+        ladderPointsMinesweeperTeam2v2: 1000,
         ladderPointsChess: 1000,
         ladderPointsMorris: 1000,
         ladderPointsMsDuel: 1000,
@@ -2958,7 +3085,7 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
       subregion,
       country,
       gameMode,
-      msMode: gameMode === GAME_MODE_MINESWEEPER ? inferMinesweeperMode({ id, name, msMode: body?.msMode }) : "",
+      msMode: fixedMsModeForGame(gameMode),
       maxPlayers,
       minLevel,
       isAiRoom,
@@ -2988,12 +3115,9 @@ async function handleAdminLobbyRoutes(req, res, urlPath) {
     if (body?.gameMode !== undefined) {
       room.gameMode = normalizeGameMode(body.gameMode);
     }
-    if (roomGameMode(room) === GAME_MODE_MINESWEEPER) {
-      if (body?.msMode !== undefined) {
-        room.msMode = normalizeMinesweeperMode(body.msMode, "");
-      } else if (!room.msMode) {
-        room.msMode = inferMinesweeperMode(room);
-      }
+    if (isMsFamilyGame(roomGameMode(room))) {
+      // Simple Minesweeper is 2P-only; the two 4P games have a fixed mode.
+      room.msMode = fixedMsModeForGame(roomGameMode(room));
     } else {
       room.msMode = "";
     }
@@ -3361,7 +3485,7 @@ function setUserStatusText(username, text) {
   return clean;
 }
 
-const PROFILE_SHOWN_GAMES = ["hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "chess", "minesweeper_team", "minesweeper_4p", "minesweeper_2p", "morris", "msduel"];
+const PROFILE_SHOWN_GAMES = ["hokm", "hokm2", "hokm3", "quiz", "backgammon", "ttt", "chess", "minesweeper", "minesweeper4", "minesweeper_team", "minesweeper_4p", "minesweeper_2p", "morris", "msduel"];
 
 function normalizeProfileShownGame(game) {
   const g = String(game == null ? "" : game).trim().toLowerCase();
@@ -4829,6 +4953,26 @@ async function _handleApiRouteInner(req, res, urlPath) {
         },
         modes: profile.msModeLadders,
       },
+      minesweeper4: {
+        points: Number(userLadders.minesweeper4.points) || 1000,
+        wins: Number(userLadders.minesweeper4.wins) || 0,
+        losses: Number(userLadders.minesweeper4.losses) || 0,
+        season: Math.max(1, Number(userLadders.minesweeper4.season) || 1),
+        ai: {
+          wins: Number(userLadders.minesweeper4.ai?.wins) || 0,
+          losses: Number(userLadders.minesweeper4.ai?.losses) || 0,
+        },
+      },
+      minesweeper_team: {
+        points: Number(userLadders.minesweeper_team.points) || 1000,
+        wins: Number(userLadders.minesweeper_team.wins) || 0,
+        losses: Number(userLadders.minesweeper_team.losses) || 0,
+        season: Math.max(1, Number(userLadders.minesweeper_team.season) || 1),
+        ai: {
+          wins: Number(userLadders.minesweeper_team.ai?.wins) || 0,
+          losses: Number(userLadders.minesweeper_team.ai?.losses) || 0,
+        },
+      },
       chess: {
         points: Number(userLadders.chess.points) || 1000,
         wins: Number(userLadders.chess.wins) || 0,
@@ -4933,6 +5077,8 @@ async function _handleApiRouteInner(req, res, urlPath) {
         ladderPointsMsDuel: playerLadder.msduel.points,
         ladderPointsHokm3: playerLadder.hokm3.points,
         ladderPointsMinesweeper: playerLadder.minesweeper.points,
+        ladderPointsMinesweeper4: playerLadder.minesweeper4.points,
+        ladderPointsMinesweeperTeam2v2: playerLadder.minesweeper_team.points,
         ladders: playerLadder,
         ...profile,
       },
@@ -5017,6 +5163,26 @@ async function _handleApiRouteInner(req, res, urlPath) {
           row.msWins = Number(ml.wins) || 0;
           row.msLosses = Number(ml.losses) || 0;
           row.msAiStats = {
+            wins: Number(ml.ai?.wins) || 0,
+            losses: Number(ml.ai?.losses) || 0,
+          };
+          row.ladderPoints = Number.isFinite(Number(ml.points)) ? Number(ml.points) : 1000;
+        }
+        if (game === "minesweeper4") {
+          const ml = ensureUserGameLadders(u).minesweeper4;
+          row.ms4Wins = Number(ml.wins) || 0;
+          row.ms4Losses = Number(ml.losses) || 0;
+          row.ms4AiStats = {
+            wins: Number(ml.ai?.wins) || 0,
+            losses: Number(ml.ai?.losses) || 0,
+          };
+          row.ladderPoints = Number.isFinite(Number(ml.points)) ? Number(ml.points) : 1000;
+        }
+        if (game === "minesweeper_team") {
+          const ml = ensureUserGameLadders(u).minesweeper_team;
+          row.msTeamWins = Number(ml.wins) || 0;
+          row.msTeamLosses = Number(ml.losses) || 0;
+          row.msTeamAiStats = {
             wins: Number(ml.ai?.wins) || 0,
             losses: Number(ml.ai?.losses) || 0,
           };
@@ -5134,6 +5300,8 @@ async function _handleApiRouteInner(req, res, urlPath) {
       ladderPointsMinesweeper2p: profile.ladderPointsMinesweeper2p,
       ladderPointsMinesweeper4p: profile.ladderPointsMinesweeper4p,
       ladderPointsMinesweeperTeam: profile.ladderPointsMinesweeperTeam,
+      ladderPointsMinesweeper4: profile.ladderPointsMinesweeper4,
+      ladderPointsMinesweeperTeam2v2: profile.ladderPointsMinesweeperTeam2v2,
       msModeLadders: profile.msModeLadders,
       ladders: profile.ladderByGame,
       gameLevels: profile.gameLevels,
@@ -5579,6 +5747,8 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsTtt: profile.ladderPointsTtt,
       ladderPointsChess: profile.ladderPointsChess,
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
+      ladderPointsMinesweeper4: profile.ladderPointsMinesweeper4,
+      ladderPointsMinesweeperTeam2v2: profile.ladderPointsMinesweeperTeam2v2,
       ladderPointsMorris: profile.ladderPointsMorris,
       ladderPointsMsDuel: profile.ladderPointsMsDuel,
       ladderPointsHokm3: profile.ladderPointsHokm3,
@@ -5661,6 +5831,8 @@ if (req.method === "POST" && urlPath === "/api/presence") {
       ladderPointsTtt: profile.ladderPointsTtt,
       ladderPointsChess: profile.ladderPointsChess,
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
+      ladderPointsMinesweeper4: profile.ladderPointsMinesweeper4,
+      ladderPointsMinesweeperTeam2v2: profile.ladderPointsMinesweeperTeam2v2,
       ladderPointsMorris: profile.ladderPointsMorris,
       ladderPointsMsDuel: profile.ladderPointsMsDuel,
       ladderPointsHokm3: profile.ladderPointsHokm3,
@@ -6249,8 +6421,9 @@ function applyLeaveMatchPenalty(room, host, leaverName) {
     if (tttEngine) tttEngine.forfeitSeat(room, host, leaverName);
     return;
   }
-  if (match.game === GAME_MODE_MINESWEEPER) {
-    if (minesweeperEngine) minesweeperEngine.forfeitSeat(room, host, leaverName);
+  if (isMsFamilyGame(match.game)) {
+    const msEng = msEngineForGame(match.game);
+    if (msEng) msEng.forfeitSeat(room, host, leaverName);
     return;
   }
   // Chess: leaving forfeits the game (-12 ladder in PvP only); AI rooms change nothing.
@@ -6333,8 +6506,9 @@ function clearMatchTimer(match) {
   if (match && match.game === "ttt" && tttEngine) {
     tttEngine.clearTimers(match);
   }
-  if (match && match.game === GAME_MODE_MINESWEEPER && minesweeperEngine) {
-    minesweeperEngine.clearTimers(match);
+  if (match && isMsFamilyGame(match.game)) {
+    const msEng = msEngineForGame(match.game);
+    if (msEng) msEng.clearTimers(match);
   }
   if (match && match.game === GAME_MODE_CHESS && chessEngine) {
     chessEngine.clearTimers(match);
@@ -6358,11 +6532,14 @@ function closeHostNow(room, host) {
     hostCleanupTimers.delete(key);
   }
   clearMatchTimer(host.match);
-  if (host.match && (host.match.game === "quiz" || host.match.game === "backgammon" || host.match.game === "ttt" || host.match.game === GAME_MODE_MINESWEEPER || host.match.game === GAME_MODE_CHESS || host.match.game === GAME_MODE_MORRIS || host.match.game === GAME_MODE_MSDUEL || host.match.game === GAME_MODE_HOKM3)) {
+  if (host.match && (host.match.game === "quiz" || host.match.game === "backgammon" || host.match.game === "ttt" || isMsFamilyGame(host.match.game) || host.match.game === GAME_MODE_CHESS || host.match.game === GAME_MODE_MORRIS || host.match.game === GAME_MODE_MSDUEL || host.match.game === GAME_MODE_HOKM3)) {
     if (host.match.game === "quiz" && quizEngine) quizEngine.cancelMatch(host.match);
     if (host.match.game === "backgammon" && backgammonEngine) backgammonEngine.cancelMatch(host.match);
     if (host.match.game === "ttt" && tttEngine) tttEngine.cancelMatch(host.match);
-    if (host.match.game === GAME_MODE_MINESWEEPER && minesweeperEngine) minesweeperEngine.cancelMatch(host.match);
+    if (isMsFamilyGame(host.match.game)) {
+      const msEng = msEngineForGame(host.match.game);
+      if (msEng) msEng.cancelMatch(host.match);
+    }
     if (host.match.game === GAME_MODE_CHESS && chessEngine) chessEngine.cancelMatch(host.match);
     if (host.match.game === GAME_MODE_MORRIS && morrisEngine) morrisEngine.cancelMatch(host.match);
     if (host.match.game === GAME_MODE_MSDUEL && msduelEngine) msduelEngine.cancelMatch(host.match);
@@ -6532,7 +6709,7 @@ function broadcastMatchState(room, host) {
   const match = host && host.match;
   if (!match) return 0;
   let bytes = 0;
-  if (match.game === "hokm2" || match.game === "quiz" || match.game === "backgammon" || match.game === "ttt" || match.game === GAME_MODE_MINESWEEPER || match.game === GAME_MODE_CHESS || match.game === GAME_MODE_MORRIS || match.game === GAME_MODE_MSDUEL || match.game === GAME_MODE_HOKM3) {
+  if (match.game === "hokm2" || match.game === "quiz" || match.game === "backgammon" || match.game === "ttt" || isMsFamilyGame(match.game) || match.game === GAME_MODE_CHESS || match.game === GAME_MODE_MORRIS || match.game === GAME_MODE_MSDUEL || match.game === GAME_MODE_HOKM3) {
     for (const s of match.seats) bytes += sendMatchStateToSeat(room, host, s);
     let obsRaw = null;
     for (const obs of host.observers || []) {
@@ -6900,8 +7077,9 @@ function refreshMatchSeatsForHost(host) {
     if (tttEngine) tttEngine.refreshSeats(host);
     return;
   }
-  if (host.match.game === GAME_MODE_MINESWEEPER) {
-    if (minesweeperEngine) minesweeperEngine.refreshSeats(host);
+  if (isMsFamilyGame(host.match.game)) {
+    const msEng = msEngineForGame(host.match.game);
+    if (msEng) msEng.refreshSeats(host);
     return;
   }
   if (host.match.game === GAME_MODE_CHESS) {
@@ -6929,7 +7107,10 @@ function buildMatchPayloadFor(room, host, seatIndex, role) {
   if (match && match.game === "quiz") return quizEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "backgammon") return backgammonEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === "ttt") return tttEngine.publicPayload(room, host, seatIndex, role || "player");
-  if (match && match.game === GAME_MODE_MINESWEEPER) return minesweeperEngine.publicPayload(room, host, seatIndex, role || "player");
+  if (match && isMsFamilyGame(match.game)) {
+    const msEng = msEngineForGame(match.game) || minesweeperEngine;
+    if (msEng) return msEng.publicPayload(room, host, seatIndex, role || "player");
+  }
   if (match && match.game === GAME_MODE_CHESS) return chessEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === GAME_MODE_MORRIS) return morrisEngine.publicPayload(room, host, seatIndex, role || "player");
   if (match && match.game === GAME_MODE_MSDUEL) return msduelEngine.publicPayload(room, host, seatIndex, role || "player");
@@ -6947,7 +7128,8 @@ function maxSeatsForHost(host) {
   if (host.game === GAME_MODE_CHESS) return 2;
   if (host.game === GAME_MODE_MORRIS || host.game === GAME_MODE_MSDUEL) return 2;
   if (host.game === GAME_MODE_HOKM3) return 3;
-  if (host.game === GAME_MODE_MINESWEEPER) return minesweeperEngine ? minesweeperEngine.playersForMode(host.msMode) : 2;
+  if (host.game === GAME_MODE_MINESWEEPER) return 2;
+  if (host.game === GAME_MODE_MINESWEEPER4 || host.game === GAME_MODE_MINESWEEPER_TEAM) return 4;
   return Math.max(1, Math.min(4, Number(host.maxPlayers) || 4));
 }
 
@@ -7030,6 +7212,49 @@ minesweeperEngine = createMinesweeperEngine(
     applyXpGain,
     logError: (err) => appendAppErrorLog("minesweeper_engine", err),
   })
+);
+
+// Standalone 4-player Minesweeper games: "minesweeper4" (FFA) and
+// "minesweeper_team" (2x2 Team). Each has its own ladder/XP and fixed mode.
+minesweeper4Engine = createMinesweeperSplitEngine(
+  createEngineDepsWithGameLevel("minesweeper4", {
+    OPEN: WebSocket.OPEN,
+    send,
+    broadcastMatchState,
+    broadcastRoomState,
+    cancelHostCleanup,
+    withUsersLock,
+    loadUsersStore,
+    saveUsersStore,
+    ensureUserGameLadders,
+    normalizeUserKey,
+    isAdminUser,
+    isRoomAiMode,
+    applyXpGain,
+    logError: (err) => appendAppErrorLog("minesweeper4_engine", err),
+  }),
+  GAME_MODE_MINESWEEPER4,
+  "ffa4"
+);
+minesweeperTeamEngine = createMinesweeperSplitEngine(
+  createEngineDepsWithGameLevel("minesweeper_team", {
+    OPEN: WebSocket.OPEN,
+    send,
+    broadcastMatchState,
+    broadcastRoomState,
+    cancelHostCleanup,
+    withUsersLock,
+    loadUsersStore,
+    saveUsersStore,
+    ensureUserGameLadders,
+    normalizeUserKey,
+    isAdminUser,
+    isRoomAiMode,
+    applyXpGain,
+    logError: (err) => appendAppErrorLog("minesweeper_team_engine", err),
+  }),
+  GAME_MODE_MINESWEEPER_TEAM,
+  "team2v2"
 );
 
 // Chess engine (seventh gameMode: "chess") — server-authoritative via chess.js.
@@ -7744,6 +7969,10 @@ function serializeHost(h) {
         ? (h.title || (h.isAiHost ? `میز AI دوز ${hostNameVal || ""}` : `میز دوز ${hostNameVal || ""}`))
         : h.game === GAME_MODE_MINESWEEPER
         ? (h.title || (h.isAiHost ? `میز AI مین‌روب ${hostNameVal || ""}` : `میز مین‌روب ${hostNameVal || ""}`))
+        : h.game === GAME_MODE_MINESWEEPER4
+        ? (h.title || (h.isAiHost ? `میز AI مین‌روب ۴ نفره ${hostNameVal || ""}` : `میز مین‌روب ۴ نفره ${hostNameVal || ""}`))
+        : h.game === GAME_MODE_MINESWEEPER_TEAM
+        ? (h.title || (h.isAiHost ? `میز AI مین‌روب تیمی ${hostNameVal || ""}` : `میز مین‌روب تیمی ${hostNameVal || ""}`))
         : h.game === GAME_MODE_CHESS
         ? (h.title || (h.isAiHost ? `میز AI شطرنج ${hostNameVal || ""}` : `میز شطرنج ${hostNameVal || ""}`))
         : h.game === GAME_MODE_MORRIS
@@ -7776,9 +8005,9 @@ function serializeHost(h) {
     backgammonConfig:
       h.game === GAME_MODE_BACKGAMMON ? (h.backgammonConfig || h.match?.config || null) : null,
     tttConfig: h.game === GAME_MODE_TTT ? (h.tttConfig || h.match?.config || null) : null,
-    msMode: h.game === GAME_MODE_MINESWEEPER ? (h.msMode || "") : null,
+    msMode: isMsFamilyGame(h.game) ? (h.msMode || fixedMsModeForGame(h.game) || "") : null,
     minesweeperConfig:
-      h.game === GAME_MODE_MINESWEEPER ? (h.minesweeperConfig || h.match?.config || null) : null,
+      isMsFamilyGame(h.game) ? (h.minesweeperConfig || h.match?.config || null) : null,
     chessConfig: h.game === GAME_MODE_CHESS ? (h.chessConfig || h.match?.config || null) : null,
     morrisConfig: h.game === GAME_MODE_MORRIS ? (h.morrisConfig || h.match?.config || null) : null,
     msduelConfig: h.game === GAME_MODE_MSDUEL ? (h.msduelConfig || h.match?.config || null) : null,
@@ -7858,6 +8087,8 @@ function serializeRoomMembers(room) {
       ladderPointsTtt: profile.ladderPointsTtt,
       ladderPointsChess: profile.ladderPointsChess,
       ladderPointsMinesweeper: profile.ladderPointsMinesweeper,
+      ladderPointsMinesweeper4: profile.ladderPointsMinesweeper4,
+      ladderPointsMinesweeperTeam2v2: profile.ladderPointsMinesweeperTeam2v2,
       ladderPointsMorris: profile.ladderPointsMorris,
       ladderPointsMsDuel: profile.ladderPointsMsDuel,
       ladderPointsHokm3: profile.ladderPointsHokm3,
@@ -7892,7 +8123,7 @@ function getLobbyRoomsSummary(gameFilter) {
       subregion: room.subregion,
       country: room.country,
       gameMode: mode,
-      msMode: mode === GAME_MODE_MINESWEEPER ? (room.msMode || inferMinesweeperMode(room)) : "",
+      msMode: isMsFamilyGame(mode) ? fixedMsModeForGame(mode) : "",
       count: room.members.size,
       maxPlayers: room.maxPlayers,
       minLevel: clampRoomLevel(room.minLevel, 1),
@@ -7913,12 +8144,14 @@ function buildLobbyRoomsPayloads() {
   const backgammon = all.filter((r) => r.gameMode === GAME_MODE_BACKGAMMON);
   const ttt = all.filter((r) => r.gameMode === GAME_MODE_TTT);
   const minesweeper = all.filter((r) => r.gameMode === GAME_MODE_MINESWEEPER);
+  const minesweeper4 = all.filter((r) => r.gameMode === GAME_MODE_MINESWEEPER4);
+  const minesweeperTeam = all.filter((r) => r.gameMode === GAME_MODE_MINESWEEPER_TEAM);
   const chess = all.filter((r) => r.gameMode === GAME_MODE_CHESS);
   const morris = all.filter((r) => r.gameMode === GAME_MODE_MORRIS);
   const msduel = all.filter((r) => r.gameMode === GAME_MODE_MSDUEL);
   const hokm3 = all.filter((r) => r.gameMode === GAME_MODE_HOKM3);
   return {
-    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, hokm3: hokm3.length, quiz: quiz.length, backgammon: backgammon.length, ttt: ttt.length, minesweeper: minesweeper.length, chess: chess.length, morris: morris.length, msduel: msduel.length },
+    counts: { all: all.length, hokm: hokm.length, hokm2: hokm2.length, hokm3: hokm3.length, quiz: quiz.length, backgammon: backgammon.length, ttt: ttt.length, minesweeper: minesweeper.length, minesweeper4: minesweeper4.length, minesweeper_team: minesweeperTeam.length, chess: chess.length, morris: morris.length, msduel: msduel.length },
     all: JSON.stringify({ type: "LOBBY_ROOMS", rooms: all }),
     hokm: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm }),
     hokm2: JSON.stringify({ type: "LOBBY_ROOMS", rooms: hokm2 }),
@@ -7926,6 +8159,8 @@ function buildLobbyRoomsPayloads() {
     backgammon: JSON.stringify({ type: "LOBBY_ROOMS", rooms: backgammon }),
     ttt: JSON.stringify({ type: "LOBBY_ROOMS", rooms: ttt }),
     minesweeper: JSON.stringify({ type: "LOBBY_ROOMS", rooms: minesweeper }),
+    minesweeper4: JSON.stringify({ type: "LOBBY_ROOMS", rooms: minesweeper4 }),
+    minesweeper_team: JSON.stringify({ type: "LOBBY_ROOMS", rooms: minesweeperTeam }),
     chess: JSON.stringify({ type: "LOBBY_ROOMS", rooms: chess }),
     morris: JSON.stringify({ type: "LOBBY_ROOMS", rooms: morris }),
     msduel: JSON.stringify({ type: "LOBBY_ROOMS", rooms: msduel }),
@@ -7943,6 +8178,8 @@ function sendLobbyRoomsTo(ws, payloads) {
   else if (game === GAME_MODE_BACKGAMMON) ws.send(payloads.backgammon);
   else if (game === GAME_MODE_TTT) ws.send(payloads.ttt);
   else if (game === GAME_MODE_MINESWEEPER) ws.send(payloads.minesweeper);
+  else if (game === GAME_MODE_MINESWEEPER4) ws.send(payloads.minesweeper4);
+  else if (game === GAME_MODE_MINESWEEPER_TEAM) ws.send(payloads.minesweeper_team);
   else if (game === GAME_MODE_CHESS) ws.send(payloads.chess);
   else if (game === GAME_MODE_MORRIS) ws.send(payloads.morris);
   else if (game === GAME_MODE_MSDUEL) ws.send(payloads.msduel);
@@ -8014,7 +8251,7 @@ function broadcastRoomState(room) {
     subregion: room.subregion,
     country: room.country,
     gameMode: roomGameMode(room),
-    msMode: roomGameMode(room) === GAME_MODE_MINESWEEPER ? (room.msMode || inferMinesweeperMode(room)) : "",
+    msMode: isMsFamilyGame(roomGameMode(room)) ? fixedMsModeForGame(roomGameMode(room)) : "",
     isAiRoom: Boolean(room.isAiRoom),
     locked: Boolean(room.passwordHash),
     maxPlayers: room.maxPlayers,
@@ -8170,6 +8407,8 @@ function finishEnterRoom(room, ws, name, adminFlag, profile, startedNs) {
     existingMember.ladderPointsBackgammon = profile.ladderPointsBackgammon;
     existingMember.ladderPointsTtt = profile.ladderPointsTtt;
     existingMember.ladderPointsMinesweeper = profile.ladderPointsMinesweeper;
+    existingMember.ladderPointsMinesweeper4 = profile.ladderPointsMinesweeper4;
+    existingMember.ladderPointsMinesweeperTeam2v2 = profile.ladderPointsMinesweeperTeam2v2;
     existingMember.ladderPointsMorris = profile.ladderPointsMorris;
     existingMember.ladderPointsMsDuel = profile.ladderPointsMsDuel;
     existingMember.ladderPointsHokm3 = profile.ladderPointsHokm3;
@@ -8441,6 +8680,10 @@ wss.on("connection", (ws, req) => {
                 ? "این روم مخصوص «دوز» است؛ از بخش «دوز» وارد شو."
                 : roomGameMode(room) === GAME_MODE_MINESWEEPER
                 ? "این روم مخصوص «مین‌روب» است؛ از بخش «مین‌روب» وارد شو."
+                : roomGameMode(room) === GAME_MODE_MINESWEEPER4
+                ? "این روم مخصوص «مین‌روب ۴ نفره» است؛ از بخش «مین‌روب ۴ نفره» وارد شو."
+                : roomGameMode(room) === GAME_MODE_MINESWEEPER_TEAM
+                ? "این روم مخصوص «مین‌روب تیمی ۲×۲» است؛ از بخش «مین‌روب تیمی» وارد شو."
                 : roomGameMode(room) === GAME_MODE_CHESS
                 ? "این روم مخصوص «شطرنج» است؛ از بخش «شطرنج» وارد شو."
                 : roomGameMode(room) === GAME_MODE_MORRIS
@@ -8713,6 +8956,10 @@ wss.on("connection", (ws, req) => {
                 ? "این روم مخصوص «دوز» است؛ میز دوز اینجا ساخته می‌شود."
                 : roomMode === GAME_MODE_MINESWEEPER
                 ? "این روم مخصوص «مین‌روب» است؛ میز مین‌روب اینجا ساخته می‌شود."
+                : roomMode === GAME_MODE_MINESWEEPER4
+                ? "این روم مخصوص «مین‌روب ۴ نفره» است؛ میز مین‌روب ۴ نفره اینجا ساخته می‌شود."
+                : roomMode === GAME_MODE_MINESWEEPER_TEAM
+                ? "این روم مخصوص «مین‌روب تیمی ۲×۲» است؛ میز مین‌روب تیمی اینجا ساخته می‌شود."
                 : roomMode === GAME_MODE_CHESS
                 ? "این روم مخصوص «شطرنج» است؛ میز شطرنج اینجا ساخته می‌شود."
                 : roomMode === GAME_MODE_MORRIS
@@ -9063,20 +9310,27 @@ wss.on("connection", (ws, req) => {
         });
         return;
       }
-      if (requestedGame === GAME_MODE_MINESWEEPER) {
-        const msModeRaw = normalizeMinesweeperMode(room.msMode, "");
-        const msMode = msModeRaw || inferMinesweeperMode(room);
-        const msCfg = minesweeperEngine
-          ? minesweeperEngine.normalizeMinesweeperConfig(msg, {})
+      if (isMsFamilyGame(requestedGame)) {
+        const msEng = msEngineForGame(requestedGame) || minesweeperEngine;
+        // Simple Minesweeper is 2P-only; the two standalone 4P games have a fixed mode.
+        const msMode = fixedMsModeForGame(requestedGame);
+        const msSeats = msSeatsForGame(requestedGame);
+        const msCfg = msEng
+          ? msEng.normalizeMinesweeperConfig(msg, {})
           : { difficulty: "medium", durationSec: 180 };
-        const msSeats = minesweeperEngine ? minesweeperEngine.playersForMode(msMode) : 2;
-        const defaultMsTitle = roomAiMode ? `میز AI مین‌روب ${name}` : `میز مین‌روب ${name}`;
+        const msLabel =
+          requestedGame === GAME_MODE_MINESWEEPER4
+            ? "مین‌روب ۴ نفره"
+            : requestedGame === GAME_MODE_MINESWEEPER_TEAM
+            ? "مین‌روب تیمی"
+            : "مین‌روب";
+        const defaultMsTitle = roomAiMode ? `میز AI ${msLabel} ${name}` : `میز ${msLabel} ${name}`;
         const msTitle =
           String(msg.title || msg.roomName || defaultMsTitle).trim().slice(0, 28) || defaultMsTitle;
         const msHost = {
           code,
           title: msTitle,
-          game: GAME_MODE_MINESWEEPER,
+          game: requestedGame,
           hostName: name,
           owner: name,
           creator: name,
@@ -9470,7 +9724,7 @@ wss.on("connection", (ws, req) => {
       if (host.game === GAME_MODE_BACKGAMMON) {
         return send(ws, { type: "ERROR", message: "در تخته نرد، بات هنگام شروع بازی به‌صورت خودکار صندلی خالی را پر می‌کند." });
       }
-      if (host.game === GAME_MODE_MINESWEEPER) {
+      if (isMsFamilyGame(host.game)) {
         return send(ws, { type: "ERROR", message: "در مین‌روب، بات‌ها هنگام شروع بازی به‌صورت خودکار صندلی‌های خالی را پر می‌کنند." });
       }
       if (host.game === GAME_MODE_CHESS) {
@@ -9613,7 +9867,7 @@ wss.on("connection", (ws, req) => {
       if (!host) {
         return send(ws, { type: "ERROR", code: "MS_HOST_NOT_FOUND", message: "هاست پیدا نشد." });
       }
-      if (host.game !== GAME_MODE_MINESWEEPER) {
+      if (!isMsFamilyGame(host.game)) {
         return send(ws, { type: "ERROR", message: "این میز مین‌روب نیست." });
       }
       if (!isHostCreator(host, ws, name)) {
@@ -9623,8 +9877,9 @@ wss.on("connection", (ws, req) => {
         return send(ws, { type: "ERROR", message: "تا پایان بازی فعلی نمی‌توانی تنظیمات میز را تغییر دهی." });
       }
       const prevBots = Array.isArray(host.botSeats) ? host.botSeats.length : 0;
-      const msCfg = minesweeperEngine.normalizeMinesweeperConfig(msg, host.minesweeperConfig || {});
-      minesweeperEngine.applyHostConfig(room, host, msCfg);
+      const msEngCfg = msEngineForGame(host.game) || minesweeperEngine;
+      const msCfg = msEngCfg.normalizeMinesweeperConfig(msg, host.minesweeperConfig || {});
+      msEngCfg.applyHostConfig(room, host, msCfg);
       if (isRoomAiMode(room)) reserveAiHostBots(room, host, prevBots);
       broadcastRoomState(room);
       return;
@@ -9905,7 +10160,7 @@ wss.on("connection", (ws, req) => {
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
-      if (host.game === GAME_MODE_MINESWEEPER) {
+      if (isMsFamilyGame(host.game)) {
         if (!isHostCreator(host, ws, name)) {
           return send(ws, { type: "ERROR", message: "فقط سازندهٔ هاست می‌تواند بازی را استارت بزند." });
         }
@@ -9916,7 +10171,8 @@ wss.on("connection", (ws, req) => {
           creatorMs.ws = ws;
           creatorMs.ready = true;
         }
-        const res = minesweeperEngine.startHostMatch(room, host, {}, { aiRoom: true });
+        const msEngAi = msEngineForGame(host.game) || minesweeperEngine;
+        const res = msEngAi.startHostMatch(room, host, {}, { aiRoom: true });
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
@@ -10058,7 +10314,7 @@ wss.on("connection", (ws, req) => {
         return;
       }
 
-      if (host.game === GAME_MODE_MINESWEEPER) {
+      if (isMsFamilyGame(host.game)) {
         const aiRoomMs = isRoomAiMode(room);
         if (aiRoomMs) {
           const creatorMs = (host.players || []).find(
@@ -10069,7 +10325,8 @@ wss.on("connection", (ws, req) => {
             creatorMs.ready = true;
           }
         }
-        const res = minesweeperEngine.startHostMatch(room, host, msg, { aiRoom: aiRoomMs });
+        const msEngStart = msEngineForGame(host.game) || minesweeperEngine;
+        const res = msEngStart.startHostMatch(room, host, msg, { aiRoom: aiRoomMs });
         if (!res.ok) return send(ws, { type: "ERROR", code: res.code, message: res.message });
         return;
       }
@@ -10185,10 +10442,11 @@ wss.on("connection", (ws, req) => {
         member.hostCode = code;
       }
       if (!host.match) {
-        if (host.game === GAME_MODE_MINESWEEPER) {
+        if (isMsFamilyGame(host.game)) {
+          const msEngLobby = msEngineForGame(host.game) || minesweeperEngine;
           return send(
             ws,
-            minesweeperEngine.buildLobbyPayload(
+            msEngLobby.buildLobbyPayload(
               room,
               host,
               !ho && hp ? Number(hp.seat) : -1,
@@ -10391,8 +10649,10 @@ wss.on("connection", (ws, req) => {
           ? quizEngine.cancelVotesRequired(host.match)
           : host.match.game === GAME_MODE_BACKGAMMON
           ? backgammonEngine.cancelVotesRequired(host.match)
-          : host.match.game === GAME_MODE_MINESWEEPER
+          : host.match.game === GAME_MODE_MINESWEEPER && minesweeperEngine
           ? minesweeperEngine.cancelVotesRequired(host.match)
+          : isMsFamilyGame(host.match.game) && msEngineForGame(host.match.game)
+          ? msEngineForGame(host.match.game).cancelVotesRequired(host.match)
           : host.match.game === GAME_MODE_CHESS
           ? chessEngine.cancelVotesRequired(host.match)
           : host.match.game === GAME_MODE_MORRIS && morrisEngine
@@ -10438,6 +10698,11 @@ wss.on("connection", (ws, req) => {
           minesweeperEngine.cancelMatch(host.match);
           minesweeperEngine.resetHostAfterCancel(host, host.match);
         }
+        if (isMsFamilyGame(host.match.game) && msEngineForGame(host.match.game)) {
+          const msEngCancel = msEngineForGame(host.match.game);
+          msEngCancel.cancelMatch(host.match);
+          msEngCancel.resetHostAfterCancel(host, host.match);
+        }
         if (host.match.game === GAME_MODE_CHESS && chessEngine) {
           chessEngine.cancelMatch(host.match);
           chessEngine.resetHostAfterCancel(host, host.match);
@@ -10477,6 +10742,7 @@ wss.on("connection", (ws, req) => {
           if (host.match.game === GAME_MODE_QUIZ) quizEngine.forfeitSeat(room, host, name);
           else if (host.match.game === GAME_MODE_TTT && tttEngine) tttEngine.forfeitSeat(room, host, name);
           else if (host.match.game === GAME_MODE_MINESWEEPER && minesweeperEngine) minesweeperEngine.forfeitSeat(room, host, name);
+          else if (isMsFamilyGame(host.match.game) && msEngineForGame(host.match.game)) msEngineForGame(host.match.game).forfeitSeat(room, host, name);
           else if (host.match.game === GAME_MODE_CHESS && chessEngine) chessEngine.forfeitSeat(room, host, name);
           else applyLeaveMatchPenalty(room, host, name);
         }
@@ -10647,22 +10913,24 @@ wss.on("connection", (ws, req) => {
         }
         return;
       }
-      if (host.match.game === GAME_MODE_MINESWEEPER) {
+      if (isMsFamilyGame(host.match.game)) {
+        const msGame = host.match.game;
+        const msEngAct = msEngineForGame(msGame) || minesweeperEngine;
         const seatMs = Number(hp.seat);
-        const msMaxSeats = minesweeperEngine.playersForMode(host.match.msMode);
+        const msMaxSeats = msSeatsForGame(msGame);
         if (!Number.isInteger(seatMs) || seatMs < 0 || seatMs >= msMaxSeats) return;
         if (action.type === "new_match") {
           if (isHostCreator(host, ws, name)) {
-            const res = minesweeperEngine.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room), forceNew: true });
-            logPlayerAction("new_match", res && res.ok ? null : { error: (res && res.code) || "failed" }, "minesweeper");
+            const res = msEngAct.startHostMatch(room, host, {}, { aiRoom: isRoomAiMode(room), forceNew: true });
+            logPlayerAction("new_match", res && res.ok ? null : { error: (res && res.code) || "failed" }, msGame);
           }
         } else if (action.type === "reveal" || action.type === "flag" || action.type === "chord" || action.type === "resign") {
-          const res = minesweeperEngine.applyHumanAction(room, host, seatMs, action);
+          const res = msEngAct.applyHumanAction(room, host, seatMs, action);
           if (!res || !res.ok) {
-            logPlayerAction(String(action.type), { error: (res && res.code) || "failed" }, "minesweeper");
+            logPlayerAction(String(action.type), { error: (res && res.code) || "failed" }, msGame);
             return send(ws, { type: "ERROR", code: (res && res.code) || "MS_ERROR", message: (res && res.message) || "حرکت نامعتبر است." });
           }
-          logPlayerAction(String(action.type), null, "minesweeper");
+          logPlayerAction(String(action.type), null, msGame);
         }
         return;
       }
@@ -10759,6 +11027,8 @@ server.listen(PORT, async () => {
     backgammonRooms: getLobbyRoomsSummary(GAME_MODE_BACKGAMMON).length,
     tttRooms: getLobbyRoomsSummary(GAME_MODE_TTT).length,
     minesweeperRooms: getLobbyRoomsSummary(GAME_MODE_MINESWEEPER).length,
+    minesweeper4Rooms: getLobbyRoomsSummary(GAME_MODE_MINESWEEPER4).length,
+    minesweeperTeamRooms: getLobbyRoomsSummary(GAME_MODE_MINESWEEPER_TEAM).length,
     chessRooms: getLobbyRoomsSummary(GAME_MODE_CHESS).length,
     morrisRooms: getLobbyRoomsSummary(GAME_MODE_MORRIS).length,
     msduelRooms: getLobbyRoomsSummary(GAME_MODE_MSDUEL).length,
