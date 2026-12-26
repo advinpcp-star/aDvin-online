@@ -18,7 +18,7 @@ const BG_BOT_DIFFICULTIES = ["easy", "medium", "hard", "brutal"];
 const BG_DEFAULT_CONFIG = {
   turnSec: BG_TURN_SEC,
   botDifficulty: "medium",
-  gammonEnabled: false,
+  gammonEnabled: true,
   cubeEnabled: false,
 };
 const BG_BOT_NAME_POOL = [
@@ -125,9 +125,9 @@ function canBearOff(bg, color, idx, die) {
   return true;
 }
 
-function getLegalMoves(bg, color) {
+function rawLegalMoves(bg, color, diceList) {
   const moves = [];
-  const dice = Array.isArray(bg.dice) ? bg.dice : [];
+  const dice = Array.isArray(diceList) ? diceList : [];
   if (!dice.length) return moves;
   const uniqDice = Array.from(new Set(dice)).sort((a, b) => a - b);
   if (bg.bar[color] > 0) {
@@ -160,6 +160,49 @@ function getLegalMoves(bg, color) {
         }
       }
     }
+  }
+  return moves;
+}
+
+function cloneBgForSearch(bg) {
+  return {
+    points: bg.points.map((st) => st.slice()),
+    bar: { w: bg.bar.w, b: bg.bar.b },
+    off: { w: bg.off.w, b: bg.off.b },
+    dice: [],
+    movesCount: 0,
+  };
+}
+
+function canPlayDiceSequence(bg, color, diceLeft) {
+  if (!diceLeft.length) return true;
+  const moves = rawLegalMoves(bg, color, diceLeft);
+  for (const mv of moves) {
+    const die = Number(mv.die);
+    const nb = cloneBgForSearch(bg);
+    const res = applyMoveCore(nb, color, mv, die);
+    if (!res.ok) continue;
+    if (res.win) return true;
+    const rest = diceLeft.slice();
+    rest.splice(rest.indexOf(die), 1);
+    if (canPlayDiceSequence(nb, color, rest)) return true;
+  }
+  return false;
+}
+
+// Standard dice-use obligation: both dice must be played when possible; when only
+// one die can be played, the larger one must be used (if it is playable).
+function getLegalMoves(bg, color) {
+  const dice = Array.isArray(bg.dice) ? bg.dice : [];
+  if (!dice.length) return [];
+  const moves = rawLegalMoves(bg, color, dice);
+  if (moves.length <= 1) return moves;
+  if (canPlayDiceSequence(bg, color, dice.slice())) return moves;
+  const uniqDice = Array.from(new Set(dice)).sort((a, b) => a - b);
+  if (uniqDice.length > 1) {
+    const maxDie = uniqDice[uniqDice.length - 1];
+    const larger = moves.filter((m) => m.die === maxDie);
+    if (larger.length) return larger;
   }
   return moves;
 }
@@ -200,11 +243,7 @@ function findMove(bg, color, from, to) {
   return matches[0];
 }
 
-function applyMove(bg, color, mv) {
-  if (!bg || !mv || bg.cancelled) return { ok: false };
-  const die = Number(mv.die);
-  const dieIdx = Array.isArray(bg.dice) ? bg.dice.indexOf(die) : -1;
-  if (dieIdx === -1) return { ok: false };
+function applyMoveCore(bg, color, mv, die) {
   const enemy = otherColor(color);
   let hit = false;
   if (mv.from === "bar") {
@@ -245,16 +284,28 @@ function applyMove(bg, color, mv) {
     }
     bg.points[to].push(color);
   }
-  bg.dice.splice(dieIdx, 1);
   bg.movesCount = (bg.movesCount || 0) + 1;
   bg.lastMove = { from: mv.from, to: mv.to, die, hit, color };
-  if (bg.off[color] >= 15) return { ok: true, die, hit, win: true, passed: false };
+  const win = (Number(bg.off && bg.off[color]) || 0) >= 15;
+  return { ok: true, die, hit, win };
+}
+
+function applyMove(bg, color, mv) {
+  if (!bg || !mv || bg.cancelled) return { ok: false };
+  const die = Number(mv.die);
+  if (!Number.isInteger(die) || die < 1 || die > 6) return { ok: false };
+  const dieIdx = Array.isArray(bg.dice) ? bg.dice.indexOf(die) : -1;
+  if (dieIdx === -1) return { ok: false };
+  const res = applyMoveCore(bg, color, mv, die);
+  if (!res.ok) return { ok: false };
+  bg.dice.splice(dieIdx, 1);
+  if (res.win) return { ok: true, die, hit: res.hit, win: true, passed: false };
   let passed = false;
   if (bg.dice.length === 0 || !hasAnyLegalMove(bg, color)) {
     passTurn(bg);
     passed = true;
   }
-  return { ok: true, die, hit, win: false, passed };
+  return { ok: true, die, hit: res.hit, win: false, passed };
 }
 
 // ---------------------------------------------------------------------------
@@ -972,8 +1023,19 @@ function createBackgammonEngine(deps) {
     const loserSeat = colorToSeat(loserColor);
     const cubeValue = Math.max(1, Math.min(BG_MAX_CUBE, Number(bg.cubeValue) || 1));
     const loserOff = Number(bg.off[loserColor]) || 0;
+    const loserBar = Number(bg.bar[loserColor]) || 0;
+    let loserInWinnerHome = false;
+    for (let i = 0; i < 24; i++) {
+      if (!isHomeIndex(winnerColor, i)) continue;
+      const stp = bg.points[i];
+      if (stp.length && stp[stp.length - 1] === loserColor) {
+        loserInWinnerHome = true;
+        break;
+      }
+    }
     const gammon = Boolean(config.gammonEnabled) && reason === "bearoff" && loserOff === 0;
-    const multiplier = cubeValue * (gammon ? 2 : 1);
+    const backgammon = gammon && (loserBar > 0 || loserInWinnerHome);
+    const multiplier = cubeValue * (backgammon ? 3 : gammon ? 2 : 1);
     const aiRoom = Boolean(match.aiRoom);
     // Anti-abuse: PvP rewards need at least two distinct human participants.
     const humanKeys = new Set(
@@ -1079,6 +1141,8 @@ function createBackgammonEngine(deps) {
     let message;
     if (aiRoom) {
       message = `${winnerName} برنده شد؛ بازی دوستانه با هوش مصنوعی بود و لدر و تجربه تغییری نکرد.`;
+    } else if (backgammon) {
+      message = `${winnerName} با مارس کامل / بک‌گیمون (×${faNum(multiplier)}) برنده شد!`;
     } else if (gammon) {
       message = `${winnerName} با مارش (×${faNum(multiplier)}) برنده شد!`;
     } else if (reason === "resign") {
@@ -1097,6 +1161,7 @@ function createBackgammonEngine(deps) {
       loserSeat,
       reason,
       gammon,
+      backgammon,
       cubeValue,
       multiplier,
       gammonEnabled: Boolean(config.gammonEnabled),
