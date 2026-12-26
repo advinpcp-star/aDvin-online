@@ -334,6 +334,9 @@
                 <option value="backgammon">تخته نرد (backgammon)</option>
                 <option value="ttt">دوز (ttt)</option>
                 <option value="minesweeper">مین‌روب (minesweeper)</option>
+                <option value="chess">شطرنج (chess)</option>
+                <option value="morris">دوز مهره‌برداری (morris)</option>
+                <option value="msduel">مین‌روب رقابتی (msduel)</option>
               </select>
             </div>
 
@@ -374,6 +377,9 @@
                 <option value="backgammon">تخته نرد (backgammon)</option>
                 <option value="ttt">دوز (ttt)</option>
                 <option value="minesweeper">مین‌روب (minesweeper)</option>
+                <option value="chess">شطرنج (chess)</option>
+                <option value="morris">دوز مهره‌برداری (morris)</option>
+                <option value="msduel">مین‌روب رقابتی (msduel)</option>
               </select>
             </div>
             <div class="field" style="margin:0;">
@@ -410,7 +416,7 @@
             <button id="createRoomBtn" class="btn btn-ok" type="button">ساخت روم</button>
           </div>
           <p class="desc" style="margin:10px 0 0;">
-            روم‌های حکم ۴ نفره در لیست لابی «حکم» و روم‌های حکم ۲ نفره (عادی و AI) در لیست لابی «حکم دو نفره» نمایش داده می‌شوند. روم‌های ادوین کوییز در لابی «ادوین کوییز» و روم‌های تخته نرد (عادی و AI) در لابی «تخته نرد» نمایش داده می‌شوند. برای روم AI حکم ۲ نفره، کلمه AI باید در نام یا شناسه روم باشد (مثلاً Iran 2P AI 01).
+            روم‌های حکم ۴ نفره در لیست لابی «حکم» و روم‌های حکم ۲ نفره (عادی و AI) در لیست لابی «حکم دو نفره» نمایش داده می‌شوند. روم‌های ادوین کوییز در لابی «ادوین کوییز» و روم‌های تخته نرد (عادی و AI) در لابی «تخته نرد» نمایش داده می‌شوند. برای روم AI حکم ۲ نفره، کلمه AI باید در نام یا شناسه روم باشد (مثلاً Iran 2P AI 01). روم‌های شطرنج، دوز مهره‌برداری و مین‌روب رقابتی هم هر کدام در لابی مخصوص خودشان نمایش داده می‌شوند.
           </p>
           <div id="roomMsg" class="alert hidden"></div>
         </div>
@@ -473,6 +479,18 @@
             <button class="game-tab" type="button" data-region-game="minesweeper">
               <span class="game-tab-name">💣 مین‌روب</span>
               <span class="game-tab-count" id="regionCountMinesweeper">۰</span>
+            </button>
+            <button class="game-tab" type="button" data-region-game="chess">
+              <span class="game-tab-name">♟️ شطرنج</span>
+              <span class="game-tab-count" id="regionCountChess">۰</span>
+            </button>
+            <button class="game-tab" type="button" data-region-game="morris">
+              <span class="game-tab-name">🧩 دوز مهره‌برداری</span>
+              <span class="game-tab-count" id="regionCountMorris">۰</span>
+            </button>
+            <button class="game-tab" type="button" data-region-game="msduel">
+              <span class="game-tab-name">🚩 مین‌روب رقابتی</span>
+              <span class="game-tab-count" id="regionCountMsduel">۰</span>
             </button>
           </div>
           <div class="region-layout">
@@ -775,8 +793,8 @@
     const TOKEN_KEY = "admin_panel_token_v1";
     let adminToken = sessionStorage.getItem(TOKEN_KEY) || "";
     let archivesCache = [];
-    const REGION_GAMES = ["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper"];
-    const REGION_GAME_LABELS = { hokm: "حکم ۴ نفره", hokm2: "حکم ۲ نفره", quiz: "ادوین کوییز", backgammon: "تخته نرد", ttt: "دوز", minesweeper: "مین‌روب" };
+    const REGION_GAMES = ["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper", "chess", "morris", "msduel"];
+    const REGION_GAME_LABELS = { hokm: "حکم ۴ نفره", hokm2: "حکم ۲ نفره", quiz: "ادوین کوییز", backgammon: "تخته نرد", ttt: "دوز", minesweeper: "مین‌روب", chess: "شطرنج", morris: "دوز مهره‌برداری", msduel: "مین‌روب رقابتی" };
     let regionTrees = {};
     let roomsCache = [];
     let regionActiveGame = "hokm";
@@ -912,7 +930,7 @@
 
     function regionGameOfRoom(r) {
       const gm = String((r && r.gameMode) || "").toLowerCase();
-      return gm === "hokm2" || gm === "quiz" || gm === "backgammon" || gm === "ttt" || gm === "minesweeper" ? gm : "hokm";
+      return REGION_GAMES.includes(gm) ? gm : "hokm";
     }
 
     function countRegionCountries(tree) {
@@ -938,7 +956,7 @@
       tabsEl.querySelectorAll(".game-tab").forEach((tab) => {
         tab.classList.toggle("active", tab.dataset.regionGame === activeGame);
       });
-      const countEls = { hokm: "regionCountHokm", hokm2: "regionCountHokm2", quiz: "regionCountQuiz", backgammon: "regionCountBackgammon", ttt: "regionCountTtt", minesweeper: "regionCountMinesweeper" };
+      const countEls = { hokm: "regionCountHokm", hokm2: "regionCountHokm2", quiz: "regionCountQuiz", backgammon: "regionCountBackgammon", ttt: "regionCountTtt", minesweeper: "regionCountMinesweeper", chess: "regionCountChess", morris: "regionCountMorris", msduel: "regionCountMsduel" };
       REGION_GAMES.forEach((gm) => {
         const el = document.getElementById(countEls[gm]);
         if (el) el.textContent = faCount(countRegionCountries(regionTrees[gm]));
@@ -1005,7 +1023,7 @@
       if (data.regionTrees && typeof data.regionTrees === "object") {
         regionTrees = data.regionTrees;
       } else if (Array.isArray(data.regionTree)) {
-        regionTrees = { hokm: data.regionTree, hokm2: data.regionTree, quiz: regionTrees.quiz || [], backgammon: regionTrees.backgammon || data.regionTree, ttt: regionTrees.ttt || data.regionTree, minesweeper: regionTrees.minesweeper || data.regionTree };
+        regionTrees = { hokm: data.regionTree, hokm2: data.regionTree, quiz: regionTrees.quiz || [], backgammon: regionTrees.backgammon || data.regionTree, ttt: regionTrees.ttt || data.regionTree, minesweeper: regionTrees.minesweeper || data.regionTree, chess: regionTrees.chess || data.regionTree, morris: regionTrees.morris || data.regionTree, msduel: regionTrees.msduel || data.regionTree };
       }
       renderRegions();
       if (!rooms.length) {
@@ -1033,7 +1051,7 @@
       }
       roomsBody.innerHTML = rooms.map((r) => {
         const gm = String(r.gameMode || "").toLowerCase();
-        const modeLabel = gm === "hokm2" ? "حکم ۲ نفره" : gm === "quiz" ? "ادوین کوییز" : (gm === "backgammon" ? "تخته نرد" : (gm === "ttt" ? "دوز" : (gm === "minesweeper" ? "مین‌روب" : "حکم ۴ نفره")));
+        const modeLabel = REGION_GAME_LABELS[gm] || "حکم ۴ نفره";
         return `
         <tr data-room-id="${esc(r.id)}">
           <td><strong>${esc(r.name)}</strong> <span class="badge">${modeLabel}</span> ${r.isAiRoom ? '<span class="badge">AI</span>' : ''}</td>
@@ -1515,7 +1533,7 @@
       clearAlert(roomMsg);
       try {
         const newRoomGameVal = document.getElementById("newRoomGame").value;
-        const gameMode = newRoomGameVal === "hokm2" ? "hokm2" : newRoomGameVal === "quiz" ? "quiz" : (newRoomGameVal === "backgammon" ? "backgammon" : (newRoomGameVal === "ttt" ? "ttt" : (newRoomGameVal === "minesweeper" ? "minesweeper" : "hokm")));
+        const gameMode = newRoomGameVal || "hokm";
         const res = await adminFetch("/api/admin/rooms/create", {
           method: "POST",
           body: JSON.stringify({
@@ -1535,7 +1553,7 @@
         document.getElementById("newRoomName").value = "";
         document.getElementById("newRoomPass").value = "";
         const aiSuffix = document.getElementById("newRoomAi").checked ? " (AI)" : "";
-        setAlert(roomMsg, "ok", (gameMode === "hokm2" ? "روم حکم ۲ نفره" : gameMode === "quiz" ? "روم ادوین کوییز" : (gameMode === "backgammon" ? "روم تخته نرد" : (gameMode === "ttt" ? "روم دوز" : (gameMode === "minesweeper" ? "روم مین‌روب" : "روم حکم ۴ نفره")))) + aiSuffix + " ساخته شد.");
+        setAlert(roomMsg, "ok", "روم " + (REGION_GAME_LABELS[gameMode] || gameMode) + aiSuffix + " ساخته شد.");
         await loadRooms();
       } catch (err) {
         if (err.message !== "UNAUTHORIZED") setAlert(roomMsg, "err", "خطا در ساخت روم.");
