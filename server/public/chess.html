@@ -1,0 +1,1182 @@
+<!--
+  aDvin — شطرنج آنلاین (Chess)
+  - Board rendering & drag/drop: chessboard.js v1.0.0 (lib/chessboard.js + lib/chessboard.css)
+    with our own lightweight SVG pieces (/chess/pieces/*.svg) as pieceTheme.
+  - Rules validation on server (server/chess_engine.js + chess.js); the client uses
+    /chess.js only to preview legal destinations. Server is fully authoritative.
+-->
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" class="m-app">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>aDvin — شطرنج</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAa0lEQVR4nMWTwQrAMAhDX/b//5xdprhO2GgL81LNIXmIFWAA20RJyj70TgM4WKw0qAld1dTWYJrAtq6ERKg9oOG9aft20KSMJI+5M5gj6G7g611s38GagaTxWt7mPQThWt2zD6pKV7X/P9MJnF8yHBDMc9sAAAAASUVORK5CYII=">
+<link rel="stylesheet" href="/chess/chessboard.css?v=1" />
+<style>
+  :root{
+    --bg:#140b07; --bg2:#23130c; --panel:#2a1710; --panel2:#3a2015;
+    --gold:#e0b040; --gold-soft:rgba(224,176,64,.35); --text:#f6efe2; --muted:#d8c3b4;
+    --cyan:#57e6ff; --yellow:#ffd54f; --green:#6ee7a0; --red:#ff7b7b;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    min-height:100vh; color:var(--text); font-family:Tahoma,Arial,sans-serif; direction:rtl;
+    background:radial-gradient(900px 420px at 50% -5%, #33201a 0%, var(--bg) 58%) fixed;
+  }
+  .hidden{display:none!important}
+
+  /* ---------- header ---------- */
+  #topbar{
+    position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+    padding:8px 12px; background:rgba(18,9,6,.94); border-bottom:1px solid #5a3a22; backdrop-filter:blur(6px);
+  }
+  .brand{display:flex; align-items:center; gap:7px; flex-wrap:wrap}
+  .logo{background:linear-gradient(180deg,#e8aa36,#7a4a0c); border:1px solid #ffd79d; border-radius:4px; padding:3px 11px; font-weight:900; color:#1b1004; font-size:13px}
+  .pill{background:#1d0f08; border:1px solid #6b4a30; padding:4px 9px; border-radius:4px; font-size:11px; font-weight:800; white-space:nowrap}
+  .pill.ok{border-color:#2c9e57; color:#7ef5a8}
+  .pill.warn{border-color:#d99b1c; color:#ffd88a}
+  .pill.goldish{border-color:#b98a2a; color:#ffe1a0}
+  .pill.bgm{border-color:#7a5cc4; color:#d9c6ff}
+  .top-actions{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+  button{cursor:pointer; font-family:inherit; font-weight:800; font-size:12px; border-radius:8px; padding:7px 12px; color:#1a1206; background:linear-gradient(180deg,#f9df86,#c6901f); border:1px solid #ffe99e; transition:filter .12s ease, transform .08s ease}
+  button:hover{filter:brightness(1.07)}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.45; cursor:not-allowed; filter:none}
+  button.dark{color:#fff; background:linear-gradient(180deg,#4a2d22,#24130d); border:1px solid #7d5a4a}
+  button.red{color:#fff; background:linear-gradient(180deg,#c4212c,#640a10); border:1px solid #f2838a}
+  button.gold{color:#1a1206; background:linear-gradient(180deg,#ffe08a,#d09a20); border:1px solid #fff0b8}
+
+  /* ---------- layout ---------- */
+  #stage{max-width:1140px; margin:0 auto; padding:10px 12px 16px; display:flex; gap:14px; align-items:flex-start; justify-content:center; flex-wrap:wrap}
+  #boardCol{flex:1 1 580px; min-width:0; max-width:760px}
+  #playersBar{display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap}
+  .pchip{flex:1 1 210px; border-radius:12px; padding:7px 10px; border:1px solid #5c3d28; background:linear-gradient(160deg,rgba(52,28,18,.9),rgba(24,12,8,.95)); transition:box-shadow .2s ease,border-color .2s ease}
+  .pchip.pw{border-right:4px solid #f4e7cd}
+  .pchip.pb{border-right:4px solid #6d5a4c}
+  .pchip.active{border-color:var(--gold); box-shadow:0 0 0 2px rgba(224,176,64,.35), 0 6px 18px rgba(0,0,0,.45)}
+  .pc-main{display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px; font-weight:900}
+  .pc-sym{font-size:14px; font-weight:900; padding:0 7px; border-radius:5px; background:#120905; border:1px solid #5a3d2a; color:#ffe1a0; direction:ltr}
+  .pc-tag{font-size:10px; padding:1px 6px; border-radius:4px; background:#2f1c11; border:1px solid #8c6a22; color:#ffe494; font-weight:800}
+  .pc-tag.me{background:#0f3b22; border-color:#2c9e57; color:#7ef5a8}
+  .pc-tag.bot{background:#0d3b3e; border-color:#2dd4bf; color:#5eead4}
+  .pc-tag.off{background:#3a1a1a; border-color:#b45353; color:#ffb4b4}
+  .pc-tag.left{background:#3a2a1a; border-color:#c08a3a; color:#ffd88a}
+  .pc-tag.check{background:#4a1010; border-color:#ef4444; color:#ffd0d0}
+  .pc-stats{font-size:11px; color:var(--muted); margin-top:3px}
+
+  /* ---------- board wrap ---------- */
+  #boardWrap{position:relative; border-radius:20px; padding:12px; background:linear-gradient(160deg,rgba(211,162,88,.16),rgba(60,34,16,.5)); border:1px solid rgba(224,176,64,.35)}
+  #boardHolder{display:flex; justify-content:center; direction:ltr; width:100%}
+  #board{direction:ltr; flex:0 0 auto}
+  #boardHolder.can-move .square-55d63{cursor:pointer}
+  #board .board-b72b1{border:3px solid #3a2416; border-radius:10px; box-shadow:0 10px 28px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,225,160,.18); overflow:hidden}
+  #board .piece-417db{user-select:none; -webkit-user-drag:none}
+  #board .notation-322f9{font-size:10px; font-weight:900; opacity:.85; pointer-events:none}
+  #board .alpha-d2270{right:3px; bottom:1px}
+  #board .numeric-fc462{left:3px; top:1px}
+  #board .white-1e1d7 .notation-322f9{color:#8a5a2b}
+  #board .black-3c85d .notation-322f9{color:#f0d9b5}
+
+  /* square highlight layers (own classes, do not clash with chessboard.js highlight1/2) */
+  #board .square-55d63.cm-last{box-shadow:inset 0 0 0 100px rgba(255,213,79,.42)}
+  #board .square-55d63.cm-sel{box-shadow:inset 0 0 0 100px rgba(87,230,255,.32), inset 0 0 0 3px #57e6ff}
+  #board .square-55d63.cm-check{box-shadow:inset 0 0 0 100px rgba(239,68,68,.55), inset 0 0 0 3px #ff5b5b}
+  #board .square-55d63.cm-sel.cm-check{box-shadow:inset 0 0 0 100px rgba(239,68,68,.5), inset 0 0 0 3px #57e6ff}
+  #board .square-55d63.cm-last.cm-sel{box-shadow:inset 0 0 0 100px rgba(87,230,255,.3), inset 0 0 0 3px #57e6ff}
+  #board .square-55d63.cm-move::after,
+  #board .square-55d63.cm-capture::after{
+    content:""; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    pointer-events:none; z-index:3;
+  }
+  #board .square-55d63.cm-move::after{width:28%; height:28%; border-radius:50%; background:rgba(18,64,38,.5); box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+  #board .square-55d63.cm-capture::after{width:86%; height:86%; border-radius:50%; border:5px solid rgba(18,64,38,.55); background:transparent; box-sizing:border-box}
+  #board .square-55d63.cm-last.cm-move::after{background:rgba(18,64,38,.62)}
+
+  #statusBar{margin-top:8px; font-size:12px; color:var(--muted); text-align:center; min-height:18px}
+
+  /* ---------- side ---------- */
+  #side{flex:0 1 330px; min-width:260px; display:flex; flex-direction:column; gap:10px}
+  .panel{background:linear-gradient(160deg,rgba(46,25,15,.92),rgba(22,11,7,.96)); border:1px solid rgba(224,176,64,.3); border-radius:14px; padding:10px; display:flex; flex-direction:column; gap:8px}
+  .panel h3{margin:0; font-size:12px; color:#ffe494; font-weight:900}
+  #turn-indicator-wrap{display:flex; align-items:center; justify-content:space-between; gap:8px}
+  #turn-indicator{flex:1; text-align:center; font-size:13px; font-weight:900; padding:6px 8px; border-radius:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .turn-w{background:linear-gradient(180deg,#fdfaf2,#d9d0be); color:#17110a; border:1px solid #fff}
+  .turn-b{background:linear-gradient(180deg,#4a3a30,#1d1511); color:#f6e7cf; border:1px solid #8a6a4a}
+  .turn-none{background:#2b1a12; color:var(--muted); border:1px solid #5a3a22}
+  #timerChip{font-size:12px; font-weight:900; padding:6px 9px; border-radius:10px; background:#1d0f08; border:1px solid #6b4a30; white-space:nowrap; min-width:78px; text-align:center}
+  #timerChip.urgent{color:#ff9a9a; border-color:#c0392b; animation:pulse .9s infinite}
+  @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.04)}100%{transform:scale(1)}}
+  .timeout-line{font-size:11px; color:#ffd88a; line-height:1.9}
+  #btn-resign{color:#fff; background:linear-gradient(180deg,#8a3a1a,#4a1c0c); border-color:#e08a4a}
+  #btn-vote-cancel{font-size:11px; padding:6px 9px; color:#fff; background:linear-gradient(180deg,#5a2a2a,#341515); border:1px solid #8a4a4a}
+  #btn-vote-cancel.voted{background:linear-gradient(180deg,#8a3a1a,#4a1c0c); border-color:#e08a4a; color:#ffe1c4}
+  #btn-draw{color:#e6fffa; background:linear-gradient(180deg,#0f766e,#115e59); border:1px solid #5eead4}
+  #btn-draw.offered{background:linear-gradient(180deg,#5b4a12,#3a2e0a); border-color:#e0b040; color:#ffe9a8}
+  .btn-col{display:flex; flex-direction:column; gap:6px}
+
+  /* move list */
+  .move-list{max-height:190px; min-height:64px; overflow-y:auto; background:#140905; border:1px solid #5d3525; border-radius:8px; padding:6px 8px; direction:ltr}
+  .mv-row{display:grid; grid-template-columns:34px 1fr 1fr; gap:4px; font-size:12px; padding:2px 0; border-bottom:1px dashed rgba(255,255,255,.06)}
+  .mv-row:last-child{border-bottom:none}
+  .mv-no{color:#c9a86a; font-weight:800; text-align:right}
+  .mv-san{color:#f6efe2; font-weight:800; font-family:"Consolas","Courier New",monospace}
+  .mv-san.mv-last{color:#ffd54f}
+  .mv-empty{color:#9fd3ff; font-size:11px; direction:rtl; padding:4px 2px}
+
+  /* ---------- toast ---------- */
+  #toast{position:fixed; top:64px; left:50%; transform:translateX(-50%) translateY(-8px); background:rgba(12,7,4,.92); color:#fff; border:1px solid #7a5630; padding:8px 15px; border-radius:10px; font-weight:800; font-size:13px; opacity:0; transition:opacity .22s ease, transform .22s ease; pointer-events:none; z-index:60; max-width:92vw; text-align:center}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:absolute; inset:0; z-index:30; display:none; align-items:center; justify-content:center; padding:14px; border-radius:20px; background:rgba(8,4,2,.78); backdrop-filter:blur(4px); overflow:auto}
+  .overlay.open{display:flex}
+  .mini-overlay{position:absolute; inset:0; z-index:28; display:none; align-items:center; justify-content:center; padding:14px; border-radius:20px; background:rgba(8,4,2,.66); backdrop-filter:blur(3px)}
+  .mini-overlay.open{display:flex}
+  .ov-card{width:min(620px,96%); max-height:100%; overflow:auto; background:linear-gradient(165deg,#2c170d,#150a05); border:1px solid rgba(224,176,64,.55); border-radius:18px; padding:16px; box-shadow:0 24px 60px rgba(0,0,0,.7); direction:rtl}
+  .ov-title{font-size:19px; font-weight:900; color:#ffe08a; margin:0 0 6px}
+  .ov-sub{font-size:12px; color:var(--muted); line-height:1.9; margin-bottom:10px}
+  .res-chips{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px}
+  .res-chip{font-size:11px; font-weight:800; padding:4px 9px; border-radius:6px; background:#1d0f08; border:1px solid #6b4a30; color:#ffe1a0}
+  .res-chip.draw{background:#1b2a3a; border-color:#4a7fa8; color:#cfe8ff}
+  table.res-table{width:100%; border-collapse:collapse; margin:8px 0 12px; font-size:12px}
+  table.res-table th{color:var(--muted); font-size:11px; text-align:right; padding:6px 5px; border-bottom:1px solid rgba(224,176,64,.3); white-space:nowrap}
+  table.res-table td{padding:7px 5px; border-bottom:1px solid rgba(255,255,255,.07); vertical-align:middle}
+  table.res-table tr.win td{background:rgba(110,231,160,.06)}
+  table.res-table tr.me td{font-weight:900}
+  .delta{font-weight:900; font-size:13px}
+  .delta.pos{color:var(--green)}
+  .delta.neg{color:var(--red)}
+  .delta.zero{color:var(--muted)}
+  .sub{font-size:10px; color:var(--muted); margin-top:2px}
+  .sym{display:inline-block; width:20px; text-align:center; font-weight:900; direction:ltr; border-radius:4px; background:#120905; border:1px solid #5a3d2a; color:#ffe1a0; margin-left:5px; font-size:12px}
+  .ov-actions{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px}
+  .ov-note{font-size:11px; color:#ffe1a0; background:rgba(224,176,64,.09); border:1px solid rgba(224,176,64,.3); border-radius:10px; padding:7px 10px; line-height:1.9; margin:8px 0}
+  .ov-wait{font-size:12px; color:var(--muted); text-align:center; margin-top:8px}
+
+  /* promotion & draw cards */
+  .promo-card{width:min(380px,94%); background:linear-gradient(165deg,#2c170d,#150a05); border:1px solid rgba(224,176,64,.6); border-radius:18px; padding:16px; box-shadow:0 24px 60px rgba(0,0,0,.75); direction:rtl; text-align:center}
+  .promo-title{font-size:17px; font-weight:900; color:#ffe08a; margin-bottom:4px}
+  .promo-sub{font-size:12px; color:var(--muted); margin-bottom:10px}
+  .promo-row{display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-bottom:10px}
+  .promo-btn{display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 10px; min-width:70px; border-radius:12px; background:linear-gradient(160deg,#3a2015,#1d0f08); border:1px solid #8c6a22; color:#ffe494; font-size:11px; font-weight:800}
+  .promo-btn:hover{border-color:#ffd54f; box-shadow:0 0 0 2px rgba(224,176,64,.35)}
+  .promo-btn img{width:46px; height:46px; pointer-events:none}
+
+  @media (max-width:860px){
+    #stage{flex-direction:column; align-items:center; padding:8px}
+    #boardCol{flex:none; width:100%}
+    #side{flex-direction:row; flex-wrap:wrap; width:100%; min-width:0; justify-content:center}
+    #side .panel{flex:1 1 240px}
+    #boardWrap{padding:8px; border-radius:16px}
+    .overlay,.mini-overlay{border-radius:16px}
+  }
+  @media (max-width:480px){
+    .ov-title{font-size:16px}
+    .pchip{flex:1 1 140px; padding:6px 8px}
+    .pc-main{font-size:12px}
+  }
+</style>
+<script>
+(function(){
+  if(window.__advinErrHooked) return;
+  window.__advinErrHooked = true;
+  window.addEventListener("error", function(e){
+    try{
+      var payload = JSON.stringify({ source: "window.error", message: String(e && e.message || ""), page: location.pathname + location.search });
+      if(navigator.sendBeacon) navigator.sendBeacon("/api/client-error", new Blob([payload], { type: "application/json" }));
+    }catch(_){}
+  });
+})();
+</script>
+  <link rel="stylesheet" href="/mobile.css?v=121" />
+  <script src="/mobile.js?v=121" defer></script>
+  <script src="/leave-confirm.js?v=122"></script>
+</head>
+<body class="pg-chess">
+  <header id="topbar">
+    <div class="brand">
+      <div class="logo">aDvin</div>
+      <span class="pill goldish">♞ شطرنج</span>
+      <span class="pill" id="roomChip">روم: ---</span>
+      <span class="pill" id="hostCodeChip">کد میز: ---</span>
+      <span class="pill" id="modeChip">حالت: ---</span>
+      <span class="pill" id="timeChip">⏱ ۶۰ ثانیه/حرکت</span>
+      <span class="pill bgm hidden" id="aiChip">🤖 روم AI — بدون لدر و تجربه</span>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="wsChip">در حال اتصال...</span>
+      <button type="button" class="red" onclick="window.__chessExit()">خروج از بازی</button>
+    </div>
+  </header>
+
+  <div id="stage">
+    <div id="boardCol">
+      <div id="playersBar"></div>
+      <div id="boardWrap">
+        <div id="boardHolder"><div id="board" aria-label="صفحهٔ شطرنج"></div></div>
+        <div id="promoOverlay" class="mini-overlay">
+          <div class="promo-card">
+            <div class="promo-title">ارتقای سرباز</div>
+            <div class="promo-sub">مهرهٔ جایگزین را انتخاب کن:</div>
+            <div class="promo-row" id="promoRow"></div>
+            <button type="button" class="dark" onclick="window.__chessCancelPromo()">انصراف</button>
+          </div>
+        </div>
+        <div id="drawOverlay" class="mini-overlay">
+          <div class="promo-card">
+            <div class="promo-title">🤝 پیشنهاد مساوی</div>
+            <div class="promo-sub" id="drawOfferText">حریف پیشنهاد مساوی داده است. آیا موافقی؟</div>
+            <div class="ov-actions">
+              <button type="button" class="gold" onclick="window.__chessAcceptDraw()">قبول مساوی</button>
+              <button type="button" class="dark" onclick="window.__chessDeclineDraw()">رد پیشنهاد</button>
+            </div>
+          </div>
+        </div>
+        <div id="overlay" class="overlay"></div>
+      </div>
+      <div id="statusBar"><span id="statusText">در حال اتصال به سرور...</span></div>
+    </div>
+
+    <aside id="side">
+      <div class="panel">
+        <div id="turn-indicator-wrap">
+          <div id="turn-indicator" class="turn-none">در انتظار...</div>
+          <div id="timerChip">⏱ —</div>
+        </div>
+        <div class="timeout-line" id="timeoutLine"></div>
+      </div>
+
+      <div class="panel">
+        <h3>حرکت‌های بازی</h3>
+        <div id="moveList" class="move-list"><div class="mv-empty">هنوز حرکتی انجام نشده است.</div></div>
+        <div class="btn-col">
+          <button type="button" id="btn-draw" class="hidden" onclick="window.__chessDraw()">🤝 پیشنهاد مساوی</button>
+          <button type="button" id="btn-resign" class="hidden" onclick="window.__chessResign()">🏳️ واگذاری بازی</button>
+          <button type="button" id="btn-vote-cancel" class="hidden" onclick="window.__chessVoteCancel()">لغو بازی (۰/۲)</button>
+          <button type="button" id="btn-show-result" class="gold hidden" onclick="window.__chessShowResult()">🏁 نمایش نتیجهٔ بازی</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>راهنما</h3>
+        <div class="timeout-line">
+          برای حرکت، مهره را بکش و روی خانهٔ مقصد رها کن یا اول مهره را انتخاب کن و بعد روی خانهٔ سبز مقصد بزن. خانه‌های سبز، حرکت‌های مجاز و حلقه‌ها، حرکت‌های گرفتن مهره را نشان می‌دهند.
+          <br>همهٔ حرکت‌ها در سرور با قوانین کامل شطرنج (کیش، مات، پات، آن‌پاسان، قلعه‌گیری، ارتقای سرباز، مساوی با تکرار سه‌باره/قانون ۵۰ حرکت/مهره‌های ناکافی) بررسی می‌شوند.
+          <br>زمان هر حرکت محدود است؛ دو بار پشت‌سرهم از دست دادن نوبت = باخت بازی. هر بازیکن می‌تواند پیشنهاد مساوی بدهد یا بازی را واگذار کند.
+          <br>امتیاز لدر شطرنج (مستقل از لدرهای دیگر): برد +۳۰، باخت −۱۲، مساوی +۵. تجربه فقط در بازی دو نفرهٔ واقعی: برد +۱۵۰، باخت +۴۰، مساوی +۸۰؛ در روم AI لدر و تجربه تغییری نمی‌کند.
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toast" aria-live="polite"></div>
+
+<script src="/chess.js?v=1"></script>
+<script src="/chess/jquery-3.4.1.min.js"></script>
+<script src="/chess/chessboard.js?v=1"></script>
+<script>
+(function () {
+  "use strict";
+
+  /* ================= helpers & globals ================= */
+  var params = new URLSearchParams(location.search);
+  var roomId = (params.get("room") || "").trim();
+  var hostCode = (params.get("host") || "").trim();
+  var token = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
+  if (token && !localStorage.getItem("mode_token")) localStorage.setItem("mode_token", token);
+  var username = localStorage.getItem("advin_username") || localStorage.getItem("advin_user") || params.get("name") || "بازیکن";
+  var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
+  var ws = null, reconnectTimer = null, leavingPage = false, timerLoop = null, resizeTimer = null;
+  var state = null, mySeat = -1, myRole = "player", myColor = null;
+  var hostOwner = "", roomName = "";
+  var deadlineAt = 0;
+  var fatalMessage = "", cancelledMessage = "";
+  var board = null, boardReady = false;
+  var selected = null, legalMap = null, promoMove = null;
+  var pendingMoveAt = 0, lastDropAt = 0;
+  var lastFen = "", lastOrientation = "", lastCheckFen = "", prevDrawOffer = null;
+  var resultDismissedAt = 0;
+  var overlayKey = "";
+
+  var ChessCtor = (typeof Chess !== "undefined" && Chess) ? Chess : (window.Chess || null);
+  var rulesFen = "", rulesGame = null;
+
+  function byId(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]; }); }
+  function fa(v) { return String(v == null ? "" : v).replace(/[0-9]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; }); }
+  function faSigned(n) { var v = Number(n) || 0; return fa(v < 0 ? "−" + Math.abs(v) : "+" + v); }
+  function norm(s) { return String(s == null ? "" : s).trim().toLowerCase(); }
+  function sendWs(o) {
+    if (ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify(o)); return true; }
+    return false;
+  }
+  function cleanupTimers() {
+    clearTimeout(reconnectTimer); reconnectTimer = null;
+    clearTimeout(resizeTimer); resizeTimer = null;
+    if (timerLoop) { clearInterval(timerLoop); timerLoop = null; }
+  }
+  function lobbyUrl() { return "/?game=chess" + (roomId ? ("&room=" + encodeURIComponent(roomId)) : ""); }
+  function hostUrl() {
+    var isAi = Boolean(state && state.aiRoom);
+    return (isAi ? "/host_chess_ai.html" : "/host_chess.html") + "?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode) + "&game=chess";
+  }
+  function navigateAfterSend(payload, targetUrl) {
+    var done = false;
+    function go() { if (done) return; done = true; try { if (ws) ws.close(); } catch (e) {} location.replace(targetUrl); }
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify(payload)); } catch (e) {}
+      setTimeout(go, 160);
+    } else go();
+  }
+  var toastTimer = null;
+  function toast(text) {
+    var el = byId("toast");
+    if (!el || !text) return;
+    el.textContent = String(text);
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2600);
+  }
+  function setWsChip(text, cls) {
+    var chip = byId("wsChip");
+    if (!chip) return;
+    chip.textContent = text;
+    chip.className = "pill" + (cls ? " " + cls : "");
+  }
+  function isCreator() {
+    if (hostOwner) return norm(hostOwner) === norm(username);
+    return myRole === "player" && mySeat === 0;
+  }
+  function sendAction(action) {
+    if (!state) return false;
+    var ok = sendWs({ type: "MATCH_ACTION", roomId: roomId, hostCode: hostCode, name: username, action: action });
+    if (!ok) toast("اتصال به سرور برقرار نیست؛ چند لحظه بعد دوباره تلاش کن.");
+    return ok;
+  }
+  function seatOf(seatIdx) {
+    var seats = (state && state.seats) || [];
+    for (var i = 0; i < seats.length; i++) if (seats[i] && Number(seats[i].seat) === seatIdx) return seats[i];
+    return null;
+  }
+  function colorLabel(seatIdx) { return seatIdx === 0 ? "سفید" : "سیاه"; }
+  function symOfSeat(seatIdx) { return seatIdx === 0 ? "♔" : "♚"; }
+
+  /* ================= rules helpers (client-side preview only) ================= */
+  function getRulesGame(fen) {
+    if (!ChessCtor || !fen) return null;
+    if (rulesFen === fen && rulesGame) return rulesGame;
+    try { rulesGame = new ChessCtor(fen); rulesFen = fen; } catch (e) { rulesGame = null; rulesFen = ""; }
+    return rulesGame;
+  }
+  function legalMovesFrom(sq) {
+    if (!state || !state.fen) return [];
+    var g = getRulesGame(state.fen);
+    if (!g) return [];
+    try { return g.moves({ square: sq, verbose: true }) || []; } catch (e) { return []; }
+  }
+  function pieceAt(sq) {
+    if (!state || !state.fen) return null;
+    var g = getRulesGame(state.fen);
+    if (!g) return null;
+    try {
+      var c = g.get(sq);
+      if (!c || !c.type) return null;
+      return String(c.color || "") + String(c.type || "").toUpperCase();
+    } catch (e) { return null; }
+  }
+  function movePending() { return pendingMoveAt > 0 && (Date.now() - pendingMoveAt) < 3000; }
+  function clearPending() { pendingMoveAt = 0; }
+  function clearSelection() { selected = null; legalMap = null; }
+  function canInteract() {
+    return Boolean(state && state.phase === "playing" && myRole === "player" && mySeat >= 0 && state.myTurn && !movePending());
+  }
+
+  /* ================= board (chessboard.js) ================= */
+  function computeBoardWidth() {
+    var holder = byId("boardHolder");
+    var avail = holder ? holder.clientWidth : 0;
+    if (!avail || avail < 80) avail = Math.min((window.innerWidth || 480) - 32, 480);
+    var maxW = Math.min(avail, 520);
+    if ((window.innerWidth || 1024) <= 860) {
+      maxW = Math.min(maxW, Math.max(240, (window.innerHeight || 700) - 340));
+    }
+    var sq = Math.floor(maxW / 8);
+    if (sq < 32) sq = 32;
+    return sq * 8 + 8;
+  }
+  function resizeBoard(force) {
+    if (!board || !boardReady) return;
+    var w = computeBoardWidth();
+    var el = byId("board");
+    if (!force && el.getAttribute("data-w") === String(w)) return;
+    el.setAttribute("data-w", String(w));
+    el.style.width = w + "px";
+    try { board.resize(); } catch (e) {}
+    applySquareClasses();
+  }
+  function initBoard() {
+    if (boardReady || !window.jQuery || !jQuery.fn || typeof jQuery.fn.chessboard !== "function") return;
+    var $b = jQuery("#board");
+    board = $b.chessboard({
+      position: "start",
+      orientation: "white",
+      showNotation: true,
+      draggable: true,
+      pieceTheme: function (piece) { return "/chess/pieces/" + piece + ".svg"; },
+      onDragStart: onDragStart,
+      onDrop: onDrop,
+      onSnapbackEnd: function () { setTimeout(applySquareClasses, 0); },
+      onSnapEnd: function () { setTimeout(applySquareClasses, 0); }
+    });
+    boardReady = true;
+    lastFen = "";
+    lastOrientation = "";
+    resizeBoard(true);
+    window.addEventListener("resize", function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () { resizeBoard(false); }, 140);
+    });
+    window.addEventListener("orientationchange", function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () { resizeBoard(true); }, 260);
+    });
+  }
+  function onDragStart(source, piece) {
+    if (promoMove) return false;
+    if (!state || state.phase !== "playing") return false;
+    if (myRole !== "player" || mySeat < 0) { toast("تماشاچی اجازهٔ بازی ندارد."); return false; }
+    if (!state.myTurn) { toast("نوبت شما نیست."); return false; }
+    if (movePending()) return false;
+    if (!piece || piece.charAt(0) !== myColor) { toast("فقط مهره‌های خودت را می‌توانی حرکت بدهی."); return false; }
+    selectSquare(source);
+    lastDropAt = 0;
+    return undefined;
+  }
+  function onDrop(source, target, piece) {
+    var now = Date.now();
+    if (target === "offboard" || !target) { lastDropAt = now; return "snapback"; }
+    if (target === source) { return "snapback"; }
+    lastDropAt = now;
+    if (state && state.phase === "playing" && state.myTurn && myRole === "player" && mySeat >= 0 && !movePending()) {
+      if (selected !== source) selectSquare(source);
+      if (legalMap && legalMap[target]) {
+        attemptMove(source, target);
+        return "snapback";
+      }
+      var p = pieceAt(target);
+      if (p && p.charAt(0) === myColor) { selectSquare(target); return "snapback"; }
+      toast("این حرکت طبق قوانین شطرنج مجاز نیست.");
+    }
+    return "snapback";
+  }
+  function selectSquare(sq) {
+    if (!state || state.phase !== "playing" || !state.myTurn) return;
+    if (myRole !== "player" || mySeat < 0) return;
+    var moves = legalMovesFrom(sq);
+    if (!moves.length) { clearSelection(); applySquareClasses(); return; }
+    var map = {};
+    for (var i = 0; i < moves.length; i++) {
+      var m = moves[i];
+      if (!m || !m.to) continue;
+      var e = map[m.to] || { capture: false, promotion: false };
+      if (m.flags && String(m.flags).indexOf("c") !== -1) e.capture = true;
+      if (m.flags && String(m.flags).indexOf("e") !== -1) e.capture = true;
+      if (m.promotion) e.promotion = true;
+      map[m.to] = e;
+    }
+    selected = sq;
+    legalMap = map;
+    applySquareClasses();
+  }
+  function attemptMove(from, to) {
+    if (!canInteract()) return;
+    if (!legalMap || !legalMap[to]) {
+      if (selected !== from) selectSquare(from);
+      if (!legalMap || !legalMap[to]) return;
+    }
+    if (legalMap[to].promotion) { openPromotion(from, to); return; }
+    sendMove(from, to, null);
+  }
+  function sendMove(from, to, promotion) {
+    var action = { type: "move", from: from, to: to };
+    if (promotion) action.promotion = promotion;
+    if (!sendAction(action)) return;
+    pendingMoveAt = Date.now();
+    clearSelection();
+    applySquareClasses();
+    renderStatus();
+    renderButtons();
+  }
+  function openPromotion(from, to) {
+    promoMove = { from: from, to: to };
+    var row = byId("promoRow");
+    var col = myColor === "b" ? "b" : "w";
+    var opts = [["q", "وزیر"], ["r", "رخ"], ["b", "فیل"], ["n", "اسب"]];
+    row.innerHTML = opts.map(function (o) {
+      return '<button type="button" class="promo-btn" data-promo="' + o[0] + '"><img src="/chess/pieces/' + col + o[0].toUpperCase() + '.svg" alt="' + o[1] + '" draggable="false"><span>' + o[1] + '</span></button>';
+    }).join("");
+    var btns = row.querySelectorAll(".promo-btn");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].addEventListener("click", function (ev) {
+        choosePromotion(ev.currentTarget.getAttribute("data-promo"));
+      });
+    }
+    byId("promoOverlay").classList.add("open");
+    byId("drawOverlay").classList.remove("open");
+  }
+  function choosePromotion(p) {
+    var mv = promoMove;
+    promoMove = null;
+    byId("promoOverlay").classList.remove("open");
+    if (!mv) return;
+    clearSelection();
+    applySquareClasses();
+    sendMove(mv.from, mv.to, p);
+  }
+  function onBoardClick(ev) {
+    if (Date.now() - lastDropAt < 260) return;
+    var t = ev.target && ev.target.closest ? ev.target.closest("[data-square]") : null;
+    if (!t) return;
+    var sq = t.getAttribute("data-square");
+    if (!sq) return;
+    if (!state || state.phase !== "playing") return;
+    if (promoMove) return;
+    if (myRole !== "player" || mySeat < 0) { toast("تماشاچی اجازهٔ بازی ندارد."); return; }
+    if (!state.myTurn) { toast("نوبت شما نیست."); return; }
+    if (movePending()) return;
+    var p = pieceAt(sq);
+    if (selected && legalMap && legalMap[sq]) { attemptMove(selected, sq); return; }
+    if (p && p.charAt(0) === myColor) { selectSquare(sq); return; }
+    if (selected) { clearSelection(); applySquareClasses(); }
+  }
+  function applySquareClasses() {
+    var root = byId("board");
+    if (!root) return;
+    var st = state;
+    var squares = root.querySelectorAll("[data-square]");
+    var last = st && st.lastMove ? st.lastMove : null;
+    var sel = (st && st.phase === "playing") ? selected : null;
+    var lm = (st && st.phase === "playing") ? legalMap : null;
+    for (var i = 0; i < squares.length; i++) {
+      var el = squares[i];
+      var name = el.getAttribute("data-square");
+      var isLast = Boolean(last && (last.from === name || last.to === name));
+      var isSel = Boolean(sel && sel === name);
+      var isCheck = Boolean(st && st.checkSquare && st.checkSquare === name);
+      var tgt = lm ? lm[name] : null;
+      el.classList.toggle("cm-last", isLast);
+      el.classList.toggle("cm-sel", isSel);
+      el.classList.toggle("cm-check", isCheck);
+      el.classList.toggle("cm-move", Boolean(tgt && !tgt.capture));
+      el.classList.toggle("cm-capture", Boolean(tgt && tgt.capture));
+    }
+    var holder = byId("boardHolder");
+    if (holder) holder.classList.toggle("can-move", canInteract());
+  }
+  function renderBoard() {
+    if (!boardReady) return;
+    var st = state;
+    var wantOrientation = (st && myColor === "b" && st.phase !== "lobby") ? "black" : "white";
+    if (lastOrientation !== wantOrientation) {
+      try { board.orientation(wantOrientation); } catch (e) {}
+      lastOrientation = wantOrientation;
+    }
+    var fen = (st && st.fen) ? st.fen : "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    if (fen !== lastFen) {
+      try { board.position(fen, false); } catch (e) {}
+      lastFen = fen;
+    }
+    applySquareClasses();
+  }
+
+  /* ================= rendering ================= */
+  function renderPlayers() {
+    var st = state;
+    function chip(seatIdx) {
+      var s = seatOf(seatIdx);
+      var cl = colorLabel(seatIdx);
+      var active = Boolean(st && st.phase === "playing" && Number(st.turnSeat) === seatIdx);
+      var cls = "pchip " + (seatIdx === 0 ? "pw" : "pb") + (active ? " active" : "");
+      var name = s && s.name ? s.name : ("بازیکن " + cl);
+      var tags = "";
+      if (s && s.isBot) tags += ' <span class="pc-tag bot">🤖 بات</span>';
+      if (myRole === "player" && mySeat === seatIdx && s && !s.isBot) tags += ' <span class="pc-tag me">شما</span>';
+      if (s && s.left) tags += ' <span class="pc-tag left">ترک کرده</span>';
+      else if (s && !s.isBot && !s.connected) tags += ' <span class="pc-tag off">قطع</span>';
+      if (active && st.inCheck) tags += ' <span class="pc-tag check">کیش!</span>';
+      var sub;
+      if (!st || st.phase === "lobby") sub = (s && s.empty) ? "صندلی خالی" : "حاضر در میز";
+      else if (st.phase === "ended") sub = "پایان بازی";
+      else if (active) sub = st.inCheck ? "نوبت این بازیکن است — در کیش!" : "نوبت این بازیکن است";
+      else sub = "در انتظار نوبت";
+      return '<div class="' + cls + '">' +
+        '<div class="pc-main"><span class="pc-sym">' + symOfSeat(seatIdx) + '</span><span class="pc-name">' + esc(name) + ' (' + cl + ')</span>' + tags + '</div>' +
+        '<div class="pc-stats">' + sub + '</div></div>';
+    }
+    byId("playersBar").innerHTML = chip(0) + chip(1);
+  }
+  function renderMode() {
+    var st = state;
+    var ai = Boolean(st && st.aiRoom);
+    var chip = byId("modeChip");
+    chip.textContent = ai ? "حالت: بازی با هوش مصنوعی" : "حالت: دو نفره (PvP)";
+    chip.className = "pill " + (ai ? "bgm" : "goldish");
+    byId("aiChip").classList.toggle("hidden", !ai);
+    var ts = st && st.timeSec ? Number(st.timeSec) : 60;
+    byId("timeChip").textContent = "⏱ " + fa(ts) + " ثانیه/حرکت";
+  }
+  function renderStatus() {
+    var el = byId("statusText");
+    if (!state) { el.textContent = fatalMessage || cancelledMessage || "در حال اتصال به سرور..."; return; }
+    if (movePending()) { el.textContent = "در حال ارسال حرکت به سرور..."; return; }
+    var prefix = myRole === "observer" ? "👁 حالت تماشاچی | " : "";
+    el.textContent = prefix + (state.statusText || "");
+  }
+  function renderHistory() {
+    var el = byId("moveList");
+    if (!el) return;
+    var hist = (state && Array.isArray(state.history)) ? state.history : [];
+    if (!hist.length) { el.innerHTML = '<div class="mv-empty">هنوز حرکتی انجام نشده است.</div>'; return; }
+    var lastIdx = hist.length - 1;
+    var rows = "";
+    for (var i = 0; i < hist.length; i += 2) {
+      var no = Math.floor(i / 2) + 1;
+      var w = null, b = null;
+      for (var j = i; j < i + 2 && j < hist.length; j++) {
+        var m = hist[j];
+        if (!m) continue;
+        if (m.color === "w") w = { m: m, idx: j }; else b = { m: m, idx: j };
+      }
+      if (!w && !b) { w = { m: hist[i], idx: i }; }
+      rows += '<div class="mv-row"><span class="mv-no">' + fa(no) + '.</span>' +
+        '<span class="mv-san' + (w && w.idx === lastIdx ? " mv-last" : "") + '">' + esc(w ? w.m.san : "") + '</span>' +
+        '<span class="mv-san' + (b && b.idx === lastIdx ? " mv-last" : "") + '">' + esc(b ? b.m.san : "") + '</span></div>';
+    }
+    el.innerHTML = rows;
+    el.scrollTop = el.scrollHeight;
+  }
+  function remainingSec() {
+    if (!state || state.phase !== "playing" || !deadlineAt) return 0;
+    return Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000));
+  }
+  function updateTimerChip() {
+    var chip = byId("timerChip");
+    var ind = byId("turn-indicator");
+    var toLine = byId("timeoutLine");
+    var st = state;
+    if (!st) {
+      chip.textContent = "⏱ —"; chip.classList.remove("urgent");
+      ind.textContent = "در انتظار..."; ind.className = "turn-none";
+      if (toLine) toLine.textContent = "";
+      return;
+    }
+    if (st.phase === "playing") {
+      var turnSeat = Number(st.turnSeat) || 0;
+      var s = seatOf(turnSeat);
+      var cl = colorLabel(turnSeat);
+      var who = "نوبت " + (s && s.name ? s.name : ("بازیکن " + cl)) + " (" + cl + ")";
+      if (myRole === "player" && mySeat === turnSeat) who = "نوبت شما (" + cl + ")";
+      if (s && s.isBot) who = "بات (" + cl + ") در حال فکر...";
+      if (st.inCheck) who += " — کیش!";
+      ind.textContent = who;
+      ind.className = turnSeat === 0 ? "turn-w" : "turn-b";
+      if (st.turnDeadline && !(s && s.isBot)) {
+        var rem = remainingSec();
+        chip.textContent = rem > 0 ? "⏱ " + fa(rem) + " ثانیه" : "⏱ تمام شد";
+        chip.classList.toggle("urgent", rem <= 5);
+      } else {
+        chip.textContent = "⏱ —";
+        chip.classList.remove("urgent");
+      }
+      if (toLine) {
+        var t0 = Number(st.consecutiveTimeouts && st.consecutiveTimeouts[0]) || 0;
+        var t1 = Number(st.consecutiveTimeouts && st.consecutiveTimeouts[1]) || 0;
+        var maxT = Number(st.maxConsecutiveTimeouts) || 2;
+        toLine.textContent = (t0 || t1)
+          ? ("اخطار نوبت از دست‌رفته — سفید: " + fa(t0) + " از " + fa(maxT) + " · سیاه: " + fa(t1) + " از " + fa(maxT) + " (دو بار پشت‌سرهم = باخت)")
+          : "";
+      }
+    } else if (st.phase === "ended") {
+      ind.textContent = "پایان بازی"; ind.className = "turn-none";
+      chip.textContent = "⏱ —"; chip.classList.remove("urgent");
+      if (toLine) toLine.textContent = "";
+    } else {
+      ind.textContent = "در انتظار شروع..."; ind.className = "turn-none";
+      chip.textContent = "⏱ —"; chip.classList.remove("urgent");
+      if (toLine) toLine.textContent = "";
+    }
+  }
+  function renderButtons() {
+    var st = state;
+    var playing = Boolean(st && st.phase === "playing");
+    var seated = Boolean(playing && myRole === "player" && mySeat >= 0);
+    var resignBtn = byId("btn-resign");
+    resignBtn.classList.toggle("hidden", !seated);
+    resignBtn.disabled = !seated || movePending();
+    var drawBtn = byId("btn-draw");
+    var canDraw = Boolean(seated && !st.aiRoom);
+    drawBtn.classList.toggle("hidden", !canDraw);
+    if (canDraw) {
+      var mine = Boolean(st.drawOfferByMe);
+      var oppOffered = st.drawOffer !== null && st.drawOffer !== undefined && !mine;
+      drawBtn.textContent = mine ? "↩️ لغو پیشنهاد مساوی" : "🤝 پیشنهاد مساوی";
+      drawBtn.classList.toggle("offered", mine);
+      drawBtn.disabled = oppOffered || movePending();
+    }
+    var voteBtn = byId("btn-vote-cancel");
+    var canVote = Boolean(seated && !st.aiRoom);
+    voteBtn.classList.toggle("hidden", !canVote);
+    if (canVote) {
+      var votes = Array.isArray(st.cancelVotesSeats) ? st.cancelVotesSeats : [];
+      var me = votes.indexOf(mySeat) !== -1;
+      var cnt = Number(st.cancelVotesCount) || votes.length || 0;
+      var req = Number(st.cancelVotesRequired) || 2;
+      voteBtn.textContent = (me ? "لغو رأی بازی (" : "لغو بازی (") + fa(cnt) + "/" + fa(req) + ")";
+      voteBtn.classList.toggle("voted", me);
+    }
+    var showRes = byId("btn-show-result");
+    var fr = st && st.phase === "ended" ? st.finalResults : null;
+    var canShowRes = Boolean(fr && resultDismissedAt && resultDismissedAt === fr.finishedAt);
+    showRes.classList.toggle("hidden", !canShowRes);
+  }
+  function renderDrawOverlay() {
+    var ov = byId("drawOverlay");
+    if (!ov) return;
+    var st = state;
+    var show = Boolean(st && st.phase === "playing" && myRole === "player" && mySeat >= 0 && st.drawOffer !== null && st.drawOffer !== undefined && !st.drawOfferByMe && !promoMove);
+    if (show) {
+      var offerer = seatOf(Number(st.drawOffer));
+      var txt = byId("drawOfferText");
+      if (txt) txt.textContent = (offerer && offerer.name ? offerer.name : "حریف") + " پیشنهاد مساوی داده است. آیا موافقی؟";
+    }
+    ov.classList.toggle("open", show);
+  }
+
+  /* ================= result overlay ================= */
+  function reasonChip(fr) {
+    var r = String(fr.reason || "");
+    if (r === "checkmate") return "کیش‌ومات";
+    if (r === "stalemate") return "پات (Stalemate)";
+    if (r === "insufficient") return "مهره‌های ناکافی";
+    if (r === "threefold") return "تکرار سه‌بارهٔ وضعیت";
+    if (r === "fifty") return "قانون ۵۰ حرکت";
+    if (r === "agreement") return "توافق بر مساوی";
+    if (r === "resign") return "واگذاری";
+    if (r === "left") return "ترک بازی";
+    if (r === "timeout") return "دو نوبت از دست‌رفته";
+    return "";
+  }
+  function buildResultsHtml(fr) {
+    var iWon = mySeat >= 0 && Number(fr.winnerSeat) === mySeat;
+    var title;
+    if (fr.draw) title = "🤝 مساوی شد";
+    else if (iWon) title = "🎉 شما برنده شدید!";
+    else if (mySeat >= 0) title = "🏆 " + esc(fr.winnerName || "حریف") + " برنده شد";
+    else title = "🏆 برنده: " + esc(fr.winnerName || "-");
+    var chips = "";
+    if (fr.draw) chips += '<span class="res-chip draw">مساوی</span>';
+    var rc = reasonChip(fr);
+    if (rc) chips += '<span class="res-chip">' + rc + '</span>';
+    if (fr.reasonText) chips += '<span class="res-chip draw">' + esc(fr.reasonText) + '</span>';
+    chips += '<span class="res-chip">تعداد حرکات: ' + fa(Number(fr.movesCount) || 0) + '</span>';
+    if (fr.aiRoom || (state && state.aiRoom)) chips += '<span class="res-chip">بازی با هوش مصنوعی</span>';
+    var rows = (fr.rankings || []).map(function (r) {
+      var deltaCls = r.ladderDelta > 0 ? "pos" : (r.ladderDelta < 0 ? "neg" : "zero");
+      var ladderCell;
+      if (fr.ladderApplied && !r.isBot) {
+        ladderCell = '<span class="delta ' + deltaCls + '">' + faSigned(r.ladderDelta) + '</span>' +
+          (r.ladderPoints != null ? '<div class="sub">امتیاز لدر شطرنج: ' + fa(r.ladderPoints) + '</div>' : '');
+      } else {
+        ladderCell = '<span class="delta zero">۰</span><div class="sub">' + (r.isBot ? "بات" : "بدون تغییر") + '</div>';
+      }
+      var xpCell;
+      if (fr.xpApplied && !r.isBot && Number(r.xpDelta) > 0) {
+        xpCell = '<span class="delta pos">+' + fa(r.xpDelta) + ' تجربه</span>';
+        if (r.level != null) {
+          var up = r.levelBefore != null && Number(r.level) > Number(r.levelBefore);
+          xpCell += '<div class="sub">سطح ' + fa(r.level) + (up ? ' · ⬆️ ارتقای سطح!' : '') + '</div>';
+        }
+      } else {
+        xpCell = '<span class="delta zero">۰</span><div class="sub">' + (r.isBot ? "بات" : "بدون تجربه") + '</div>';
+      }
+      var verdict = r.draw ? "مساوی" : (r.won ? "برنده" : "بازنده");
+      var sym = r.symbol || (r.color === "w" ? "♔" : "♚");
+      return '<tr class="' + (r.won ? "win" : "") + (mySeat >= 0 && mySeat === Number(r.seat) ? " me" : "") + '">' +
+        '<td><span class="sym">' + esc(sym) + '</span>' + esc(r.name) + (r.isBot ? ' <span class="pc-tag bot">بات</span>' : '') + '</td>' +
+        '<td>' + verdict + '</td>' +
+        '<td>' + ladderCell + '</td>' +
+        '<td>' + xpCell + '</td>' +
+        '</tr>';
+    }).join("");
+    var note;
+    if (!fr.ladderApplied) {
+      note = '<div class="ov-note">🤖 این بازی در روم AI بود یا دو بازیکن واقعی مجزا نداشت؛ لدر شطرنج و تجربه تغییری نکرد. نتیجه فقط در آمار بازی با هوش مصنوعی ثبت می‌شود.</div>';
+    } else {
+      note = '<div class="ov-note">امتیاز لدر شطرنج (مستقل از لدرهای دیگر): برد +۳۰، باخت −۱۲ و مساوی +۵. تجربه فقط در بازی‌های PvP: برنده +۱۵۰، بازنده +۴۰ و مساوی +۸۰.</div>';
+    }
+    var creator = isCreator();
+    var actions = "";
+    if (creator) actions += '<button type="button" class="gold" onclick="window.__chessNewMatch()">🔁 بازی دوباره</button>';
+    actions += '<button type="button" onclick="window.__chessGoHost()">بازگشت به میز</button>';
+    actions += '<button type="button" class="dark" onclick="window.__chessLeaveToLobby()">بازگشت به لابی</button>';
+    actions += '<button type="button" class="dark" onclick="window.__chessPeekBoard()">👁 مشاهده تخته</button>';
+    var waitNote = creator ? "" : '<div class="ov-wait">برای بازی دوباره منتظر بمان تا سازندهٔ میز شروع کند.</div>';
+    return '<div class="ov-card">' +
+      '<h2 class="ov-title">' + title + '</h2>' +
+      '<div class="ov-sub">' + esc(fr.message || "") + '</div>' +
+      '<div class="res-chips">' + chips + '</div>' +
+      '<table class="res-table"><thead><tr><th>بازیکن</th><th>نتیجه</th><th>لدر شطرنج</th><th>تجربه</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      note +
+      '<div class="ov-actions">' + actions + '</div>' + waitNote +
+      '</div>';
+  }
+  function setOverlay(key, html) {
+    var ov = byId("overlay");
+    if (!html) {
+      if (overlayKey !== "") { ov.classList.remove("open"); ov.innerHTML = ""; overlayKey = ""; }
+      return;
+    }
+    if (overlayKey === key) return;
+    overlayKey = key;
+    ov.innerHTML = html;
+    ov.classList.add("open");
+  }
+  function renderOverlay() {
+    var st = state;
+    if (cancelledMessage) {
+      setOverlay("cancelled:" + cancelledMessage,
+        '<div class="ov-card">' +
+        '<h2 class="ov-title">بازی لغو شد</h2>' +
+        '<div class="ov-sub">' + esc(cancelledMessage) + '</div>' +
+        '<div class="ov-actions">' +
+        '<button type="button" onclick="window.__chessGoHost()">بازگشت به میز</button>' +
+        '<button type="button" class="dark" onclick="window.__chessLeaveToLobby()">بازگشت به لابی</button>' +
+        '</div></div>');
+      return;
+    }
+    if (!st) {
+      if (fatalMessage) {
+        setOverlay("fatal:" + fatalMessage,
+          '<div class="ov-card">' +
+          '<h2 class="ov-title">بازی در دسترس نیست</h2>' +
+          '<div class="ov-sub">' + esc(fatalMessage) + '</div>' +
+          '<div class="ov-actions"><button type="button" class="dark" onclick="window.__chessLeaveToLobby()">بازگشت به لابی</button></div>' +
+          '</div>');
+      } else setOverlay("", null);
+      return;
+    }
+    if (st.phase === "lobby") {
+      setOverlay("lobby",
+        '<div class="ov-card" style="text-align:center">' +
+        '<h2 class="ov-title">در انتظار شروع بازی...</h2>' +
+        '<div class="ov-sub">' + esc(st.statusText || "در انتظار شروع بازی توسط سازندهٔ میز...") + '</div>' +
+        '<div class="ov-actions">' +
+        '<button type="button" onclick="window.__chessGoHost()">بازگشت به میز</button>' +
+        '<button type="button" class="dark" onclick="window.__chessLeaveToLobby()">بازگشت به لابی</button>' +
+        '</div></div>');
+      return;
+    }
+    if (st.phase === "ended") {
+      var fr = st.finalResults;
+      if (fr) {
+        if (resultDismissedAt && resultDismissedAt === fr.finishedAt) { setOverlay("", null); return; }
+        setOverlay("ended:" + (fr.finishedAt || 0) + ":" + (fr.winnerSeat) + ":" + (fr.reason || ""), buildResultsHtml(fr));
+      } else {
+        setOverlay("ended-generic",
+          '<div class="ov-card" style="text-align:center"><h2 class="ov-title">بازی تمام شد</h2>' +
+          '<div class="ov-actions">' +
+          '<button type="button" onclick="window.__chessGoHost()">بازگشت به میز</button>' +
+          '<button type="button" class="dark" onclick="window.__chessLeaveToLobby()">بازگشت به لابی</button>' +
+          '</div></div>');
+      }
+      return;
+    }
+    setOverlay("", null);
+  }
+  function renderAll() {
+    renderPlayers();
+    renderBoard();
+    renderMode();
+    renderHistory();
+    renderButtons();
+    renderStatus();
+    updateTimerChip();
+    renderDrawOverlay();
+    renderOverlay();
+  }
+
+  /* ================= websocket ================= */
+  function scheduleReconnect() {
+    if (leavingPage) return;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, 1800);
+  }
+  function handleMatchState(msg) {
+    if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+    if (msg.roomId && roomId && msg.roomId !== roomId) return;
+    var st = msg.state;
+    if (!st || st.game !== "chess") return;
+    var prev = state;
+    var boardChanged = !prev || prev.fen !== st.fen || prev.movesCount !== st.movesCount || prev.phase !== st.phase;
+    state = st;
+    mySeat = Number(msg.mySeat);
+    if (!isFinite(mySeat)) mySeat = -1;
+    myRole = msg.role === "observer" ? "observer" : "player";
+    myColor = myRole === "observer" ? null : (st.myColor || (mySeat === 0 ? "w" : mySeat === 1 ? "b" : null));
+    deadlineAt = (st.phase === "playing" && Number(st.turnDeadline) > 0)
+      ? Date.now() + (Number(st.turnDeadline) - Number(st.serverTime || Date.now()))
+      : 0;
+    if (st.phase === "playing" || st.phase === "ended") { cancelledMessage = ""; fatalMessage = ""; }
+    if (boardChanged) {
+      clearPending();
+      clearSelection();
+      promoMove = null;
+      var po = byId("promoOverlay"); if (po) po.classList.remove("open");
+      resultDismissedAt = 0;
+    }
+    if (st.phase === "ended" || st.phase === "lobby" || !st.myTurn) { clearPending(); clearSelection(); }
+    if (st.phase === "playing" && st.inCheck && st.checkSquare) {
+      var ck = String(st.fen);
+      if (ck !== lastCheckFen) {
+        lastCheckFen = ck;
+        toast((myRole === "player" && st.myTurn) ? "کیش! شاه تو در خطر است." : "کیش!");
+      }
+    } else if (!st.inCheck) { lastCheckFen = ""; }
+    if (st.phase === "playing" && st.drawOffer !== null && st.drawOffer !== undefined && st.drawOffer !== prevDrawOffer) {
+      if (st.drawOfferByMe) toast("پیشنهاد مساوی ارسال شد؛ منتظر پاسخ حریف...");
+      else {
+        var off = seatOf(Number(st.drawOffer));
+        toast((off && off.name ? off.name : "حریف") + " پیشنهاد مساوی داد.");
+      }
+    }
+    prevDrawOffer = (st.drawOffer !== null && st.drawOffer !== undefined) ? st.drawOffer : null;
+    renderAll();
+  }
+  function handleRoomState(msg) {
+    if (msg.roomId && roomId && msg.roomId !== roomId) return;
+    roomName = msg.roomName || roomName;
+    byId("roomChip").textContent = "روم: " + (roomName || roomId);
+    var hosts = msg.hosts || [];
+    for (var i = 0; i < hosts.length; i++) {
+      if (hosts[i] && hosts[i].code === hostCode) {
+        hostOwner = hosts[i].hostOwner || hosts[i].owner || hosts[i].hostName || hostOwner || "";
+        break;
+      }
+    }
+    byId("hostCodeChip").textContent = "کد میز: " + (hostCode || "---");
+  }
+  function connect() {
+    if (leavingPage) return;
+    clearTimeout(reconnectTimer);
+    setWsChip("در حال اتصال...", "");
+    try { ws = new WebSocket(WS_URL); } catch (e) { scheduleReconnect(); return; }
+    ws.onopen = function () {
+      setWsChip("● متصل", "ok");
+      sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username, game: "chess" });
+      sendWs({ type: "JOIN_HOST", code: hostCode, name: username });
+      sendWs({ type: "SYNC_MATCH", hostCode: hostCode, name: username });
+    };
+    ws.onmessage = function (ev) {
+      var msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (!msg || !msg.type) return;
+
+      if (msg.type === "ROOM_STATE") { handleRoomState(msg); return; }
+      if (msg.type === "MATCH_STATE") { handleMatchState(msg); return; }
+
+      if (msg.type === "MATCH_START") {
+        if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+        if (msg.game && msg.game !== "chess") return;
+        cancelledMessage = "";
+        fatalMessage = "";
+        clearPending();
+        clearSelection();
+        return;
+      }
+      if (msg.type === "MATCH_CANCELLED") {
+        if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+        cancelledMessage = msg.message || "بازی لغو شد.";
+        state = null;
+        deadlineAt = 0;
+        clearPending();
+        clearSelection();
+        renderAll();
+        return;
+      }
+      if (msg.type === "CANCEL_VOTE_UPDATE") {
+        if (msg.hostCode && hostCode && msg.hostCode !== hostCode) return;
+        if (state) {
+          state.cancelVotesCount = Number(msg.votesCount) || 0;
+          state.cancelVotesRequired = Number(msg.required) || state.cancelVotesRequired || 2;
+          state.cancelVotesSeats = Array.isArray(msg.cancelVotesSeats) ? msg.cancelVotesSeats : (state.cancelVotesSeats || []);
+          if (msg.voter && norm(msg.voter) !== norm(username)) {
+            toast((msg.revoked ? "لغو رأی لغو بازی: " : "درخواست لغو بازی: ") + msg.voter + " (" + fa(state.cancelVotesCount) + "/" + fa(state.cancelVotesRequired) + ")");
+          } else if (msg.voter && norm(msg.voter) === norm(username)) {
+            toast(msg.revoked ? "رأی لغو بازی پس گرفته شد." : "رأی لغو بازی ثبت شد؛ منتظر تأیید حریف...");
+          }
+          renderButtons();
+          renderStatus();
+        }
+        return;
+      }
+      if (msg.type === "KICKED_FROM_HOST") {
+        toast(msg.reason || "از میز اخراج شدید.");
+        leavingPage = true;
+        cleanupTimers();
+        setTimeout(function () { location.replace(lobbyUrl()); }, 1300);
+        return;
+      }
+      if (msg.type === "ERROR" && msg.message) {
+        clearPending();
+        clearSelection();
+        promoMove = null;
+        var po = byId("promoOverlay"); if (po) po.classList.remove("open");
+        if (!state) {
+          fatalMessage = msg.message;
+          leavingPage = true;
+          clearTimeout(reconnectTimer);
+          renderAll();
+        } else {
+          toast(msg.message);
+          renderBoard();
+          renderStatus();
+          renderButtons();
+        }
+        return;
+      }
+    };
+    ws.onclose = function (ev) {
+      if (ev && ev.code === 4001) {
+        leavingPage = true;
+        clearTimeout(reconnectTimer);
+        alert("نشست این حساب پایان یافته است؛ دوباره وارد شوید.");
+        location.replace("/login.html");
+        return;
+      }
+      if (leavingPage) return;
+      setWsChip("✕ قطع — اتصال مجدد...", "warn");
+      scheduleReconnect();
+    };
+    ws.onerror = function () {};
+  }
+
+  /* ================= global actions ================= */
+  window.__chessCancelPromo = function () {
+    promoMove = null;
+    byId("promoOverlay").classList.remove("open");
+    clearSelection();
+    applySquareClasses();
+  };
+  window.__chessResign = function () {
+    if (!state || state.phase !== "playing") return;
+    if (myRole !== "player" || mySeat < 0) return;
+    var ai = Boolean(state.aiRoom);
+    var msg = ai
+      ? "امتیازی ازت کم نمی‌شه. مطمئنی می‌خوای واگذاری کنی؟"
+      : "اگر واگذاری کنی، باخت ثبت می‌شه و ۱۲ امتیاز از لدر شطرنجت کم می‌شه. مطمئنی؟";
+    window.advinConfirm({ title: "واگذاری بازی", message: msg, yesText: "بله", noText: "خیر", onYes: function () { sendAction({ type: "resign" }); } });
+  };
+  window.__chessDraw = function () {
+    if (!state || state.phase !== "playing") return;
+    if (myRole !== "player" || mySeat < 0) return;
+    if (state.drawOffer !== null && state.drawOffer !== undefined && !state.drawOfferByMe) return;
+    sendAction({ type: "offer_draw" });
+  };
+  window.__chessAcceptDraw = function () {
+    if (!state || state.phase !== "playing") return;
+    sendAction({ type: "accept_draw" });
+  };
+  window.__chessDeclineDraw = function () {
+    if (!state || state.phase !== "playing") return;
+    sendAction({ type: "decline_draw" });
+  };
+  window.__chessVoteCancel = function () {
+    if (!state || state.phase !== "playing") return;
+    sendWs({ type: "VOTE_CANCEL_MATCH", roomId: roomId, hostCode: hostCode, name: username });
+  };
+  window.__chessNewMatch = function () {
+    if (!isCreator()) { toast("فقط سازندهٔ میز می‌تواند بازی دوباره شروع کند."); return; }
+    sendAction({ type: "new_match" });
+  };
+  window.__chessPeekBoard = function () {
+    var fr = state && state.phase === "ended" ? state.finalResults : null;
+    resultDismissedAt = fr && fr.finishedAt ? fr.finishedAt : 1;
+    renderAll();
+  };
+  window.__chessShowResult = function () {
+    resultDismissedAt = 0;
+    renderAll();
+  };
+  window.__chessGoHost = function () {
+    leavingPage = true;
+    cleanupTimers();
+    try { if (ws) ws.close(); } catch (e) {}
+    location.replace(hostUrl());
+  };
+  window.__chessLeaveToLobby = function () {
+    leavingPage = true;
+    cleanupTimers();
+    var creator = isCreator();
+    var payload = creator
+      ? { type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username }
+      : { type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username };
+    navigateAfterSend(payload, lobbyUrl());
+  };
+  window.__chessExit = function () {
+    var playing = Boolean(state && state.phase === "playing");
+    var isObs = myRole !== "player" || mySeat < 0;
+    var doExit = function () {
+      leavingPage = true;
+      cleanupTimers();
+      navigateAfterSend({ type: "LEAVE_MATCH_PENALTY", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl());
+    };
+    if (!playing || isObs) { doExit(); return; }
+    var msg = state.aiRoom
+      ? "امتیازی ازت کم نمی‌شه. مطمئنی می‌خوای خارج بشی؟"
+      : "اگر از بازی خارج بشی، بازی را واگذار می‌کنی و ۱۲ امتیاز از لدر شطرنجت کم می‌شه. مطمئنی می‌خوای خارج بشی؟";
+    window.advinConfirm({ title: "خروج از بازی", message: msg, yesText: "بله", noText: "خیر", onYes: doExit });
+  };
+
+  /* ================= boot ================= */
+  function startTimerLoop() {
+    if (timerLoop) return;
+    timerLoop = setInterval(function () {
+      updateTimerChip();
+      if (pendingMoveAt && !movePending()) {
+        clearPending();
+        renderStatus();
+        renderButtons();
+        applySquareClasses();
+      }
+    }, 250);
+  }
+  async function init() {
+    if (!token) { location.replace("/login.html"); return; }
+    if (!roomId || !hostCode) { location.replace("/?game=chess"); return; }
+    byId("roomChip").textContent = "روم: " + roomId;
+    byId("hostCodeChip").textContent = "کد میز: " + hostCode;
+    try {
+      var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
+      if (res.ok) {
+        var data = await res.json();
+        username = data.username || username;
+      }
+    } catch (e) {}
+    initBoard();
+    var holder = byId("boardHolder");
+    if (holder) holder.addEventListener("click", onBoardClick);
+    connect();
+    startTimerLoop();
+    renderAll();
+  }
+  window.addEventListener("beforeunload", function () {
+    leavingPage = true;
+    cleanupTimers();
+  });
+  init();
+})();
+</script>
+</body>
+</html>

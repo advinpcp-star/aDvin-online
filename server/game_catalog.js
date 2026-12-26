@@ -8,6 +8,7 @@ const GAME_MODE_QUIZ = "quiz";
 const GAME_MODE_BACKGAMMON = "backgammon";
 const GAME_MODE_TTT = "ttt";
 const GAME_MODE_MINESWEEPER = "minesweeper";
+const GAME_MODE_CHESS = "chess";
 
 function normalizeGameMode(value) {
   const raw = String(value || "").trim().toLowerCase();
@@ -23,6 +24,16 @@ function normalizeGameMode(value) {
     raw === "مین‌یاب"
   ) {
     return GAME_MODE_MINESWEEPER;
+  }
+  if (
+    raw === GAME_MODE_CHESS ||
+    raw === "chessboard" ||
+    raw === "chess_board" ||
+    raw === "chess-board" ||
+    raw === "shatranj" ||
+    raw === "شطرنج"
+  ) {
+    return GAME_MODE_CHESS;
   }
   if (
     raw === GAME_MODE_QUIZ ||
@@ -85,6 +96,10 @@ function isMinesweeperText(text) {
   return /minesweeper|mine[\s_-]*sweeper|مین[\s_-]*(روب|یاب)|مین‌(روب|یاب)/i.test(String(text || ""));
 }
 
+function isChessText(text) {
+  return /chess|shatranj|شطرنج/i.test(String(text || ""));
+}
+
 // Minesweeper room sub-modes: "2p" (PvP duo) · "ffa4" (4P free-for-all) · "team2v2" (4P teams).
 const MINESWEEPER_MODES = ["2p", "ffa4", "team2v2"];
 
@@ -117,7 +132,9 @@ function inferGameModeForRoom(room) {
   if (explicit === GAME_MODE_BACKGAMMON) return GAME_MODE_BACKGAMMON;
   if (explicit === GAME_MODE_TTT) return GAME_MODE_TTT;
   if (explicit === GAME_MODE_MINESWEEPER) return GAME_MODE_MINESWEEPER;
+  if (explicit === GAME_MODE_CHESS) return GAME_MODE_CHESS;
   const label = `${room.id || ""} ${room.name || ""}`;
+  if (isChessText(label)) return GAME_MODE_CHESS;
   if (isMinesweeperText(label)) return GAME_MODE_MINESWEEPER;
   if (isQuizText(label)) return GAME_MODE_QUIZ;
   if (isBackgammonText(label)) return GAME_MODE_BACKGAMMON;
@@ -299,6 +316,28 @@ const TTT_ROOMS = [
   { id: "Canada TicTacToe AI 01", name: "Canada TicTacToe AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
+
+// Chess rooms: dedicated 2-player PvP and AI rooms per country (never mixed).
+const CHESS_ROOMS = [
+  { id: "Iran Chess Room 01", name: "Iran Chess Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Chess Room 02", name: "Iran Chess Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Chess AI 01", name: "Iran Chess AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UAE Chess Room 01", name: "UAE Chess Room 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UAE Chess AI 01", name: "UAE Chess AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Japan Chess Room 01", name: "Japan Chess Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Japan Chess AI 01", name: "Japan Chess AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Germany Chess Room 01", name: "Germany Chess Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Germany Chess AI 01", name: "Germany Chess AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "France Chess Room 01", name: "France Chess Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "France Chess AI 01", name: "France Chess AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UK Chess Room 01", name: "UK Chess Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UK Chess AI 01", name: "UK Chess AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "USA Chess Room 01", name: "USA Chess Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "USA Chess AI 01", name: "USA Chess AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Canada Chess Room 01", name: "Canada Chess Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Canada Chess AI 01", name: "Canada Chess AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+];
+
 // Minesweeper rooms: per country, dedicated rooms per sub-mode (2P PvP, 4P FFA,
 // 2v2 Team) plus matching AI rooms — PvP and AI rooms never mix.
 const MINESWEEPER_COUNTRY_DEFS = [
@@ -344,6 +383,7 @@ function buildDefaultRooms() {
     ...QUIZ_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_QUIZ })),
     ...BACKGAMMON_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_BACKGAMMON })),
     ...TTT_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_TTT })),
+    ...CHESS_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_CHESS })),
     ...MINESWEEPER_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MINESWEEPER })),
   ];
 }
@@ -359,6 +399,7 @@ function buildDefaultRegionTrees() {
     quiz: JSON.parse(JSON.stringify(QUIZ_REGION_TREE)),
     backgammon: buildDefaultRegionTree(),
     ttt: buildDefaultRegionTree(),
+    chess: buildDefaultRegionTree(),
     minesweeper: buildDefaultRegionTree(),
   };
 }
@@ -370,12 +411,14 @@ module.exports = {
   GAME_MODE_BACKGAMMON,
   GAME_MODE_TTT,
   GAME_MODE_MINESWEEPER,
+  GAME_MODE_CHESS,
   normalizeGameMode,
   isHokm2Text,
   isQuizText,
   isBackgammonText,
   isTttText,
   isMinesweeperText,
+  isChessText,
   MINESWEEPER_MODES,
   normalizeMinesweeperMode,
   inferMinesweeperMode,
@@ -390,5 +433,6 @@ module.exports = {
   QUIZ_ROOMS,
   BACKGAMMON_ROOMS,
   TTT_ROOMS,
+  CHESS_ROOMS,
   MINESWEEPER_ROOMS,
 };

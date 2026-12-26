@@ -226,6 +226,7 @@
         <button class="tab-btn" type="button" data-game="backgammon">تخته نرد (Backgammon)</button>
         <button class="tab-btn" type="button" data-game="ttt">دوز (Tic-Tac-Toe)</button>
         <button class="tab-btn" type="button" data-game="minesweeper">مین‌روب (Minesweeper)</button>
+        <button class="tab-btn" type="button" data-game="chess">شطرنج (Chess)</button>
         <button class="tab-btn" type="button" data-game="all">همه بازی‌ها</button>
       </div>
 
@@ -253,6 +254,15 @@
     <div class="muted" id="msModeNote" style="display:none;margin-bottom:12px;line-height:2">
       امتیاز لدر مین‌روب فقط از بازی‌های واقعی به دست می‌آید: در حالت دو نفره برد +۲۰ و باخت −۸؛ در حالت چهار نفره رتبه‌های اول تا چهارم به‌ترتیب +۲۰، +۵، −۸ و −۱۵.
       حالت نوبتی «پیدا کردن بمب‌ها»: یک تختهٔ مشترک با تعداد بمب ثابت و نوبت‌های چرخشی؛ هر کس در نوبت خود یک خانه انتخاب می‌کند. بازی با یافتن همهٔ بمب‌ها یا پایان زمان تمام می‌شود و سمتی که بیشترین بمب را پیدا کند برنده است (تساوی: خانه‌های امن کمتر، سپس یافتن زودتر آخرین بمب، سپس ترتیب صندلی/تیم).
+      بازی‌های روم AI هیچ تغییری در لدر و تجربه ایجاد نمی‌کنند و فقط در تب «بازی با هوش مصنوعی» شمرده می‌شوند.
+    </div>
+    <div class="filters" id="chessModeFilters" role="group" aria-label="فیلتر حالت شطرنج" style="display:none;margin-bottom:12px">
+      <button class="filter-btn active" type="button" data-chess-mode="pvp">بازی واقعی (PvP)</button>
+      <button class="filter-btn" type="button" data-chess-mode="ai">بازی با هوش مصنوعی</button>
+    </div>
+    <div class="muted" id="chessModeNote" style="display:none;margin-bottom:12px;line-height:2">
+      امتیاز لدر شطرنج فقط از بازی‌های دو نفرهٔ واقعی به دست می‌آید: برد +۳۰، باخت −۱۲، مساوی +۵. تجربهٔ بازی‌های واقعی: برد +۱۵۰، باخت +۴۰، مساوی +۸۰.
+      پایان بازی با کیش‌ومات، پات، تکرار سه‌باره، قانون ۵۰ حرکت، مهره‌های ناکافی، توافق بر مساوی، واگذاری، ترک بازی یا دو نوبت از دست‌رفته تعیین می‌شود.
       بازی‌های روم AI هیچ تغییری در لدر و تجربه ایجاد نمی‌کنند و فقط در تب «بازی با هوش مصنوعی» شمرده می‌شوند.
     </div>
     </div>
@@ -301,6 +311,7 @@
       backgammon: "جدول رده‌بندی (لدر) تخته نرد (Backgammon)",
       ttt: "جدول رده‌بندی (لدر) دوز (Tic-Tac-Toe)",
       minesweeper: "جدول رده‌بندی (لدر) مین‌روب (Minesweeper)",
+      chess: "جدول رده‌بندی (لدر) شطرنج (Chess)",
       all: "جدول رده‌بندی (همه بازی‌ها)",
     };
     const LADDER_HEAD_TITLES = {
@@ -310,9 +321,10 @@
       backgammon: "امتیاز لدر تخته نرد",
       ttt: "امتیاز لدر دوز",
       minesweeper: "امتیاز لدر مین‌روب",
+      chess: "امتیاز لدر شطرنج",
       all: "میانگین لدر",
     };
-    const VALID_GAMES = new Set(["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper", "all"]);
+    const VALID_GAMES = new Set(["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper", "chess", "all"]);
     const VALID_SORTS = new Set(["ladder", "level", "xp", "online"]);
 
     const params = new URLSearchParams(location.search);
@@ -327,6 +339,10 @@
     const msModeButtons = Array.from(document.querySelectorAll("[data-ms-mode]"));
     const msModeFilters = document.getElementById("msModeFilters");
     const msModeNote = document.getElementById("msModeNote");
+    let currentChessMode = "pvp";
+    const chessModeButtons = Array.from(document.querySelectorAll("[data-chess-mode]"));
+    const chessModeFilters = document.getElementById("chessModeFilters");
+    const chessModeNote = document.getElementById("chessModeNote");
     const drawsHead = document.getElementById("drawsHead");
     const winRateHead = document.getElementById("winRateHead");
     let allPlayers = [];
@@ -366,13 +382,17 @@
       const isTtt = currentGame === "ttt";
       if (tttModeFilters) tttModeFilters.style.display = isTtt ? "flex" : "none";
       if (tttModeNote) tttModeNote.style.display = isTtt ? "block" : "none";
-      if (drawsHead) drawsHead.style.display = isTtt ? "" : "none";
-      if (winRateHead) winRateHead.style.display = isTtt ? "" : "none";
+      const isChess = currentGame === "chess";
+      if (drawsHead) drawsHead.style.display = (isTtt || isChess) ? "" : "none";
+      if (winRateHead) winRateHead.style.display = (isTtt || isChess) ? "" : "none";
       tttModeButtons.forEach((b) => b.classList.toggle("active", b.dataset.tttMode === currentTttMode));
       const isMs = currentGame === "minesweeper";
       if (msModeFilters) msModeFilters.style.display = isMs ? "flex" : "none";
       if (msModeNote) msModeNote.style.display = isMs ? "block" : "none";
       msModeButtons.forEach((b) => b.classList.toggle("active", b.dataset.msMode === currentMsMode));
+      if (chessModeFilters) chessModeFilters.style.display = isChess ? "flex" : "none";
+      if (chessModeNote) chessModeNote.style.display = isChess ? "block" : "none";
+      chessModeButtons.forEach((b) => b.classList.toggle("active", b.dataset.chessMode === currentChessMode));
       const nextUrl = `${location.pathname}?game=${encodeURIComponent(currentGame)}&sort=${encodeURIComponent(currentSort)}`;
       history.replaceState(null, "", nextUrl);
     }
@@ -397,6 +417,13 @@
         ai: { wins: toNum(ai.wins, 0), losses: toNum(ai.losses, 0), draws: 0 },
       };
     }
+    function chessStatsOf(p) {
+      const ai = p && p.chessAiStats && typeof p.chessAiStats === "object" ? p.chessAiStats : {};
+      return {
+        pvp: { wins: toNum(p?.chessWins, 0), losses: toNum(p?.chessLosses, 0), draws: toNum(p?.chessDraws, 0) },
+        ai: { wins: toNum(ai.wins, 0), losses: toNum(ai.losses, 0), draws: toNum(ai.draws, 0) },
+      };
+    }
     function winRateText(w, l, d) {
       const total = w + l + d;
       if (!total) return "—";
@@ -405,13 +432,15 @@
 
     function renderPlayers(players) {
       if (!Array.isArray(players) || players.length === 0) {
-        const emptyGameLabel = currentGame === "hokm2" ? "حکم دو نفره" : (currentGame === "quiz" ? "ادوین کوییز" : (currentGame === "backgammon" ? "تخته نرد" : (currentGame === "ttt" ? "دوز" : (currentGame === "minesweeper" ? "مین‌روب" : (currentGame === "all" ? "همه بازی‌ها" : "حکم ۴ نفره")))));
+        const emptyGameLabel = currentGame === "hokm2" ? "حکم دو نفره" : (currentGame === "quiz" ? "ادوین کوییز" : (currentGame === "backgammon" ? "تخته نرد" : (currentGame === "ttt" ? "دوز" : (currentGame === "minesweeper" ? "مین‌روب" : (currentGame === "chess" ? "شطرنج" : (currentGame === "all" ? "همه بازی‌ها" : "حکم ۴ نفره"))))));
         const emptyNote = currentGame === "ttt"
           ? (currentTttMode === "ai" ? "هنوز کسی بازی با هوش مصنوعی انجام نداده است." : "هنوز کسی بازی دو نفرهٔ دوز انجام نداده است.")
           : currentGame === "minesweeper"
           ? (currentMsMode === "ai" ? "هنوز کسی مین‌روب را با هوش مصنوعی بازی نکرده است." : "هنوز کسی مین‌روب واقعی بازی نکرده است.")
+          : currentGame === "chess"
+          ? (currentChessMode === "ai" ? "هنوز کسی شطرنج را با هوش مصنوعی بازی نکرده است." : "هنوز کسی شطرنج واقعی بازی نکرده است.")
           : `هنوز امتیازی برای ${emptyGameLabel} ثبت نشده است.`;
-        ladderBody.innerHTML = `<tr><td colspan="${currentGame === "ttt" ? 11 : 9}" class="status">${emptyNote}</td></tr>`;
+        ladderBody.innerHTML = `<tr><td colspan="${(currentGame === "ttt" || currentGame === "chess") ? 11 : 9}" class="status">${emptyNote}</td></tr>`;
         return;
       }
 
@@ -433,25 +462,28 @@
         const onlineScore = fmtScore(scores.online ?? Math.floor(onlineSeconds / 60), 0);
         const isTtt = currentGame === "ttt";
         const isMs = currentGame === "minesweeper";
+        const isChess = currentGame === "chess";
         const ttt = isTtt ? tttStatsOf(p) : null;
         const msSt = isMs ? msStatsOf(p) : null;
-        const stats = isTtt ? ttt[currentTttMode] : (isMs ? msSt[currentMsMode] : null);
-        const wins = (isTtt || isMs) ? stats.wins : toNum(p?.wins, 0);
-        const losses = (isTtt || isMs) ? stats.losses : toNum(p?.losses, 0);
-        const draws = isTtt ? stats.draws : 0;
+        const chessSt = isChess ? chessStatsOf(p) : null;
+        const stats = isTtt ? ttt[currentTttMode] : (isMs ? msSt[currentMsMode] : (isChess ? chessSt[currentChessMode] : null));
+        const wins = (isTtt || isMs || isChess) ? stats.wins : toNum(p?.wins, 0);
+        const losses = (isTtt || isMs || isChess) ? stats.losses : toNum(p?.losses, 0);
+        const draws = (isTtt || isChess) ? stats.draws : 0;
+        const aiMode = (isTtt && currentTttMode === "ai") || (isMs && currentMsMode === "ai") || (isChess && currentChessMode === "ai");
 
         return `
           <tr>
             <td class="rank ${rankClass}">#${rank}</td>
             <td>${escapeHtml(name)}</td>
-            <td class="points ${currentSort === "ladder" ? "score-hi" : ""}">${(isTtt && currentTttMode === "ai") || (isMs && currentMsMode === "ai") ? "—" : ladderScore}</td>
+            <td class="points ${currentSort === "ladder" ? "score-hi" : ""}">${aiMode ? "—" : ladderScore}</td>
             <td class="${currentSort === "level" ? "score-hi" : ""}">${levelScore} <span class="muted">(Lv.${level})</span></td>
             <td class="${currentSort === "xp" ? "score-hi" : ""}">${xpScore}</td>
             <td class="muted">${fmtOnlineDuration(onlineSeconds)}</td>
             <td class="${currentSort === "online" ? "score-hi" : ""}">${onlineScore}</td>
             <td class="win">${wins}</td>
             <td class="loss">${losses}</td>
-            ${isTtt ? `<td class="muted">${draws}</td><td>${winRateText(wins, losses, draws)}</td>` : ""}
+            ${(isTtt || isChess) ? `<td class="muted">${draws}</td><td>${winRateText(wins, losses, draws)}</td>` : ""}
           </tr>
         `;
       }).join("");
@@ -478,7 +510,7 @@
 
       syncUrlAndControls();
       refreshBtn.disabled = true;
-      ladderBody.innerHTML = `<tr><td colspan="${currentGame === "ttt" ? 11 : 9}" class="status">در حال دریافت اطلاعات...</td></tr>`;
+      ladderBody.innerHTML = `<tr><td colspan="${(currentGame === "ttt" || currentGame === "chess") ? 11 : 9}" class="status">در حال دریافت اطلاعات...</td></tr>`;
 
       try {
         const url = `/api/ladder?game=${encodeURIComponent(currentGame)}&sort=${encodeURIComponent(currentSort)}`;
@@ -525,6 +557,25 @@
             return sa.losses - sb.losses;
           });
         }
+        if (currentGame === "chess") {
+          const mode = currentChessMode;
+          allPlayers = allPlayers.filter((p) => {
+            const st = chessStatsOf(p)[mode];
+            return st.wins + st.losses + st.draws > 0;
+          });
+          allPlayers.sort((a, b) => {
+            const sa = chessStatsOf(a)[mode], sb = chessStatsOf(b)[mode];
+            if (mode === "pvp") {
+              const pa = toNum(a?.ladderPoints ?? a?.scores?.ladder, 1000);
+              const pb = toNum(b?.ladderPoints ?? b?.scores?.ladder, 1000);
+              if (pb !== pa) return pb - pa;
+            }
+            if (sb.wins !== sa.wins) return sb.wins - sa.wins;
+            const da = sa.draws || 0, db = sb.draws || 0;
+            if (db !== da) return db - da;
+            return sa.losses - sb.losses;
+          });
+        }
         applyFilter();
       } catch (err) {
         if (err?.name === "AbortError" || seq !== requestSeq) return;
@@ -561,6 +612,16 @@
         if (nextMode !== "pvp" && nextMode !== "ai") return;
         if (currentMsMode === nextMode) return;
         currentMsMode = nextMode;
+        loadLadder();
+      });
+    });
+
+    chessModeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextMode = btn.dataset.chessMode;
+        if (nextMode !== "pvp" && nextMode !== "ai") return;
+        if (currentChessMode === nextMode) return;
+        currentChessMode = nextMode;
         loadLadder();
       });
     });
