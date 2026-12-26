@@ -65,6 +65,11 @@
   .pc-tag.left{background:#3a2a1a; border-color:#c08a3a; color:#ffd88a}
   .pc-tag.check{background:#4a1010; border-color:#ef4444; color:#ffd0d0}
   .pc-stats{font-size:11px; color:var(--muted); margin-top:3px}
+  .pc-capt{display:flex; align-items:center; gap:4px; margin-top:4px; direction:rtl; min-height:16px}
+  .pc-capt-lbl{font-size:10px; color:var(--muted); font-weight:800; white-space:nowrap}
+  .pc-capt-list{display:inline-flex; align-items:center; flex-wrap:wrap; direction:ltr; gap:0}
+  .pc-capt-list img{width:17px; height:17px; display:block; flex:0 0 auto; pointer-events:none}
+  .pc-capt-none{font-size:11px; color:var(--muted)}
 
   /* ---------- board wrap ---------- */
   #boardWrap{position:relative; border-radius:20px; padding:12px; background:linear-gradient(160deg,rgba(211,162,88,.16),rgba(60,34,16,.5)); border:1px solid rgba(224,176,64,.35)}
@@ -592,8 +597,25 @@
   }
 
   /* ================= rendering ================= */
+  function capturedBySeat(st) {
+    var out = [[], []];
+    var hist = (st && Array.isArray(st.history)) ? st.history : [];
+    for (var i = 0; i < hist.length; i++) {
+      var m = hist[i];
+      if (!m) continue;
+      var t = String(m.captured || "").toLowerCase();
+      if (t.length !== 1 || "qrbnp".indexOf(t) < 0) continue;
+      var capColor = (m.color === "b") ? "b" : "w";
+      var bySeat = (capColor === "w") ? 0 : 1;
+      var pieceColor = (capColor === "w") ? "b" : "w";
+      out[bySeat].push({ t: t, idx: "qrbnp".indexOf(t), key: pieceColor + t.toUpperCase() });
+    }
+    for (var k = 0; k < 2; k++) out[k].sort(function (a, b) { return a.idx - b.idx; });
+    return out;
+  }
   function renderPlayers() {
     var st = state;
+    var captured = capturedBySeat(st);
     function chip(seatIdx) {
       var s = seatOf(seatIdx);
       var cl = colorLabel(seatIdx);
@@ -611,9 +633,16 @@
       else if (st.phase === "ended") sub = "پایان بازی";
       else if (active) sub = st.inCheck ? "نوبت این بازیکن است — در کیش!" : "نوبت این بازیکن است";
       else sub = "در انتظار نوبت";
+      var got = captured[seatIdx] || [];
+      var capHtml = got.length
+        ? '<span class="pc-capt-list">' + got.map(function (c) {
+            return '<img src="/chess/pieces/' + c.key + '.svg" alt="' + c.key + '" draggable="false">';
+          }).join("") + '</span>'
+        : '<span class="pc-capt-none">—</span>';
       return '<div class="' + cls + '">' +
         '<div class="pc-main"><span class="pc-sym">' + symOfSeat(seatIdx) + '</span><span class="pc-name">' + esc(name) + ' (' + cl + ')</span>' + tags + '</div>' +
-        '<div class="pc-stats">' + sub + '</div></div>';
+        '<div class="pc-stats">' + sub + '</div>' +
+        '<div class="pc-capt"><span class="pc-capt-lbl">زده‌ها:</span>' + capHtml + '</div></div>';
     }
     byId("playersBar").innerHTML = chip(0) + chip(1);
   }
