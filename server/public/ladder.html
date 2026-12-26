@@ -227,6 +227,8 @@
         <button class="tab-btn" type="button" data-game="ttt">دوز (Tic-Tac-Toe)</button>
         <button class="tab-btn" type="button" data-game="minesweeper">مین‌روب (Minesweeper)</button>
         <button class="tab-btn" type="button" data-game="chess">شطرنج (Chess)</button>
+        <button class="tab-btn" type="button" data-game="morris">دوز مهره‌برداری (Morris)</button>
+        <button class="tab-btn" type="button" data-game="msduel">مین‌روب رقابتی (Minesweeper Duel)</button>
         <button class="tab-btn" type="button" data-game="all">همه بازی‌ها</button>
       </div>
 
@@ -263,6 +265,24 @@
     <div class="muted" id="chessModeNote" style="display:none;margin-bottom:12px;line-height:2">
       امتیاز لدر شطرنج فقط از بازی‌های دو نفرهٔ واقعی به دست می‌آید: برد +۳۰، باخت −۱۲، مساوی +۵. تجربهٔ بازی‌های واقعی: برد +۱۵۰، باخت +۴۰، مساوی +۸۰.
       پایان بازی با کیش‌ومات، پات، تکرار سه‌باره، قانون ۵۰ حرکت، مهره‌های ناکافی، توافق بر مساوی، واگذاری، ترک بازی یا دو نوبت از دست‌رفته تعیین می‌شود.
+      بازی‌های روم AI هیچ تغییری در لدر و تجربه ایجاد نمی‌کنند و فقط در تب «بازی با هوش مصنوعی» شمرده می‌شوند.
+    </div>
+    <div class="filters" id="morrisModeFilters" role="group" aria-label="فیلتر حالت دوز مهره‌برداری" style="display:none;margin-bottom:12px">
+      <button class="filter-btn active" type="button" data-morris-mode="pvp">بازی دو نفرهٔ واقعی (PvP)</button>
+      <button class="filter-btn" type="button" data-morris-mode="ai">بازی با هوش مصنوعی</button>
+    </div>
+    <div class="muted" id="morrisModeNote" style="display:none;margin-bottom:12px;line-height:2">
+      امتیاز لدر دوز مهره‌برداری فقط از بازی‌های دو نفرهٔ واقعی به دست می‌آید: برد +۲۰، باخت −۸، مساوی +۲.
+      بازی روی تختهٔ ۳×۳ انجام می‌شود: ابتدا هر بازیکن مهره‌هایش را می‌چیند، سپس به‌نوبت یا مهرهٔ حریف را حذف می‌کند یا مهرهٔ خود را به خانهٔ مجاور خالی می‌برد و مهرهٔ حریف را حذف می‌کند (بر اساس تنظیم میز). سه مهره در یک ردیف/ستون/قطر برنده است؛ کم‌شدن مهره‌ها به کمتر از حد لازم، نداشتن حرکت قانونی، تکرار سه‌بارهٔ وضعیت یا رکود بازی هم تعیین‌کنندهٔ نتیجه است.
+      بازی‌های روم AI هیچ تغییری در لدر و تجربه ایجاد نمی‌کنند و فقط در تب «بازی با هوش مصنوعی» شمرده می‌شوند.
+    </div>
+    <div class="filters" id="msduelModeFilters" role="group" aria-label="فیلتر حالت مین‌روب رقابتی" style="display:none;margin-bottom:12px">
+      <button class="filter-btn active" type="button" data-msduel-mode="pvp">بازی دو نفرهٔ واقعی (PvP)</button>
+      <button class="filter-btn" type="button" data-msduel-mode="ai">بازی با هوش مصنوعی</button>
+    </div>
+    <div class="muted" id="msduelModeNote" style="display:none;margin-bottom:12px;line-height:2">
+      امتیاز لدر مین‌روب رقابتی فقط از بازی‌های دو نفرهٔ واقعی به دست می‌آید: برد +۲۰، باخت −۸، مساوی +۲.
+      بازی نوبتی روی یک تختهٔ مشترک است؛ هر بازیکن در نوبت خود یک خانه را باز می‌کند (پرچم‌گذاری در هر زمان آزاد است). برخورد به مین یک جان از بازیکنِ نوبت کم می‌کند و مین را روی تختهٔ مشترک آشکار می‌کند؛ هر کس جانش تمام شود می‌بازد. اگر همهٔ خانه‌های امن باز شوند، برنده بر اساس امتیاز (خانه‌های امن + ۵ به‌ازای هر جان باقی‌مانده) و سپس تعداد خانه‌های بازشده و جان‌ها تعیین می‌شود.
       بازی‌های روم AI هیچ تغییری در لدر و تجربه ایجاد نمی‌کنند و فقط در تب «بازی با هوش مصنوعی» شمرده می‌شوند.
     </div>
     </div>
@@ -312,6 +332,8 @@
       ttt: "جدول رده‌بندی (لدر) دوز (Tic-Tac-Toe)",
       minesweeper: "جدول رده‌بندی (لدر) مین‌روب (Minesweeper)",
       chess: "جدول رده‌بندی (لدر) شطرنج (Chess)",
+      morris: "جدول رده‌بندی (لدر) دوز مهره‌برداری (Morris)",
+      msduel: "جدول رده‌بندی (لدر) مین‌روب رقابتی (Minesweeper Duel)",
       all: "جدول رده‌بندی (همه بازی‌ها)",
     };
     const LADDER_HEAD_TITLES = {
@@ -322,9 +344,11 @@
       ttt: "امتیاز لدر دوز",
       minesweeper: "امتیاز لدر مین‌روب",
       chess: "امتیاز لدر شطرنج",
+      morris: "امتیاز لدر دوز مهره‌برداری",
+      msduel: "امتیاز لدر مین‌روب رقابتی",
       all: "میانگین لدر",
     };
-    const VALID_GAMES = new Set(["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper", "chess", "all"]);
+    const VALID_GAMES = new Set(["hokm", "hokm2", "quiz", "backgammon", "ttt", "minesweeper", "chess", "morris", "msduel", "all"]);
     const VALID_SORTS = new Set(["ladder", "level", "xp", "online"]);
 
     const params = new URLSearchParams(location.search);
@@ -343,6 +367,14 @@
     const chessModeButtons = Array.from(document.querySelectorAll("[data-chess-mode]"));
     const chessModeFilters = document.getElementById("chessModeFilters");
     const chessModeNote = document.getElementById("chessModeNote");
+    let currentMorrisMode = "pvp";
+    const morrisModeButtons = Array.from(document.querySelectorAll("[data-morris-mode]"));
+    const morrisModeFilters = document.getElementById("morrisModeFilters");
+    const morrisModeNote = document.getElementById("morrisModeNote");
+    let currentMsDuelMode = "pvp";
+    const msduelModeButtons = Array.from(document.querySelectorAll("[data-msduel-mode]"));
+    const msduelModeFilters = document.getElementById("msduelModeFilters");
+    const msduelModeNote = document.getElementById("msduelModeNote");
     const drawsHead = document.getElementById("drawsHead");
     const winRateHead = document.getElementById("winRateHead");
     let allPlayers = [];
@@ -383,8 +415,11 @@
       if (tttModeFilters) tttModeFilters.style.display = isTtt ? "flex" : "none";
       if (tttModeNote) tttModeNote.style.display = isTtt ? "block" : "none";
       const isChess = currentGame === "chess";
-      if (drawsHead) drawsHead.style.display = (isTtt || isChess) ? "" : "none";
-      if (winRateHead) winRateHead.style.display = (isTtt || isChess) ? "" : "none";
+      const isMorris = currentGame === "morris";
+      const isMsDuel = currentGame === "msduel";
+      const hasDraws = isTtt || isChess || isMorris || isMsDuel;
+      if (drawsHead) drawsHead.style.display = hasDraws ? "" : "none";
+      if (winRateHead) winRateHead.style.display = hasDraws ? "" : "none";
       tttModeButtons.forEach((b) => b.classList.toggle("active", b.dataset.tttMode === currentTttMode));
       const isMs = currentGame === "minesweeper";
       if (msModeFilters) msModeFilters.style.display = isMs ? "flex" : "none";
@@ -393,6 +428,12 @@
       if (chessModeFilters) chessModeFilters.style.display = isChess ? "flex" : "none";
       if (chessModeNote) chessModeNote.style.display = isChess ? "block" : "none";
       chessModeButtons.forEach((b) => b.classList.toggle("active", b.dataset.chessMode === currentChessMode));
+      if (morrisModeFilters) morrisModeFilters.style.display = isMorris ? "flex" : "none";
+      if (morrisModeNote) morrisModeNote.style.display = isMorris ? "block" : "none";
+      morrisModeButtons.forEach((b) => b.classList.toggle("active", b.dataset.morrisMode === currentMorrisMode));
+      if (msduelModeFilters) msduelModeFilters.style.display = isMsDuel ? "flex" : "none";
+      if (msduelModeNote) msduelModeNote.style.display = isMsDuel ? "block" : "none";
+      msduelModeButtons.forEach((b) => b.classList.toggle("active", b.dataset.msduelMode === currentMsDuelMode));
       const nextUrl = `${location.pathname}?game=${encodeURIComponent(currentGame)}&sort=${encodeURIComponent(currentSort)}`;
       history.replaceState(null, "", nextUrl);
     }
@@ -424,6 +465,20 @@
         ai: { wins: toNum(ai.wins, 0), losses: toNum(ai.losses, 0), draws: toNum(ai.draws, 0) },
       };
     }
+    function morrisStatsOf(p) {
+      const ai = p && p.morrisAiStats && typeof p.morrisAiStats === "object" ? p.morrisAiStats : {};
+      return {
+        pvp: { wins: toNum(p?.morrisWins, 0), losses: toNum(p?.morrisLosses, 0), draws: toNum(p?.morrisDraws, 0) },
+        ai: { wins: toNum(ai.wins, 0), losses: toNum(ai.losses, 0), draws: toNum(ai.draws, 0) },
+      };
+    }
+    function msDuelStatsOf(p) {
+      const ai = p && p.msduelAiStats && typeof p.msduelAiStats === "object" ? p.msduelAiStats : {};
+      return {
+        pvp: { wins: toNum(p?.msduelWins, 0), losses: toNum(p?.msduelLosses, 0), draws: toNum(p?.msduelDraws, 0) },
+        ai: { wins: toNum(ai.wins, 0), losses: toNum(ai.losses, 0), draws: toNum(ai.draws, 0) },
+      };
+    }
     function winRateText(w, l, d) {
       const total = w + l + d;
       if (!total) return "—";
@@ -432,15 +487,19 @@
 
     function renderPlayers(players) {
       if (!Array.isArray(players) || players.length === 0) {
-        const emptyGameLabel = currentGame === "hokm2" ? "حکم دو نفره" : (currentGame === "quiz" ? "ادوین کوییز" : (currentGame === "backgammon" ? "تخته نرد" : (currentGame === "ttt" ? "دوز" : (currentGame === "minesweeper" ? "مین‌روب" : (currentGame === "chess" ? "شطرنج" : (currentGame === "all" ? "همه بازی‌ها" : "حکم ۴ نفره"))))));
+        const emptyGameLabel = currentGame === "hokm2" ? "حکم دو نفره" : (currentGame === "quiz" ? "ادوین کوییز" : (currentGame === "backgammon" ? "تخته نرد" : (currentGame === "ttt" ? "دوز" : (currentGame === "minesweeper" ? "مین‌روب" : (currentGame === "chess" ? "شطرنج" : (currentGame === "morris" ? "دوز مهره‌برداری" : (currentGame === "msduel" ? "مین‌روب رقابتی" : (currentGame === "all" ? "همه بازی‌ها" : "حکم ۴ نفره"))))))));
         const emptyNote = currentGame === "ttt"
           ? (currentTttMode === "ai" ? "هنوز کسی بازی با هوش مصنوعی انجام نداده است." : "هنوز کسی بازی دو نفرهٔ دوز انجام نداده است.")
           : currentGame === "minesweeper"
           ? (currentMsMode === "ai" ? "هنوز کسی مین‌روب را با هوش مصنوعی بازی نکرده است." : "هنوز کسی مین‌روب واقعی بازی نکرده است.")
           : currentGame === "chess"
           ? (currentChessMode === "ai" ? "هنوز کسی شطرنج را با هوش مصنوعی بازی نکرده است." : "هنوز کسی شطرنج واقعی بازی نکرده است.")
+          : currentGame === "morris"
+          ? (currentMorrisMode === "ai" ? "هنوز کسی دوز مهره‌برداری را با هوش مصنوعی بازی نکرده است." : "هنوز کسی دوز مهره‌برداری واقعی بازی نکرده است.")
+          : currentGame === "msduel"
+          ? (currentMsDuelMode === "ai" ? "هنوز کسی مین‌روب رقابتی را با هوش مصنوعی بازی نکرده است." : "هنوز کسی مین‌روب رقابتی واقعی بازی نکرده است.")
           : `هنوز امتیازی برای ${emptyGameLabel} ثبت نشده است.`;
-        ladderBody.innerHTML = `<tr><td colspan="${(currentGame === "ttt" || currentGame === "chess") ? 11 : 9}" class="status">${emptyNote}</td></tr>`;
+        ladderBody.innerHTML = `<tr><td colspan="${(currentGame === "ttt" || currentGame === "chess" || currentGame === "morris" || currentGame === "msduel") ? 11 : 9}" class="status">${emptyNote}</td></tr>`;
         return;
       }
 
@@ -463,14 +522,19 @@
         const isTtt = currentGame === "ttt";
         const isMs = currentGame === "minesweeper";
         const isChess = currentGame === "chess";
+        const isMorris = currentGame === "morris";
+        const isMsDuel = currentGame === "msduel";
+        const hasDraws = isTtt || isChess || isMorris || isMsDuel;
         const ttt = isTtt ? tttStatsOf(p) : null;
         const msSt = isMs ? msStatsOf(p) : null;
         const chessSt = isChess ? chessStatsOf(p) : null;
-        const stats = isTtt ? ttt[currentTttMode] : (isMs ? msSt[currentMsMode] : (isChess ? chessSt[currentChessMode] : null));
-        const wins = (isTtt || isMs || isChess) ? stats.wins : toNum(p?.wins, 0);
-        const losses = (isTtt || isMs || isChess) ? stats.losses : toNum(p?.losses, 0);
-        const draws = (isTtt || isChess) ? stats.draws : 0;
-        const aiMode = (isTtt && currentTttMode === "ai") || (isMs && currentMsMode === "ai") || (isChess && currentChessMode === "ai");
+        const morrisSt = isMorris ? morrisStatsOf(p) : null;
+        const msDuelSt = isMsDuel ? msDuelStatsOf(p) : null;
+        const stats = isTtt ? ttt[currentTttMode] : (isMs ? msSt[currentMsMode] : (isChess ? chessSt[currentChessMode] : (isMorris ? morrisSt[currentMorrisMode] : (isMsDuel ? msDuelSt[currentMsDuelMode] : null))));
+        const wins = (isTtt || isMs || isChess || isMorris || isMsDuel) ? stats.wins : toNum(p?.wins, 0);
+        const losses = (isTtt || isMs || isChess || isMorris || isMsDuel) ? stats.losses : toNum(p?.losses, 0);
+        const draws = hasDraws ? stats.draws : 0;
+        const aiMode = (isTtt && currentTttMode === "ai") || (isMs && currentMsMode === "ai") || (isChess && currentChessMode === "ai") || (isMorris && currentMorrisMode === "ai") || (isMsDuel && currentMsDuelMode === "ai");
 
         return `
           <tr>
@@ -483,7 +547,7 @@
             <td class="${currentSort === "online" ? "score-hi" : ""}">${onlineScore}</td>
             <td class="win">${wins}</td>
             <td class="loss">${losses}</td>
-            ${(isTtt || isChess) ? `<td class="muted">${draws}</td><td>${winRateText(wins, losses, draws)}</td>` : ""}
+            ${hasDraws ? `<td class="muted">${draws}</td><td>${winRateText(wins, losses, draws)}</td>` : ""}
           </tr>
         `;
       }).join("");
@@ -510,7 +574,7 @@
 
       syncUrlAndControls();
       refreshBtn.disabled = true;
-      ladderBody.innerHTML = `<tr><td colspan="${(currentGame === "ttt" || currentGame === "chess") ? 11 : 9}" class="status">در حال دریافت اطلاعات...</td></tr>`;
+      ladderBody.innerHTML = `<tr><td colspan="${(currentGame === "ttt" || currentGame === "chess" || currentGame === "morris" || currentGame === "msduel") ? 11 : 9}" class="status">در حال دریافت اطلاعات...</td></tr>`;
 
       try {
         const url = `/api/ladder?game=${encodeURIComponent(currentGame)}&sort=${encodeURIComponent(currentSort)}`;
@@ -576,6 +640,44 @@
             return sa.losses - sb.losses;
           });
         }
+        if (currentGame === "morris") {
+          const mode = currentMorrisMode;
+          allPlayers = allPlayers.filter((p) => {
+            const st = morrisStatsOf(p)[mode];
+            return st.wins + st.losses + st.draws > 0;
+          });
+          allPlayers.sort((a, b) => {
+            const sa = morrisStatsOf(a)[mode], sb = morrisStatsOf(b)[mode];
+            if (mode === "pvp") {
+              const pa = toNum(a?.ladderPoints ?? a?.scores?.ladder, 1000);
+              const pb = toNum(b?.ladderPoints ?? b?.scores?.ladder, 1000);
+              if (pb !== pa) return pb - pa;
+            }
+            if (sb.wins !== sa.wins) return sb.wins - sa.wins;
+            const da = sa.draws || 0, db = sb.draws || 0;
+            if (db !== da) return db - da;
+            return sa.losses - sb.losses;
+          });
+        }
+        if (currentGame === "msduel") {
+          const mode = currentMsDuelMode;
+          allPlayers = allPlayers.filter((p) => {
+            const st = msDuelStatsOf(p)[mode];
+            return st.wins + st.losses + st.draws > 0;
+          });
+          allPlayers.sort((a, b) => {
+            const sa = msDuelStatsOf(a)[mode], sb = msDuelStatsOf(b)[mode];
+            if (mode === "pvp") {
+              const pa = toNum(a?.ladderPoints ?? a?.scores?.ladder, 1000);
+              const pb = toNum(b?.ladderPoints ?? b?.scores?.ladder, 1000);
+              if (pb !== pa) return pb - pa;
+            }
+            if (sb.wins !== sa.wins) return sb.wins - sa.wins;
+            const da = sa.draws || 0, db = sb.draws || 0;
+            if (db !== da) return db - da;
+            return sa.losses - sb.losses;
+          });
+        }
         applyFilter();
       } catch (err) {
         if (err?.name === "AbortError" || seq !== requestSeq) return;
@@ -622,6 +724,26 @@
         if (nextMode !== "pvp" && nextMode !== "ai") return;
         if (currentChessMode === nextMode) return;
         currentChessMode = nextMode;
+        loadLadder();
+      });
+    });
+
+    morrisModeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextMode = btn.dataset.morrisMode;
+        if (nextMode !== "pvp" && nextMode !== "ai") return;
+        if (currentMorrisMode === nextMode) return;
+        currentMorrisMode = nextMode;
+        loadLadder();
+      });
+    });
+
+    msduelModeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextMode = btn.dataset.msduelMode;
+        if (nextMode !== "pvp" && nextMode !== "ai") return;
+        if (currentMsDuelMode === nextMode) return;
+        currentMsDuelMode = nextMode;
         loadLadder();
       });
     });

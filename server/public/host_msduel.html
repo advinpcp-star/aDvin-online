@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>aDvin — میز مین‌روب رقابتی (PvP)</title>
+  <style>
+    :root{
+      --bg-a:#170c08;--bg-b:#2c1810;--card-bg:rgba(34,18,12,.88);
+      --gold:#d4af37;--gold-soft:rgba(212,175,55,.28);--text:#f8f3e8;--muted:#dcc7b8;
+    }
+    *{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
+    body{margin:0;min-height:100vh;color:var(--text);display:flex;flex-direction:column;
+      background:radial-gradient(circle at 18% 12%, rgba(212,175,55,.12), transparent 42%),
+                 radial-gradient(circle at 85% 80%, rgba(120,60,20,.22), transparent 48%),
+                 linear-gradient(155deg, var(--bg-a), var(--bg-b));}
+    header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;background:rgba(22,10,6,.92);border-bottom:1px solid #6e4a22}
+    .brand{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .pill{background:#190d07;border:1px solid #6e4a30;padding:4px 9px;border-radius:3px;font-size:11px;font-weight:800}
+    .pill.ok{border-color:#2c9e57;color:#7ef5a8}
+    button{cursor:pointer;font-weight:900;font-size:11px;border-radius:3px;padding:6px 12px;color:#1a1206;background:linear-gradient(180deg,#f9df86,#c6901f);border:1px solid #ffe99e}
+    button:hover{filter:brightness(1.07)}
+    button:disabled{opacity:.45;cursor:not-allowed}
+    button.dark{color:#fff;background:linear-gradient(180deg,#4b2f26,#24130d);border:1px solid #7d5a4a}
+    button.red{color:#fff;background:linear-gradient(180deg,#c4212c,#640a10);border:1px solid #f2838a}
+    button.ai{color:#e6fffa;background:linear-gradient(180deg,#0f766e,#115e59);border:1px solid #5eead4}
+    .wrap{flex:1;max-width:1060px;width:100%;margin:0 auto;padding:14px;display:grid;grid-template-columns:1fr 300px;gap:12px}
+    .card{background:var(--card-bg);border:1px solid var(--gold-soft);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:0 14px 36px rgba(0,0,0,.45)}
+    .seats-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .seat{background:linear-gradient(160deg,rgba(55,28,18,.9),rgba(24,11,7,.96));border:1px solid rgba(212,175,55,.32);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:7px;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+    .seat:hover{transform:translateY(-2px);border-color:rgba(212,175,55,.72);box-shadow:0 10px 24px rgba(0,0,0,.5)}
+    .seat.mine{border-color:#7ef5a8;background:linear-gradient(160deg,rgba(16,46,26,.92),rgba(8,22,13,.96))}
+    .seat.bot{border-color:#5eead4}
+    .seat.ready-seat{border-color:#c084fc!important;box-shadow:0 0 0 1px rgba(192,132,252,.35),0 10px 24px rgba(88,28,135,.45)}
+    .seat-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:900;gap:6px;flex-wrap:wrap}
+    .seat-actions{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+    .tag{font-size:10px;padding:2px 6px;border-radius:3px;background:#2f1c11;color:#ffe494;border:1px solid #8c6a22}
+    .tag.ready{background:#123b22;color:#7ef5a8;border-color:#2c9e57}
+    .tag.bot{background:#0d3b3e;color:#5eead4;border-color:#2dd4bf}
+    .tag.obs{background:#2e1065;color:#e9d5ff;border-color:#a855f7}
+    .tag.x{background:#f4f1ea;color:#1b1b1b;border-color:#d8d2c4}
+    .tag.o{background:#b06a1e;color:#fff7e6;border-color:#f0c58a}
+    .obs-box{background:#170a14;border:1px solid #6b21a8;border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:7px;font-size:11px}
+    .obs-list{display:flex;flex-wrap:wrap;gap:6px}
+    .obs-chip{background:#260d33;border:1px solid #8b5cf6;border-radius:3px;padding:4px 8px;display:inline-flex;align-items:center;gap:6px;font-size:11px}
+    .obs-chip.me{border-color:#7ef5a8;color:#bbf7d0}
+    .invite-box{background:#1c0d07;border:1px dashed #9a6b22;border-radius:10px;padding:9px;display:flex;flex-direction:column;gap:6px;font-size:11px}
+    .invite-row{display:flex;gap:6px;flex-wrap:wrap}
+    .chat-box{flex:1;min-height:170px;max-height:280px;overflow-y:auto;background:#140905;border:1px solid #5d3525;border-radius:8px;padding:8px;font-size:11px}
+    .chat-msg-row{margin-bottom:5px;padding:3px 5px;border-radius:6px}
+    input,select{background:#fff;color:#1b1415;border:1px solid #7d6b6e;border-radius:3px;padding:6px 8px;font-size:11px}
+    .settings-modal-backdrop{position:fixed;inset:0;z-index:10050;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.72);padding:16px}
+    .settings-modal-backdrop.open{display:flex}
+    .settings-modal{width:min(540px,96vw);background:linear-gradient(165deg,#2a150c,#140905);border:1px solid rgba(212,175,55,.6);border-radius:18px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.8);direction:rtl}
+    .settings-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid rgba(212,175,55,.22)}
+    .settings-open-btn{background:linear-gradient(135deg,rgba(212,175,55,.22),rgba(212,175,55,.08));border:1px solid rgba(212,175,55,.58);color:#fde68a;border-radius:10px;padding:7px 14px;font-weight:800;font-size:12px;cursor:pointer}
+    .settings-open-btn:hover{background:rgba(212,175,55,.32)}
+    .settings-modal .settings-row{display:flex;flex-direction:column;gap:14px}
+    .settings-modal .field{display:flex;flex-direction:column;gap:6px}
+    .settings-modal label{color:#ffe494;font-weight:800;font-size:12px}
+    .settings-modal select{background:#1b0d07;color:#fef3c7;border:1px solid rgba(212,175,55,.45);border-radius:8px;padding:8px 10px;font-size:13px}
+    .settings-modal select:disabled{opacity:.5}
+    .cfg-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .note-box{background:rgba(255,255,255,.03);border:1px solid rgba(212,175,55,.22);border-radius:10px;padding:8px 10px;font-size:11px;color:#ffe494;line-height:1.9}
+    .mode-note{font-size:11px;color:#fde9c8;line-height:1.9;background:rgba(180,120,20,.14);border:1px solid rgba(234,190,94,.4);border-radius:10px;padding:7px 10px}
+    @media (max-width:900px){.wrap{grid-template-columns:1fr}.seats-grid{grid-template-columns:1fr}.cfg-grid{grid-template-columns:1fr}}
+  </style>
+<script>
+(function(){
+  if(window.__advinErrHooked) return;
+  window.__advinErrHooked = true;
+  window.addEventListener("error", function(e){
+    try{
+      var payload = JSON.stringify({ source: "window.error", message: String(e && e.message || ""), page: location.pathname + location.search });
+      if(navigator.sendBeacon) navigator.sendBeacon("/api/client-error", new Blob([payload], { type: "application/json" }));
+    }catch(_){}
+  });
+})();
+</script>
+  <link rel="stylesheet" href="/mobile.css?v=121" />
+  <script src="/mobile.js?v=121" defer></script>
+</head>
+<body class="pg-host">
+  <header>
+    <div class="brand">
+      <span class="pill" id="hostTitleChip">💣 مین‌روب رقابتی</span>
+      <span class="pill" id="hostCodeChip">کد: ---</span>
+      <span class="pill" id="roomChip">روم: ---</span>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <span class="pill" id="wsChip">در حال اتصال...</span>
+      <button type="button" class="red" id="leaveHostBtn">خروج از میز</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <strong style="color:#ffe494;font-size:13px">💣 میز مین‌روب رقابتی دونفره (PvP)</strong>
+          <div style="font-size:11px;color:var(--muted)">دو بازیکن واقعی روی یک تختهٔ مشترک که سرور می‌سازد و جای مین‌ها تا باز شدن خانه یا پایان بازی مخفی است. بازیکنان به‌نوبت یک خانه را باز می‌کنند؛ برخورد با مین ۱ جان از بازیکنِ نوبت کم می‌کند و نوبت به حریف می‌رسد. پرچم‌گذاری (🚩) در هر زمان آزاد است و نوبت را مصرف نمی‌کند. جان شروع هر بازیکن در تنظیمات میز از ۳/۵/۱۰ انتخاب و هنگام شروع بازی قفل می‌شود. صفر شدن جان = باخت فوری؛ اگر همهٔ خانه‌های امن باز شوند برنده با امتیاز بیشتر، سپس خانه‌های بیشتر، سپس جان بیشتر و در نهایت مینِ کمتر تعیین می‌شود و در غیر این صورت بازی مساوی است. زمان هر نوبت ۱۵ تا ۳۰ ثانیه؛ پایان زمان نوبت را منتقل می‌کند یا باعث باخت می‌شود (۳ نوبت از دست‌رفتهٔ پشت‌سرهم = باخت). برد +۲۰، باخت −۸ و مساوی +۲ امتیاز لدر مین‌روب رقابتی؛ تجربه فقط در PvP: برد +۱۰۰، باخت +۲۵، مساوی +۵۰.</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <button type="button" id="readyBtn">آماده‌ام</button>
+          <button type="button" class="dark" id="standUpBtn" onclick="window.standUp()">بلند شدن از صندلی</button>
+          <button type="button" id="startBtn" disabled>شروع بازی (فقط هاست)</button>
+          <button type="button" class="settings-open-btn" id="openHostSettingsBtn" style="display:none" onclick="window.openHostSettingsModal()">⚙️ تنظیمات میز</button>
+        </div>
+      </div>
+
+      <div class="mode-note" id="modeNote">—</div>
+
+      <div class="seats-grid" id="seatsGrid"></div>
+
+      <div class="obs-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <strong style="color:#e9d5ff" id="obsTitle">ناظرها / تماشاچی‌ها (0)</strong>
+          <span style="color:#d8b4fe">نیاز به آماده‌باش ندارند؛ فقط بازی را می‌بینند.</span>
+        </div>
+        <div class="obs-list" id="obsList"></div>
+      </div>
+
+      <div class="invite-box" id="inviteBox">
+        <strong style="color:#ffe494">دعوت بازیکن از همین روم</strong>
+        <div class="invite-row">
+          <select id="memberSelect" style="flex:1;min-width:180px"></select>
+          <button type="button" id="invitePartnerBtn">دعوت به میز</button>
+          <button type="button" class="dark" id="copyCodeBtn">کپی کد میز</button>
+        </div>
+        <div id="statusNote" style="color:#fde9c8">در انتظار همگام‌سازی وضعیت میز...</div>
+      </div>
+    </section>
+
+    <aside class="card">
+      <strong style="color:#ffe494;font-size:12px">چت هماهنگی میز</strong>
+      <div class="chat-box" id="chatBox"></div>
+      <form id="chatForm" style="display:flex;gap:5px">
+        <input type="text" id="chatInput" placeholder="پیام به اعضای روم..." maxlength="200" style="flex:1" />
+        <button type="submit">ارسال</button>
+      </form>
+      <div class="card" style="margin-top:4px;background:rgba(40,20,12,.6)">
+        <strong style="font-size:12px">کاربران حاضر در میز</strong>
+        <div id="hostMembersList" style="font-size:11px;max-height:190px;overflow-y:auto;color:var(--muted)">در حال بارگذاری...</div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="settings-modal-backdrop" id="hostSettingsModal" onclick="if(event.target===this)window.closeHostSettingsModal()">
+    <div class="settings-modal" role="dialog" aria-modal="true">
+      <div class="settings-modal-head">
+        <div>
+          <strong style="color:#fde68a;font-size:14px">⚙️ تنظیمات میز مین‌روب رقابتی</strong>
+          <div id="settingsLockNote" style="color:#dcc7b8;font-size:11px;margin-top:2px">در حال بررسی...</div>
+        </div>
+        <button type="button" onclick="window.closeHostSettingsModal()" style="background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:5px 12px;font-weight:700">بستن ✕</button>
+      </div>
+      <div class="settings-row">
+        <div class="cfg-grid">
+          <div class="field">
+            <label for="msduelDifficulty">سختی تخته</label>
+            <select id="msduelDifficulty">
+              <option value="easy">آسان (۹×۹ · ۱۰ مین)</option>
+              <option value="medium" selected>متوسط (۱۲×۱۲ · ۲۴ مین)</option>
+              <option value="hard">سخت (۱۶×۱۶ · ۴۸ مین)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="msduelLives">جان هر بازیکن</label>
+            <select id="msduelLives">
+              <option value="3" selected>۳ جان</option>
+              <option value="5">۵ جان</option>
+              <option value="10">۱۰ جان</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="msduelTurnSec">زمان هر نوبت (ثانیه)</label>
+            <select id="msduelTurnSec">
+              <option value="15">۱۵ ثانیه</option>
+              <option value="20" selected>۲۰ ثانیه</option>
+              <option value="25">۲۵ ثانیه</option>
+              <option value="30">۳۰ ثانیه</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="msduelTimeout">حکم پایان زمان نوبت</label>
+            <select id="msduelTimeout">
+              <option value="pass" selected>انتقال نوبت به حریف</option>
+              <option value="forfeit">باخت بازیکنِ دیرکرده</option>
+            </select>
+          </div>
+          <div class="field" id="msduelDiffWrap" style="display:none">
+            <label for="msduelBotDifficulty">سطح هوش مصنوعی (بات)</label>
+            <select id="msduelBotDifficulty">
+              <option value="easy">آسان</option>
+              <option value="medium" selected>متوسط</option>
+              <option value="hard">سخت</option>
+            </select>
+          </div>
+        </div>
+        <div class="note-box" id="msduelSettingsNote">
+          تخته مشترک است و سرور آن را می‌سازد؛ جای مین‌ها تا باز شدن خانه یا پایان بازی مخفی می‌ماند. هر بازیکن در نوبت خود یک خانه را باز می‌کند؛ برخورد با مین ۱ جان کم می‌کند. پرچم‌گذاری (🚩) هر زمان آزاد است. جان هر بازیکن هنگام شروع بازی قطعی و قفل می‌شود؛ رسیدن جان به صفر = باخت فوری. با باز شدن همهٔ خانه‌های امن، برنده با امتیاز بیشتر، سپس خانه‌های بیشتر و در نهایت جان بیشتر تعیین می‌شود (در غیر این صورت مساوی).
+        </div>
+        <div class="mode-note" id="msduelSettingsLadderNote">—</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/host-mod.js"></script>
+  <script>
+    (function(){
+      var params = new URLSearchParams(location.search);
+      var roomId = (params.get("room") || "").trim();
+      var hostCode = (params.get("host") || "").trim();
+      var token = localStorage.getItem("mode_token") || localStorage.getItem("advin_token") || "";
+      if(token && !localStorage.getItem("mode_token")) localStorage.setItem("mode_token", token);
+      var username = localStorage.getItem("advin_username") || localStorage.getItem("advin_user") || params.get("name") || "بازیکن";
+      var isAdmin = false, isReady = false, currentHost = null, roomMembers = [], currentRoomIsAi = false;
+      var ws = null, reconnectTimer = null, hostMissingTimer = null, leavingPage = false;
+      var PAGE_IS_AI = false; // set by host_msduel_ai.html via window.__MSDUEL_HOST_AI__
+
+      var WS_URL = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:3000");
+
+      function byId(id){ return document.getElementById(id); }
+      function esc(s){ return String(s||"").replace(/[&<>"']/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m];}); }
+      function sendWs(o){ if(ws && ws.readyState === WebSocket.OPEN){ ws.send(JSON.stringify(o)); return true; } return false; }
+      window.__hostBridge = {
+        getHost: function(){ return currentHost; },
+        getRoomId: function(){ return roomId; },
+        getHostCode: function(){ return hostCode; },
+        getUser: function(){ return username; },
+        isAdmin: function(){ return isAdmin; },
+        send: function(o){ return sendWs(o); },
+        getOwner: function(){ return (typeof getRealHostOwner === "function" ? getRealHostOwner() : ""); },
+        getRoomMembers: function(){ return roomMembers; }
+      };
+      function norm(s){ return String(s||"").trim().toLowerCase(); }
+      function fa(v){ return String(v == null ? "" : v).replace(/[0-9]/g, function(d){ return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; }); }
+      function cleanupTimers(){ clearTimeout(reconnectTimer); clearTimeout(hostMissingTimer); reconnectTimer = null; hostMissingTimer = null; }
+      function lobbyUrl(rId){ return "/?game=msduel" + (rId ? ("&room=" + encodeURIComponent(rId)) : ""); }
+      function navigateAfterSend(payload, targetUrl){
+        var done = false;
+        function go(){ if(done) return; done = true; try{ if(ws) ws.close(); }catch(e){} location.replace(targetUrl); }
+        if(ws && ws.readyState === WebSocket.OPEN){ try{ ws.send(JSON.stringify(payload)); }catch(e){} setTimeout(go, 140); } else { go(); }
+      }
+
+      function getRealHostOwner(){
+        if(!currentHost) return "";
+        return currentHost.hostOwner || currentHost.ownerKey || currentHost.hostName || "";
+      }
+      function isCreator(){
+        var owner = getRealHostOwner();
+        return Boolean(owner && norm(owner) === norm(username));
+      }      function isObserverMe(){
+        var obs = (currentHost && currentHost.observers) || [];
+        return obs.some(function(o){ return norm(o.name) === norm(username); });
+      }
+
+      function currentConfig(){
+        var cfg = (currentHost && currentHost.msduelConfig) || {};
+        var diff = String(cfg.difficulty || "medium").toLowerCase();
+        if(["easy","medium","hard"].indexOf(diff) === -1) diff = "medium";
+        var lives = Number(cfg.lives) || 3;
+        if([3,5,10].indexOf(lives) === -1) lives = 3;
+        var ts = Number(cfg.turnSec) || 20;
+        if([15,20,25,30].indexOf(ts) === -1) ts = 20;
+        var timeout = String(cfg.timeout || "pass").toLowerCase();
+        if(["pass","forfeit"].indexOf(timeout) === -1) timeout = "pass";
+        var bot = String(cfg.botDifficulty || "medium").toLowerCase();
+        if(["easy","medium","hard"].indexOf(bot) === -1) bot = "medium";
+        return { difficulty: diff, lives: lives, turnSec: ts, timeout: timeout, botDifficulty: bot };
+      }
+      function readConfigInputs(){
+        var diff = String(byId("msduelDifficulty").value || "medium");
+        if(["easy","medium","hard"].indexOf(diff) === -1) diff = "medium";
+        var lives = Number(byId("msduelLives").value) || 3;
+        if([3,5,10].indexOf(lives) === -1) lives = 3;
+        var ts = Number(byId("msduelTurnSec").value) || 20;
+        if([15,20,25,30].indexOf(ts) === -1) ts = 20;
+        var timeout = String(byId("msduelTimeout").value || "pass");
+        if(["pass","forfeit"].indexOf(timeout) === -1) timeout = "pass";
+        var bot = String(byId("msduelBotDifficulty").value || "medium");
+        if(["easy","medium","hard"].indexOf(bot) === -1) bot = "medium";
+        return { difficulty: diff, lives: lives, turnSec: ts, timeout: timeout, botDifficulty: bot };
+      }
+      function syncConfigInputs(){
+        var cfg = currentConfig();
+        byId("msduelDifficulty").value = cfg.difficulty;
+        byId("msduelLives").value = String(cfg.lives);
+        byId("msduelTurnSec").value = String(cfg.turnSec);
+        byId("msduelTimeout").value = cfg.timeout;
+        byId("msduelBotDifficulty").value = cfg.botDifficulty;
+      }
+      function syncSettingsLock(){
+        var creator = isCreator();
+        var cur = currentConfig();
+        ["msduelDifficulty","msduelLives","msduelTurnSec","msduelTimeout","msduelBotDifficulty"].forEach(function(id){
+          var el = byId(id);
+          if(el) el.disabled = !creator || (id === "msduelBotDifficulty" && !currentRoomIsAi);
+        });
+        var note = byId("settingsLockNote");
+        if(note) note.textContent = creator ? "قابل تنظیم توسط شما (سازندهٔ میز)؛ تغییرات فوراً برای همه اعمال می‌شود." : "فقط سازندهٔ میز می‌تواند تغییر دهد";
+        var diffWrap = byId("msduelDiffWrap");
+        if(diffWrap) diffWrap.style.display = currentRoomIsAi ? "flex" : "none";
+        var lnote = byId("msduelSettingsLadderNote");
+        if(lnote){
+          lnote.textContent = currentRoomIsAi
+            ? "🤖 این روم AI است: صندلی خالی هنگام شروع با بات پر می‌شود و لدر و تجربهٔ بازیکنان تغییری نمی‌کند."
+            : "👥 این روم PvP است: هر دو صندلی باید با بازیکن واقعی پر شوند؛ برنده +۲۰، بازنده −۸ و مساوی +۲ امتیاز لدر مین‌روب رقابتی می‌گیرد و هر دو تجربه می‌گیرند (برد +۱۰۰، باخت +۲۵، مساوی +۵۰). وضعیت فعلی: سختی " + (cur.difficulty === "easy" ? "آسان" : cur.difficulty === "hard" ? "سخت" : "متوسط") + " · " + fa(cur.lives) + " جان · " + fa(cur.turnSec) + " ثانیه · " + (cur.timeout === "forfeit" ? "باخت در پایان زمان" : "انتقال نوبت در پایان زمان") + " · جان‌ها هنگام شروع بازی قفل می‌شوند";
+        }
+      }
+      function sendConfig(){
+        if(!isCreator()) return;
+        var cfg = readConfigInputs();
+        sendWs({ type: "SET_MSDUEL_CONFIG", roomId: roomId, hostCode: hostCode, name: username,
+          difficulty: cfg.difficulty, lives: cfg.lives, turnSec: cfg.turnSec, timeout: cfg.timeout, botDifficulty: cfg.botDifficulty });
+      }
+
+      window.openHostSettingsModal = function(){
+        var m = byId("hostSettingsModal");
+        if(!m) return;
+        syncConfigInputs();
+        m.classList.add("open");
+        m.style.display = "flex";
+        syncSettingsLock();
+      };
+      window.closeHostSettingsModal = function(){
+        var m = byId("hostSettingsModal");
+        if(!m) return;
+        m.classList.remove("open");
+        m.style.display = "none";
+      };
+
+      function appendChat(from, text, msgId){ window.__hostMod.appendChat(from, text, msgId); }
+      function renderMembersList(players, observers){
+        var merged = [], seen = {};
+        function add(name, role, seat, ready){
+          if(!name) return;
+          var k = norm(name);
+          if(seen[k]) return;
+          seen[k] = true;
+          merged.push({ name: name, role: role, seat: seat, ready: Boolean(ready) });
+        }
+        (players || []).forEach(function(p){ add(p.name, "seated", p.seat, p.ready); });
+        (observers || []).forEach(function(o){ add(o.name, "standing", -1, false); });
+        var ownerName = getRealHostOwner();
+        var rows = merged.map(function(e){
+          var isOwner = ownerName && norm(e.name) === norm(ownerName);
+          var badge = e.role === "seated"
+            ? '<span class="tag ' + (e.ready ? 'ready' : '') + '">' + (Number(e.seat) === 0 ? 'X' : 'O') + (e.ready ? ' · آماده' : '') + '</span>'
+            : '<span class="tag obs">ناظر</span>';
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 4px;border-bottom:1px solid rgba(255,255,255,.06)">' +
+            '<span style="font-weight:700">' + esc(e.name) + '</span><span>' + badge + (isOwner ? ' <span class="tag">هاست</span>' : '') + '</span></div>';
+        });
+        var box = byId("hostMembersList");
+        if(box) box.innerHTML = rows.length ? rows.join("") : "کاربری در میز نیست.";
+      }
+
+      function renderSeats(){
+        var cfg = currentConfig();
+        var players = (currentHost && currentHost.players) || [];
+        var observers = (currentHost && currentHost.observers) || [];
+        var myPlayer = players.find(function(p){ return norm(p.name) === norm(username); });
+        var mySeat = myPlayer ? Number(myPlayer.seat) : -1;
+        var amObserver = !myPlayer && isObserverMe();
+        var creator = isCreator();
+        var hostOwner = getRealHostOwner();
+
+        ["openHostSettingsBtn"].forEach(function(id){
+          var b = byId(id);
+          if(b) b.style.display = creator ? "inline-flex" : "none";
+        });
+        syncSettingsLock();
+
+        var modeNote = byId("modeNote");
+        if(modeNote){
+          var diffLabel = cfg.difficulty === "easy" ? "آسان (۹×۹ · ۱۰ مین)" : cfg.difficulty === "hard" ? "سخت (۱۶×۱۶ · ۴۸ مین)" : "متوسط (۱۲×۱۲ · ۲۴ مین)";
+          var timeoutLabel = cfg.timeout === "forfeit" ? "باخت" : "انتقال نوبت";
+          if(currentRoomIsAi){
+            modeNote.textContent = "🤖 روم AI: صندلی خالی هنگام شروع بازی با بات پر می‌شود؛ نتیجه روی لدر و تجربه اثری ندارد." +
+              " | سختی: " + diffLabel + " · جان هر بازیکن: " + fa(cfg.lives) + " · زمان نوبت: " + fa(cfg.turnSec) + " ثانیه · پایان زمان: " + timeoutLabel + " · بات‌ها: " + (cfg.botDifficulty === "easy" ? "آسان" : cfg.botDifficulty === "hard" ? "سخت" : "متوسط");
+          } else {
+            modeNote.textContent = "👥 روم PvP: برای شروع باید هر دو صندلی با بازیکن واقعی پر و همه آماده باشند؛ برنده +۲۰، بازنده −۸ و مساوی +۲ امتیاز لدر مین‌روب رقابتی." +
+              " | سختی: " + diffLabel + " · جان هر بازیکن: " + fa(cfg.lives) + " · زمان نوبت: " + fa(cfg.turnSec) + " ثانیه · پایان زمان: " + timeoutLabel + " (۳ نوبت از دست‌رفتهٔ پشت‌سرهم = باخت)";
+          }
+        }
+
+        if(myPlayer){
+          isReady = Boolean(myPlayer.ready);
+          byId("readyBtn").disabled = false;
+          byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
+        } else {
+          isReady = false;
+          byId("readyBtn").disabled = true;
+          byId("readyBtn").textContent = amObserver ? "ناظر (نیاز به آماده‌باش نیست)" : "آماده‌ام";
+        }
+
+        var grid = byId("seatsGrid");
+        var html = "";
+        for(var s = 0; s < 2; s++){
+          var p = players.find(function(item){ return Number(item.seat) === s; });
+          var symLabel = s === 0 ? "X" : "O";
+          var label = s === 0 ? "میزبان" : "بازیکن مهمان";
+          var mine = p && norm(p.name) === norm(username);
+          var cls = "seat" + (mine ? " mine" : "") + (p && p.ready ? " ready-seat" : "");
+          var symTag = '<span class="tag ' + (s === 0 ? "x" : "o") + '">' + symLabel + '</span>';
+          if(p){
+            var isHostSeat = hostOwner && norm(hostOwner) === norm(p.name);
+            var badgeLabel = isHostSeat ? (p.ready ? "هاست · آماده" : "هاست · در انتظار") : (p.ready ? "آماده" : "در انتظار");
+            html += '<div class="' + cls + '" data-seat="' + s + '">' +
+              '<div class="seat-top"><span>صندلی ' + fa(s + 1) + ' — ' + symLabel + ' (' + label + '): ' + esc(p.name) + '</span>' +
+              '<span>' + symTag + ' <span class="tag ' + (p.ready ? "ready" : "") + '">' + badgeLabel + '</span></span></div>' +
+              '<div class="seat-actions">' +
+              (creator && norm(p.name) !== norm(username) ? '<button type="button" class="red" data-kick-user="' + esc(p.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">برگرداندن به ناظرها</button>' : '') +
+              (p.ready ? '<span style="font-size:10px;color:#f3e8ff">آمادهٔ بازی</span>' : '<span style="font-size:10px;color:#dcc7b8">در انتظار آماده‌شدن</span>') +
+              '</div></div>';
+          } else if(currentRoomIsAi && s === 1){
+            html += '<div class="' + cls + '">' +
+              '<div class="seat-top"><span>صندلی ' + fa(s + 1) + ' — ' + symLabel + ': خالی</span>' + symTag + ' <span class="tag bot">بات (هنگام شروع)</span></div>' +
+              '<div class="seat-actions"><span style="font-size:10px;color:#99f6e4">هنگام شروع بازی، هوش مصنوعی با سطح انتخابی جایگزین می‌شود</span></div></div>';
+          } else {
+            var canSit = s === 0 ? (currentRoomIsAi ? creator : true) : !currentRoomIsAi;
+            if(currentRoomIsAi && s === 1) canSit = false;
+            html += '<div class="' + cls + '">' +
+              '<div class="seat-top"><span>صندلی ' + fa(s + 1) + ' — ' + symLabel + ' (' + label + '): خالی</span>' + symTag + ' <span class="tag">خالی</span></div>' +
+              '<div class="seat-actions">' +
+              (canSit ? '<button type="button" onclick="window.pickSeat(' + s + ')">نشستن اینجا</button>' : '<span style="font-size:10px;color:#dcc7b8">' + (currentRoomIsAi && s === 1 ? 'مخصوص بات' : 'در انتظار بازیکن') + '</span>') +
+              '</div></div>';
+          }
+        }
+        grid.innerHTML = html;
+
+        byId("obsTitle").textContent = "ناظرها / تماشاچی‌ها (" + fa(observers.length) + ")";
+        renderMembersList(players, observers);
+
+        if(byId("obsList")){
+          byId("obsList").innerHTML = observers.length ? observers.map(function(o){
+            var isMe = norm(o.name) === norm(username);
+            return '<span class="obs-chip' + (isMe ? " me" : "") + '"><span>' + esc(o.name) + '</span><span class="tag obs">ناظر</span>' +
+              (creator && !isMe ? '<button type="button" class="red" style="padding:2px 6px;font-size:10px" data-kick-user="' + esc(o.name) + '" onclick="window.kickMember(this.getAttribute(\'data-kick-user\'))">اخراج</button>' : '') +
+              '</span>';
+          }).join("") : '<span style="color:#b89cc9">ناظری وارد نشده است.</span>';
+        }
+
+        var sel = byId("memberSelect");
+        var candidates = (roomMembers || []).filter(function(m){ return norm(m.name) !== norm(username); });
+        sel.innerHTML = candidates.length ? candidates.map(function(m){
+          return '<option value="' + esc(m.name) + '">' + esc(m.name) + (m.hostCode ? ' (میز #' + esc(m.hostCode) + ')' : '') + '</option>';
+        }).join("") : '<option value="">عضو دیگری در روم نیست</option>';
+
+        var totalHumans = players.filter(function(p){ return Number(p.seat) < 2; }).length;
+        var readyHumans = players.filter(function(p){ return Number(p.seat) < 2 && Boolean(p.ready); }).length;
+        var allReady = readyHumans === totalHumans && totalHumans > 0;
+        var filled = totalHumans >= 2;
+        var canStart;
+        if(currentRoomIsAi) canStart = creator && allReady;
+        else canStart = creator && allReady && filled;
+
+        var statusText = (amObserver ? "وضعیت شما: ناظر | " : "صندلی شما: " + (mySeat >= 0 ? (mySeat === 0 ? "۱ (X)" : "۲ (O)") : "-") + " | ") +
+          "ظرفیت: " + fa(totalHumans) + " از ۲ | آماده: " + fa(readyHumans) + " از " + fa(totalHumans) +
+          (currentRoomIsAi
+            ? (filled ? " | همهٔ صندلی‌ها پر است" : " | " + fa(2 - totalHumans) + " صندلی خالی هنگام شروع با بات پر می‌شود")
+            : (filled ? " | همهٔ صندلی‌ها پر است" : " | " + fa(2 - totalHumans) + " صندلی خالی (برای شروع باید بازیکن واقعی بنشیند)")) +
+          (canStart ? " | ✅ آمادهٔ شروع" : (creator ? (allReady && !filled && !currentRoomIsAi ? " | منتظر پر شدن صندلی‌ها" : " | منتظر آماده‌شدن بازیکنان") : " | فقط سازندهٔ میز می‌تواند شروع کند"));
+        byId("statusNote").textContent = statusText;
+
+        byId("startBtn").disabled = !canStart;
+        byId("startBtn").textContent = creator ? "شروع بازی" : "شروع بازی (فقط هاست)";
+      }
+
+      window.pickSeat = function(seat){ sendWs({ type: "SET_SEAT", roomId: roomId, hostCode: hostCode, seat: seat, name: username }); };
+      window.standUp = function(){ sendWs({ type: "STAND_UP", roomId: roomId, hostCode: hostCode, name: username }); };
+      window.kickMember = function(targetName){ if(targetName) sendWs({ type: "KICK_FROM_HOST", roomId: roomId, hostCode: hostCode, targetName: targetName, name: username }); };
+
+      function buildGameQuery(extra){
+        return "?name=" + encodeURIComponent(username) +
+          "&admin=" + (isAdmin ? "1" : "0") +
+          "&room=" + encodeURIComponent(roomId) +
+          "&host=" + encodeURIComponent(hostCode) +
+          "&game=msduel" +
+          (extra || "");
+      }
+
+      function goMsDuelPage(role, seat, mode){
+        leavingPage = true;
+        cleanupTimers();
+        var q = buildGameQuery("&role=" + encodeURIComponent(role) + "&seat=" + encodeURIComponent(seat) + "&mode=" + encodeURIComponent(mode) + "&live=1");
+        location.replace("/msduel.html" + q);
+      }
+
+      function otherHostPageFor(game){
+        if(game === "quiz") return "/host_quiz.html";
+        if(game === "hokm2") return "/host2.html";
+        if(game === "backgammon") return "/host_backgammon.html";
+        if(game === "ttt") return "/host_ttt.html";
+        if(game === "chess") return "/host_chess.html";
+        if(game === "minesweeper") return "/host_minesweeper.html";
+        if(game === "morris") return "/host_morris.html";
+        return "/host.html";
+      }
+
+      function connect(){
+        if(leavingPage) return;
+        clearTimeout(reconnectTimer);
+        ws = new WebSocket(WS_URL);
+        ws.onopen = function(){
+          byId("wsChip").className = "pill ok";
+          byId("wsChip").textContent = "● متصل";
+          if(roomId) sendWs({ type: "ENTER_ROOM", roomId: roomId, name: username, game: "msduel" });
+          if(hostCode) sendWs({ type: "JOIN_HOST", code: hostCode, name: username });
+        };
+        ws.onmessage = function(ev){
+          var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+          try{ if(window.__hostMod) window.__hostMod.onMessage(msg); }catch(e){}
+          if(!msg || !msg.type) return;
+          if(msg.type === "ROOM_STATE"){
+            if(roomId && msg.roomId && msg.roomId !== roomId) return;
+            roomMembers = msg.members || [];
+            currentRoomIsAi = Boolean(msg.isAiRoom || /\bAI\b/i.test(String(msg.roomId || "")) || /\bAI\b/i.test(String(msg.roomName || "")));
+            byId("roomChip").textContent = "روم: " + (msg.roomName || roomId);
+            if(currentRoomIsAi !== PAGE_IS_AI && !leavingPage){
+              var qs = "?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode) + "&game=msduel";
+              leavingPage = true;
+              cleanupTimers();
+              location.replace((PAGE_IS_AI ? "/host_msduel.html" : "/host_msduel_ai.html") + qs);
+              return;
+            }
+            var found = (msg.hosts || []).find(function(h){ return h.code === hostCode; });
+            if(found){
+              clearTimeout(hostMissingTimer);
+              currentHost = found;
+              byId("hostTitleChip").textContent = currentRoomIsAi ? "🤖 میز AI مین‌روب رقابتی" : "💣 میز مین‌روب رقابتی";
+              if(byId("hostCodeChip")){ byId("hostCodeChip").textContent = "کد میز: " + (found.code || ""); }
+              if(found.game && found.game !== "msduel" && !leavingPage){
+                leavingPage = true;
+                cleanupTimers();
+                location.replace(otherHostPageFor(String(found.game)) + "?room=" + encodeURIComponent(roomId) + "&host=" + encodeURIComponent(hostCode) + "&game=" + encodeURIComponent(String(found.game)));
+                return;
+              }
+              if(found.matchActive && !leavingPage){
+                var myPlayer = (found.players || []).find(function(p){ return norm(p.name) === norm(username); });
+                var role = myPlayer ? "player" : "observer";
+                var seat = myPlayer ? Number(myPlayer.seat != null ? myPlayer.seat : 0) : -1;
+                var mode = (currentRoomIsAi || found.isAiHost) ? "ai" : "pvp";
+                window.closeHostSettingsModal();
+                goMsDuelPage(role, seat, mode);
+                return;
+              }
+            } else if(!currentHost && hostCode){
+              clearTimeout(hostMissingTimer);
+              hostMissingTimer = setTimeout(function(){
+                if(!currentHost && !leavingPage){
+                  leavingPage = true;
+                  cleanupTimers();
+                  alert("این میز بسته شده یا در این روم وجود ندارد.");
+                  location.replace(lobbyUrl(roomId));
+                }
+              }, 8000);
+            }
+            renderSeats();
+          }
+          if(msg.type === "ROOM_CHAT" && msg.roomId === roomId) appendChat(msg.from, msg.text, msg.msgId);
+          if(msg.type === "MATCH_START"){
+            if(msg.hostCode && msg.hostCode !== hostCode) return;
+            if(msg.game && msg.game !== "msduel") return;
+            var role2 = msg.role === "observer" ? "observer" : "player";
+            var seat2 = Number(msg.seat != null ? msg.seat : 0);
+            var mode2 = (msg.aiRoom || msg.aiMode) ? "ai" : "pvp";
+            window.closeHostSettingsModal();
+            goMsDuelPage(role2, seat2, mode2);
+          }
+          if(msg.type === "KICKED_FROM_HOST"){
+            leavingPage = true;
+            cleanupTimers();
+            alert(msg.reason || "شما از میز اخراج شدید.");
+            location.replace(lobbyUrl(roomId));
+          }
+          if(msg.type === "ERROR" && msg.message) alert(msg.message);
+          try{ if(window.__hostMod) window.__hostMod.afterMessage(msg); }catch(e){}
+        };
+        ws.onclose = function(ev){
+          byId("wsChip").className = "pill";
+          byId("wsChip").textContent = "✕ قطع";
+          if(ev && ev.code === 4001){
+            leavingPage = true;
+            alert("نشست این حساب پایان یافته است؛ دوباره وارد شوید.");
+            location.replace("/login.html");
+            return;
+          }
+          if(!leavingPage) reconnectTimer = setTimeout(connect, 2500);
+        };
+      }
+
+      async function init(){
+        if(!token){ location.replace("/login.html"); return; }
+        if(!roomId || !hostCode){ location.replace("/?game=msduel"); return; }
+        PAGE_IS_AI = Boolean(window.__MSDUEL_HOST_AI__);
+        if(PAGE_IS_AI){
+          document.title = "aDvin — میز AI مین‌روب رقابتی";
+          byId("hostTitleChip").textContent = "🤖 میز AI مین‌روب رقابتی";
+          var box = byId("inviteBox");
+          if(box) box.querySelector('strong').textContent = "کد میز را با دوستانت به اشتراک بگذار (فقط شما بازی می‌کنید و بقیه تماشاچی‌اند)";
+          var invBtn = byId("invitePartnerBtn");
+          if(invBtn) invBtn.style.display = "none";
+        }
+        try{
+          var res = await fetch("/api/me", { headers: { Authorization: "Bearer " + token } });
+          if(res.ok){
+            var data = await res.json();
+            username = data.username || username;
+            isAdmin = Boolean(data.isAdmin);
+          }
+        }catch(e){}
+        connect();
+      }
+
+      byId("readyBtn").addEventListener("click", function(){
+        isReady = !isReady;
+        byId("readyBtn").textContent = isReady ? "آماده ✓" : "آماده‌ام";
+        sendWs({ type: "SET_READY", roomId: roomId, hostCode: hostCode, ready: isReady, name: username });
+      });
+      byId("startBtn").addEventListener("click", function(){
+        if(!isCreator()){ alert("فقط سازندهٔ میز می‌تواند بازی را شروع کند."); return; }
+        var players = ((currentHost && currentHost.players) || []).filter(function(p){ return Number(p.seat) < 2; });
+        var readyHumans = players.filter(function(p){ return Boolean(p.ready); }).length;
+        var allReady = players.length > 0 && readyHumans === players.length;
+        if(!allReady){
+          alert("همهٔ بازیکنان داخل میز باید ابتدا «آماده‌ام» را بزنند.");
+          return;
+        }
+        if(!currentRoomIsAi && players.length < 2){
+          alert("برای شروع در روم PvP باید هر دو صندلی با بازیکن واقعی پر شود؛ برای بازی با بات از روم AI استفاده کن.");
+          return;
+        }
+        var cfg = currentConfig();
+        window.closeHostSettingsModal();
+        sendWs({ type: "START_MATCH", roomId: roomId, hostCode: hostCode, name: username, forceNew: true, difficulty: cfg.difficulty, lives: cfg.lives, turnSec: cfg.turnSec, timeout: cfg.timeout, botDifficulty: cfg.botDifficulty });
+      });
+      ["msduelDifficulty","msduelLives","msduelTurnSec","msduelTimeout","msduelBotDifficulty"].forEach(function(id){
+        var el = byId(id);
+        if(el) el.addEventListener("change", function(){ sendConfig(); });
+      });
+      byId("invitePartnerBtn").addEventListener("click", function(){
+        var targetName = byId("memberSelect").value;
+        if(!targetName) return;
+        var _invPlayers = (currentHost && currentHost.players) || [];
+        var _invMe = _invPlayers.find(function(p){ return norm(p.name) === norm(username); });
+        if(!_invMe){ alert("ابتدا روی یکی از صندلی‌ها بنشینید، سپس دعوت را بفرستید."); return; }
+        sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: "دعوت به میز مین‌روب رقابتی: " + targetName + " بیا به میز مین‌روب رقابتی بپیوند" });
+        alert("دعوت در چت روم فرستاده شد؛ از " + targetName + " بخواه از لیست میزهای روم وارد میز مین‌روب رقابتی شود.");
+      });
+      byId("copyCodeBtn").addEventListener("click", function(){
+        if(navigator.clipboard && hostCode) navigator.clipboard.writeText(hostCode).catch(function(){});
+        alert("کد میز: " + hostCode);
+      });
+      byId("leaveHostBtn").addEventListener("click", function(){
+        leavingPage = true; cleanupTimers();
+        navigateAfterSend({ type: "LEAVE_HOST", roomId: roomId, hostCode: hostCode, name: username }, lobbyUrl(roomId));
+      });
+      byId("chatForm").addEventListener("submit", function(e){
+        e.preventDefault();
+        var txt = byId("chatInput").value.trim();
+        if(!txt) return;
+        sendWs({ type: "ROOM_CHAT", roomId: roomId, name: username, text: txt });
+        byId("chatInput").value = "";
+      });
+      window.addEventListener("beforeunload", function(){
+        leavingPage = true;
+        cleanupTimers();
+      });
+      init();
+    })();
+  </script>
+</body>
+</html>

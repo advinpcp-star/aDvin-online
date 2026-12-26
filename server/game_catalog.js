@@ -9,10 +9,42 @@ const GAME_MODE_BACKGAMMON = "backgammon";
 const GAME_MODE_TTT = "ttt";
 const GAME_MODE_MINESWEEPER = "minesweeper";
 const GAME_MODE_CHESS = "chess";
+const GAME_MODE_MORRIS = "morris";
+const GAME_MODE_MSDUEL = "msduel";
 
 function normalizeGameMode(value) {
   const raw = String(value || "").trim().toLowerCase();
   if (raw === GAME_MODE_HOKM2) return GAME_MODE_HOKM2;
+  if (
+    raw === GAME_MODE_MSDUEL ||
+    raw === "ms_duel" ||
+    raw === "ms-duel" ||
+    raw === "minesweeper_duel" ||
+    raw === "minesweeper-duel" ||
+    raw === "duel_minesweeper" ||
+    raw === "mineduel" ||
+    raw === "مین روب رقابتی" ||
+    raw === "مین‌روب رقابتی" ||
+    raw === "دوئل مین" ||
+    raw === "دوئل مین‌روب"
+  ) {
+    return GAME_MODE_MSDUEL;
+  }
+  if (
+    raw === GAME_MODE_MORRIS ||
+    raw === "morris_game" ||
+    raw === "morris-game" ||
+    raw === "nine_mens_morris" ||
+    raw === "three_mens_morris" ||
+    raw === "مهره برداری" ||
+    raw === "مهره‌برداری" ||
+    raw === "دوز مهره" ||
+    raw === "دوز مهره‌برداری" ||
+    raw === "دوز موریس" ||
+    raw === "موریس"
+  ) {
+    return GAME_MODE_MORRIS;
+  }
   if (
     raw === GAME_MODE_MINESWEEPER ||
     raw === "mine_sweeper" ||
@@ -100,6 +132,14 @@ function isChessText(text) {
   return /chess|shatranj|شطرنج/i.test(String(text || ""));
 }
 
+function isMorrisText(text) {
+  return /morris|موریس|مهره[\s_-]*برداری|مهره‌برداری|سه\s*مهره/i.test(String(text || ""));
+}
+
+function isMsDuelText(text) {
+  return /msduel|ms[\s_-]*duel|minesweeper[\s_-]*duel|duel[\s_-]*minesweeper|مین‌?[\s_-]*روب[\s_-]*رقابتی|دوئل\s*مین/i.test(String(text || ""));
+}
+
 // Minesweeper room sub-modes: "2p" (PvP duo) · "ffa4" (4P free-for-all) · "team2v2" (4P teams).
 const MINESWEEPER_MODES = ["2p", "ffa4", "team2v2"];
 
@@ -133,7 +173,11 @@ function inferGameModeForRoom(room) {
   if (explicit === GAME_MODE_TTT) return GAME_MODE_TTT;
   if (explicit === GAME_MODE_MINESWEEPER) return GAME_MODE_MINESWEEPER;
   if (explicit === GAME_MODE_CHESS) return GAME_MODE_CHESS;
+  if (explicit === GAME_MODE_MORRIS) return GAME_MODE_MORRIS;
+  if (explicit === GAME_MODE_MSDUEL) return GAME_MODE_MSDUEL;
   const label = `${room.id || ""} ${room.name || ""}`;
+  if (isMsDuelText(label)) return GAME_MODE_MSDUEL;
+  if (isMorrisText(label)) return GAME_MODE_MORRIS;
   if (isChessText(label)) return GAME_MODE_CHESS;
   if (isMinesweeperText(label)) return GAME_MODE_MINESWEEPER;
   if (isQuizText(label)) return GAME_MODE_QUIZ;
@@ -338,6 +382,49 @@ const CHESS_ROOMS = [
   { id: "Canada Chess AI 01", name: "Canada Chess AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
 ];
 
+// Placement & Removal Tic-Tac-Toe (Morris) rooms: dedicated 2-player PvP and AI
+// rooms per country (PvP and AI rooms never mix).
+const MORRIS_ROOMS = [
+  { id: "Iran Morris Room 01", name: "Iran Morris Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Morris Room 02", name: "Iran Morris Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Morris AI 01", name: "Iran Morris AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UAE Morris Room 01", name: "UAE Morris Room 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UAE Morris AI 01", name: "UAE Morris AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Japan Morris Room 01", name: "Japan Morris Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Japan Morris AI 01", name: "Japan Morris AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Germany Morris Room 01", name: "Germany Morris Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Germany Morris AI 01", name: "Germany Morris AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "France Morris Room 01", name: "France Morris Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "France Morris AI 01", name: "France Morris AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UK Morris Room 01", name: "UK Morris Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UK Morris AI 01", name: "UK Morris AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "USA Morris Room 01", name: "USA Morris Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "USA Morris AI 01", name: "USA Morris AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Canada Morris Room 01", name: "Canada Morris Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Canada Morris AI 01", name: "Canada Morris AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+];
+
+// Competitive Minesweeper Duel rooms: dedicated 2-player PvP and AI rooms per country.
+const MSDUEL_ROOMS = [
+  { id: "Iran Minesweeper Duel Room 01", name: "Iran Minesweeper Duel Room 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Minesweeper Duel Room 02", name: "Iran Minesweeper Duel Room 02", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Iran Minesweeper Duel AI 01", name: "Iran Minesweeper Duel AI 01", continent: "Asia", subregion: "Middle East", country: "Iran", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UAE Minesweeper Duel Room 01", name: "UAE Minesweeper Duel Room 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UAE Minesweeper Duel AI 01", name: "UAE Minesweeper Duel AI 01", continent: "Asia", subregion: "Middle East", country: "UAE", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Japan Minesweeper Duel Room 01", name: "Japan Minesweeper Duel Room 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Japan Minesweeper Duel AI 01", name: "Japan Minesweeper Duel AI 01", continent: "Asia", subregion: "East Asia", country: "Japan", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Germany Minesweeper Duel Room 01", name: "Germany Minesweeper Duel Room 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Germany Minesweeper Duel AI 01", name: "Germany Minesweeper Duel AI 01", continent: "Europe", subregion: "Central & West", country: "Germany", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "France Minesweeper Duel Room 01", name: "France Minesweeper Duel Room 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "France Minesweeper Duel AI 01", name: "France Minesweeper Duel AI 01", continent: "Europe", subregion: "Central & West", country: "France", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "UK Minesweeper Duel Room 01", name: "UK Minesweeper Duel Room 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "UK Minesweeper Duel AI 01", name: "UK Minesweeper Duel AI 01", continent: "Europe", subregion: "Central & West", country: "UK", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "USA Minesweeper Duel Room 01", name: "USA Minesweeper Duel Room 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "USA Minesweeper Duel AI 01", name: "USA Minesweeper Duel AI 01", continent: "Americas", subregion: "North America", country: "USA", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+  { id: "Canada Minesweeper Duel Room 01", name: "Canada Minesweeper Duel Room 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 12, minLevel: 1, isAiRoom: false },
+  { id: "Canada Minesweeper Duel AI 01", name: "Canada Minesweeper Duel AI 01", continent: "Americas", subregion: "North America", country: "Canada", maxPlayers: 48, minLevel: 1, isAiRoom: true },
+];
+
 // Minesweeper rooms: per country, dedicated rooms per sub-mode (2P PvP, 4P FFA,
 // 2v2 Team) plus matching AI rooms — PvP and AI rooms never mix.
 const MINESWEEPER_COUNTRY_DEFS = [
@@ -385,6 +472,8 @@ function buildDefaultRooms() {
     ...TTT_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_TTT })),
     ...CHESS_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_CHESS })),
     ...MINESWEEPER_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MINESWEEPER })),
+    ...MORRIS_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MORRIS })),
+    ...MSDUEL_ROOMS.map((r) => ({ ...r, gameMode: GAME_MODE_MSDUEL })),
   ];
 }
 
@@ -401,6 +490,8 @@ function buildDefaultRegionTrees() {
     ttt: buildDefaultRegionTree(),
     chess: buildDefaultRegionTree(),
     minesweeper: buildDefaultRegionTree(),
+    morris: buildDefaultRegionTree(),
+    msduel: buildDefaultRegionTree(),
   };
 }
 
@@ -412,6 +503,8 @@ module.exports = {
   GAME_MODE_TTT,
   GAME_MODE_MINESWEEPER,
   GAME_MODE_CHESS,
+  GAME_MODE_MORRIS,
+  GAME_MODE_MSDUEL,
   normalizeGameMode,
   isHokm2Text,
   isQuizText,
@@ -419,6 +512,8 @@ module.exports = {
   isTttText,
   isMinesweeperText,
   isChessText,
+  isMorrisText,
+  isMsDuelText,
   MINESWEEPER_MODES,
   normalizeMinesweeperMode,
   inferMinesweeperMode,
@@ -435,4 +530,6 @@ module.exports = {
   TTT_ROOMS,
   CHESS_ROOMS,
   MINESWEEPER_ROOMS,
+  MORRIS_ROOMS,
+  MSDUEL_ROOMS,
 };

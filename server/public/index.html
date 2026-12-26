@@ -443,7 +443,7 @@
 
   <div class="shell">
     <aside class="games-pane">
-      <div class="pane-cap"><span>بازی‌ها</span><span>7</span></div>
+      <div class="pane-cap"><span>بازی‌ها</span><span>9</span></div>
       <div class="games-list">
         <div class="game-item active" data-game="hokm" onclick="window.selectGame('hokm')">
           <div class="game-thumb">♠</div>
@@ -492,6 +492,20 @@
           <div>
             <div style="font-size:12px;font-weight:900;color:var(--gold-soft)">شطرنج</div>
             <div style="font-size:10px;color:#b9d4f8">Chess Online</div>
+          </div>
+        </div>
+        <div class="game-item" data-game="morris" onclick="window.selectGame('morris')">
+          <div class="game-thumb">🟤</div>
+          <div>
+            <div style="font-size:12px;font-weight:900;color:var(--gold-soft)">دوز مهره‌برداری</div>
+            <div style="font-size:10px;color:#b9d4f8">Morris Tic-Tac-Toe</div>
+          </div>
+        </div>
+        <div class="game-item" data-game="msduel" onclick="window.selectGame('msduel')">
+          <div class="game-thumb">💣</div>
+          <div>
+            <div style="font-size:12px;font-weight:900;color:var(--gold-soft)">مین‌روب رقابتی</div>
+            <div style="font-size:10px;color:#b9d4f8">Minesweeper Duel</div>
           </div>
         </div>
       </div>
@@ -676,6 +690,8 @@
             <option value="ttt">دوز (Tic-Tac-Toe)</option>
             <option value="minesweeper">مین‌روب (Minesweeper)</option>
             <option value="chess">شطرنج (Chess)</option>
+            <option value="morris">دوز مهره‌برداری (Morris)</option>
+            <option value="msduel">مین‌روب رقابتی (Minesweeper Duel)</option>
             <option value="all">همه بازی‌ها</option>
           </select>
           <select id="ladderSortSelect">
@@ -805,7 +821,7 @@
         }
       ];
       // Each game mode has its own country tree (server sends them as regionTrees).
-      var REGION_TREES = { hokm: REGION_TREE, hokm2: REGION_TREE, quiz: QUIZ_REGION_TREE, backgammon: REGION_TREE, ttt: REGION_TREE, minesweeper: REGION_TREE, chess: REGION_TREE };
+      var REGION_TREES = { hokm: REGION_TREE, hokm2: REGION_TREE, quiz: QUIZ_REGION_TREE, backgammon: REGION_TREE, ttt: REGION_TREE, minesweeper: REGION_TREE, chess: REGION_TREE, morris: REGION_TREE, msduel: REGION_TREE };
       function currentRegionTree(){
         var t = REGION_TREES[selectedGame];
         return Array.isArray(t) && t.length ? t : REGION_TREE;
@@ -847,7 +863,9 @@
       var myLadderPointsTtt = Number(localStorage.getItem("advin_ladder_pts_ttt") || 0) || 0;
       var myLadderPointsMinesweeper = Number(localStorage.getItem("advin_ladder_pts_minesweeper") || 0) || 0;
       var myLadderPointsChess = Number(localStorage.getItem("advin_ladder_pts_chess") || 0) || 0;
-      var myLadders = { hokm: myLadderPoints, hokm2: myLadderPointsHokm2, quiz: myLadderPointsQuiz, backgammon: myLadderPointsBackgammon, ttt: myLadderPointsTtt, minesweeper: myLadderPointsMinesweeper, chess: myLadderPointsChess };
+      var myLadderPointsMorris = Number(localStorage.getItem("advin_ladder_pts_morris") || 0) || 0;
+      var myLadderPointsMsDuel = Number(localStorage.getItem("advin_ladder_pts_msduel") || 0) || 0;
+      var myLadders = { hokm: myLadderPoints, hokm2: myLadderPointsHokm2, quiz: myLadderPointsQuiz, backgammon: myLadderPointsBackgammon, ttt: myLadderPointsTtt, minesweeper: myLadderPointsMinesweeper, chess: myLadderPointsChess, morris: myLadderPointsMorris, msduel: myLadderPointsMsDuel };
       var currentRoomName = "لیست روم‌ها";
       var currentPingText = "-- ms";
       var isAdmin = false, currentRoomId = null, currentRoomCap = 12, currentRoomMinLevel = 1, currentIsAiRoom = false;
@@ -870,7 +888,9 @@
       function byId(id){ return document.getElementById(id); }
       function normalizeLobbyGame(g){
         var v = String(g || "").trim().toLowerCase();
-        if(v === "hokm2" || v === "quiz" || v === "backgammon" || v === "ttt" || v === "minesweeper" || v === "chess") return v;
+        if(v === "hokm2" || v === "quiz" || v === "backgammon" || v === "ttt" || v === "minesweeper" || v === "chess" || v === "morris" || v === "msduel") return v;
+        if(/morris|moris|مهره[-_\s]?برداری|مهره‌برداری/i.test(v)) return "morris";
+        if(/msduel|ms[-_]?duel|minesweeper[-_\s]?duel|mineduel|مین[‌\s-]?روب\s*رقابتی|دوئل\s*مین/i.test(v)) return "msduel";
         if(/chess|chessboard|shatranj|شطرنج/i.test(v)) return "chess";
         if(/backgammon|takhteh|takhteh[-_ ]?nard|\bnard\b|تخته\s*نرد|تخته‌نرد|نرد/i.test(v)) return "backgammon";
         if(/ttt|tic[-_\s]?tac[-_\s]?toe|tictactoe|x[_\s-]?o|دوز/i.test(v)) return "ttt";
@@ -951,9 +971,11 @@
       function roomGameMode(r){
         if(!r) return "hokm";
         var gm = String(r.gameMode || "").trim().toLowerCase();
-        if(gm === "hokm2" || gm === "hokm" || gm === "quiz" || gm === "backgammon" || gm === "ttt" || gm === "minesweeper" || gm === "chess") return gm;
+        if(gm === "hokm2" || gm === "hokm" || gm === "quiz" || gm === "backgammon" || gm === "ttt" || gm === "minesweeper" || gm === "chess" || gm === "morris" || gm === "msduel") return gm;
         var txt = String(r.id || "") + " " + String(r.name || "");
         if(/chess|chessboard|shatranj|شطرنج/i.test(txt)) return "chess";
+        if(/morris|moris|مهره[-_\s]?برداری|مهره‌برداری/i.test(txt)) return "morris";
+        if(/msduel|ms[-_]?duel|minesweeper[-_\s]?duel|mineduel|مین[‌\s-]?روب\s*رقابتی|دوئل\s*مین/i.test(txt)) return "msduel";
         if(/minesweeper|mine[-_\s]?sweeper|مین[‌\s-]?(روب|یاب)/i.test(txt)) return "minesweeper";
         if(/quiz|کوییز|کوئیز/i.test(txt)) return "quiz";
         if(/ttt|tic[-_\s]?tac[-_\s]?toe|tictactoe|\bdoz\b|دوز/i.test(txt)) return "ttt";
@@ -963,7 +985,7 @@
 
       function activeLadderMode(){
         var m = currentRoomId ? (currentRoomGameMode || selectedGame) : selectedGame;
-        return m === "hokm2" ? "hokm2" : (m === "quiz" ? "quiz" : (m === "backgammon" ? "backgammon" : (m === "ttt" ? "ttt" : (m === "minesweeper" ? "minesweeper" : (m === "chess" ? "chess" : "hokm")))));
+        return m === "hokm2" ? "hokm2" : (m === "quiz" ? "quiz" : (m === "backgammon" ? "backgammon" : (m === "ttt" ? "ttt" : (m === "minesweeper" ? "minesweeper" : (m === "chess" ? "chess" : (m === "morris" ? "morris" : (m === "msduel" ? "msduel" : "hokm")))))));
       }
       function ladderModeTitle(mode){
         if(mode === "quiz") return "ادوین کوییز (Advin Quiz)";
@@ -971,6 +993,8 @@
         if(mode === "ttt") return "دوز (Tic-Tac-Toe)";
         if(mode === "minesweeper") return "مین‌روب (Minesweeper)";
         if(mode === "chess") return "شطرنج (Chess)";
+        if(mode === "morris") return "دوز مهره‌برداری (Morris)";
+        if(mode === "msduel") return "مین‌روب رقابتی (Minesweeper Duel)";
         return mode === "hokm2" ? "حکم دو نفره (Hokm 2 Players)" : "حکم ۴ نفره (Hokm 4P)";
       }
       function syncMyLaddersFromProfile(data){
@@ -983,6 +1007,8 @@
         var tt = byGame && byGame.ttt != null ? Number(byGame.ttt) : Number(data.ladderPointsTtt);
         var ms = byGame && byGame.minesweeper != null ? Number(byGame.minesweeper) : Number(data.ladderPointsMinesweeper);
         var ch = byGame && byGame.chess != null ? Number(byGame.chess) : Number(data.ladderPointsChess);
+        var mr = byGame && byGame.morris != null ? Number(byGame.morris) : Number(data.ladderPointsMorris);
+        var md = byGame && byGame.msduel != null ? Number(byGame.msduel) : Number(data.ladderPointsMsDuel);
         if(data.ladderPoints != null || (byGame && byGame.hokm != null)){ if(isFinite(h)) myLadders.hokm = h; }
         if(data.ladderPointsHokm2 != null || (byGame && byGame.hokm2 != null)){ if(isFinite(h2)) myLadders.hokm2 = h2; }
         if(data.ladderPointsQuiz != null || (byGame && byGame.quiz != null)){ if(isFinite(q)) myLadders.quiz = q; }
@@ -990,6 +1016,8 @@
         if(data.ladderPointsTtt != null || (byGame && byGame.ttt != null)){ if(isFinite(tt)) myLadders.ttt = tt; }
         if(data.ladderPointsMinesweeper != null || (byGame && byGame.minesweeper != null)){ if(isFinite(ms)) myLadders.minesweeper = ms; }
         if(data.ladderPointsChess != null || (byGame && byGame.chess != null)){ if(isFinite(ch)) myLadders.chess = ch; }
+        if(data.ladderPointsMorris != null || (byGame && byGame.morris != null)){ if(isFinite(mr)) myLadders.morris = mr; }
+        if(data.ladderPointsMsDuel != null || (byGame && byGame.msduel != null)){ if(isFinite(md)) myLadders.msduel = md; }
         myLadderPoints = myLadders.hokm;
         myLadderPointsHokm2 = myLadders.hokm2;
         myLadderPointsQuiz = myLadders.quiz;
@@ -997,6 +1025,8 @@
         myLadderPointsTtt = myLadders.ttt;
         myLadderPointsMinesweeper = myLadders.minesweeper;
         myLadderPointsChess = myLadders.chess;
+        myLadderPointsMorris = myLadders.morris;
+        myLadderPointsMsDuel = myLadders.msduel;
         localStorage.setItem("advin_ladder_pts", String(myLadderPoints));
         localStorage.setItem("advin_ladder_pts_hokm2", String(myLadderPointsHokm2));
         localStorage.setItem("advin_ladder_pts_quiz", String(myLadderPointsQuiz));
@@ -1004,15 +1034,17 @@
         localStorage.setItem("advin_ladder_pts_ttt", String(myLadderPointsTtt));
         localStorage.setItem("advin_ladder_pts_minesweeper", String(myLadderPointsMinesweeper));
         localStorage.setItem("advin_ladder_pts_chess", String(myLadderPointsChess));
+        localStorage.setItem("advin_ladder_pts_morris", String(myLadderPointsMorris));
+        localStorage.setItem("advin_ladder_pts_msduel", String(myLadderPointsMsDuel));
       }
       function memberLadderPoints(member, mode){
-        var m = mode === "hokm2" ? "hokm2" : (mode === "quiz" ? "quiz" : (mode === "backgammon" ? "backgammon" : (mode === "ttt" ? "ttt" : (mode === "minesweeper" ? "minesweeper" : (mode === "chess" ? "chess" : "hokm")))));
+        var m = mode === "hokm2" ? "hokm2" : (mode === "quiz" ? "quiz" : (mode === "backgammon" ? "backgammon" : (mode === "ttt" ? "ttt" : (mode === "minesweeper" ? "minesweeper" : (mode === "chess" ? "chess" : (mode === "morris" ? "morris" : (mode === "msduel" ? "msduel" : "hokm")))))));
         if(member){
           if(member.ladders && typeof member.ladders === "object" && member.ladders[m] != null){
             var v = Number(member.ladders[m]);
             if(isFinite(v)) return v;
           }
-          var direct = m === "hokm2" ? member.ladderPointsHokm2 : (m === "quiz" ? member.ladderPointsQuiz : (m === "backgammon" ? member.ladderPointsBackgammon : (m === "ttt" ? member.ladderPointsTtt : (m === "minesweeper" ? member.ladderPointsMinesweeper : (m === "chess" ? member.ladderPointsChess : member.ladderPoints)))));
+          var direct = m === "hokm2" ? member.ladderPointsHokm2 : (m === "quiz" ? member.ladderPointsQuiz : (m === "backgammon" ? member.ladderPointsBackgammon : (m === "ttt" ? member.ladderPointsTtt : (m === "minesweeper" ? member.ladderPointsMinesweeper : (m === "chess" ? member.ladderPointsChess : (m === "morris" ? member.ladderPointsMorris : (m === "msduel" ? member.ladderPointsMsDuel : member.ladderPoints)))))));
           if(direct != null){
             var d = Number(direct);
             if(isFinite(d)) return d;
@@ -1031,7 +1063,7 @@
         if(titleInput){
           titleInput.placeholder = selectedGame === "quiz"
             ? "نام میز (مثلاً: میز ادوین کوییز)"
-            : (selectedGame === "hokm2" ? "نام میز (مثلاً: میز حکم دو نفره)" : (selectedGame === "backgammon" ? "نام میز (مثلاً: میز تخته نرد)" : (selectedGame === "ttt" ? "نام میز (مثلاً: میز دوز)" : (selectedGame === "minesweeper" ? "نام میز (مثلاً: میز مین‌روب)" : (selectedGame === "chess" ? "نام میز (مثلاً: میز شطرنج)" : "نام هاست (مثلاً: میز حکم ۱)")))));
+            : (selectedGame === "hokm2" ? "نام میز (مثلاً: میز حکم دو نفره)" : (selectedGame === "backgammon" ? "نام میز (مثلاً: میز تخته نرد)" : (selectedGame === "ttt" ? "نام میز (مثلاً: میز دوز)" : (selectedGame === "minesweeper" ? "نام میز (مثلاً: میز مین‌روب)" : (selectedGame === "chess" ? "نام میز (مثلاً: میز شطرنج)" : (selectedGame === "morris" ? "نام میز (مثلاً: میز دوز مهره‌برداری)" : (selectedGame === "msduel" ? "نام میز (مثلاً: میز مین‌روب رقابتی)" : "نام هاست (مثلاً: میز حکم ۱)")))))));
         }
         if(capSelect){
           if(selectedGame === "quiz"){
@@ -1046,8 +1078,8 @@
               capSelect.innerHTML = '<option value="4">۴ نفره (حکم)</option><option value="2">۲ نفره</option>';
               capSelect.setAttribute("data-mode", "hokm");
             }
-            capSelect.disabled = selectedGame === "hokm2" || selectedGame === "backgammon" || selectedGame === "ttt" || selectedGame === "minesweeper" || selectedGame === "chess";
-            capSelect.value = (selectedGame === "hokm2" || selectedGame === "backgammon" || selectedGame === "ttt" || selectedGame === "minesweeper" || selectedGame === "chess") ? "2" : "4";
+            capSelect.disabled = selectedGame === "hokm2" || selectedGame === "backgammon" || selectedGame === "ttt" || selectedGame === "minesweeper" || selectedGame === "chess" || selectedGame === "morris" || selectedGame === "msduel";
+            capSelect.value = (selectedGame === "hokm2" || selectedGame === "backgammon" || selectedGame === "ttt" || selectedGame === "minesweeper" || selectedGame === "chess" || selectedGame === "morris" || selectedGame === "msduel") ? "2" : "4";
           }
         }
         var roomsTab = byId("rpTabRooms");
@@ -1057,7 +1089,7 @@
 
       function aiRoomSeatCount(game, msMode){
         var g = normalizeLobbyGame(game);
-        if(g === "hokm2" || g === "backgammon" || g === "ttt" || g === "chess") return 2;
+        if(g === "hokm2" || g === "backgammon" || g === "ttt" || g === "chess" || g === "morris" || g === "msduel") return 2;
         if(g === "minesweeper") return (msMode === "ffa4" || msMode === "team2v2") ? 4 : 2;
         return 4;
       }
@@ -1077,6 +1109,8 @@
         var isTtt = selectedGame === "ttt";
         var isMs = selectedGame === "minesweeper";
         var isChess = selectedGame === "chess";
+        var isMorris = selectedGame === "morris";
+        var isMsDuel = selectedGame === "msduel";
         var title = byId("aiRoomTitle");
         var hint = byId("aiRoomHint");
         var botsSel = byId("aiBotsSelect");
@@ -1123,7 +1157,15 @@
           if(title) title.textContent = "روم اختصاصی بازی شطرنج (Chess) با هوش مصنوعی این کشور";
           if(hint) hint.textContent = "شطرنج دو نفره است و فقط ۱ بات دارد (۲ منهای ۱)؛ با زدن دکمه، میز AI شطرنج ساخته می‌شود و مستقیم وارد میز می‌شوی؛ مهره‌های تو سفید و بات سیاه است و در بازی با بات لدر و تجربه تغییری نمی‌کند.";
         }
-        if(startBtn) startBtn.textContent = isBg ? "ساخت میز AI تخته نرد و ورود به میز" : (isTtt ? "ساخت میز AI دوز و ورود به میز" : (isChess ? "ساخت میز AI شطرنج و ورود به میز" : (isMs ? "ساخت میز AI مین‌روب و ورود به میز" : (is2p ? "ساخت میز AI حکم دو نفره و ورود به میز" : "ساخت میز AI و ورود به هاست"))));
+        if(isMorris){
+          if(title) title.textContent = "روم اختصاصی بازی دوز مهره‌برداری (Morris) با هوش مصنوعی این کشور";
+          if(hint) hint.textContent = "دوز مهره‌برداری دو نفره است و فقط ۱ بات دارد (۲ منهای ۱)؛ با زدن دکمه، میز AI دوز مهره‌برداری ساخته می‌شود و مستقیم وارد میز می‌شوی؛ یک بات حریف روبه‌روی تو می‌نشیند و لدر و تجربه تغییری نمی‌کند.";
+        }
+        if(isMsDuel){
+          if(title) title.textContent = "روم اختصاصی بازی مین‌روب رقابتی (Minesweeper Duel) با هوش مصنوعی این کشور";
+          if(hint) hint.textContent = "مین‌روب رقابتی دو نفره است و فقط ۱ بات دارد (۲ منهای ۱)؛ با زدن دکمه، میز AI مین‌روب رقابتی ساخته می‌شود و مستقیم وارد میز می‌شوی؛ برد رقابتی روی تختهٔ مشترک است و در بازی با بات لدر و تجربه تغییری نمی‌کند.";
+        }
+        if(startBtn) startBtn.textContent = isBg ? "ساخت میز AI تخته نرد و ورود به میز" : (isTtt ? "ساخت میز AI دوز و ورود به میز" : (isChess ? "ساخت میز AI شطرنج و ورود به میز" : (isMs ? "ساخت میز AI مین‌روب و ورود به میز" : (isMorris ? "ساخت میز AI دوز مهره‌برداری و ورود به میز" : (isMsDuel ? "ساخت میز AI مین‌روب رقابتی و ورود به میز" : (is2p ? "ساخت میز AI حکم دو نفره و ورود به میز" : "ساخت میز AI و ورود به هاست"))))));
       }
 
       function applyGameSelection(nextGame){
@@ -1307,7 +1349,7 @@
                 ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های تخته نرد (عادی و AI) آن نمایش داده شوند."
                 : (selectedGame === "quiz"
                   ? "قاره و منطقه را باز کن و روی Global کلیک کن تا روم‌های جهانی کوییز نمایش داده شوند."
-                  : (selectedGame === "chess" ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های شطرنج (عادی و AI) آن نمایش داده شوند." : "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.")))))) +
+                  : (selectedGame === "chess" ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های شطرنج (عادی و AI) آن نمایش داده شوند." : (selectedGame === "morris" ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های دوز مهره‌برداری (عادی و AI) آن نمایش داده شوند." : (selectedGame === "msduel" ? "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های مین‌روب رقابتی (عادی و AI) آن نمایش داده شوند." : "قاره و منطقه را باز کن و روی یک کشور (مثل Iran) کلیک کن تا روم‌های عادی و AI آن نمایش داده شوند.")))))))) +
             '</td></tr>';
           return;
         }
@@ -1319,7 +1361,7 @@
         if(!rows.length){
           var emptyRoomTxt = selectedGame === "quiz"
             ? "برای این منطقه هنوز روم ادوین کوییز ثبت نشده است."
-            : (selectedGame === "hokm2" ? "برای این کشور هنوز روم حکم دو نفره ثبت نشده." : (selectedGame === "backgammon" ? "برای این کشور هنوز روم تخته نرد ثبت نشده." : (selectedGame === "ttt" ? "برای این کشور هنوز روم دوز ثبت نشده." : (selectedGame === "minesweeper" ? "برای این کشور هنوز روم مین‌روب ثبت نشده." : (selectedGame === "chess" ? "برای این کشور هنوز روم شطرنج ثبت نشده." : "برای این کشور هنوز رومی ثبت نشده.")))));
+            : (selectedGame === "hokm2" ? "برای این کشور هنوز روم حکم دو نفره ثبت نشده." : (selectedGame === "backgammon" ? "برای این کشور هنوز روم تخته نرد ثبت نشده." : (selectedGame === "ttt" ? "برای این کشور هنوز روم دوز ثبت نشده." : (selectedGame === "minesweeper" ? "برای این کشور هنوز روم مین‌روب ثبت نشده." : (selectedGame === "chess" ? "برای این کشور هنوز روم شطرنج ثبت نشده." : (selectedGame === "morris" ? "برای این کشور هنوز روم دوز مهره‌برداری ثبت نشده." : (selectedGame === "msduel" ? "برای این کشور هنوز روم مین‌روب رقابتی ثبت نشده." : "برای این کشور هنوز رومی ثبت نشده.")))))));
           byId("roomsTbody").innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">' + emptyRoomTxt + '</td></tr>';
           return;
         }
@@ -1329,7 +1371,7 @@
           var lvlOk = isAdmin || myLevel >= reqLvl;
           var full = r.count >= r.maxPlayers;
           var canEnter = !full && lvlOk;
-          var modeBadge = roomGameMode(r) === "hokm2" ? '<span class="ai-pill">🃏 ۲ نفره</span>' : (roomGameMode(r) === "quiz" ? '<span class="ai-pill">🎯 کوییز</span>' : (roomGameMode(r) === "backgammon" ? '<span class="ai-pill">🎲 تخته نرد</span>' : (roomGameMode(r) === "ttt" ? '<span class="ai-pill">⭕ دوز</span>' : (roomGameMode(r) === "minesweeper" ? ('<span class="ai-pill">💣 مین‌روب ' + (r.msMode === "team2v2" ? "تیمی" : (r.msMode === "ffa4" ? "۴ نفره" : "۲ نفره")) + '</span>') : (roomGameMode(r) === "chess" ? '<span class="ai-pill">♞ شطرنج</span>' : '')))));
+          var modeBadge = roomGameMode(r) === "hokm2" ? '<span class="ai-pill">🃏 ۲ نفره</span>' : (roomGameMode(r) === "quiz" ? '<span class="ai-pill">🎯 کوییز</span>' : (roomGameMode(r) === "backgammon" ? '<span class="ai-pill">🎲 تخته نرد</span>' : (roomGameMode(r) === "ttt" ? '<span class="ai-pill">⭕ دوز</span>' : (roomGameMode(r) === "minesweeper" ? ('<span class="ai-pill">💣 مین‌روب ' + (r.msMode === "team2v2" ? "تیمی" : (r.msMode === "ffa4" ? "۴ نفره" : "۲ نفره")) + '</span>') : (roomGameMode(r) === "chess" ? '<span class="ai-pill">♞ شطرنج</span>' : (roomGameMode(r) === "morris" ? '<span class="ai-pill">🟤 دوز مهره‌برداری</span>' : (roomGameMode(r) === "msduel" ? '<span class="ai-pill">💣 مین‌روب رقابتی</span>' : '')))))));
           var badge = r.isAiRoom ? '<span class="ai-pill">✦ AI</span>' : '';
           var lockBadge = r.locked ? '<span class="lock-pill">🔒 قفل</span>' : '';
           var lvlClass = reqLvl >= 2 ? "lvl-pill vip" : "lvl-pill";
@@ -1437,7 +1479,7 @@
           return;
         }
         var mode = activeLadderMode();
-        var modePtsLabel = mode === "hokm2" ? "لدر ۲ نفره: " : (mode === "quiz" ? "لدر کوییز: " : (mode === "backgammon" ? "لدر تخته نرد: " : (mode === "ttt" ? "لدر دوز: " : (mode === "minesweeper" ? "لدر مین‌روب: " : (mode === "chess" ? "لدر شطرنج: " : "لدر ۴ نفره: ")))));
+        var modePtsLabel = mode === "hokm2" ? "لدر ۲ نفره: " : (mode === "quiz" ? "لدر کوییز: " : (mode === "backgammon" ? "لدر تخته نرد: " : (mode === "ttt" ? "لدر دوز: " : (mode === "minesweeper" ? "لدر مین‌روب: " : (mode === "chess" ? "لدر شطرنج: " : (mode === "morris" ? "لدر دوز مهره‌برداری: " : (mode === "msduel" ? "لدر مین‌روب رقابتی: " : "لدر ۴ نفره: ")))))));
         box.innerHTML = list.map(function(m, idx){
           var st = m.hostCode ? ("میز #" + m.hostCode) : (m.connected === false ? "آفلاین" : "آنلاین");
           var pts = memberLadderPoints(m, mode);
@@ -1485,7 +1527,7 @@
           xpPct: myXpPct,
           onlinePoints: myOnlinePoints,
           ladderPoints: memberLadderPoints(meMember, activeMode),
-          ladderLabel: activeMode === "hokm2" ? "امتیاز لدر حکم دو نفره:" : (activeMode === "quiz" ? "امتیاز لدر ادوین کوییز:" : (activeMode === "backgammon" ? "امتیاز لدر تخته نرد:" : (activeMode === "ttt" ? "امتیاز لدر دوز:" : (activeMode === "minesweeper" ? "امتیاز لدر مین‌روب:" : (activeMode === "chess" ? "امتیاز لدر شطرنج:" : "امتیاز لدر حکم ۴ نفره:"))))),
+          ladderLabel: activeMode === "hokm2" ? "امتیاز لدر حکم دو نفره:" : (activeMode === "quiz" ? "امتیاز لدر ادوین کوییز:" : (activeMode === "backgammon" ? "امتیاز لدر تخته نرد:" : (activeMode === "ttt" ? "امتیاز لدر دوز:" : (activeMode === "minesweeper" ? "امتیاز لدر مین‌روب:" : (activeMode === "chess" ? "امتیاز لدر شطرنج:" : (activeMode === "morris" ? "امتیاز لدر دوز مهره‌برداری:" : (activeMode === "msduel" ? "امتیاز لدر مین‌روب رقابتی:" : "امتیاز لدر حکم ۴ نفره:"))))))),
           isAdmin: isAdmin,
           status: meMember && meMember.hostCode ? ("هاست #" + meMember.hostCode) : "آنلاین",
           connected: meMember ? meMember.connected !== false : true
@@ -1507,13 +1549,15 @@
           var isTtt = String(h.game || "").toLowerCase() === "ttt";
           var isMs = String(h.game || "").toLowerCase() === "minesweeper";
           var isChess = String(h.game || "").toLowerCase() === "chess";
+          var isMorris = String(h.game || "").toLowerCase() === "morris";
+          var isMsDuel = String(h.game || "").toLowerCase() === "msduel";
           var msSeats = h.msMode === "ffa4" || h.msMode === "team2v2" ? 4 : 2;
           var botCount = Number(h.botCount || 0);
-          var capFallback = isMs ? msSeats : ((isBg || isTtt || isChess) ? 2 : (isHokm2 ? 2 : (isQuiz ? (Number(h.quizConfig && h.quizConfig.playerCount) || 4) : 4)));
-          var humanSlots = isMs ? (Number(h.humanSlots) || msSeats) : ((isBg || isTtt || isChess) ? (Number(h.humanSlots) || 2) : (isQuiz ? Number(h.humanSlots || h.maxPlayers || capFallback) : Number(h.humanSlots || Math.max(1, (Number(h.maxPlayers) || capFallback) - botCount))));
-          var full = isMs ? (h.count >= humanSlots) : ((isBg || isTtt || isChess) ? (h.count >= humanSlots) : (isQuiz ? (h.count >= humanSlots) : ((h.count + botCount) >= (Number(h.maxPlayers) || capFallback))));
+          var capFallback = isMs ? msSeats : ((isBg || isTtt || isChess || isMorris || isMsDuel) ? 2 : (isHokm2 ? 2 : (isQuiz ? (Number(h.quizConfig && h.quizConfig.playerCount) || 4) : 4)));
+          var humanSlots = isMs ? (Number(h.humanSlots) || msSeats) : ((isBg || isTtt || isChess || isMorris || isMsDuel) ? (Number(h.humanSlots) || 2) : (isQuiz ? Number(h.humanSlots || h.maxPlayers || capFallback) : Number(h.humanSlots || Math.max(1, (Number(h.maxPlayers) || capFallback) - botCount))));
+          var full = isMs ? (h.count >= humanSlots) : ((isBg || isTtt || isChess || isMorris || isMsDuel) ? (h.count >= humanSlots) : (isQuiz ? (h.count >= humanSlots) : ((h.count + botCount) >= (Number(h.maxPlayers) || capFallback))));
           var botInfo = botCount > 0 ? (" | بات: " + botCount) : "";
-          var gameBadge = isHokm2 ? ' <span style="color:#7dd3fc;font-weight:800">[حکم ۲ نفره]</span>' : (isQuiz ? ' <span style="color:#fca5a5;font-weight:800">[ادوین کوییز]</span>' : (isBg ? ' <span style="color:#c4b5fd;font-weight:800">[تخته نرد]</span>' : (isTtt ? ' <span style="color:#fcd34d;font-weight:800">[دوز]</span>' : (isMs ? (' <span style="color:#f9a8d4;font-weight:800">[مین‌روب ' + (h.msMode === "team2v2" ? "تیمی" : (h.msMode === "ffa4" ? "۴ نفره" : "۲ نفره")) + ']</span>') : (isChess ? ' <span style="color:#93c5fd;font-weight:800">[شطرنج]</span>' : '')))));
+          var gameBadge = isHokm2 ? ' <span style="color:#7dd3fc;font-weight:800">[حکم ۲ نفره]</span>' : (isQuiz ? ' <span style="color:#fca5a5;font-weight:800">[ادوین کوییز]</span>' : (isBg ? ' <span style="color:#c4b5fd;font-weight:800">[تخته نرد]</span>' : (isTtt ? ' <span style="color:#fcd34d;font-weight:800">[دوز]</span>' : (isMs ? (' <span style="color:#f9a8d4;font-weight:800">[مین‌روب ' + (h.msMode === "team2v2" ? "تیمی" : (h.msMode === "ffa4" ? "۴ نفره" : "۲ نفره")) + ']</span>') : (isChess ? ' <span style="color:#93c5fd;font-weight:800">[شطرنج]</span>' : (isMorris ? ' <span style="color:#e7d3a1;font-weight:800">[دوز مهره‌برداری]</span>' : (isMsDuel ? ' <span style="color:#f9a8d4;font-weight:800">[مین‌روب رقابتی]</span>' : '')))))));
           var matchBadge = h.matchActive ? ' | <span style="color:var(--gold-soft)">در حال بازی</span>' : '';
           var obsCount = Number((h.observers && h.observers.length) || 0);
           // Only pre-start watchers exist: once the match is live nobody from
@@ -1522,7 +1566,7 @@
             ? '<button type="button" class="obs" onclick="window.joinObserver(\'' + esc(h.code) + '\')">تماشا (' + obsCount + ')</button>'
             : '';
           return '<div class="host-card ' + (isJoined ? "joined" : "") + '">' +
-            '<div class="host-top"><span>' + ((isHokm2 || isQuiz || isBg || isTtt || isMs || isChess) ? esc(h.title || ((isChess ? "میز شطرنج " : (isMs ? "میز مین‌روب " : (isQuiz ? "میز ادوین کوییز " : (isBg ? "میز تخته نرد " : (isTtt ? "میز دوز " : "میز حکم دو نفره "))))) + (h.hostName || ""))) : esc(h.hostName ? ('هاست ' + h.hostName) : h.title)) + gameBadge + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
+            '<div class="host-top"><span>' + ((isHokm2 || isQuiz || isBg || isTtt || isMs || isChess || isMorris || isMsDuel) ? esc(h.title || ((isChess ? "میز شطرنج " : (isMorris ? "میز دوز مهره‌برداری " : (isMsDuel ? "میز مین‌روب رقابتی " : (isMs ? "میز مین‌روب " : (isQuiz ? "میز ادوین کوییز " : (isBg ? "میز تخته نرد " : (isTtt ? "میز دوز " : "میز حکم دو نفره "))))))) + (h.hostName || ""))) : esc(h.hostName ? ('هاست ' + h.hostName) : h.title)) + gameBadge + '</span><span>' + h.count + '/' + humanSlots + ' نفر' + botInfo + '</span></div>' +
             '<div style="color:#b9d4f8">سازنده: ' + esc(h.hostName) + ' | کد: ' + esc(h.code) + matchBadge + '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">' +
               '<span style="color:#86efac">' + esc(h.status) + '</span>' +
@@ -1561,12 +1605,14 @@
         var isTttBanner = String(activeHost.game || "").toLowerCase() === "ttt";
         var isMsBanner = String(activeHost.game || "").toLowerCase() === "minesweeper";
         var isChessBanner = String(activeHost.game || "").toLowerCase() === "chess";
+        var isMorrisBanner = String(activeHost.game || "").toLowerCase() === "morris";
+        var isMsDuelBanner = String(activeHost.game || "").toLowerCase() === "msduel";
         var msSeatsBanner = activeHost.msMode === "ffa4" || activeHost.msMode === "team2v2" ? 4 : 2;
         var botCount = Number(activeHost.botCount || 0);
-        var humanSlots = isMsBanner ? (Number(activeHost.humanSlots) || msSeatsBanner) : ((isBgBanner || isTttBanner || isChessBanner) ? (Number(activeHost.humanSlots) || 2) : (isQuizBanner ? Number(activeHost.humanSlots || activeHost.maxPlayers || 4) : Number(activeHost.humanSlots || Math.max(1, (Number(activeHost.maxPlayers) || ((isHokm2Banner || isChessBanner) ? 2 : 4)) - botCount))));
+        var humanSlots = isMsBanner ? (Number(activeHost.humanSlots) || msSeatsBanner) : ((isBgBanner || isTttBanner || isChessBanner || isMorrisBanner || isMsDuelBanner) ? (Number(activeHost.humanSlots) || 2) : (isQuizBanner ? Number(activeHost.humanSlots || activeHost.maxPlayers || 4) : Number(activeHost.humanSlots || Math.max(1, (Number(activeHost.maxPlayers) || ((isHokm2Banner || isChessBanner || isMorrisBanner || isMsDuelBanner) ? 2 : 4)) - botCount))));
         var botInfo = botCount > 0 ? (" + " + botCount + " بات") : "";
         banner.classList.add("show");
-        byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ")" + (isHokm2Banner ? " [حکم ۲ نفره]" : (isQuizBanner ? " [ادوین کوییز]" : (isBgBanner ? " [تخته نرد]" : (isTttBanner ? " [دوز]" : (isMsBanner ? " [مین‌روب]" : (isChessBanner ? " [شطرنج]" : "")))))) + " — " + activeHost.players.length + "/" + humanSlots + " نفر" + botInfo;
+        byId("activeHostInfo").textContent = activeHost.title + " (#" + activeHost.code + ")" + (isHokm2Banner ? " [حکم ۲ نفره]" : (isQuizBanner ? " [ادوین کوییز]" : (isBgBanner ? " [تخته نرد]" : (isTttBanner ? " [دوز]" : (isMsBanner ? " [مین‌روب]" : (isChessBanner ? " [شطرنج]" : (isMorrisBanner ? " [دوز مهره‌برداری]" : (isMsDuelBanner ? " [مین‌روب رقابتی]" : "")))))))) + " — " + activeHost.players.length + "/" + humanSlots + " نفر" + botInfo;
         byId("enterHokmBtn").textContent = "ورود به اتاق هاست";
         syncReadyButton();
       }
@@ -1656,11 +1702,13 @@
                 backgammon: Array.isArray(incomingTrees.backgammon) && incomingTrees.backgammon.length ? incomingTrees.backgammon : REGION_TREE,
                 ttt: Array.isArray(incomingTrees.ttt) && incomingTrees.ttt.length ? incomingTrees.ttt : REGION_TREE,
                 minesweeper: Array.isArray(incomingTrees.minesweeper) && incomingTrees.minesweeper.length ? incomingTrees.minesweeper : REGION_TREE,
-                chess: Array.isArray(incomingTrees.chess) && incomingTrees.chess.length ? incomingTrees.chess : REGION_TREE
+                chess: Array.isArray(incomingTrees.chess) && incomingTrees.chess.length ? incomingTrees.chess : REGION_TREE,
+                morris: Array.isArray(incomingTrees.morris) && incomingTrees.morris.length ? incomingTrees.morris : REGION_TREE,
+                msduel: Array.isArray(incomingTrees.msduel) && incomingTrees.msduel.length ? incomingTrees.msduel : REGION_TREE
               };
             } else if(Array.isArray(msg.regionTree) && msg.regionTree.length){
               REGION_TREE = msg.regionTree;
-              REGION_TREES = { hokm: REGION_TREE, hokm2: REGION_TREE, quiz: REGION_TREES.quiz || QUIZ_REGION_TREE, backgammon: REGION_TREES.backgammon || REGION_TREE, ttt: REGION_TREES.ttt || REGION_TREE, minesweeper: REGION_TREES.minesweeper || REGION_TREE, chess: REGION_TREES.chess || REGION_TREE };
+              REGION_TREES = { hokm: REGION_TREE, hokm2: REGION_TREE, quiz: REGION_TREES.quiz || QUIZ_REGION_TREE, backgammon: REGION_TREES.backgammon || REGION_TREE, ttt: REGION_TREES.ttt || REGION_TREE, minesweeper: REGION_TREES.minesweeper || REGION_TREE, chess: REGION_TREES.chess || REGION_TREE, morris: REGION_TREES.morris || REGION_TREE, msduel: REGION_TREES.msduel || REGION_TREE };
             }
             if(selectedCountry && !regionTreeHasCountry(currentRegionTree(), selectedCountry)){
               selectedCountry = null;
@@ -1713,7 +1761,9 @@
                 ladderPointsBackgammon: meMember.ladderPointsBackgammon,
                 ladderPointsTtt: meMember.ladderPointsTtt,
                 ladderPointsMinesweeper: meMember.ladderPointsMinesweeper,
-                ladderPointsChess: meMember.ladderPointsChess
+                ladderPointsChess: meMember.ladderPointsChess,
+                ladderPointsMorris: meMember.ladderPointsMorris,
+                ladderPointsMsDuel: meMember.ladderPointsMsDuel
               });
               localStorage.setItem("advin_level", String(myLevel));
               localStorage.setItem("advin_xp", String(myXp));
@@ -1748,7 +1798,7 @@
             byId("hostCreateBar").style.display = currentIsAiRoom ? "none" : "flex";
             byId("hostsList").style.display = "grid";
             byId("roomTitle").textContent = msg.roomName + " (Lv." + currentRoomMinLevel + "+ | " + members.length + "/" + currentRoomCap + " نفر)";
-            byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0)) + (selectedGame === "hokm2" ? " | حکم دو نفره" : (selectedGame === "quiz" ? " | ادوین کوییز" : (selectedGame === "backgammon" ? " | تخته نرد" : (selectedGame === "ttt" ? " | دوز" : (selectedGame === "minesweeper" ? " | مین‌روب" : (selectedGame === "chess" ? " | شطرنج" : " | حکم چهار نفره"))))));
+            byId("roomMeta").textContent = (msg.continent || "") + " / " + (msg.country || "") + (currentIsAiRoom ? " | حالت هوش مصنوعی" : " | هاست‌های فعال: " + (msg.hosts ? msg.hosts.length : 0)) + (selectedGame === "hokm2" ? " | حکم دو نفره" : (selectedGame === "quiz" ? " | ادوین کوییز" : (selectedGame === "backgammon" ? " | تخته نرد" : (selectedGame === "ttt" ? " | دوز" : (selectedGame === "minesweeper" ? " | مین‌روب" : (selectedGame === "chess" ? " | شطرنج" : (selectedGame === "morris" ? " | دوز مهره‌برداری" : (selectedGame === "msduel" ? " | مین‌روب رقابتی" : " | حکم چهار نفره"))))))));
             renderMembers(members); renderHosts(msg.hosts || []); renderActiveHostBanner(); showRoom();
             if(pendingJoinHost){
               var rh = pendingJoinHost;
@@ -1966,7 +2016,7 @@
 
       async function loadLadderModal(){
         var game = (byId("ladderGameSelect") && byId("ladderGameSelect").value) || "hokm";
-        if(game !== "hokm" && game !== "hokm2" && game !== "quiz" && game !== "backgammon" && game !== "ttt" && game !== "minesweeper" && game !== "chess" && game !== "all") game = "hokm";
+        if(game !== "hokm" && game !== "hokm2" && game !== "quiz" && game !== "backgammon" && game !== "ttt" && game !== "minesweeper" && game !== "chess" && game !== "morris" && game !== "msduel" && game !== "all") game = "hokm";
         var sort = (byId("ladderSortSelect") && byId("ladderSortSelect").value) || "ladder";
         var ladderTitle = byId("ladderModalTitle");
         if(ladderTitle){
@@ -1982,11 +2032,11 @@
                     ? "امتیاز کاربران (لدر شطرنج — Chess)"
                     : (game === "minesweeper"
                       ? "امتیاز کاربران (لدر مین‌روب — Minesweeper)"
-                      : (game === "all" ? "امتیاز کاربران (همه بازی‌ها)" : "امتیاز کاربران (لدر حکم ۴ نفره — Hokm 4P)"))))));
+                      : (game === "morris" ? "امتیاز کاربران (لدر دوز مهره‌برداری — Morris)" : (game === "msduel" ? "امتیاز کاربران (لدر مین‌روب رقابتی — Minesweeper Duel)" : (game === "all" ? "امتیاز کاربران (همه بازی‌ها)" : "امتیاز کاربران (لدر حکم ۴ نفره — Hokm 4P)"))))))));
         }
         var pointsHead = byId("ladderPointsHead");
         if(pointsHead){
-          pointsHead.textContent = game === "hokm2" ? "لدر حکم دو نفره" : (game === "quiz" ? "لدر ادوین کوییز" : (game === "backgammon" ? "لدر تخته نرد" : (game === "ttt" ? "لدر دوز" : (game === "chess" ? "لدر شطرنج" : (game === "minesweeper" ? "لدر مین‌روب" : (game === "all" ? "میانگین لدر" : "لدر حکم ۴ نفره"))))));
+          pointsHead.textContent = game === "hokm2" ? "لدر حکم دو نفره" : (game === "quiz" ? "لدر ادوین کوییز" : (game === "backgammon" ? "لدر تخته نرد" : (game === "ttt" ? "لدر دوز" : (game === "chess" ? "لدر شطرنج" : (game === "minesweeper" ? "لدر مین‌روب" : (game === "morris" ? "لدر ' + morrisFa + '" : (game === "msduel" ? "لدر ' + msFa + ' رقابتی" : (game === "all" ? "میانگین لدر" : "لدر حکم ۴ نفره"))))))));
         }
         byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">در حال بارگذاری...</td></tr>';
         try{
@@ -1994,7 +2044,7 @@
           var data = await res.json();
           var list = Array.isArray(data.players) ? data.players : [];
           if(!list.length){
-            var emptyLabel = game === "hokm2" ? "حکم دو نفره" : (game === "quiz" ? "ادوین کوییز" : (game === "backgammon" ? "تخته نرد" : (game === "ttt" ? "دوز" : (game === "chess" ? "شطرنج" : (game === "minesweeper" ? "مین‌روب" : (game === "all" ? "همه بازی‌ها" : "حکم ۴ نفره"))))));
+            var emptyLabel = game === "hokm2" ? "حکم دو نفره" : (game === "quiz" ? "ادوین کوییز" : (game === "backgammon" ? "تخته نرد" : (game === "ttt" ? "دوز" : (game === "chess" ? "شطرنج" : (game === "minesweeper" ? "مین‌روب" : (game === "morris" ? "دوز مهره‌برداری" : (game === "msduel" ? "مین‌روب رقابتی" : (game === "all" ? "همه بازی‌ها" : "حکم ۴ نفره"))))))));
             byId("ladderTbody").innerHTML = '<tr><td colspan="7" style="text-align:center;padding:14px">هنوز کاربری در لدر ' + esc(emptyLabel) + ' ثبت نشده است.</td></tr>';
             return;
           }
@@ -2005,7 +2055,7 @@
               '<td>' + esc(p.uid ?? "-") + '</td>' +
               '<td>Lv.' + (p.level || 1) + '</td>' +
               '<td><span class="ltr-num"><strong>' + (p.ladderPoints ?? 1000) + '</strong></span></td>' +
-              '<td>' + (p.wins || 0) + ' / ' + (p.losses || 0) + ((game === "ttt" || game === "chess") ? (' / ' + (p.draws || 0)) : '') + '</td>' +
+              '<td>' + (p.wins || 0) + ' / ' + (p.losses || 0) + ((game === "ttt" || game === "chess" || game === "morris" || game === "msduel") ? (' / ' + (p.draws || 0)) : '') + '</td>' +
               '<td>' + (p.onlineMinutes ?? p.onlinePoints ?? 0) + '</td>' +
             '</tr>';
           }).join("");
@@ -2050,6 +2100,28 @@
             type: "CREATE_HOST",
             name: username,
             game: "chess",
+            title: "",
+            maxPlayers: 2,
+            botCount: bots
+          });
+          return;
+        }
+        if(roomGame === "morris"){
+          sendWs({
+            type: "CREATE_HOST",
+            name: username,
+            game: "morris",
+            title: "",
+            maxPlayers: 2,
+            botCount: bots
+          });
+          return;
+        }
+        if(roomGame === "msduel"){
+          sendWs({
+            type: "CREATE_HOST",
+            name: username,
+            game: "msduel",
             title: "",
             maxPlayers: 2,
             botCount: bots
@@ -2113,10 +2185,10 @@
         // The room decides the game; PvP hosts never carry bots.
         var roomGame = currentRoomGameMode || selectedGame;
         var customTitle = byId("hostTitleInput").value;
-        var fallbackTitle = roomGame === "hokm2" ? ("میز حکم دو نفره " + username) : (roomGame === "quiz" ? ("میز ادوین کوییز " + username) : (roomGame === "backgammon" ? ("میز تخته نرد " + username) : (roomGame === "ttt" ? ("میز دوز " + username) : (roomGame === "minesweeper" ? ("میز مین‌روب " + username) : (roomGame === "chess" ? ("میز شطرنج " + username) : ("هاست " + username))))));
+        var fallbackTitle = roomGame === "hokm2" ? ("میز حکم دو نفره " + username) : (roomGame === "quiz" ? ("میز ادوین کوییز " + username) : (roomGame === "backgammon" ? ("میز تخته نرد " + username) : (roomGame === "ttt" ? ("میز دوز " + username) : (roomGame === "minesweeper" ? ("میز مین‌روب " + username) : (roomGame === "chess" ? ("میز شطرنج " + username) : (roomGame === "morris" ? ("میز دوز مهره‌برداری " + username) : (roomGame === "msduel" ? ("میز مین‌روب رقابتی " + username) : ("هاست " + username))))))));
         var payload = { type: "CREATE_HOST", name: username, game: roomGame, title: customTitle || fallbackTitle, botCount: 0 };
         if(roomGame === "quiz") payload.playerCount = Number(byId("hostCapSelect").value) || 4;
-        else if(roomGame !== "minesweeper") payload.maxPlayers = (roomGame === "hokm2" || roomGame === "backgammon" || roomGame === "ttt" || roomGame === "chess") ? 2 : (Number(byId("hostCapSelect").value) || 4);
+        else if(roomGame !== "minesweeper") payload.maxPlayers = (roomGame === "hokm2" || roomGame === "backgammon" || roomGame === "ttt" || roomGame === "chess" || roomGame === "morris" || roomGame === "msduel") ? 2 : (Number(byId("hostCapSelect").value) || 4);
         sendWs(payload);
         byId("hostTitleInput").value = "";
       });
@@ -2223,6 +2295,22 @@
           var chAiWins = chL.ai && chL.ai.wins != null ? Number(chL.ai.wins) : Number((p.chessStats && p.chessStats.ai && p.chessStats.ai.wins) || 0);
           var chAiLosses = chL.ai && chL.ai.losses != null ? Number(chL.ai.losses) : Number((p.chessStats && p.chessStats.ai && p.chessStats.ai.losses) || 0);
           var chAiDraws = chL.ai && chL.ai.draws != null ? Number(chL.ai.draws) : Number((p.chessStats && p.chessStats.ai && p.chessStats.ai.draws) || 0);
+          var mrL = pLadders.morris || {};
+          var mrPts = mrL.points != null ? Number(mrL.points) : Number(p.ladderPointsMorris ?? 1000);
+          var mrWins = mrL.wins != null ? Number(mrL.wins) : Number((p.morrisStats && p.morrisStats.wins) || 0);
+          var mrLosses = mrL.losses != null ? Number(mrL.losses) : Number((p.morrisStats && p.morrisStats.losses) || 0);
+          var mrDraws = mrL.draws != null ? Number(mrL.draws) : Number((p.morrisStats && p.morrisStats.draws) || 0);
+          var mrAiWins = mrL.ai && mrL.ai.wins != null ? Number(mrL.ai.wins) : Number((p.morrisStats && p.morrisStats.ai && p.morrisStats.ai.wins) || 0);
+          var mrAiLosses = mrL.ai && mrL.ai.losses != null ? Number(mrL.ai.losses) : Number((p.morrisStats && p.morrisStats.ai && p.morrisStats.ai.losses) || 0);
+          var mrAiDraws = mrL.ai && mrL.ai.draws != null ? Number(mrL.ai.draws) : Number((p.morrisStats && p.morrisStats.ai && p.morrisStats.ai.draws) || 0);
+          var mdL = pLadders.msduel || {};
+          var mdPts = mdL.points != null ? Number(mdL.points) : Number(p.ladderPointsMsDuel ?? 1000);
+          var mdWins = mdL.wins != null ? Number(mdL.wins) : Number((p.msDuelStats && p.msDuelStats.wins) || 0);
+          var mdLosses = mdL.losses != null ? Number(mdL.losses) : Number((p.msDuelStats && p.msDuelStats.losses) || 0);
+          var mdDraws = mdL.draws != null ? Number(mdL.draws) : Number((p.msDuelStats && p.msDuelStats.draws) || 0);
+          var mdAiWins = mdL.ai && mdL.ai.wins != null ? Number(mdL.ai.wins) : Number((p.msDuelStats && p.msDuelStats.ai && p.msDuelStats.ai.wins) || 0);
+          var mdAiLosses = mdL.ai && mdL.ai.losses != null ? Number(mdL.ai.losses) : Number((p.msDuelStats && p.msDuelStats.ai && p.msDuelStats.ai.losses) || 0);
+          var mdAiDraws = mdL.ai && mdL.ai.draws != null ? Number(mdL.ai.draws) : Number((p.msDuelStats && p.msDuelStats.ai && p.msDuelStats.ai.draws) || 0);
           byId("profileStatsGrid").innerHTML =
             '<div class="stat-box">UID: <strong>' + esc(p.uid ?? "-") + '</strong></div>' +
             '<div class="stat-box">لول: <strong>' + (p.level || 1) + '</strong></div>' +
@@ -2241,7 +2329,13 @@
             '<div class="stat-box">برد/باخت مین‌روب با AI: <strong>' + msAiWins + ' / ' + msAiLosses + '</strong></div>' +
             '<div class="stat-box">لدر شطرنج (Chess): <strong class="ltr-num">' + chPts + '</strong></div>' +
             '<div class="stat-box">برد/باخت/مساوی شطرنج: <strong>' + chWins + ' / ' + chLosses + ' / ' + chDraws + '</strong></div>' +
-            '<div class="stat-box">برد/باخت/مساوی شطرنج با AI: <strong>' + chAiWins + ' / ' + chAiLosses + ' / ' + chAiDraws + '</strong></div>';
+            '<div class="stat-box">برد/باخت/مساوی شطرنج با AI: <strong>' + chAiWins + ' / ' + chAiLosses + ' / ' + chAiDraws + '</strong></div>' +
+            '<div class="stat-box">لدر دوز مهره‌برداری (Morris): <strong class="ltr-num">' + mrPts + '</strong></div>' +
+            '<div class="stat-box">برد/باخت/مساوی دوز مهره‌برداری: <strong>' + mrWins + ' / ' + mrLosses + ' / ' + mrDraws + '</strong></div>' +
+            '<div class="stat-box">برد/باخت/مساوی دوز مهره‌برداری با AI: <strong>' + mrAiWins + ' / ' + mrAiLosses + ' / ' + mrAiDraws + '</strong></div>' +
+            '<div class="stat-box">لدر مین‌روب رقابتی (Minesweeper Duel): <strong class="ltr-num">' + mdPts + '</strong></div>' +
+            '<div class="stat-box">برد/باخت/مساوی مین‌روب رقابتی: <strong>' + mdWins + ' / ' + mdLosses + ' / ' + mdDraws + '</strong></div>' +
+            '<div class="stat-box">برد/باخت/مساوی مین‌روب رقابتی با AI: <strong>' + mdAiWins + ' / ' + mdAiLosses + ' / ' + mdAiDraws + '</strong></div>';
           activeHistoryMatches = Array.isArray(d.matches) ? d.matches : [];
           if(!activeHistoryMatches.length){
             byId("profileHistoryList").innerHTML = '<div style="color:#9fd3ff;font-size:11px">هنوز بازی ثبت‌شده‌ای ندارد.</div>';
@@ -2251,10 +2345,10 @@
             var earned = Number(m.matchEarnedScore ?? m.ladderDelta ?? 0);
             var sign = earned >= 0 ? "+" : "";
             var mGameRaw = String(m.game || m.ladderGame || "hokm").toLowerCase();
-            var mGame = mGameRaw === "hokm2" ? "hokm2" : (mGameRaw === "quiz" ? "quiz" : (mGameRaw === "backgammon" ? "backgammon" : (mGameRaw === "ttt" ? "ttt" : (mGameRaw === "chess" ? "chess" : (mGameRaw === "minesweeper" ? "minesweeper" : "hokm")))));
-            var mBadge = mGame === "hokm2" ? "حکم دو نفره" : (mGame === "quiz" ? "ادوین کوییز" : (mGame === "backgammon" ? "تخته نرد" : (mGame === "ttt" ? "دوز" : (mGame === "chess" ? "شطرنج" : (mGame === "minesweeper" ? "مین‌روب" : "حکم ۴ نفره")))));
-            var scoreTxt = (mGame === "backgammon" || mGame === "ttt" || mGame === "minesweeper" || mGame === "chess") ? "" : (" (" + (m.teamA || 0) + '-' + (m.teamB || 0) + ")");
-            var detailLine = (mGame === "backgammon" || mGame === "ttt" || mGame === "minesweeper" || mGame === "chess")
+            var mGame = mGameRaw === "hokm2" ? "hokm2" : (mGameRaw === "quiz" ? "quiz" : (mGameRaw === "backgammon" ? "backgammon" : (mGameRaw === "ttt" ? "ttt" : (mGameRaw === "chess" ? "chess" : (mGameRaw === "minesweeper" ? "minesweeper" : (mGameRaw === "morris" ? "morris" : (mGameRaw === "msduel" ? "msduel" : "hokm")))))));
+            var mBadge = mGame === "hokm2" ? "حکم دو نفره" : (mGame === "quiz" ? "ادوین کوییز" : (mGame === "backgammon" ? "تخته نرد" : (mGame === "ttt" ? "دوز" : (mGame === "chess" ? "شطرنج" : (mGame === "minesweeper" ? "مین‌روب" : (mGame === "morris" ? "دوز مهره‌برداری" : (mGame === "msduel" ? "مین‌روب رقابتی" : "حکم ۴ نفره")))))));
+            var scoreTxt = (mGame === "backgammon" || mGame === "ttt" || mGame === "minesweeper" || mGame === "chess" || mGame === "morris" || mGame === "msduel") ? "" : (" (" + (m.teamA || 0) + '-' + (m.teamB || 0) + ")");
+            var detailLine = (mGame === "backgammon" || mGame === "ttt" || mGame === "minesweeper" || mGame === "chess" || mGame === "morris" || mGame === "msduel")
               ? '<div>تغییر لدر: <strong class="ltr-num">' + sign + earned + '</strong> · تجربه: <strong class="ltr-num">' + (Number(m.deltaXp || 0) >= 0 ? "+" : "") + Number(m.deltaXp || 0) + '</strong></div>'
               : '<div>دست: <strong>' + (m.totalTricks || 0) + '</strong> · امتیاز بازی: <strong class="ltr-num">' + sign + earned + '</strong></div>';
             return '<div class="match-item" data-mi="' + i + '">' +
@@ -2267,8 +2361,8 @@
               var m = activeHistoryMatches[Number(item.getAttribute("data-mi"))];
               if(!m) return;
               var mGameRaw = String(m.game || m.ladderGame || "hokm").toLowerCase();
-              var mGame = mGameRaw === "hokm2" ? "hokm2" : (mGameRaw === "quiz" ? "quiz" : (mGameRaw === "backgammon" ? "backgammon" : (mGameRaw === "ttt" ? "ttt" : (mGameRaw === "chess" ? "chess" : (mGameRaw === "minesweeper" ? "minesweeper" : "hokm")))));
-              var mGameTitle = mGame === "hokm2" ? "حکم دو نفره" : (mGame === "quiz" ? "ادوین کوییز" : (mGame === "backgammon" ? "تخته نرد" : (mGame === "ttt" ? "دوز" : (mGame === "chess" ? "شطرنج" : (mGame === "minesweeper" ? "مین‌روب" : "حکم ۴ نفره")))));
+              var mGame = mGameRaw === "hokm2" ? "hokm2" : (mGameRaw === "quiz" ? "quiz" : (mGameRaw === "backgammon" ? "backgammon" : (mGameRaw === "ttt" ? "ttt" : (mGameRaw === "chess" ? "chess" : (mGameRaw === "minesweeper" ? "minesweeper" : (mGameRaw === "morris" ? "morris" : (mGameRaw === "msduel" ? "msduel" : "hokm")))))));
+              var mGameTitle = mGame === "hokm2" ? "حکم دو نفره" : (mGame === "quiz" ? "ادوین کوییز" : (mGame === "backgammon" ? "تخته نرد" : (mGame === "ttt" ? "دوز" : (mGame === "chess" ? "شطرنج" : (mGame === "minesweeper" ? "مین‌روب" : (mGame === "morris" ? "دوز مهره‌برداری" : (mGame === "msduel" ? "مین‌روب رقابتی" : "حکم ۴ نفره")))))));
               var mLadderLabel = "لدر " + mGameTitle;
               byId("matchModalTitle").textContent = "خلاصه بازی — " + (m.roomName || m.roomId || "حکم") + " (" + mGameTitle + ")";
               var rows = (m.players || []).map(function(pl, idx){
@@ -2283,7 +2377,7 @@
                   '<td><span class="ltr-num">' + (pl.ladderPoints ?? 1000) + '</span></td>' +
                 '</tr>';
               }).join("");
-              var summaryLine = (mGame === "backgammon" || mGame === "ttt" || mGame === "minesweeper" || mGame === "chess")
+              var summaryLine = (mGame === "backgammon" || mGame === "ttt" || mGame === "minesweeper" || mGame === "chess" || mGame === "morris" || mGame === "msduel")
                 ? 'نتیجه: <strong>' + (m.won ? "برد" : "باخت") + '</strong> | تغییر لدر: <strong class="ltr-num">' + sign + earned + '</strong> | تجربه: <strong class="ltr-num">' + (Number(m.deltaXp || 0) >= 0 ? "+" : "") + Number(m.deltaXp || 0) + '</strong>'
                 : 'نتیجه تیم‌ها: <strong>A ' + (m.teamA || 0) + ' - ' + (m.teamB || 0) + ' B</strong> | هدف: ' + (m.targetScore || 7);
               byId("matchModalBody").innerHTML =
@@ -2377,6 +2471,16 @@
         if(isBg){
           var bgPage = flag ? "/host_backgammon_ai.html" : "/host_backgammon.html";
           return bgPage + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "") + "&game=backgammon";
+        }
+        var isMorris = g === "morris" || /morris|moris|مهره[-_\s]?برداری|مهره‌برداری/i.test(String(roomId || ""));
+        if(isMorris){
+          var morrisPage = flag ? "/host_morris_ai.html" : "/host_morris.html";
+          return morrisPage + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "") + "&game=morris";
+        }
+        var isMsDuel = g === "msduel" || /msduel|ms[-_]?duel|minesweeper[-_\s]?duel|mineduel|مین[‌\s-]?روب\s*رقابتی|دوئل\s*مین/i.test(String(roomId || ""));
+        if(isMsDuel){
+          var msDuelPage = flag ? "/host_msduel_ai.html" : "/host_msduel.html";
+          return msDuelPage + "?room=" + encodeURIComponent(roomId || "") + "&host=" + encodeURIComponent(hostCode || "") + "&game=msduel";
         }
         var isTtt = g === "ttt" || /ttt|tic[-_\s]?tac[-_\s]?toe|tictactoe|دوز/i.test(String(roomId || ""));
         if(isTtt){
